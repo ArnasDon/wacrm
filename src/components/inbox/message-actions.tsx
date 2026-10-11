@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, SmilePlus } from "lucide-react";
+import { CornerUpLeft, Copy, SmilePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
@@ -20,6 +20,7 @@ interface MessageActionsProps {
   message: Message;
   onReply: () => void;
   onReact: (emoji: string) => void;
+  onDelete?: () => void;
   children: ReactNode;
 }
 
@@ -32,6 +33,7 @@ export function MessageActions({
   message,
   onReply,
   onReact,
+  onDelete,
   children,
 }: MessageActionsProps) {
   const t = useTranslations("Inbox.actions");
@@ -73,6 +75,26 @@ export function MessageActions({
 
   const handleReply = () => {
     onReply();
+    setTouchOpen(false);
+  };
+
+  const handleDelete = async () => {
+    if (!onDelete) return;
+    if (!window.confirm(t("deleteConfirm") || "Are you sure you want to delete this message?")) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v1/messages/${message.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to delete message");
+      }
+      toast.success(t("deleted") || "Message deleted");
+      onDelete();
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "network error";
+      toast.error(t("deleteFailed", { reason }) || `Failed to delete message: ${reason}`);
+    }
     setTouchOpen(false);
   };
 
@@ -144,6 +166,16 @@ export function MessageActions({
         >
           <Copy className="h-3.5 w-3.5" />
         </button>
+        {isAgent && onDelete && (
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="flex h-5 w-5 items-center justify-center rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+            aria-label={t("delete") || "Delete message"}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       </div>
     </div>

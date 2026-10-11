@@ -4,7 +4,7 @@ import { Hero } from "@/landingpage/components/Hero";
 import { Features } from "@/landingpage/components/Features";
 import { HowItWorks } from "@/landingpage/components/HowItWorks";
 import { AIAutomation } from "@/landingpage/components/AIAutomation";
-import { SpecialOffer } from "@/landingpage/components/SpecialOffer";
+import { LaunchOfferSection } from "@/landingpage/components/LaunchOfferSection";
 import { DemoForm } from "@/landingpage/components/DemoForm";
 import { Footer } from "@/landingpage/components/Footer";
 import { FloatingWhatsApp } from "@/landingpage/components/FloatingWhatsApp";
@@ -36,7 +36,7 @@ export default function LandingPage() {
         <Features />
         <HowItWorks />
         <AIAutomation />
-        <SpecialOffer />
+        <LaunchOfferSection />
         <DemoForm />
       </main>
       <Footer />

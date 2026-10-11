@@ -54,22 +54,25 @@ export const SpecialOfferPopup: React.FC = () => {
 
         <div className="space-y-4">
           <span className="inline-block rounded-full bg-primary/10 text-primary text-xs font-semibold px-2.5 py-1">
-            Special Offer
+            Exclusive Launch Offer
           </span>
           <h3 id="offer-popup-title" className="text-xl font-bold tracking-tight text-foreground">
-            Ready to Improve Your WhatsApp Lead Management?
+            Launch Your WhatsApp CRM for Just ₹10,000
           </h3>
           <p className="text-sm text-muted-foreground">
-            Explore Flairtek WhatsApp CRM and ask our team about the current special offer.
+            Get WARCM hosted on our server for the first 10 customers only. One-time setup fee with direct WhatsApp connectivity.
           </p>
 
           <div className="pt-2 flex flex-col sm:flex-row gap-2">
             <a
               href="#demo-form"
-              onClick={handleClose}
+              onClick={() => {
+                handleClose();
+                window.dispatchEvent(new CustomEvent("select-launch-offer"));
+              }}
               className="inline-flex flex-1 items-center justify-center rounded-lg text-sm font-semibold bg-primary text-primary-foreground shadow hover:bg-primary/90 h-10 px-4 transition-all"
             >
-              Request Special Offer
+              Claim Launch Offer
             </a>
             <a
               href={BUSINESS_DETAILS.whatsappUrl}

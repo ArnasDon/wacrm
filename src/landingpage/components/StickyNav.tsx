@@ -46,8 +46,8 @@ export const StickyNav: React.FC = () => {
           <Link href="#ai-automation" className="transition hover:text-primary">
             AI Automation
           </Link>
-          <Link href="#special-offer" className="transition hover:text-primary">
-            Special Offer
+          <Link href="#launch-offer" className="transition hover:text-primary">
+            Launch Offer
           </Link>
           <Link href="#contact" className="transition hover:text-primary">
             Contact
@@ -153,11 +153,11 @@ export const StickyNav: React.FC = () => {
             AI Automation
           </Link>
           <Link
-            href="#special-offer"
+            href="#launch-offer"
             onClick={toggleMenu}
             className="block px-3 py-2 rounded-md text-base font-medium hover:bg-accent"
           >
-            Special Offer
+            Launch Offer
           </Link>
           <Link
             href="#contact"

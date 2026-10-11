@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { BUSINESS_DETAILS } from "../constants";
 
 export const DemoForm: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -15,6 +16,7 @@ export const DemoForm: React.FC = () => {
 
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [whatsappUrl, setWhatsappUrl] = useState("");
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
@@ -23,6 +25,20 @@ export const DemoForm: React.FC = () => {
       ...formData,
       [e.target.name]: e.target.value,
     });
+  };
+
+  const generateWhatsAppUrl = (data: typeof formData) => {
+    const text = `Hello Flairtek, I would like to request a live demo for WARCM.
+
+• Name: ${data.fullName}
+• Business: ${data.businessName}
+• Email: ${data.workEmail}
+• Phone: ${data.phone}
+• Team Size: ${data.teamSize || "Not specified"}
+• Requirement: ${data.primaryRequirement}
+• Notes: ${data.message || "None"}`;
+
+    return `${BUSINESS_DETAILS.whatsappUrl}?text=${encodeURIComponent(text)}`;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -38,14 +54,22 @@ export const DemoForm: React.FC = () => {
       });
 
       if (res.ok) {
+        const url = generateWhatsAppUrl(formData);
+        setWhatsappUrl(url);
         setStatus("success");
+        // Open WhatsApp in a new tab automatically
+        window.open(url, "_blank", "noopener,noreferrer");
       } else {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.message || "Failed to submit demo request.");
       }
     } catch (err: any) {
       setStatus("error");
-      setErrorMessage(err.message || "Something went wrong. Please try contacting via WhatsApp.");
+      setErrorMessage(err.message || "Something went wrong. Please try contacting via WhatsApp directly.");
+
+      // Even if API fails, allow them to open WhatsApp with their entered data
+      const fallbackUrl = generateWhatsAppUrl(formData);
+      setWhatsappUrl(fallbackUrl);
     }
   };
 
@@ -58,22 +82,48 @@ export const DemoForm: React.FC = () => {
               Request a Live Demo & Consultation
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              Fill in your details below and our team will get in touch to set up a personalized walkthrough.
+              Fill in your details below. We will save your request and instantly open a WhatsApp chat with our team.
             </p>
           </div>
 
           {status === "success" ? (
-            <div className="rounded-lg bg-green-500/10 border border-green-500/20 p-6 text-center text-green-700 dark:text-green-300">
-              <h3 className="text-lg font-semibold">Thank you for reaching out!</h3>
-              <p className="mt-2 text-sm">
-                Your request has been successfully submitted. Our team will contact you shortly on WhatsApp or email.
-              </p>
+            <div className="rounded-lg bg-green-500/10 border border-green-500/20 p-6 text-center text-green-700 dark:text-green-300 space-y-4">
+              <div>
+                <h3 className="text-lg font-semibold">Thank you for reaching out!</h3>
+                <p className="mt-2 text-sm">
+                  Your request has been successfully submitted and WhatsApp has been opened for instant connection.
+                </p>
+              </div>
+              {whatsappUrl && (
+                <div>
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-lg text-sm font-semibold bg-[#25D366] text-white shadow hover:bg-[#20ba59] h-11 px-6 transition-all"
+                  >
+                    Open WhatsApp Chat Again
+                  </a>
+                </div>
+              )}
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {status === "error" && (
-                <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-4 text-sm text-destructive">
-                  {errorMessage}
+                <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-4 text-sm text-destructive space-y-2">
+                  <p>{errorMessage}</p>
+                  {whatsappUrl && (
+                    <div>
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center text-xs font-semibold underline text-foreground hover:text-primary"
+                      >
+                        Click here to chat on WhatsApp directly with your entered details &rarr;
+                      </a>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -191,14 +241,21 @@ export const DemoForm: React.FC = () => {
                 <button
                   type="submit"
                   disabled={status === "submitting"}
-                  className="w-full inline-flex items-center justify-center rounded-lg text-sm font-semibold bg-primary text-primary-foreground shadow hover:bg-primary/90 h-11 px-6 transition-all disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg text-sm font-semibold bg-[#25D366] text-white shadow hover:bg-[#20ba59] h-11 px-6 transition-all disabled:opacity-50"
                 >
-                  {status === "submitting" ? "Submitting..." : "Request a Demo"}
+                  <svg
+                    className="w-5 h-5 fill-current"
+                    viewBox="0 0 24 24"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m-3.53 4.29c-.19 0-.41.07-.63.31-.22.24-.84.82-.84 2s.86 2.32.98 2.48c.12.16 1.69 2.58 4.1 3.62.57.25 1.02.4 1.37.51.58.18 1.1.16 1.52.1.46-.07 1.41-.58 1.61-1.14.2-.56.2-1.04.14-1.14-.06-.1-.22-.16-.47-.28-.25-.13-1.41-.7-1.63-.78-.22-.08-.38-.13-.54.12-.16.25-.63.78-.77.94-.14.16-.28.18-.53.06-.25-.12-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.39-1.72-.15-.25-.02-.38.11-.5.11-.11.25-.29.38-.43.12-.15.17-.25.25-.42.08-.17.04-.32-.02-.45s-.54-1.31-.75-1.8z" />
+                  </svg>
+                  {status === "submitting" ? "Submitting..." : "Request Demo via WhatsApp"}
                 </button>
               </div>
 
               <p className="text-xs text-muted-foreground text-center mt-2">
-                We respect your privacy. No spam. You can request demo access directly.
+                We respect your privacy. No spam. Submitting opens a direct WhatsApp chat with our team.
               </p>
             </form>
           )}

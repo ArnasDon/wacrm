@@ -25,7 +25,7 @@ export interface MetaPhoneInfo {
   quality_rating?: string
 }
 
-export type { MetaErrorResponse };
+export interface MetaErrorResponse {
   error?: {
     message?: string
     code?: number

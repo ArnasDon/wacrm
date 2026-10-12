@@ -536,7 +536,7 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="border-t border-border/80 bg-card/95 backdrop-blur-xs p-3.5 shadow-xs">
+    <div className="border-t border-border/80 bg-card/95 backdrop-blur-xs p-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-xs">
       {replyTo && (
         <div className="mb-2.5">
           <ReplyQuote
@@ -641,7 +641,7 @@ export function MessageComposer({
                     ? undefined
                     : t("attachMedia")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl p-0 text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-0 text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -681,7 +681,7 @@ export function MessageComposer({
                     ? undefined
                     : t("moreActions")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl p-0 text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-0 text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
@@ -703,7 +703,7 @@ export function MessageComposer({
             canAct={!readOnly}
             gateReason="send messages"
             title={readOnly ? undefined : t("sendTemplate")}
-            className="h-9 w-9 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+            className="h-11 w-11 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-muted/70 hover:text-foreground"
             onClick={onOpenTemplates}
           >
             <LayoutTemplate className="h-4 w-4" />
@@ -716,7 +716,7 @@ export function MessageComposer({
             gateReason="send messages"
             disabled={drafting}
             title={readOnly ? undefined : t("draftWithAI")}
-            className="h-9 w-9 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-status-ai/15 hover:text-status-ai transition-colors"
+            className="h-11 w-11 shrink-0 rounded-xl p-0 text-muted-foreground hover:bg-status-ai/15 hover:text-status-ai transition-colors"
             onClick={handleDraft}
           >
             {drafting ? (
@@ -756,7 +756,7 @@ export function MessageComposer({
             gateReason="send messages"
             disabled={!text.trim() || sessionExpired || sending}
             onClick={handleSend}
-            className="h-9 w-9 shrink-0 rounded-xl bg-primary p-0 text-primary-foreground shadow-2xs hover:bg-primary/90 disabled:opacity-40"
+            className="h-11 w-11 shrink-0 rounded-xl bg-primary p-0 text-primary-foreground shadow-2xs hover:bg-primary/90 disabled:opacity-40"
           >
             <Send className="h-4 w-4" />
           </GatedButton>

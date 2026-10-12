@@ -44,7 +44,9 @@ export function PwaRegister() {
       return;
     }
 
-    setIsDismissed(false);
+    queueMicrotask(() => {
+      setIsDismissed(false);
+    });
 
     // 2. Listen for Chrome/Android/Desktop install prompt
     const handleBeforeInstall = (e: Event) => {
@@ -61,7 +63,9 @@ export function PwaRegister() {
       !(window as any).MSStream;
 
     if (isIos && !isStandalone) {
-      setShowIosPrompt(true);
+      queueMicrotask(() => {
+        setShowIosPrompt(true);
+      });
     }
 
     return () => {

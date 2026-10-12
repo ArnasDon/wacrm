@@ -23,20 +23,20 @@ interface MetricCardProps {
 
 export function MetricCard({ title, value, icon: Icon, delta, subtitle }: MetricCardProps) {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-border bg-card/90 p-5 shadow-xs backdrop-blur-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
+    <div className="group relative overflow-hidden rounded-2xl border border-border bg-card/90 p-3.5 sm:p-5 shadow-xs backdrop-blur-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:shadow-md">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{title}</p>
-        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/10 transition-colors group-hover:bg-primary/15">
-          <Icon className="h-4 w-4" />
+        <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-muted-foreground line-clamp-1">{title}</p>
+        <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/10 transition-colors group-hover:bg-primary/15">
+          <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
         </div>
       </div>
-      <p className="mt-3 text-2xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
+      <p className="mt-2 sm:mt-3 text-xl font-bold tracking-tight text-foreground tabular-nums sm:text-3xl">
         {value}
       </p>
       {delta ? (
         <DeltaRow sign={delta.sign} label={delta.label} />
       ) : subtitle ? (
-        <p className="mt-2 text-xs font-medium text-muted-foreground">{subtitle}</p>
+        <p className="mt-1.5 sm:mt-2 text-[11px] sm:text-xs font-medium text-muted-foreground truncate">{subtitle}</p>
       ) : null}
     </div>
   )
@@ -50,14 +50,14 @@ function DeltaRow({ sign, label }: { sign: number; label: string }) {
   return (
     <div
       className={cn(
-        'mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold border',
+        'mt-2 inline-flex max-w-full items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] sm:text-xs font-semibold border truncate',
         isPositive && 'border-status-success/30 bg-status-success/15 text-status-success',
         isNegative && 'border-status-error/30 bg-status-error/15 text-status-error',
         !isPositive && !isNegative && 'border-border bg-muted/50 text-muted-foreground'
       )}
     >
-      <Arrow className="h-3.5 w-3.5" aria-hidden />
-      <span className="tabular-nums">{label}</span>
+      <Arrow className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" aria-hidden />
+      <span className="tabular-nums truncate">{label}</span>
     </div>
   )
 }

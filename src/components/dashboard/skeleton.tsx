@@ -13,7 +13,7 @@ export function SkeletonCard({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'rounded-2xl border border-border bg-card/90 shadow-xs p-5',
+        'rounded-2xl border border-border bg-card/90 shadow-xs p-3.5 sm:p-5',
         className,
       )}
     >

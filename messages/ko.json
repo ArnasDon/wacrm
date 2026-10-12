@@ -2080,5 +2080,18 @@
   },
   "DashboardShell": {
     "loading": "불러오는 중..."
+  },
+  "Offline": {
+    "title": "오프라인 상태입니다",
+    "description": "실시간 WhatsApp 메시지, 연락처 및 CRM 업데이트를 동기화하려면 인터넷 연결이 필요합니다. 다시 연결한 후 시도해 주세요.",
+    "tryAgain": "다시 시도"
+  },
+  "PWA": {
+    "installTitle": "Flairtek WARCM 설치",
+    "installDesc": "홈 화면이나 데스크톱에 앱을 설치하여 빠르고 편리하게 이용하세요.",
+    "installButton": "앱 설치",
+    "iosTitle": "iOS에서 설치",
+    "iosDesc": "Safari에서 공유 버튼을 탭한 후 '홈 화면에 추가'를 선택하세요.",
+    "dismiss": "닫기"
   }
 }

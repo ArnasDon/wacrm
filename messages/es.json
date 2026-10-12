@@ -2068,5 +2068,18 @@
   },
   "DashboardShell": {
     "loading": "Cargando..."
+  },
+  "Offline": {
+    "title": "Sin conexión",
+    "description": "WARCM requiere una conexión a Internet activa para sincronizar mensajes de WhatsApp, contactos y actualizaciones del CRM. Vuelve a conectarte e inténtalo de nuevo.",
+    "tryAgain": "Reintentar"
+  },
+  "PWA": {
+    "installTitle": "Instalar Flairtek WARCM",
+    "installDesc": "Instala la aplicación en tu pantalla de inicio o escritorio para un acceso rápido y sin distracciones.",
+    "installButton": "Instalar aplicación",
+    "iosTitle": "Instalar en iOS",
+    "iosDesc": "Toca el botón Compartir en Safari y selecciona 'Añadir a la pantalla de inicio'.",
+    "dismiss": "Cerrar"
   }
 }

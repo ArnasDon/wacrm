@@ -1,5 +1,4 @@
 import React from "react";
-import { BUSINESS_DETAILS } from "../constants";
 
 export const AIAutomation: React.FC = () => {
   return (

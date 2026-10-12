@@ -6,7 +6,6 @@ import messages from '../../../messages/en.json';
 import { MetricCard } from './metric-card';
 import { QuickActions } from './quick-actions';
 import { PipelineDonut } from './pipeline-donut';
-import { ResponseTimeChart } from './response-time-chart';
 import { ActivityFeed } from './activity-feed';
 import { SkeletonCard } from './skeleton';
 import { MessageSquare, Users, DollarSign } from 'lucide-react';

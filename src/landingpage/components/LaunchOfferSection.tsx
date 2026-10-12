@@ -2,7 +2,6 @@
 
 import React from "react";
 import { CheckCircle2, Sparkles, ArrowRight, ShieldAlert } from "lucide-react";
-import { BUSINESS_DETAILS } from "../constants";
 
 interface LaunchOfferSectionProps {
   onClaimOffer?: () => void;

@@ -151,7 +151,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
         {/* Grouped navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-          {SIDEBAR_NAV_GROUPS.map((group, groupIndex) => (
+          {SIDEBAR_NAV_GROUPS.map((group) => (
             <div key={group.groupKey} className="space-y-1">
               <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
                 {getGroupLabel(group.groupKey)}

@@ -150,7 +150,6 @@ async function runTest() {
 
         let sendData = null;
         let sentType = 'template';
-        let messageText = customText || templateName;
 
         if (customText) {
           console.log(`  Sending custom text message: "${customText}"...`);

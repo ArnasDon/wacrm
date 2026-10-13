@@ -39,16 +39,20 @@ export async function GET(
   }
 }
 
+import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { supabaseAdmin } from '@/lib/automations/admin-client';
+import { NextResponse } from 'next/server';
+
 export async function DELETE(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireApiKey(request, 'conversations:write');
+    const ctx = await requireRole('agent');
     const { id } = await params;
 
     // Verify conversation exists and belongs to account
-    const { data: conv, error: lookupErr } = await ctx.supabase
+    const { data: conv, error: lookupErr } = await supabaseAdmin()
       .from('conversations')
       .select('id')
       .eq('id', id)
@@ -56,22 +60,22 @@ export async function DELETE(
       .maybeSingle();
 
     if (lookupErr || !conv) {
-      return fail('not_found', 'Conversation not found', 404);
+      return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
 
     // Delete conversation (and cascading messages via DB FK)
-    const { error: delErr } = await ctx.supabase
+    const { error: delErr } = await supabaseAdmin()
       .from('conversations')
       .delete()
       .eq('id', id);
 
     if (delErr) {
-      console.error('[api/v1/conversations] delete error:', delErr);
-      return fail('internal', 'Failed to delete conversation', 500);
+      console.error('[api/conversations] delete error:', delErr);
+      return NextResponse.json({ error: 'Failed to delete conversation' }, { status: 500 });
     }
 
-    return new Response(null, { status: 204 });
+    return NextResponse.json({ ok: true });
   } catch (err) {
-    return toApiErrorResponse(err);
+    return toErrorResponse(err);
   }
 }

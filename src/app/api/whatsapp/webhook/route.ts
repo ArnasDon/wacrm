@@ -271,11 +271,12 @@ export async function POST(request: Request) {
   // (see issue #301). `after()` hands the callback to the runtime, which
   // keeps the function alive until it resolves (within the route's
   // maxDuration).
+  console.log('[webhook] received valid signature POST event with entries:', body?.entry?.length ?? 0)
   after(async () => {
     try {
       await processWebhook(body)
     } catch (error) {
-      console.error('Error processing webhook:', error)
+      console.error('[webhook] unhandled error in processWebhook:', error)
     }
   })
 
@@ -317,9 +318,15 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+      if (!value.messages || !value.contacts) {
+        if (value.statuses) {
+          console.log('[webhook] received status updates count:', value.statuses.length)
+        }
+        continue
+      }
 
       const phoneNumberId = value.metadata.phone_number_id
+      console.log('[webhook] processing incoming messages for phone_number_id:', phoneNumberId, 'count:', value.messages.length)
 
       // Find user's config by phone_number_id. `.single()` returns
       // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
@@ -341,7 +348,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
+        console.error('[webhook] No config found for phone_number_id:', phoneNumberId, '— make sure this Phone Number ID matches Settings > WhatsApp')
         continue
       }
 
@@ -364,6 +371,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         const message = value.messages[i]
         const contact = value.contacts[i] || value.contacts[0]
 
+        console.log('[webhook] processing message ID:', message.id, 'from:', message.from, 'type:', message.type)
         await processMessage(
           message,
           contact,

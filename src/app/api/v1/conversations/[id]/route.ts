@@ -38,3 +38,40 @@ export async function GET(
     return toApiErrorResponse(err);
   }
 }
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const ctx = await requireApiKey(request, 'conversations:write');
+    const { id } = await params;
+
+    // Verify conversation exists and belongs to account
+    const { data: conv, error: lookupErr } = await ctx.supabase
+      .from('conversations')
+      .select('id')
+      .eq('id', id)
+      .eq('account_id', ctx.accountId)
+      .maybeSingle();
+
+    if (lookupErr || !conv) {
+      return fail('not_found', 'Conversation not found', 404);
+    }
+
+    // Delete conversation (and cascading messages via DB FK)
+    const { error: delErr } = await ctx.supabase
+      .from('conversations')
+      .delete()
+      .eq('id', id);
+
+    if (delErr) {
+      console.error('[api/v1/conversations] delete error:', delErr);
+      return fail('internal', 'Failed to delete conversation', 500);
+    }
+
+    return new Response(null, { status: 204 });
+  } catch (err) {
+    return toApiErrorResponse(err);
+  }
+}

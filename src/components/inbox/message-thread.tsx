@@ -27,6 +27,7 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
+  Trash2,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useTranslations } from "next-intl";
@@ -74,6 +75,7 @@ interface MessageThreadProps {
     conversationId: string,
     assignedAgentId: string | null,
   ) => void;
+  onDeleteConversation?: (conversationId: string) => void;
   /**
    * On mobile, the thread is shown full-screen with the conversation list
    * hidden. This callback lets the page deselect the active conversation
@@ -165,6 +167,7 @@ export function MessageThread({
   onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
+  onDeleteConversation,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const tTimer = useTranslations("Inbox.sessionTimer");
@@ -863,6 +866,29 @@ export function MessageThread({
     [conversation, onAssignChange, t],
   );
 
+  const handleDeleteConversation = useCallback(async () => {
+    if (!conversation) return;
+    if (!window.confirm("Are you sure you want to delete this conversation and its messages?")) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v1/conversations/${conversation.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to delete conversation");
+      }
+      toast.success("Conversation deleted");
+      if (onDeleteConversation) {
+        onDeleteConversation(conversation.id);
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "network error";
+      toast.error(`Failed to delete conversation: ${reason}`);
+    }
+  }, [conversation, onDeleteConversation]);
+
   // Empty state — same WhatsApp-style doodle background as the active
   // thread below, so swapping between empty/selected doesn't change the
   // pattern under the user's eye.
@@ -1026,8 +1052,27 @@ export function MessageThread({
                   {t(`status${opt.label}`)}
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={handleDeleteConversation}
+                className="text-xs font-medium cursor-pointer rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive"
+              >
+                <Trash2 className="mr-2 h-3.5 w-3.5" />
+                <span>Delete conversation</span>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {/* Delete conversation button */}
+          <button
+            type="button"
+            onClick={handleDeleteConversation}
+            aria-label="Delete conversation"
+            title="Delete conversation"
+            className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-border/70 bg-muted/40 text-muted-foreground shadow-2xs transition-all hover:bg-destructive/10 hover:border-destructive/30 hover:text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
 
           {/* Assign dropdown */}
           <DropdownMenu>

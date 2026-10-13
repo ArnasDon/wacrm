@@ -223,7 +223,7 @@ export async function POST(request: Request) {
       if (upErr) {
         console.error('[ai/config POST] update error:', upErr)
         return NextResponse.json(
-          { error: 'Failed to save AI configuration' },
+          { error: `Failed to save AI configuration: ${upErr?.message || upErr}` },
           { status: 500 },
         )
       }
@@ -237,7 +237,7 @@ export async function POST(request: Request) {
       if (insErr) {
         console.error('[ai/config POST] insert error:', insErr)
         return NextResponse.json(
-          { error: 'Failed to save AI configuration' },
+          { error: `Failed to save AI configuration: ${insErr?.message || insErr}` },
           { status: 500 },
         )
       }

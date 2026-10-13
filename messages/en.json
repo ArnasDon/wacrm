@@ -1972,6 +1972,23 @@
     "sending": "Sending...",
     "sendLink": "Send reset link"
   },
+  "ResetPasswordPage": {
+    "title": "Set new password",
+    "desc": "Enter a new password for your account",
+    "passwordLabel": "New password",
+    "passwordPlaceholder": "At least 6 characters",
+    "confirmPasswordLabel": "Confirm new password",
+    "confirmPasswordPlaceholder": "Repeat your new password",
+    "saving": "Updating password...",
+    "submit": "Update password",
+    "passwordsMismatch": "Passwords do not match",
+    "passwordTooShort": "Password must be at least 6 characters",
+    "successTitle": "Password updated",
+    "successDesc": "Your password has been reset successfully. You can now access your account.",
+    "continueToDashboard": "Continue to Dashboard",
+    "noSession": "Invalid or expired reset link. Please request a new password reset.",
+    "requestNewLink": "Request new link"
+  },
   "JoinPage": {
     "fail": {
       "notFoundTitle": "Invite not found",

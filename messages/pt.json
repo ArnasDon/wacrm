@@ -1960,6 +1960,23 @@
     "sending": "Enviando...",
     "sendLink": "Enviar link de redefinição"
   },
+  "ResetPasswordPage": {
+    "title": "Definir nova senha",
+    "desc": "Digite uma nova senha para sua conta",
+    "passwordLabel": "Nova senha",
+    "passwordPlaceholder": "Pelo menos 6 caracteres",
+    "confirmPasswordLabel": "Confirmar nova senha",
+    "confirmPasswordPlaceholder": "Repita sua nova senha",
+    "saving": "Atualizando senha...",
+    "submit": "Atualizar senha",
+    "passwordsMismatch": "As senhas não coincidem",
+    "passwordTooShort": "A senha deve ter pelo menos 6 caracteres",
+    "successTitle": "Senha atualizada",
+    "successDesc": "Sua senha foi redefinida com sucesso. Agora você pode acessar sua conta.",
+    "continueToDashboard": "Continuar para o Painel",
+    "noSession": "Link de redefinição inválido ou expirado. Por favor, solicite uma nova redefinição.",
+    "requestNewLink": "Solicitar novo link"
+  },
   "JoinPage": {
     "fail": {
       "notFoundTitle": "Convite não encontrado",

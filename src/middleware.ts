@@ -42,6 +42,14 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
+  // If someone lands on root / with an auth code (e.g. from Supabase fallback redirect),
+  // forward them to /auth/callback to exchange the code for a session.
+  if (request.nextUrl.pathname === '/' && request.nextUrl.searchParams.has('code')) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/auth/callback'
+    return withRefreshedCookies(NextResponse.redirect(url))
+  }
+
   // Auth pages - redirect to dashboard if already logged in.
   // Exception: when an invite token is in the query string we
   // send the already-signed-in user to /join/<token> instead so

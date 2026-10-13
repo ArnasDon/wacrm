@@ -877,7 +877,8 @@ export function MessageThread({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Failed to delete conversation");
+        const errorMessage = data.error?.message || data.error || "Failed to delete conversation";
+        throw new Error(errorMessage);
       }
       toast.success("Conversation deleted");
       if (onDeleteConversation) {

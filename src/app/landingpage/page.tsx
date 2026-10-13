@@ -15,13 +15,13 @@ export const metadata: Metadata = {
   description:
     "Turn WhatsApp conversations into paying customers. Centralized inbox, lead pipelines, broadcasting, AI agents, and workflow automations tailored for modern teams.",
   alternates: {
-    canonical: "https://warcm.flairtek.com/landingpage/",
+    canonical: "https://wacrm.flairtek.com/landingpage/",
   },
   openGraph: {
     title: "Flairtek WARCM — WhatsApp CRM for Sales & Growth",
     description:
       "Turn WhatsApp conversations into paying customers. Centralized inbox, lead pipelines, broadcasting, AI agents, and workflow automations tailored for modern teams.",
-    url: "https://warcm.flairtek.com/landingpage/",
+    url: "https://wacrm.flairtek.com/landingpage/",
     siteName: "Flairtek WARCM",
     type: "website",
   },

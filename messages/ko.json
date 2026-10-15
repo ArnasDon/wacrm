@@ -1972,6 +1972,23 @@
     "sending": "전송 중...",
     "sendLink": "재설정 링크 보내기"
   },
+  "ResetPasswordPage": {
+    "title": "새 비밀번호 설정",
+    "desc": "계정에 사용할 새 비밀번호를 입력하세요",
+    "passwordLabel": "새 비밀번호",
+    "passwordPlaceholder": "6자 이상",
+    "confirmPasswordLabel": "비밀번호 확인",
+    "confirmPasswordPlaceholder": "비밀번호를 다시 입력하세요",
+    "saving": "비밀번호 변경 중...",
+    "submit": "비밀번호 변경",
+    "passwordsMismatch": "비밀번호가 일치하지 않습니다",
+    "passwordTooShort": "비밀번호는 6자 이상이어야 합니다",
+    "successTitle": "비밀번호가 변경되었습니다",
+    "successDesc": "비밀번호가 성공적으로 재설정되었습니다. 이제 계정에 로그인할 수 있습니다.",
+    "continueToDashboard": "대시보드로 이동",
+    "noSession": "유효하지 않거나 만료된 재설정 링크입니다. 비밀번호 재설정을 다시 요청해 주세요.",
+    "requestNewLink": "새 링크 요청하기"
+  },
   "JoinPage": {
     "fail": {
       "notFoundTitle": "초대를 찾을 수 없습니다",

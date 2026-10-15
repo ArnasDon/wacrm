@@ -27,7 +27,6 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
-  Trash2,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useTranslations } from "next-intl";
@@ -39,6 +38,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageBubble } from "./message-bubble";
 import { MessageActions } from "./message-actions";
 import { MediaLightbox } from "./media-lightbox";
@@ -75,7 +75,6 @@ interface MessageThreadProps {
     conversationId: string,
     assignedAgentId: string | null,
   ) => void;
-  onDeleteConversation?: (conversationId: string) => void;
   /**
    * On mobile, the thread is shown full-screen with the conversation list
    * hidden. This callback lets the page deselect the active conversation
@@ -167,7 +166,6 @@ export function MessageThread({
   onRefresh,
   contactPanelOpen,
   onToggleContactPanel,
-  onDeleteConversation,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
   const tTimer = useTranslations("Inbox.sessionTimer");
@@ -778,7 +776,7 @@ export function MessageThread({
         preview: buildReplyPreview(msg, tQuote),
       });
     },
-    [authorLabelFor, tQuote],
+    [authorLabelFor],
   );
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
@@ -866,30 +864,6 @@ export function MessageThread({
     [conversation, onAssignChange, t],
   );
 
-  const handleDeleteConversation = useCallback(async () => {
-    if (!conversation) return;
-    if (!window.confirm("Are you sure you want to delete this conversation and its messages?")) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/v1/conversations/${conversation.id}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const errorMessage = data.error?.message || data.error || "Failed to delete conversation";
-        throw new Error(errorMessage);
-      }
-      toast.success("Conversation deleted");
-      if (onDeleteConversation) {
-        onDeleteConversation(conversation.id);
-      }
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : "network error";
-      toast.error(`Failed to delete conversation: ${reason}`);
-    }
-  }, [conversation, onDeleteConversation]);
-
   // Empty state — same WhatsApp-style doodle background as the active
   // thread below, so swapping between empty/selected doesn't change the
   // pattern under the user's eye.
@@ -944,14 +918,13 @@ export function MessageThread({
               type="button"
               onClick={onBack}
               aria-label={t("backToConversations")}
-              className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-muted/80 hover:text-foreground lg:hidden"
+              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-all hover:bg-muted/80 hover:text-foreground lg:hidden"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
           <div className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary ring-1 ring-border/60 shadow-2xs">
             {contact.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={contact.avatar_url}
                 alt={displayName}
@@ -1053,27 +1026,8 @@ export function MessageThread({
                   {t(`status${opt.label}`)}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={handleDeleteConversation}
-                className="text-xs font-medium cursor-pointer rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive"
-              >
-                <Trash2 className="mr-2 h-3.5 w-3.5" />
-                <span>Delete conversation</span>
-              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-
-          {/* Delete conversation button */}
-          <button
-            type="button"
-            onClick={handleDeleteConversation}
-            aria-label="Delete conversation"
-            title="Delete conversation"
-            className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-border/70 bg-muted/40 text-muted-foreground shadow-2xs transition-all hover:bg-destructive/10 hover:border-destructive/30 hover:text-destructive"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
 
           {/* Assign dropdown */}
           <DropdownMenu>

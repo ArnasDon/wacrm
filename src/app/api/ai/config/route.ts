@@ -138,8 +138,12 @@ export async function POST(request: Request) {
     } else if (existing?.api_key) {
       try {
         apiKeyPlain = decrypt(existing.api_key)
-      } catch {
-        return bad('Stored API key could not be decrypted — re-enter your key.')
+      } catch (err: any) {
+        console.error('[ai/config POST] Failed to decrypt existing key:', err.message)
+        return bad(
+          `Stored API key could not be decrypted: ${err.message}. ` +
+          'Please re-enter your API key for recovery.',
+        )
       }
     } else {
       return bad('api_key is required')

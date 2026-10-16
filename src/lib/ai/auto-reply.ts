@@ -142,6 +142,11 @@ export async function dispatchInboundToAiReply(
       messages,
     })
 
+    console.log(`[ai auto-reply] Generation result for conv ${conversationId}:`, {
+      text: text ? `len:${text.length}` : 'null',
+      handoff,
+    })
+
     // Record token spend on the account's BYO key. Fire-and-forget so it
     // never adds latency to the customer-facing send: `logAiUsage`
     // swallows its own errors, so the floating promise can't reject.
@@ -178,6 +183,23 @@ export async function dispatchInboundToAiReply(
         update.assigned_agent_id = config.handoffAgentId
       }
       await db.from('conversations').update(update).eq('id', conversationId)
+
+      // If the model produced a message to accompany the handoff, send it so the
+      // user isn't left hanging after seeing the typing indicator.
+      if (text && text.trim()) {
+        try {
+          await engineSendText({
+            accountId,
+            userId: configOwnerUserId,
+            conversationId,
+            contactId,
+            text: text.trim(),
+            aiGenerated: true,
+          })
+        } catch (sendErr) {
+          console.warn('[ai auto-reply] failed to send handoff message:', sendErr)
+        }
+      }
       return
     }
 
@@ -193,6 +215,8 @@ export async function dispatchInboundToAiReply(
         max_replies: config.autoReplyMaxPerConversation,
       },
     )
+    console.log(`[ai auto-reply] claim_ai_reply_slot result for conv ${conversationId}:`, { claimed, claimErr })
+
     if (claimErr) {
       // A real error here (vs. losing the cap race) is almost always a
       // deploy issue — e.g. `claim_ai_reply_slot` not EXECUTE-able by the
@@ -201,8 +225,12 @@ export async function dispatchInboundToAiReply(
       console.error('[ai auto-reply] claim_ai_reply_slot failed:', claimErr)
       return
     }
-    if (claimed !== true) return // lost the per-conversation cap race
+    if (claimed !== true) {
+      console.log(`[ai auto-reply] slot claim denied or not true for conv ${conversationId}:`, claimed)
+      return // lost the per-conversation cap race
+    }
 
+    console.log(`[ai auto-reply] sending AI response for conv ${conversationId}...`)
     await engineSendText({
       accountId,
       userId: configOwnerUserId,
@@ -211,6 +239,7 @@ export async function dispatchInboundToAiReply(
       text,
       aiGenerated: true,
     })
+    console.log(`[ai auto-reply] successfully sent AI response for conv ${conversationId}`)
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
   }

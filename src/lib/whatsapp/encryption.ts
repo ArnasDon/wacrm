@@ -56,13 +56,13 @@ export function decrypt(encryptedText: string): string {
     const iv = Buffer.from(ivHex, 'hex')
     if (iv.length !== GCM_IV_LENGTH) {
       throw new Error(
-        `Encrypted token has unexpected GCM IV length ${iv.length}`,
+        `Encrypted token has unexpected GCM IV length ${iv.length} (expected ${GCM_IV_LENGTH})`,
       )
     }
     const authTag = Buffer.from(tagHex, 'hex')
     if (authTag.length !== AUTH_TAG_LENGTH) {
       throw new Error(
-        `Encrypted token has unexpected GCM auth-tag length ${authTag.length}`,
+        `Encrypted token has unexpected GCM auth-tag length ${authTag.length} (expected ${AUTH_TAG_LENGTH})`,
       )
     }
     const decipher = crypto.createDecipheriv(
@@ -82,7 +82,7 @@ export function decrypt(encryptedText: string): string {
     const iv = Buffer.from(ivHex, 'hex')
     if (iv.length !== CBC_IV_LENGTH) {
       throw new Error(
-        `Encrypted token has unexpected CBC IV length ${iv.length}`,
+        `Encrypted token has unexpected CBC IV length ${iv.length} (expected ${CBC_IV_LENGTH})`,
       )
     }
     const decipher = crypto.createDecipheriv(
@@ -96,9 +96,7 @@ export function decrypt(encryptedText: string): string {
   }
 
   throw new Error(
-    `Encrypted token has unrecognised format (expected 1 or 2 colons, got ${
-      parts.length - 1
-    })`,
+    `Encrypted token has unrecognised format (expected ${GCM_IV_LENGTH} or ${CBC_IV_LENGTH}${GCM_IV_LENGTH > CBC_IV_LENGTH ? '+' : ''} bytes per data part, got ${parts.length - 1} colon-separated parts)`,
   )
 }
 

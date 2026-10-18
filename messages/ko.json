@@ -36,6 +36,8 @@
     "groupAutomation": "자동화",
     "groupAi": "AI",
     "groupSettings": "설정",
+    "search": "검색",
+    "searchShortcut": "Ctrl+K",
     "unreadConversations": "읽지 않은 대화 {count}건",
     "unreadNotifications": "읽지 않은 알림 {count}건",
     "roleOwner": "소유자",

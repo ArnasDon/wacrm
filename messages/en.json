@@ -99,6 +99,7 @@
     },
     "activityFeed": {
       "title": "Recent Activity",
+      "description": "Recent messages, deals, broadcasts, and automations.",
       "viewAll": "View all →",
       "noActivity": "No activity yet",
       "noActivityHint": "Activity from messages, deals, broadcasts, and automations will appear here.",

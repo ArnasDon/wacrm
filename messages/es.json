@@ -99,6 +99,7 @@
     },
     "activityFeed": {
       "title": "Actividad reciente",
+      "description": "Mensajes recientes, negocios, difusiones y automatizaciones.",
       "viewAll": "Ver todo →",
       "noActivity": "Aún no hay actividad",
       "noActivityHint": "La actividad de mensajes, negocios, difusiones y automatizaciones aparecerá aquí.",

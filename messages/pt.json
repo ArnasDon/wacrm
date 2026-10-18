@@ -99,6 +99,7 @@
     },
     "activityFeed": {
       "title": "Atividade recente",
+      "description": "Mensagens recentes, negócios, disparos e automações.",
       "viewAll": "Ver tudo →",
       "noActivity": "Nenhuma atividade ainda",
       "noActivityHint": "A atividade de mensagens, negócios, disparos e automações aparecerá aqui.",

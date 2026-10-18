@@ -99,6 +99,7 @@
     },
     "activityFeed": {
       "title": "최근 활동",
+      "description": "최근 메시지, 거래, 브로드캐스트 및 자동화.",
       "viewAll": "전체 보기 →",
       "noActivity": "아직 활동이 없습니다",
       "noActivityHint": "메시지, 딜, 브로드캐스트, 자동화 관련 활동이 여기에 표시됩니다.",

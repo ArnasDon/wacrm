@@ -1,6 +1,21 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+// ============================================================
+// /reset-password — the form the password-reset email leads to.
+//
+// The emailed link lands on /auth/callback, which exchanges it for a
+// session and 303s here. So on arrival the visitor either has a
+// recovery session (show the form) or doesn't (the link was spent,
+// expired, or opened in a browser without the PKCE verifier cookie —
+// say so, with a way to request a new one). Bouncing to /login with
+// no explanation was the locked-out experience issue #592 describes.
+//
+// Not gated by the middleware on purpose: the "expired" state must be
+// reachable signed-out, and a signed-in visitor must not be redirected
+// away from the very page they need.
+// ============================================================
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
@@ -14,46 +29,33 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { KeyRound, CheckCircle, AlertTriangle } from "lucide-react";
+import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+
+type Status = "checking" | "ready" | "expired" | "done";
 
 export default function ResetPasswordPage() {
-  return (
-    <Suspense fallback={null}>
-      <ResetPasswordPageInner />
-    </Suspense>
-  );
-}
-
-function ResetPasswordPageInner() {
   const t = useTranslations("ResetPasswordPage");
+  const supabase = createClient();
+
+  const [status, setStatus] = useState<Status>("checking");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [hasSession, setHasSession] = useState<boolean | null>(null);
-
-  const supabase = createClient();
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setHasSession(!!session);
+    let cancelled = false;
+    // The callback wrote the session cookies server-side; the browser
+    // client reads them here. No user → the link didn't yield a session.
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!cancelled) setStatus(user ? "ready" : "expired");
     });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" || session) {
-        setHasSession(true);
-      }
-    });
-
     return () => {
-      subscription.unsubscribe();
+      cancelled = true;
     };
   }, [supabase]);
 
-  const handleResetPassword = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -61,47 +63,61 @@ function ResetPasswordPageInner() {
       setError(t("passwordsMismatch"));
       return;
     }
-
+    // Same floor as /signup.
     if (password.length < 6) {
       setError(t("passwordTooShort"));
       return;
     }
 
-    setLoading(true);
-
-    const { error } = await supabase.auth.updateUser({
-      password,
-    });
+    setSaving(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    setSaving(false);
 
     if (error) {
       setError(error.message);
-      setLoading(false);
       return;
     }
-
-    setSuccess(true);
-    setLoading(false);
+    setStatus("done");
   };
 
-  if (hasSession === false) {
+  if (status === "checking") {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          {t("checking")}
+        </div>
+      </div>
+    );
+  }
+
+  if (status === "expired") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md border-border bg-card">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-destructive/10">
-              <AlertTriangle className="h-6 w-6 text-destructive" />
+            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/10">
+              <MailX className="h-6 w-6 text-amber-400" />
             </div>
             <CardTitle className="text-xl text-foreground">
-              {t("title")}
+              {t("expiredTitle")}
             </CardTitle>
             <CardDescription className="text-muted-foreground">
-              {t("noSession")}
+              {t("expiredDesc")}
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-3">
             <Link href="/forgot-password">
-              <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
+              <Button className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90">
                 {t("requestNewLink")}
+              </Button>
+            </Link>
+            <Link href="/login">
+              <Button
+                variant="outline"
+                className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {t("backToSignIn")}
               </Button>
             </Link>
           </CardContent>
@@ -110,7 +126,7 @@ function ResetPasswordPageInner() {
     );
   }
 
-  if (success) {
+  if (status === "done") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md border-border bg-card">
@@ -127,10 +143,15 @@ function ResetPasswordPageInner() {
           </CardHeader>
           <CardContent>
             <Button
+              className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90"
               onClick={() => {
+                // Full-page navigation, like /login: the middleware
+                // gating /dashboard must see the session cookies on a
+                // fresh top-level request, which a soft router.push
+                // can race (issue #365).
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate full reload so the auth cookies reach the middleware
                 window.location.href = "/dashboard";
               }}
-              className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
             >
               {t("continueToDashboard")}
             </Button>
@@ -153,7 +174,7 @@ function ResetPasswordPageInner() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {error && (
               <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
                 {error}
@@ -167,37 +188,37 @@ function ResetPasswordPageInner() {
               <Input
                 id="password"
                 type="password"
+                autoComplete="new-password"
                 placeholder={t("passwordPlaceholder")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={6}
                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
 
             <div className="flex flex-col gap-2">
-              <Label htmlFor="confirm-password" className="text-muted-foreground">
+              <Label htmlFor="confirmPassword" className="text-muted-foreground">
                 {t("confirmPasswordLabel")}
               </Label>
               <Input
-                id="confirm-password"
+                id="confirmPassword"
                 type="password"
+                autoComplete="new-password"
                 placeholder={t("confirmPasswordPlaceholder")}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                minLength={6}
                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={saving}
               className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {loading ? t("saving") : t("submit")}
+              {saving ? t("saving") : t("submit")}
             </Button>
           </form>
         </CardContent>

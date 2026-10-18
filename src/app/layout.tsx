@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from 'next-intl';
-import { getLocale, getMessages } from 'next-intl/server';
+import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { Inter } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { ThemedToaster } from "@/components/themed-toaster";
-import { PwaRegister } from "@/components/pwa/pwa-register";
 import {
   DEFAULT_MODE,
   DEFAULT_THEME,
@@ -21,24 +20,25 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Metadata");
+  return {
+    ...metadata,
+    description: t("description"),
+  };
+}
+
+const metadata: Metadata = {
   title: {
-    default: "Flairtek WACRM",
-    template: "%s — Flairtek WACRM",
+    default: "wacrm",
+    template: "%s — wacrm",
   },
-  description: "Flairtek WACRM — WhatsApp CRM for your business.",
   robots: {
     index: false,
     follow: false,
   },
   icons: {
     icon: [{ url: "/icon" }],
-    apple: [{ url: "/icons/apple-touch-icon.png" }],
-  },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "FLWARCM",
   },
   formatDetection: {
     email: false,
@@ -50,7 +50,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#020617",
   colorScheme: "dark light",
-  viewportFit: "cover",
 };
 
 // Inline boot script — runs before React hydrates so the user's
@@ -120,7 +119,6 @@ export default async function RootLayout({
           <ThemeProvider>
             {children}
             <ThemedToaster />
-            <PwaRegister />
           </ThemeProvider>
         </NextIntlClientProvider>
       </body>

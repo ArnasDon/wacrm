@@ -1008,7 +1008,6 @@ async function processMessage(
   // the account has enabled it. Awaited inside `after()` (same reason as
   // the webhook dispatch below); `dispatchInboundToAiReply` owns its
   // eligibility gates + try/catch and never throws.
-<<<<<<< HEAD
   if (
     !contentConsumed &&
     !interactiveReplyId &&

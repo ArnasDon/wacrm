@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { LightningIcon as Zap, PlusIcon as Plus, DotsThreeVerticalIcon as MoreVertical, CopyIcon as Copy, PencilIcon as Pencil, TrashIcon as Trash2, FileTextIcon as FileText, ChatCircleIcon as MessageCircle, ClockIcon as Clock, UsersIcon as Users, PhoneCallIcon as PhoneCall, CircleNotchIcon as Loader2, PlayIcon } from "@phosphor-icons/react";
 import { IconTile, PageHeader, StatStrip, ViewTabs } from "@/components/page/parts"
+import { SelectCells, SelectHead, TABLE_CARD, useRowSelection, type RowSelection } from "@/components/page/table-bits"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 import { createClient } from "@/lib/supabase/client"
 import { useCan } from "@/hooks/use-can"
@@ -57,6 +59,11 @@ export default function AutomationsPage() {
   const [deleting, setDeleting] = useState(false)
   const [view, setView] = useState<"all" | "active" | "paused">("all")
   const tRelative = useTranslations("Automations.relative")
+  const sel = useRowSelection(
+    (automations ?? [])
+      .filter((a) => (view === "all" ? true : view === "active" ? a.is_active : !a.is_active))
+      .map((a) => a.id),
+  )
 
   async function load() {
     try {
@@ -231,20 +238,40 @@ export default function AutomationsPage() {
             { value: "paused", label: t("viewPaused"), count: automations.length - activeCount },
           ]}
         />
-        <ul className="space-y-3">
-          {shown.map((a) => (
-            <AutomationCard
-              key={a.id}
-              automation={a}
-              onToggle={(next) => toggleActive(a, next)}
-              onEdit={() => router.push(`/automations/${a.id}/edit`)}
-              onDuplicate={() => duplicate(a)}
-              onLogs={() => router.push(`/automations/${a.id}/logs`)}
-              onDelete={() => setPendingDelete(a)}
-              t={t}
-            />
-          ))}
-        </ul>
+        <div className={TABLE_CARD}>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <SelectHead sel={sel} />
+                  <TableHead className="text-muted-foreground">{t("colName")}</TableHead>
+                  <TableHead className="text-muted-foreground">{t("when")}</TableHead>
+                  <TableHead className="hidden text-right text-muted-foreground md:table-cell">{t("statRuns")}</TableHead>
+                  <TableHead className="hidden text-muted-foreground lg:table-cell">{t("statLastRun")}</TableHead>
+                  <TableHead className="text-muted-foreground">{t("colStatus")}</TableHead>
+                  <TableHead className="w-10" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((a, i) => (
+                  <AutomationRow
+                    key={a.id}
+                    index={i}
+                    sel={sel}
+                    automation={a}
+                    onToggle={(next) => toggleActive(a, next)}
+                    onEdit={() => router.push(`/automations/${a.id}/edit`)}
+                    onDuplicate={() => duplicate(a)}
+                    onLogs={() => router.push(`/automations/${a.id}/logs`)}
+                    onDelete={() => setPendingDelete(a)}
+                    t={t}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {shown.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t("viewEmpty")}</p>}
+        </div>
         </div>
       )}
 
@@ -279,8 +306,10 @@ export default function AutomationsPage() {
   )
 }
 
-function AutomationCard({
+function AutomationRow({
   automation,
+  index,
+  sel,
   onToggle,
   onEdit,
   onDuplicate,
@@ -289,6 +318,8 @@ function AutomationCard({
   t,
 }: {
   automation: Automation
+  index: number
+  sel: RowSelection
   onToggle: (next: boolean) => void
   onEdit: () => void
   onDuplicate: () => void
@@ -303,82 +334,63 @@ function AutomationCard({
     ? tTriggers(`${automation.trigger_type}.label`)
     : automation.trigger_type
   return (
-    <li className="overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
-      <div className="grid items-stretch gap-px bg-border md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]">
-        {/* When */}
-        <div className="flex items-center gap-3 bg-card px-4 py-3">
-          <IconTile icon={Zap} tone={automation.is_active ? "green" : "outline"} />
+    <TableRow data-state={sel.selected.has(automation.id) ? "selected" : undefined} className="cursor-pointer" onClick={onEdit}>
+      <SelectCells sel={sel} id={automation.id} index={index} label={automation.name} />
+      <TableCell>
+        <div className="flex items-center gap-3">
+          <IconTile icon={Zap} />
           <div className="min-w-0">
-            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t("when")}</p>
-            <span className={cn("mt-0.5 inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", meta.pillClass)}>
-              {triggerLabel}
-            </span>
+            <p className="truncate font-medium text-foreground">{automation.name}</p>
+            <p className="max-w-xs truncate text-xs text-muted-foreground">{automation.description || t("noDescription")}</p>
           </div>
         </div>
-
-        {/* Workflow */}
-        <button type="button" onClick={onEdit} className="min-w-0 bg-card px-4 py-3 text-left transition-colors hover:bg-muted/40">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-foreground">{automation.name}</span>
-            <span
-              className={cn(
-                "rounded-sm px-1.5 py-0.5 text-[11px] font-medium",
-                automation.is_active ? "bg-status-good/12 text-status-good" : "bg-muted text-muted-foreground",
-              )}
-            >
-              {automation.is_active ? t("on") : t("off")}
-            </span>
-          </div>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">
-            {automation.description || t("noDescription")}
-          </p>
-        </button>
-
-        {/* Runs + controls */}
-        <div className="flex items-center gap-4 bg-card px-4 py-3">
-          <div className="text-right text-xs">
-            <p className="font-medium text-foreground tabular-nums">
-              {automation.execution_count === 1
-                ? t("runs", { count: automation.execution_count })
-                : t("runsPlural", { count: automation.execution_count })}
-            </p>
-            <p className="text-muted-foreground">{t("lastRun", { time: formatRelative(automation.last_executed_at, tRelative) })}</p>
-          </div>
+      </TableCell>
+      <TableCell>
+        <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium", meta.pillClass)}>{triggerLabel}</span>
+      </TableCell>
+      <TableCell className="hidden text-right tabular-nums md:table-cell">{automation.execution_count.toLocaleString()}</TableCell>
+      <TableCell className="hidden text-muted-foreground lg:table-cell">{formatRelative(automation.last_executed_at, tRelative)}</TableCell>
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2">
           <Switch
             checked={automation.is_active}
             onCheckedChange={(v) => onToggle(!!v)}
             aria-label={automation.is_active ? t("deactivate") : t("activate")}
           />
-
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label={t("openMenu")}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted"
-            >
-              <MoreVertical className="h-4 w-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={onEdit}>
-                <Pencil className="h-4 w-4" />
-                {t("edit")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onDuplicate}>
-                <Copy className="h-4 w-4" />
-                {t("duplicate")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onLogs}>
-                <FileText className="h-4 w-4" />
-                {t("viewLogs")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                <Trash2 className="h-4 w-4" />
-                {t("delete")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <span className={cn("text-xs", automation.is_active ? "text-status-good" : "text-muted-foreground")}>
+            {automation.is_active ? t("on") : t("off")}
+          </span>
         </div>
-      </div>
-    </li>
+      </TableCell>
+      <TableCell onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={t("openMenu")}
+            className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <MoreVertical className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={onEdit}>
+              <Pencil />
+              {t("edit")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onDuplicate}>
+              <Copy />
+              {t("duplicate")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onLogs}>
+              <FileText />
+              {t("viewLogs")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2 />
+              {t("delete")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TableCell>
+    </TableRow>
   )
 }

@@ -1336,7 +1336,10 @@
       "when": "When",
       "on": "On",
       "off": "Off",
-      "noDescription": "No description"
+      "noDescription": "No description",
+      "colName": "Automation",
+      "colStatus": "Status",
+      "viewEmpty": "No automations in this view."
     },
     "edit": {
       "loading": "Loading...",
@@ -1546,7 +1549,17 @@
         },
         "when": "when {subject}",
         "noUrl": "no url"
-      }
+      },
+      "crumbAutomations": "Automations",
+      "statusOn": "On",
+      "statusOff": "Off",
+      "colWhen": "When",
+      "colWorkflow": "Workflow",
+      "colThen": "Then",
+      "nameLabel": "Name",
+      "descriptionLabel": "What it does",
+      "descriptionPlaceholder": "In one line, what this automation is for",
+      "summary": "When “{trigger}” happens, run {count, plural, =0 {no steps yet} =1 {1 step} other {# steps}}."
     }
   },
   "Flows": {

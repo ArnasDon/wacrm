@@ -10,7 +10,7 @@ import {
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
-import { ArrowLeftIcon as ArrowLeft, CaretDownIcon as ChevronDown, PlusIcon as Plus, TrashIcon as Trash2, DotsSixVerticalIcon as GripVertical, ChatIcon as MessageSquare, FileTextIcon as FileText, TagIcon as Tag, TagIcon, UserCheckIcon as UserCheck, PencilLineIcon as PencilLine, BriefcaseIcon as Briefcase, HourglassIcon as Hourglass, GitBranchIcon as GitBranch, WebhooksLogoIcon as Webhook, ProhibitIcon as CircleSlash, LightningIcon as Zap, CircleNotchIcon as Loader2, ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CursorClickIcon as MousePointerClick, ListIcon as List } from "@phosphor-icons/react";
+import { ArrowLeftIcon as ArrowLeft, CaretDownIcon as ChevronDown, PlusIcon as Plus, TrashIcon as Trash2, DotsSixVerticalIcon as GripVertical, ChatIcon as MessageSquare, FileTextIcon as FileText, TagIcon as Tag, TagIcon, UserCheckIcon as UserCheck, PencilLineIcon as PencilLine, BriefcaseIcon as Briefcase, HourglassIcon as Hourglass, GitBranchIcon as GitBranch, WebhooksLogoIcon as Webhook, ProhibitIcon as CircleSlash, LightningIcon as Zap, CircleNotchIcon as Loader2, ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CursorClickIcon as MousePointerClick, ListIcon as List, CaretDownIcon } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -716,71 +716,125 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
     }
   }
 
+  const stepCount = countSteps(state.steps)
+
   return (
-    <div className="fixed inset-0 flex flex-col bg-background">
-      {/* Top bar. At sub-sm widths the "Active" label is hidden and the
-          switch moves to the right of the save button, so the name input
-          gets maximum width. */}
-      <header className="flex flex-shrink-0 items-center gap-2 border-b border-border bg-card/80 px-3 py-3 sm:gap-3 sm:px-4">
-        <button
-          type="button"
-          onClick={() => router.push("/automations")}
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label={t("backToAutomations")}
+    <div className="fixed inset-0 z-40 flex flex-col bg-background">
+      {/* Top bar: close, breadcrumb, save. */}
+      <header className="flex flex-shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2.5 sm:gap-3 sm:px-4">
+        <Button variant="ghost" size="icon" onClick={() => router.push("/automations")} aria-label={t("backToAutomations")}>
+          <ArrowLeft />
+        </Button>
+        <nav className="flex min-w-0 items-center gap-2 text-sm">
+          <Zap className="size-4 shrink-0 text-muted-foreground" />
+          <span className="hidden text-muted-foreground sm:inline">{t("crumbAutomations")}</span>
+          <span className="hidden text-muted-foreground sm:inline">/</span>
+          <span className="truncate font-medium text-foreground">{state.name || t("untitled")}</span>
+        </nav>
+        <span
+          className={cn(
+            "ml-1 rounded-md px-1.5 py-0.5 text-xs font-medium",
+            state.is_active ? "bg-status-good/12 text-status-good" : "bg-muted text-muted-foreground",
+          )}
         >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <input
-          value={state.name}
-          onChange={(e) => patchTop("name", e.target.value)}
-          placeholder={t("untitled")}
-          className="min-w-0 flex-1 rounded-md bg-transparent px-2 py-1 text-sm font-semibold text-foreground placeholder:text-muted-foreground focus:bg-muted focus:outline-none sm:text-base"
-        />
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="hidden sm:inline">{t("active")}</span>
-          <Switch
-            checked={state.is_active}
-            onCheckedChange={(v) => patchTop("is_active", !!v)}
-            aria-label={t("activeAria")}
-          />
-        </div>
-        <Button
-          onClick={save}
-          disabled={saving}
-          className="bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {state.is_active ? t("statusOn") : t("statusOff")}
+        </span>
+        <Button onClick={save} disabled={saving} className="ml-auto">
+          {saving ? <Loader2 className="animate-spin" /> : null}
           {isEditing ? t("save") : t("saveDraft")}
         </Button>
       </header>
 
-      {/* Canvas */}
       <div className="relative flex-1 overflow-y-auto">
-        <div className="absolute inset-0 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px] pointer-events-none" />
-        <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10">
-          <ResourcesProvider>
-            <TriggerCard
-              type={state.trigger_type}
-              config={state.trigger_config}
-              onTypeChange={(tVal) => patchTop("trigger_type", tVal)}
-              onConfigChange={(c) => patchTop("trigger_config", c)}
-              t={t}
-            />
-            <StepList
-              steps={state.steps}
-              basePath={[]}
-              scope={{ kind: "root" }}
-              expandedId={expandedId}
-              setExpandedId={setExpandedId}
-              updateStep={updateStep}
-              addStepAt={addStepAt}
-              deleteStepAt={deleteStepAt}
-              moveStepAt={moveStepAt}
-            />
-          </ResourcesProvider>
-        </div>
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px]" />
+        <ResourcesProvider>
+          <div className="relative mx-auto grid max-w-6xl items-start gap-6 px-4 py-8 lg:grid-cols-[22rem_minmax(0,1fr)]">
+            {/* Left: When + Workflow */}
+            <div className="space-y-4">
+              <section className="rounded-xl bg-card ring-1 ring-foreground/10">
+                <h2 className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-medium">
+                  <CaretDownIcon className="size-3.5 text-muted-foreground" />
+                  {t("colWhen")}
+                </h2>
+                <div className="p-3">
+                  <TriggerCard
+                    type={state.trigger_type}
+                    config={state.trigger_config}
+                    onTypeChange={(tVal) => patchTop("trigger_type", tVal)}
+                    onConfigChange={(c) => patchTop("trigger_config", c)}
+                    t={t}
+                  />
+                </div>
+              </section>
+
+              <section className="rounded-xl bg-card ring-1 ring-foreground/10">
+                <h2 className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-medium">
+                  <CaretDownIcon className="size-3.5 text-muted-foreground" />
+                  {t("colWorkflow")}
+                  <span className="ml-auto flex items-center gap-2 text-xs font-normal text-muted-foreground">
+                    {t("active")}
+                    <Switch checked={state.is_active} onCheckedChange={(v) => patchTop("is_active", !!v)} aria-label={t("activeAria")} />
+                  </span>
+                </h2>
+                <div className="space-y-3 p-4">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor="automation-name">
+                      {t("nameLabel")}
+                    </label>
+                    <Input id="automation-name" value={state.name} onChange={(e) => patchTop("name", e.target.value)} placeholder={t("untitled")} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted-foreground" htmlFor="automation-desc">
+                      {t("descriptionLabel")}
+                    </label>
+                    <Textarea
+                      id="automation-desc"
+                      rows={3}
+                      value={state.description}
+                      onChange={(e) => patchTop("description", e.target.value)}
+                      placeholder={t("descriptionPlaceholder")}
+                    />
+                  </div>
+                  <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                    {t("summary", { trigger: t(`triggers.${state.trigger_type}.label`), count: stepCount })}
+                  </p>
+                </div>
+              </section>
+            </div>
+
+            {/* Right: Then */}
+            <section className="min-w-0 rounded-xl bg-card/70 ring-1 ring-foreground/10">
+              <h2 className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-medium">
+                <CaretDownIcon className="size-3.5 text-muted-foreground" />
+                {t("colThen")}
+                <span className="rounded-md bg-muted px-1.5 text-xs font-normal tabular-nums text-muted-foreground">{stepCount}</span>
+              </h2>
+              <div className="flex flex-col items-center px-4 py-6">
+                <StepList
+                  steps={state.steps}
+                  basePath={[]}
+                  scope={{ kind: "root" }}
+                  expandedId={expandedId}
+                  setExpandedId={setExpandedId}
+                  updateStep={updateStep}
+                  addStepAt={addStepAt}
+                  deleteStepAt={deleteStepAt}
+                  moveStepAt={moveStepAt}
+                />
+              </div>
+            </section>
+          </div>
+        </ResourcesProvider>
       </div>
     </div>
+  )
+}
+
+/** Steps including those nested in condition branches. */
+function countSteps(steps: BuilderStep[]): number {
+  return steps.reduce(
+    (n, st) => n + 1 + (st.branches ? countSteps(st.branches.yes) + countSteps(st.branches.no) : 0),
+    0,
   )
 }
 
@@ -801,22 +855,20 @@ function TriggerCard({
   onConfigChange: (c: Record<string, unknown>) => void
   t: ReturnType<typeof useTranslations>
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   return (
-    // Card width: full on mobile, fixed 320px on sm+. The canvas wrapper
-    // (max-w-2xl + px-4) keeps this tidy on tablet/desktop.
-    <div className="z-10 w-full max-w-[320px] sm:w-80">
-      <div className="rounded-lg border border-border border-l-4 border-l-blue-500 bg-card shadow-lg">
+    <div className="z-10 w-full">
+      <div className="rounded-lg bg-card ring-1 ring-border">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           className="flex w-full items-center gap-3 px-4 py-3 text-left"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-blue-500/10 text-blue-400">
-            <Zap className="h-4 w-4" />
+          <div className="flex size-8 items-center justify-center rounded-lg bg-sky-600 text-white">
+            <Zap className="size-4" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] uppercase tracking-wide text-blue-300">{t("trigger")}</div>
+            <div className="text-[11px] tracking-wide text-muted-foreground uppercase">{t("trigger")}</div>
             <div className="truncate text-sm font-medium text-foreground">
               {t(`triggers.${type}.label`)}
             </div>

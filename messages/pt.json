@@ -1336,7 +1336,10 @@
       "when": "Quando",
       "on": "Ativa",
       "off": "Pausada",
-      "noDescription": "Sem descrição"
+      "noDescription": "Sem descrição",
+      "colName": "Automação",
+      "colStatus": "Status",
+      "viewEmpty": "Nenhuma automação nesta visão."
     },
     "edit": {
       "loading": "Carregando...",
@@ -1546,7 +1549,17 @@
         },
         "when": "quando {subject}",
         "noUrl": "sem URL"
-      }
+      },
+      "crumbAutomations": "Automações",
+      "statusOn": "Ativa",
+      "statusOff": "Pausada",
+      "colWhen": "Quando",
+      "colWorkflow": "Fluxo",
+      "colThen": "Então",
+      "nameLabel": "Nome",
+      "descriptionLabel": "O que faz",
+      "descriptionPlaceholder": "Em uma linha, para que serve",
+      "summary": "Quando “{trigger}” acontecer, executar {count, plural, =0 {nenhuma etapa ainda} =1 {1 etapa} other {# etapas}}."
     }
   },
   "Flows": {

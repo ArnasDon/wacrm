@@ -1336,7 +1336,10 @@
       "when": "조건",
       "on": "켜짐",
       "off": "꺼짐",
-      "noDescription": "설명 없음"
+      "noDescription": "설명 없음",
+      "colName": "자동화",
+      "colStatus": "상태",
+      "viewEmpty": "이 보기에 자동화가 없습니다."
     },
     "edit": {
       "loading": "불러오는 중...",
@@ -1546,7 +1549,17 @@
         },
         "when": "{subject} 조건",
         "noUrl": "URL 없음"
-      }
+      },
+      "crumbAutomations": "자동화",
+      "statusOn": "켜짐",
+      "statusOff": "꺼짐",
+      "colWhen": "조건",
+      "colWorkflow": "워크플로",
+      "colThen": "실행",
+      "nameLabel": "이름",
+      "descriptionLabel": "설명",
+      "descriptionPlaceholder": "이 자동화의 목적을 한 줄로",
+      "summary": "“{trigger}” 발생 시 {count}단계 실행."
     }
   },
   "Flows": {

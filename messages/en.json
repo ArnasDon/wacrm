@@ -1206,7 +1206,21 @@
         "subtitle": "Select an approved message template for your broadcast.",
         "noTemplates": "No templates available.",
         "createFirst": "Create a template in Settings first.",
-        "errorLoad": "Failed to load templates"
+        "errorLoad": "Failed to load templates",
+        "blank": "Blank {n}",
+        "blanks": "{count, plural, =1 {1 blank to fill} other {# blanks to fill}}",
+        "buttons": "{count, plural, =1 {1 button} other {# buttons}}",
+        "plainText": "Text only",
+        "header": {
+          "image": "Image",
+          "video": "Video",
+          "document": "Document"
+        },
+        "category": {
+          "Marketing": "Marketing",
+          "Utility": "Utility",
+          "Authentication": "Login code"
+        }
       },
       "selectAudience": {
         "title": "Select Audience",

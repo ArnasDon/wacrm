@@ -1206,7 +1206,21 @@
         "subtitle": "브로드캐스트에 사용할 승인된 메시지 템플릿을 선택하세요.",
         "noTemplates": "사용 가능한 템플릿이 없습니다.",
         "createFirst": "먼저 설정에서 템플릿을 만드세요.",
-        "errorLoad": "템플릿을 불러오지 못했습니다"
+        "errorLoad": "템플릿을 불러오지 못했습니다",
+        "blank": "빈칸 {n}",
+        "blanks": "채울 빈칸 {count}개",
+        "buttons": "버튼 {count}개",
+        "plainText": "텍스트만",
+        "header": {
+          "image": "이미지",
+          "video": "동영상",
+          "document": "문서"
+        },
+        "category": {
+          "Marketing": "마케팅",
+          "Utility": "유틸리티",
+          "Authentication": "인증 코드"
+        }
       },
       "selectAudience": {
         "title": "대상 선택",

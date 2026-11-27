@@ -4,14 +4,11 @@ import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
-import { CircleNotchIcon as Loader2, FileTextIcon as FileText, ArrowRightIcon as ArrowRight } from "@phosphor-icons/react";
-import { useTranslations } from 'next-intl';
-
-const categoryColors: Record<string, string> = {
-  Marketing: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-  Utility: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-  Authentication: 'bg-orange-500/10 text-orange-400 border-orange-500/20',
-};
+import { CircleNotchIcon as Loader2, FileTextIcon as FileText, ArrowRightIcon as ArrowRight, ChatTextIcon, ImageIcon, VideoIcon, CheckIcon, PencilSimpleIcon, CursorClickIcon } from "@phosphor-icons/react";
+import { useLocale, useTranslations } from 'next-intl';
+import { Chip, IconTile, type Tone } from '@/components/ef';
+import { cn } from '@/lib/utils';
+import { humanizeTemplateName, splitTemplateBody, templateLanguageLabel } from '@/lib/templates/display';
 
 interface Step1Props {
   /** One-page composer: hide this step's own title and Back/Next footer. */
@@ -85,39 +82,15 @@ export function Step1ChooseTemplate({ embedded, selectedTemplate, onSelect, onNe
           <p className="mt-1 text-xs text-muted-foreground">{t('chooseTemplate.createFirst')}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {templates.map((template) => {
-            const isSelected = selectedTemplate?.id === template.id;
-            const catColor = categoryColors[template.category] ?? categoryColors.Utility;
-
-            return (
-              <button
-                key={template.id}
-                onClick={() => onSelect(template)}
-                className={`flex flex-col gap-2 rounded-lg border p-3.5 text-left transition-all ${
-                  isSelected
-                    ? 'border-foreground/70 bg-card ring-2 ring-foreground/10'
-                    : 'border-border bg-card hover:border-foreground/25'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="min-w-0 truncate text-sm font-medium text-foreground" title={template.name}>{template.name}</h3>
-                  <span
-                    className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${catColor}`}
-                  >
-                    {template.category}
-                  </span>
-                </div>
-                <p className="line-clamp-3 text-xs text-muted-foreground">{template.body_text}</p>
-                <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                  <span>{template.language ?? 'en_US'}</span>
-                  {/* Status is omitted on purpose — every template
-                      shown here is already filtered to APPROVED,
-                      so the chip carried no information. */}
-                </div>
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+          {templates.map((template) => (
+            <TemplateCard
+              key={template.id}
+              template={template}
+              selected={selectedTemplate?.id === template.id}
+              onSelect={() => onSelect(template)}
+            />
+          ))}
         </div>
       )}
 
@@ -137,5 +110,78 @@ export function Step1ChooseTemplate({ embedded, selectedTemplate, onSelect, onNe
       </div>
       )}
     </div>
+  );
+}
+
+const HEADER_ICON = { text: ChatTextIcon, image: ImageIcon, video: VideoIcon, document: FileText } as const;
+const CATEGORY_TONE: Record<MessageTemplate['category'], Tone> = { Marketing: 'orange', Utility: 'blue', Authentication: 'neutral' };
+
+/**
+ * A template as a person sees it: a readable name, the language in words,
+ * the message as a WhatsApp bubble with its blanks marked, and what it
+ * carries (image, buttons, footer). Selected = ink ring + check.
+ */
+function TemplateCard({ template, selected, onSelect }: { template: MessageTemplate; selected: boolean; onSelect: () => void }) {
+  const t = useTranslations('Broadcasts.wizard.chooseTemplate');
+  const locale = useLocale();
+  const Head = HEADER_ICON[template.header_type ?? 'text'] ?? ChatTextIcon;
+  const blanks = splitTemplateBody(template.body_text).filter((p) => p.kind === 'blank').length;
+  const buttons = template.buttons?.length ?? 0;
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        'relative flex flex-col gap-3 rounded-lg bg-card p-3 text-left ring-1 transition-shadow',
+        selected ? 'ring-2 ring-foreground' : 'ring-line hover:shadow-md',
+      )}
+    >
+      <div className="flex items-start gap-3 pr-7">
+        <IconTile icon={Head} size="sm" />
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-medium text-foreground" title={template.name}>
+            {humanizeTemplateName(template.name)}
+          </p>
+          <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
+            <Chip tone={CATEGORY_TONE[template.category] ?? 'neutral'}>{t(`category.${template.category}`)}</Chip>
+            {templateLanguageLabel(template.language ?? 'en_US', locale)}
+          </p>
+        </div>
+      </div>
+      {selected && (
+        <span className="absolute top-3 right-3 flex size-5 items-center justify-center rounded-full bg-foreground text-background">
+          <CheckIcon className="size-3" />
+        </span>
+      )}
+
+      {/* The message as it lands in WhatsApp */}
+      <div className="rounded-md bg-[#efeae2] p-2.5 dark:bg-muted">
+        <div className="rounded-md rounded-tl-none bg-card px-3 py-2 text-sm leading-relaxed text-foreground shadow-sm">
+          <p className="line-clamp-3">
+            {splitTemplateBody(template.body_text).map((part, i) =>
+              part.kind === 'text' ? (
+                <span key={i}>{part.text}</span>
+              ) : (
+                <span key={i} className="mx-0.5 rounded bg-accent-blue-soft px-1 py-px text-xs font-medium text-accent-blue">
+                  {t('blank', { n: part.key })}
+                </span>
+              ),
+            )}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {template.header_type && template.header_type !== 'text' && (
+          <span className="inline-flex items-center gap-1"><Head className="size-3.5" />{t(`header.${template.header_type}`)}</span>
+        )}
+        {blanks > 0 && <span className="inline-flex items-center gap-1"><PencilSimpleIcon className="size-3.5" />{t('blanks', { count: blanks })}</span>}
+        {buttons > 0 && <span className="inline-flex items-center gap-1"><CursorClickIcon className="size-3.5" />{t('buttons', { count: buttons })}</span>}
+        {blanks === 0 && buttons === 0 && (!template.header_type || template.header_type === 'text') && (
+          <span className="inline-flex items-center gap-1"><ChatTextIcon className="size-3.5" />{t('plainText')}</span>
+        )}
+      </div>
+    </button>
   );
 }

@@ -1206,7 +1206,21 @@
         "subtitle": "Selecione um modelo de mensagem aprovado para o seu disparo.",
         "noTemplates": "Nenhum modelo disponível.",
         "createFirst": "Crie um modelo em Configurações primeiro.",
-        "errorLoad": "Falha ao carregar os modelos"
+        "errorLoad": "Falha ao carregar os modelos",
+        "blank": "Campo {n}",
+        "blanks": "{count, plural, =1 {1 campo para preencher} other {# campos para preencher}}",
+        "buttons": "{count, plural, =1 {1 botão} other {# botões}}",
+        "plainText": "Só texto",
+        "header": {
+          "image": "Imagem",
+          "video": "Vídeo",
+          "document": "Documento"
+        },
+        "category": {
+          "Marketing": "Marketing",
+          "Utility": "Serviço",
+          "Authentication": "Código de acesso"
+        }
       },
       "selectAudience": {
         "title": "Selecionar público",

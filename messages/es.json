@@ -1206,7 +1206,21 @@
         "subtitle": "Selecciona una plantilla de mensaje aprobada para tu difusión.",
         "noTemplates": "No hay plantillas disponibles.",
         "createFirst": "Primero crea una plantilla en Configuración.",
-        "errorLoad": "Error al cargar las plantillas"
+        "errorLoad": "Error al cargar las plantillas",
+        "blank": "Campo {n}",
+        "blanks": "{count, plural, =1 {1 campo por rellenar} other {# campos por rellenar}}",
+        "buttons": "{count, plural, =1 {1 botón} other {# botones}}",
+        "plainText": "Solo texto",
+        "header": {
+          "image": "Imagen",
+          "video": "Video",
+          "document": "Documento"
+        },
+        "category": {
+          "Marketing": "Marketing",
+          "Utility": "Servicio",
+          "Authentication": "Código de acceso"
+        }
       },
       "selectAudience": {
         "title": "Seleccionar audiencia",

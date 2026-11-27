@@ -329,7 +329,7 @@ export default function FlowsPage() {
                                 <span
                                   key={st.key}
                                   className={cn(
-                                    "rounded-[4px] px-2 py-1 text-xs font-medium text-foreground/80",
+                                    "rounded-[4px] px-2 py-1 text-xs font-medium text-zinc-900",
                                     ph === "finish" ? "rounded-md bg-violet-300/90" : STICKY[ph],
                                   )}
                                 >
@@ -476,7 +476,7 @@ function MiniMap({ steps, title, phaseLabel }: { steps: { type: string; key: str
   const finish = steps.find((st) => PHASE_OF[st.type] === "finish");
   return (
     <div className="h-60 overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1.2px,transparent_1.2px)] px-5 pt-4 [background-size:12px_12px]">
-      <p className="truncate text-xs font-medium text-foreground/80">{title}</p>
+      <p className="truncate text-xs font-medium text-zinc-900">{title}</p>
       {steps.length === 0 ? (
         <p className="mt-16 text-center text-xs text-muted-foreground">—</p>
       ) : (
@@ -486,7 +486,7 @@ function MiniMap({ steps, title, phaseLabel }: { steps: { type: string; key: str
               <p className="mb-1 text-[9px] text-muted-foreground">{phaseLabel(g.ph)}</p>
               <div className="grid grid-cols-2 gap-1 rounded-md bg-card/80 p-1.5 ring-1 ring-line">
                 {g.items.map((st) => (
-                  <span key={st.key} className={cn("h-11 rounded-[3px] p-1 text-[8.5px] leading-tight text-foreground/80", STICKY[g.ph])}>
+                  <span key={st.key} className={cn("h-11 rounded-[3px] p-1 text-[8.5px] leading-tight text-zinc-900", STICKY[g.ph])}>
                     {prettyKey(st.key)}
                   </span>
                 ))}
@@ -496,7 +496,7 @@ function MiniMap({ steps, title, phaseLabel }: { steps: { type: string; key: str
           {finish && (
             <div className="flex shrink-0 items-center gap-1 self-center pt-3">
               <span className="h-px w-3 bg-muted-foreground/50" />
-              <span className="rounded-lg bg-violet-300/90 px-2.5 py-2 text-[9px] font-medium text-foreground/80">{prettyKey(finish.key)}</span>
+              <span className="rounded-lg bg-violet-300/90 px-2.5 py-2 text-[9px] font-medium text-zinc-900">{prettyKey(finish.key)}</span>
             </div>
           )}
         </div>

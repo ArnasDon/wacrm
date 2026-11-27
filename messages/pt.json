@@ -338,6 +338,66 @@
         "hoursOnly": "{value} h",
         "days": "{value} d {remainder} h",
         "daysOnly": "{value} d"
+      },
+      "today": {
+        "waitingOnYou": "Esperando por você",
+        "oldest": "Mais antiga {wait}",
+        "allAnswered": "Todos têm resposta",
+        "overTarget": "{count} acima da meta",
+        "vsPrevious": "vs período anterior",
+        "noCompare": "Sem dados anteriores",
+        "noReplies": "Ainda sem respostas",
+        "targetLabel": "Meta {target}",
+        "readOf": "{read} de {delivered} lidas",
+        "priorityTitle": "Respostas prioritárias",
+        "colCustomer": "Cliente",
+        "colWaiting": "Esperando",
+        "colWindow": "Janela de resposta grátis",
+        "since": "Desde {time}",
+        "windowClosed": "Janela fechada",
+        "windowLeft": "Faltam {time}",
+        "reply": "Responder",
+        "sendTemplate": "Enviar modelo",
+        "attentionTitle": "Precisa de atenção",
+        "attentionEmpty": "Nada precisa de você",
+        "attentionEmptyHint": "Envios com falha, janelas fechando e fluxos com erro aparecem aqui.",
+        "attention": {
+          "failed": {
+            "title": "{count, plural, =1 {1 mensagem falhou} other {# mensagens falharam}}",
+            "body": "O WhatsApp não as entregou nas últimas 24 horas.",
+            "action": "Ver motivo"
+          },
+          "flow": {
+            "title": "O fluxo “{name}” falhou {count, plural, =1 {uma vez} other {# vezes}}",
+            "body": "Clientes neste fluxo pararam de receber respostas.",
+            "action": "Abrir fluxo"
+          },
+          "closing": {
+            "title": "{count, plural, =1 {1 janela fecha} other {# janelas fecham}} em 2 horas",
+            "body": "Depois disso, só um modelo pago pode ser enviado.",
+            "action": "Responder agora"
+          },
+          "automations": {
+            "title": "{count, plural, =1 {1 execução falhou} other {# execuções falharam}}",
+            "body": "Veja o registro para saber qual etapa falhou.",
+            "action": "Abrir automações"
+          },
+          "unassigned": {
+            "title": "{count, plural, =1 {1 conversa sem dono} other {# conversas sem dono}}",
+            "body": "Atribua cada uma para ninguém esperar.",
+            "action": "Atribuir"
+          },
+          "templates": {
+            "title": "{count, plural, =1 {1 modelo rejeitado} other {# modelos rejeitados}}",
+            "body": "A Meta recusou. Edite e envie de novo.",
+            "action": "Corrigir modelo"
+          }
+        },
+        "hourlyTitle": "Mensagens por hora",
+        "hourlyPeak": "Clientes escrevem mais por volta das {hour}",
+        "hourlyNone": "Sem mensagens neste período",
+        "hourlyAvg": "Média recebida",
+        "hourlyNow": "Esta hora"
       }
     }
   },

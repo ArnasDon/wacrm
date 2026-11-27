@@ -338,6 +338,66 @@
         "hoursOnly": "{value} h",
         "days": "{value} d {remainder} h",
         "daysOnly": "{value} d"
+      },
+      "today": {
+        "waitingOnYou": "Esperando tu respuesta",
+        "oldest": "La más antigua {wait}",
+        "allAnswered": "Todos tienen respuesta",
+        "overTarget": "{count} fuera de objetivo",
+        "vsPrevious": "vs periodo anterior",
+        "noCompare": "Sin datos previos",
+        "noReplies": "Aún sin respuestas",
+        "targetLabel": "Objetivo {target}",
+        "readOf": "{read} de {delivered} leídos",
+        "priorityTitle": "Respuestas prioritarias",
+        "colCustomer": "Cliente",
+        "colWaiting": "Esperando",
+        "colWindow": "Ventana de respuesta gratis",
+        "since": "Desde {time}",
+        "windowClosed": "Ventana cerrada",
+        "windowLeft": "Quedan {time}",
+        "reply": "Responder",
+        "sendTemplate": "Enviar plantilla",
+        "attentionTitle": "Requiere atención",
+        "attentionEmpty": "Nada te necesita",
+        "attentionEmptyHint": "Aquí aparecen envíos fallidos, ventanas por cerrar y flujos rotos.",
+        "attention": {
+          "failed": {
+            "title": "{count, plural, =1 {1 mensaje falló} other {# mensajes fallaron}}",
+            "body": "WhatsApp no los entregó en las últimas 24 horas.",
+            "action": "Ver por qué"
+          },
+          "flow": {
+            "title": "El flujo “{name}” falló {count, plural, =1 {una vez} other {# veces}}",
+            "body": "Los clientes de este flujo dejaron de recibir respuestas.",
+            "action": "Abrir flujo"
+          },
+          "closing": {
+            "title": "{count, plural, =1 {1 ventana se cierra} other {# ventanas se cierran}} en 2 horas",
+            "body": "Después solo puedes enviar una plantilla de pago.",
+            "action": "Responder ahora"
+          },
+          "automations": {
+            "title": "{count, plural, =1 {1 ejecución falló} other {# ejecuciones fallaron}}",
+            "body": "Revisa el registro para ver qué paso falló.",
+            "action": "Abrir automatizaciones"
+          },
+          "unassigned": {
+            "title": "{count, plural, =1 {1 chat sin responsable} other {# chats sin responsable}}",
+            "body": "Asigna cada uno para que nadie espere.",
+            "action": "Asignar"
+          },
+          "templates": {
+            "title": "{count, plural, =1 {1 plantilla rechazada} other {# plantillas rechazadas}}",
+            "body": "Meta la rechazó. Edítala y envíala de nuevo.",
+            "action": "Corregir plantilla"
+          }
+        },
+        "hourlyTitle": "Mensajes por hora",
+        "hourlyPeak": "Los clientes escriben más hacia las {hour}",
+        "hourlyNone": "Sin mensajes en este periodo",
+        "hourlyAvg": "Promedio entrante",
+        "hourlyNow": "Esta hora"
       }
     }
   },

@@ -338,6 +338,66 @@
         "hoursOnly": "{value} h",
         "days": "{value} d {remainder} h",
         "daysOnly": "{value} d"
+      },
+      "today": {
+        "waitingOnYou": "Waiting on you",
+        "oldest": "Oldest {wait}",
+        "allAnswered": "Everyone has a reply",
+        "overTarget": "{count} over target",
+        "vsPrevious": "vs previous period",
+        "noCompare": "No earlier data",
+        "noReplies": "No replies yet",
+        "targetLabel": "Target {target}",
+        "readOf": "{read} of {delivered} read",
+        "priorityTitle": "Priority replies",
+        "colCustomer": "Customer",
+        "colWaiting": "Waiting",
+        "colWindow": "Free reply window",
+        "since": "Since {time}",
+        "windowClosed": "Window closed",
+        "windowLeft": "{time} left",
+        "reply": "Reply",
+        "sendTemplate": "Send template",
+        "attentionTitle": "Needs attention",
+        "attentionEmpty": "Nothing needs you",
+        "attentionEmptyHint": "Failed sends, closing windows and broken flows show up here.",
+        "attention": {
+          "failed": {
+            "title": "{count, plural, =1 {1 message failed} other {# messages failed}}",
+            "body": "WhatsApp did not deliver these in the last 24 hours.",
+            "action": "See why"
+          },
+          "flow": {
+            "title": "Flow “{name}” failed {count, plural, =1 {once} other {# times}}",
+            "body": "Customers in this flow stopped getting replies.",
+            "action": "Open flow"
+          },
+          "closing": {
+            "title": "{count, plural, =1 {1 reply window closes} other {# reply windows close}} within 2 hours",
+            "body": "After that you can only send a paid template.",
+            "action": "Reply now"
+          },
+          "automations": {
+            "title": "{count, plural, =1 {1 automation run failed} other {# automation runs failed}}",
+            "body": "Check the run log to see which step broke.",
+            "action": "Open automations"
+          },
+          "unassigned": {
+            "title": "{count, plural, =1 {1 chat has no owner} other {# chats have no owner}}",
+            "body": "Give each one an owner so nobody waits.",
+            "action": "Assign"
+          },
+          "templates": {
+            "title": "{count, plural, =1 {1 template was rejected} other {# templates were rejected}}",
+            "body": "Meta said no. Edit and send it again.",
+            "action": "Fix template"
+          }
+        },
+        "hourlyTitle": "Messages by hour",
+        "hourlyPeak": "Customers write most around {hour}",
+        "hourlyNone": "No messages in this period",
+        "hourlyAvg": "Average incoming",
+        "hourlyNow": "This hour"
       }
     }
   },

@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 
@@ -18,18 +18,15 @@ import {
   type DashboardOverview,
   type OverviewRange,
 } from '@/lib/dashboard/overview'
-import { derivePresence } from '@/lib/presence'
 
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
-import { AttentionRow } from '@/components/dashboard/attention-row'
 import { CampaignsCard } from '@/components/dashboard/campaigns-card'
-import { KpiRow } from '@/components/dashboard/kpi-row'
 import { MessageVolumeCard } from '@/components/dashboard/message-volume-card'
 import { OverviewHeader } from '@/components/dashboard/overview-header'
 import { PipelineCard } from '@/components/dashboard/pipeline-card'
-import { ReplyQueueCard } from '@/components/dashboard/reply-queue-card'
 import { SetupChecklist } from '@/components/dashboard/setup-checklist'
 import { TeamCard } from '@/components/dashboard/team-card'
+import { HourlyDots, NeedsAttention, PriorityQueue, TodayStats } from '@/components/dashboard/today'
 
 const POLL_MS = 60_000
 const REALTIME_DEBOUNCE_MS = 2_000
@@ -122,13 +119,6 @@ function DashboardPageInner() {
 
   const data = overview?.days === range ? overview : null
 
-  const onlineCount = useMemo(
-    () =>
-      (overview?.replies.team ?? []).filter(
-        (m) => derivePresence(m.presence ?? undefined, m.lastSeenAt, now) === 'online',
-      ).length,
-    [overview, now],
-  )
 
   if (failed && !data) {
     return (
@@ -155,20 +145,25 @@ function DashboardPageInner() {
         <SetupChecklist setup={data.setup} />
       ) : (
         <>
-          <AttentionRow data={data} now={now} onlineCount={onlineCount} />
-          <KpiRow data={data} currency={defaultCurrency} />
+          {/* Today: what needs you now first, trends after. */}
+          <TodayStats data={data} now={now} />
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-            <MessageVolumeCard data={data} />
-            <ReplyQueueCard data={data} now={now} />
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+            <PriorityQueue data={data} now={now} />
+            <div className="flex flex-col gap-4">
+              <NeedsAttention data={data} />
+              <HourlyDots data={data} now={now} />
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-            <PipelineCard data={data} currency={defaultCurrency} />
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+            <MessageVolumeCard data={data} />
+            <CampaignsCard data={data} />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <TeamCard data={data} now={now} />
-            <div className="lg:col-span-2 2xl:col-span-1">
-              <CampaignsCard data={data} />
-            </div>
+            <PipelineCard data={data} currency={defaultCurrency} />
           </div>
 
           <ActivityFeed items={activity} loading={activityLoading} />

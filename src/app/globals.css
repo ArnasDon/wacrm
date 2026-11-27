@@ -293,6 +293,10 @@ html[data-theme="efchat"][data-mode="light"] {
   --sidebar-accent-foreground: oklch(0.228 0.013 107.4);
   --sidebar-border: oklch(0.93 0.007 106.5);
   --sidebar-ring: oklch(0.737 0.021 106.9);
+  /* Refs (docs/design-refs/v2): white cards on a warm grey canvas, so
+     blocks separate. Overrides the preset's white page background. */
+  --background: oklch(0.962 0.004 95);
+  --sidebar: oklch(0.962 0.004 95);
   /* app extras derived from the preset */
   --primary-hover: color-mix(in oklch, var(--primary) 88%, black);
   --primary-soft: oklch(0.841 0.238 128.85 / 0.12);

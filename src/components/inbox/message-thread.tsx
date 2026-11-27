@@ -1139,7 +1139,7 @@ export function MessageThread({
                 </DropdownMenuItem>
               )}
               {onToggleContactPanel && (
-                <DropdownMenuItem onClick={onToggleContactPanel} className="hidden lg:flex">
+                <DropdownMenuItem onClick={onToggleContactPanel} className="hidden xl:flex">
                   {contactPanelOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
                   {contactPanelOpen ? t("hideContactPanel") : t("showContactPanel")}
                 </DropdownMenuItem>

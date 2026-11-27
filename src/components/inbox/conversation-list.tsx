@@ -246,7 +246,7 @@ export function ConversationList({
   return (
     <div className="flex h-full w-full lg:w-auto">
       {/* Folders panel */}
-      <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto px-2 py-3 lg:flex">
+      <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto px-2 py-3 min-[90rem]:flex">
         <p className="px-2 pb-2 text-sm font-semibold text-foreground">{t("inbox")}</p>
         {FOLDERS.map((f) => (
           <FolderButton key={f.value} active={filter === f.value} icon={f.icon} label={t(f.key)} count={counts[f.value]} onClick={() => setFilter(f.value)} />
@@ -283,9 +283,9 @@ export function ConversationList({
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
           {/* Below lg the folders panel is hidden; the title becomes the folder switcher. */}
           <DropdownMenu>
-            <DropdownMenuTrigger className="inline-flex min-w-0 items-center gap-1 rounded-md px-1 py-1 text-[15px] font-semibold text-foreground hover:bg-muted lg:pointer-events-none">
+            <DropdownMenuTrigger className="inline-flex min-w-0 items-center gap-1 rounded-md px-1 py-1 text-[15px] font-semibold text-foreground hover:bg-muted min-[90rem]:pointer-events-none">
               <span className="truncate">{t(current.key)}</span>
-              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground lg:hidden" />
+              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground min-[90rem]:hidden" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-56">
               {allViews.map((f) => (

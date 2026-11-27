@@ -31,7 +31,7 @@ const CONTACT_PANEL_STORAGE_KEY = "wacrm:inbox:contact-panel-open";
 // The width at which the contact panel fits beside the thread, matching the
 // `lg:` prefix on its wrapper below (Tailwind's `lg` is 64rem). Kept next to
 // the wrapper's breakpoint so the two can't quietly drift apart.
-const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 64rem)";
+const CONTACT_PANEL_MEDIA_QUERY = "(min-width: 80rem)";
 
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
@@ -677,7 +677,7 @@ function InboxPageInner() {
             Below `lg` it isn't rendered at all (`panelFits`), so the
             toggle — which is itself desktop-only — never affects it. */}
         {contactPanelOpen && panelFits && activeContact && (
-          <div className="hidden lg:block">
+          <div className="hidden xl:block">
             <ContactSidebar contact={activeContact} />
           </div>
         )}

@@ -13,6 +13,7 @@ import {
   applyInboxFilter,
   applyInboxScope,
   isAwaitingReply,
+  groupByUrgency,
   sortConversations,
   type InboxFilter,
   type InboxScope,
@@ -205,15 +206,27 @@ export function ConversationList({
     return sortConversations(result, sort);
   }, [scoped, filter, now, userId, selectedTagIds, selectedCompany, search, sort]);
 
+  // Triage lanes (open list only); closed list stays one flat lane.
+  const lanes = useMemo(() => {
+    if (scope !== "open") return [{ key: "all", label: "", tone: "", dot: "", items: visible }];
+    const g = groupByUrgency(visible, now);
+    return [
+      { key: "closing", label: t("laneClosing"), tone: "text-status-critical", dot: "bg-status-critical", items: g.closing },
+      { key: "waiting", label: t("laneWaiting"), tone: "text-foreground", dot: "bg-accent-blue", items: g.waiting },
+      { key: "rest", label: t("laneRest"), tone: "text-muted-foreground", dot: "bg-muted-foreground", items: g.rest },
+    ];
+  }, [scope, visible, now, t]);
+  const ordered = useMemo(() => lanes.flatMap((l) => l.items), [lanes]);
+
   useEffect(() => {
-    onVisibleChange?.(visible);
-  }, [visible, onVisibleChange]);
+    onVisibleChange?.(ordered);
+  }, [ordered, onVisibleChange]);
 
   // j / k (and arrow keys) move through the list, like Front and Gmail.
-  const visibleRef = useRef(visible);
+  const visibleRef = useRef(ordered);
   const activeIdRef = useRef(activeConversationId);
   useEffect(() => {
-    visibleRef.current = visible;
+    visibleRef.current = ordered;
     activeIdRef.current = activeConversationId;
   });
   useEffect(() => {
@@ -392,19 +405,34 @@ export function ConversationList({
               {filter === "mine" && <p className="mt-1 text-xs text-muted-foreground">{t("emptyMineHint")}</p>}
             </div>
           ) : (
-            <ul className="divide-y divide-border">
-              {visible.map((conv) => (
-                <ConversationRow
-                  key={conv.id}
-                  conversation={conv}
-                  isActive={conv.id === activeConversationId}
-                  onSelect={onSelect}
-                  assigneeName={conv.assigned_agent_id ? teammateName.get(conv.assigned_agent_id) ?? "?" : null}
-                  isMine={!!userId && conv.assigned_agent_id === userId}
-                  t={t}
-                />
-              ))}
-            </ul>
+            <div className="space-y-3 p-2">
+              {lanes.map((lane) =>
+                lane.items.length === 0 ? null : (
+                  <section key={lane.key} aria-label={lane.label}>
+                    {scope === "open" && (
+                      <p className={cn("flex items-center gap-2 px-1.5 pb-1.5 text-xs font-medium", lane.tone)}>
+                        <span className={cn("size-1.5 rounded-full", lane.dot)} />
+                        {lane.label}
+                        <span className="text-muted-foreground tabular-nums">{lane.items.length}</span>
+                      </p>
+                    )}
+                    <ul className="flex flex-col gap-1.5">
+                      {lane.items.map((conv) => (
+                        <ConversationRow
+                          key={conv.id}
+                          conversation={conv}
+                          isActive={conv.id === activeConversationId}
+                          onSelect={onSelect}
+                          assigneeName={conv.assigned_agent_id ? teammateName.get(conv.assigned_agent_id) ?? "?" : null}
+                          isMine={!!userId && conv.assigned_agent_id === userId}
+                          t={t}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ),
+              )}
+            </div>
           )}
         </ScrollArea>
         <p className="hidden shrink-0 border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground lg:block">
@@ -476,8 +504,8 @@ function ConversationRow({
         onClick={() => onSelect(conversation)}
         aria-current={isActive ? "true" : undefined}
         className={cn(
-          "relative flex w-full gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/60",
-          isActive && "bg-accent before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary",
+          "flex w-full gap-3 rounded-md px-3 py-2.5 text-left transition-colors",
+          isActive ? "bg-card ring-2 ring-foreground" : "bg-inset hover:bg-muted",
         )}
       >
         <span className={cn("flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-[13px] font-semibold", fallbackTint(displayName))}>

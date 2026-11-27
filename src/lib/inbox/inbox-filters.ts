@@ -86,3 +86,24 @@ export function sortConversations(conversations: Conversation[], sort: InboxSort
     return wa ? byOldestInbound(a, b) : last(b).localeCompare(last(a));
   });
 }
+
+export interface UrgencyGroups {
+  closing: Conversation[];
+  waiting: Conversation[];
+  rest: Conversation[];
+}
+
+/**
+ * Triage lanes for the open list: free reply window closing soon, then
+ * waiting on us, then everything else. Keeps the incoming order inside
+ * each lane so the chosen sort still applies.
+ */
+export function groupByUrgency(conversations: Conversation[], now: number): UrgencyGroups {
+  const out: UrgencyGroups = { closing: [], waiting: [], rest: [] };
+  for (const c of conversations) {
+    if (isWindowClosing(c, now)) out.closing.push(c);
+    else if (isAwaitingReply(c)) out.waiting.push(c);
+    else out.rest.push(c);
+  }
+  return out;
+}

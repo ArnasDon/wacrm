@@ -434,7 +434,10 @@
       "emptyMineHint": "Open conversations assigned to you show up here.",
       "keyboardHint": "J / K to move, E to close",
       "waitingFor": "Waiting {time}",
-      "you": "You"
+      "you": "You",
+      "laneClosing": "Reply window closing",
+      "laneWaiting": "Waiting on you",
+      "laneRest": "Answered"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",

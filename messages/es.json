@@ -434,7 +434,10 @@
       "emptyMineHint": "Aquí aparecen las conversaciones abiertas asignadas a ti.",
       "keyboardHint": "J / K para moverte, E para cerrar",
       "waitingFor": "Esperando {time}",
-      "you": "Tú"
+      "you": "Tú",
+      "laneClosing": "Ventana por cerrar",
+      "laneWaiting": "Esperando tu respuesta",
+      "laneRest": "Respondidas"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",

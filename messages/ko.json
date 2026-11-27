@@ -434,7 +434,10 @@
       "emptyMineHint": "나에게 배정된 진행 중 대화가 여기에 표시됩니다.",
       "keyboardHint": "J / K 이동, E 종료",
       "waitingFor": "{time} 대기 중",
-      "you": "나"
+      "you": "나",
+      "laneClosing": "곧 응답 시간 종료",
+      "laneWaiting": "답장 대기",
+      "laneRest": "답장 완료"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",

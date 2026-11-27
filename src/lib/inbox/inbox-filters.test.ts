@@ -7,6 +7,7 @@ import {
   parseInboxFilter,
   applyInboxScope,
   sortConversations,
+  groupByUrgency,
 } from "./inbox-filters";
 
 const NOW = Date.parse("2026-10-16T12:00:00Z");
@@ -119,5 +120,20 @@ describe("mine / scope / sort", () => {
     expect(sortConversations(list, "oldest").map((c) => c.id)).toEqual(["c", "a", "b", "d"]);
     expect(sortConversations(list, "waiting").map((c) => c.id)).toEqual(["d", "c", "b", "a"]);
     expect(list.map((c) => c.id)).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+describe("groupByUrgency", () => {
+  it("splits closing, waiting and the rest, keeping order", () => {
+    const list = [
+      conv("a", { last_inbound_at: ago(23 * 60), last_message_at: ago(1) }),
+      conv("b", { last_inbound_at: ago(30) }),
+      conv("c", { last_inbound_at: ago(90), last_reply_at: ago(10) }),
+      conv("d", { last_inbound_at: ago(60) }),
+    ];
+    const g = groupByUrgency(list, NOW);
+    expect(g.closing.map((c) => c.id)).toEqual(["a"]);
+    expect(g.waiting.map((c) => c.id)).toEqual(["b", "d"]);
+    expect(g.rest.map((c) => c.id)).toEqual(["c"]);
   });
 });

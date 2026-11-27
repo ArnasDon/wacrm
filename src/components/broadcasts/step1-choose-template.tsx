@@ -133,8 +133,8 @@ function TemplateCard({ template, selected, onSelect }: { template: MessageTempl
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        'relative flex flex-col gap-3 rounded-lg bg-card p-3 text-left ring-1 transition-shadow',
-        selected ? 'ring-2 ring-foreground' : 'ring-line hover:shadow-md',
+        'relative flex flex-col gap-3 rounded-lg p-3 text-left ring-1 transition-colors',
+        selected ? 'bg-card ring-2 ring-foreground' : 'bg-inset ring-border hover:bg-muted',
       )}
     >
       <div className="flex items-start gap-3 pr-7">
@@ -156,8 +156,8 @@ function TemplateCard({ template, selected, onSelect }: { template: MessageTempl
       )}
 
       {/* The message as it lands in WhatsApp */}
-      <div className="rounded-md bg-[#efeae2] p-2.5 dark:bg-muted">
-        <div className="rounded-md rounded-tl-none bg-card px-3 py-2 text-sm leading-relaxed text-foreground shadow-sm">
+      <div>
+        <div className="rounded-md rounded-tl-none bg-card px-3 py-2 text-sm leading-relaxed text-foreground ring-1 ring-line">
           <p className="line-clamp-3">
             {splitTemplateBody(template.body_text).map((part, i) =>
               part.kind === 'text' ? (

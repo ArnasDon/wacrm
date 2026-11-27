@@ -152,7 +152,7 @@ function groupMessagesByDate(messages: Message[]) {
  * if we ever switch the asset, both spots update together.
  */
 const DOODLE_BG_CLASSES =
-  "bg-[#efeae2] dark:bg-muted/40";
+  "bg-inset";
 
 export function MessageThread({
   conversation,

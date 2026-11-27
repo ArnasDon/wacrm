@@ -33,11 +33,11 @@ export function ReplyQuote({
     <div
       className={cn(
         "flex items-start gap-2 border-l-2 px-2 py-1",
-        onPrimary ? "border-emerald-600/60" : "border-primary",
+        onPrimary ? "border-background/50" : "border-primary",
         isChip
           ? "rounded-md bg-muted/80"
           : onPrimary
-            ? "mb-1.5 rounded-md bg-foreground/6"
+            ? "mb-1.5 rounded-md bg-background/10"
             : "mb-1.5 rounded-md bg-background/20",
       )}
     >
@@ -45,7 +45,7 @@ export function ReplyQuote({
         <div
           className={cn(
             "truncate text-[11px] font-medium",
-            onPrimary ? "text-emerald-800 dark:text-emerald-300" : "text-primary",
+            onPrimary ? "text-background" : "text-primary",
           )}
         >
           {authorLabel}

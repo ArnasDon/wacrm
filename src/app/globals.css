@@ -324,7 +324,7 @@ html[data-theme="efchat"][data-mode="light"] {
   --accent-orange-soft: oklch(0.75 0.15 58 / 0.16);
   --inset: oklch(0.976 0.003 85);
   --line: oklch(0 0 0 / 0.08);
-  --radius: 0.75rem;
+  --radius: 0.5rem;
 }
 
 html[data-theme="efchat"][data-mode="dark"] {
@@ -372,7 +372,7 @@ html[data-theme="efchat"][data-mode="dark"] {
   --accent-orange-soft: oklch(0.78 0.13 58 / 0.18);
   --inset: oklch(0.24 0.006 56);
   --line: oklch(1 0 0 / 0.08);
-  --radius: 0.75rem;
+  --radius: 0.5rem;
 }
 
 

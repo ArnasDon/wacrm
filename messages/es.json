@@ -1055,7 +1055,10 @@
       "statReadOf": "{read} de {delivered} entregados",
       "statFailed": "Fallidos",
       "statFailedHint": "Mensajes que WhatsApp no entregó",
-      "byStage": "Dónde está cada mensaje"
+      "byStage": "Dónde está cada mensaje",
+      "searchPlaceholder": "Buscar campañas",
+      "needsLook": "Revisar",
+      "allGood": "Todo entregado"
     },
     "status": {
       "draft": "Borrador",

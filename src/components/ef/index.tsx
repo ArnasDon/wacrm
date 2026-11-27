@@ -51,9 +51,9 @@ export function IconTile({
     <span
       className={cn(
         'inline-flex shrink-0 items-center justify-center',
-        size === 'sm' && 'size-7 rounded-lg [&_svg]:size-4',
-        size === 'md' && 'size-9 rounded-xl [&_svg]:size-[18px]',
-        size === 'lg' && 'size-12 rounded-2xl [&_svg]:size-6',
+        size === 'sm' && 'size-7 rounded-md [&_svg]:size-4',
+        size === 'md' && 'size-9 rounded-md [&_svg]:size-[18px]',
+        size === 'lg' && 'size-12 rounded-lg [&_svg]:size-6',
         TILE[tone],
         className,
       )}
@@ -87,7 +87,7 @@ export function NumberPill({ tone = 'neutral', children }: { tone?: Tone; childr
   return (
     <span
       className={cn(
-        'inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-medium',
+        'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium',
         tone === 'neutral' ? 'bg-card text-foreground ring-1 ring-line' : CHIP[tone].box,
       )}
     >
@@ -144,7 +144,7 @@ export function SearchPill({
   className?: string
 }) {
   return (
-    <label className={cn('flex h-9 items-center gap-2 rounded-full bg-card px-3.5 ring-1 ring-line focus-within:ring-2 focus-within:ring-ring/40', className)}>
+    <label className={cn('flex h-9 items-center gap-2 rounded-md bg-card px-3 ring-1 ring-line focus-within:ring-2 focus-within:ring-ring/40', className)}>
       <MagnifyingGlassIcon className="size-4 shrink-0 text-muted-foreground" />
       <input
         value={value}
@@ -171,7 +171,7 @@ export function Segmented<T extends string>({
   label?: string
 }) {
   return (
-    <div role="tablist" aria-label={label} className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-inset p-1 ring-1 ring-line', className)}>
+    <div role="tablist" aria-label={label} className={cn('inline-flex max-w-full gap-0.5 overflow-x-auto rounded-md bg-inset p-0.5 ring-1 ring-line', className)}>
       {items.map((it) => {
         const on = it.value === value
         return (
@@ -182,7 +182,7 @@ export function Segmented<T extends string>({
             aria-selected={on}
             onClick={() => onChange(it.value)}
             className={cn(
-              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors',
+              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[5px] px-3 text-sm transition-colors',
               on ? 'bg-card font-medium text-foreground shadow-sm ring-1 ring-line' : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -228,7 +228,7 @@ export function StatRow({ items }: { items: Stat[] }) {
           </>
         )
         return s.href ? (
-          <Link key={s.label} href={s.href} className="min-w-0 rounded-xl transition-opacity hover:opacity-75">
+          <Link key={s.label} href={s.href} className="min-w-0 rounded-md transition-opacity hover:opacity-75">
             {body}
           </Link>
         ) : (
@@ -306,7 +306,7 @@ export function Panel({
   className?: string
 }) {
   return (
-    <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-line', className)}>
+    <section className={cn('flex min-w-0 flex-col overflow-hidden rounded-lg bg-card ring-1 ring-line', className)}>
       {title && (
         <header className="flex min-h-14 items-center gap-3 border-b border-line px-5 py-3">
           {icon && <IconTile icon={icon} tone={iconTone} size="sm" />}
@@ -357,7 +357,7 @@ export function Row({
   const inner = (
     <div
       className={cn(
-        'flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors',
+        'flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors',
         selected ? 'bg-card ring-2 ring-foreground' : 'bg-inset hover:bg-muted',
       )}
     >
@@ -373,11 +373,11 @@ export function Row({
   return (
     <li>
       {href ? (
-        <Link href={href} className="block rounded-xl">
+        <Link href={href} className="block rounded-md">
           {inner}
         </Link>
       ) : onClick ? (
-        <button type="button" onClick={onClick} className="block w-full rounded-xl text-left">
+        <button type="button" onClick={onClick} className="block w-full rounded-md text-left">
           {inner}
         </button>
       ) : (
@@ -442,7 +442,7 @@ export function Callout({
     )
   ) : null
   return (
-    <div className={cn('flex gap-3 rounded-xl p-3.5 ring-1', box)}>
+    <div className={cn('flex gap-3 rounded-md p-3.5 ring-1', box)}>
       <IconTile icon={icon} tone={tone === 'neutral' ? 'neutral' : tone} size="sm" className="bg-card" />
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium text-foreground">{title}</p>
@@ -462,7 +462,7 @@ export function StepTiles({
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {steps.map((s, i) => (
-        <div key={i} className={cn('rounded-xl p-4', s.state === 'active' ? 'bg-card ring-2 ring-foreground' : 'bg-inset ring-1 ring-line')}>
+        <div key={i} className={cn('rounded-md p-4', s.state === 'active' ? 'bg-card ring-2 ring-foreground' : 'bg-inset ring-1 ring-line')}>
           <div className="flex items-center gap-2">
             <span
               className={cn(

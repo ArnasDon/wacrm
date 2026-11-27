@@ -1055,7 +1055,10 @@
       "statReadOf": "전달 {delivered}건 중 {read}건",
       "statFailed": "실패",
       "statFailedHint": "WhatsApp이 전달하지 못한 메시지",
-      "byStage": "메시지별 현재 상태"
+      "byStage": "메시지별 현재 상태",
+      "searchPlaceholder": "캠페인 검색",
+      "needsLook": "확인 필요",
+      "allGood": "모두 전달됨"
     },
     "status": {
       "draft": "초안",

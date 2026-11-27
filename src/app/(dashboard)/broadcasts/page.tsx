@@ -13,7 +13,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { RadioIcon as Radio, PlusIcon as Plus, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
+import { RadioIcon as Radio, PlusIcon as Plus, CircleNotchIcon as Loader2, PaperPlaneTiltIcon, ChecksIcon, EyeIcon, ArrowBendUpLeftIcon, ArrowUpRightIcon, ArrowRightIcon, WarningIcon } from "@phosphor-icons/react";
+import { Card, CardContent } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { IconTile, PageHeader, PanelHeader, StatStrip, ViewTabs } from '@/components/page/parts';
+import { percentOf, summarizeBroadcasts } from '@/lib/broadcast-summary';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
@@ -25,37 +30,6 @@ import { useTranslations } from 'next-intl';
  * counts consistent; we just need to surface the freshest snapshot.
  */
 const POLL_INTERVAL_MS = 5_000;
-
-function percent(numerator: number, denominator: number): number {
-  if (!denominator) return 0;
-  return Math.round((numerator / denominator) * 100);
-}
-
-function RateCell({
-  value,
-  total,
-  color,
-}: {
-  value: number;
-  total: number;
-  /** Tailwind bg class for the fill, e.g. "bg-primary" */
-  color: string;
-}) {
-  const pct = percent(value, total);
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">
-        {pct}%
-      </span>
-      <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
-        <div
-          className={`h-1.5 rounded-full ${color}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
-}
 
 export default function BroadcastsPage() {
   const router = useRouter();
@@ -132,6 +106,21 @@ export default function BroadcastsPage() {
     };
   }, [anySending]);
 
+  const [view, setView] = useState<View>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const totals = useMemo(() => summarizeBroadcasts(broadcasts), [broadcasts]);
+  const shown = useMemo(
+    () => (view === 'all' ? broadcasts : broadcasts.filter((b) => b.status === view)),
+    [broadcasts, view],
+  );
+  const selected = shown.find((b) => b.id === selectedId) ?? shown[0] ?? null;
+
+  // Wide screens show the side summary; narrow ones go straight to the report.
+  function openRow(id: string) {
+    if (window.matchMedia('(min-width: 80rem)').matches) setSelectedId(id);
+    else router.push(`/broadcasts/${id}`);
+  }
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
@@ -181,109 +170,198 @@ export default function BroadcastsPage() {
         </div>
       )}
 
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">{t('title')}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t('subtitle')}
-          </p>
-        </div>
-        <GatedButton
-          canAct={canCreate}
-          gateReason={tGate('reasons.createBroadcasts')}
-          onClick={() => router.push('/broadcasts/new')}
-          className="bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="h-4 w-4" />
-          {t('newBroadcast')}
-        </GatedButton>
-      </div>
-
-      {broadcasts.length === 0 ? (
-        <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-border bg-card">
-          <Radio className="mb-3 h-10 w-10 text-muted-foreground" />
-          <p className="text-sm font-medium text-foreground">{t('noBroadcastsYet')}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {t('createFirst')}
-          </p>
+      <PageHeader
+        icon={PaperPlaneTiltIcon}
+        title={t('title')}
+        meta={t('metaCount', { count: broadcasts.length, sending: totals.byStatus.sending ?? 0 })}
+        actions={
           <GatedButton
             canAct={canCreate}
             gateReason={tGate('reasons.createBroadcasts')}
             onClick={() => router.push('/broadcasts/new')}
-            className="mt-4 bg-primary text-primary-foreground hover:bg-primary/90"
           >
-            <Plus className="h-4 w-4" />
+            <Plus />
             {t('newBroadcast')}
           </GatedButton>
-        </div>
+        }
+      />
+
+      <StatStrip
+        items={[
+          { icon: PaperPlaneTiltIcon, tone: 'blue', label: t('statSent'), value: totals.recipients.toLocaleString(), aside: t('statAcross', { count: broadcasts.length }) },
+          { icon: ChecksIcon, tone: 'outline', label: t('statDelivered'), value: `${percentOf(totals.delivered, totals.recipients)}%`, aside: totals.delivered.toLocaleString() },
+          { icon: EyeIcon, tone: 'green', label: t('statRead'), value: `${percentOf(totals.read, totals.delivered)}%`, aside: totals.read.toLocaleString() },
+          { icon: ArrowBendUpLeftIcon, tone: 'orange', label: t('statReplied'), value: `${percentOf(totals.replied, totals.delivered)}%`, aside: totals.replied.toLocaleString() },
+        ]}
+      />
+
+      {broadcasts.length === 0 ? (
+        <Card>
+          <Empty className="py-14">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Radio />
+              </EmptyMedia>
+              <EmptyTitle>{t('noBroadcastsYet')}</EmptyTitle>
+              <EmptyDescription>{t('createFirst')}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <GatedButton
+                canAct={canCreate}
+                gateReason={tGate('reasons.createBroadcasts')}
+                onClick={() => router.push('/broadcasts/new')}
+              >
+                <Plus />
+                {t('newBroadcast')}
+              </GatedButton>
+            </EmptyContent>
+          </Empty>
+        </Card>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="text-muted-foreground">{t('table.name')}</TableHead>
-                <TableHead className="hidden text-muted-foreground md:table-cell">{t('table.template')}</TableHead>
-                <TableHead className="hidden text-right text-muted-foreground sm:table-cell">
-                  {t('table.recipients')}
-                </TableHead>
-                <TableHead className="hidden text-muted-foreground lg:table-cell">{t('table.delivery')}</TableHead>
-                <TableHead className="hidden text-muted-foreground lg:table-cell">{t('table.read')}</TableHead>
-                <TableHead className="text-muted-foreground">{t('table.status')}</TableHead>
-                <TableHead className="hidden text-muted-foreground sm:table-cell">{t('table.date')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {broadcasts.map((broadcast) => {
-                const status = getBroadcastStatus(broadcast.status);
-                return (
-                  <TableRow
-                    key={broadcast.id}
-                    className="cursor-pointer border-border hover:bg-muted/50"
-                    onClick={() => router.push(`/broadcasts/${broadcast.id}`)}
-                  >
-                    <TableCell className="font-medium text-foreground">
-                      {broadcast.name}
-                    </TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">
-                      {broadcast.template_name}
-                    </TableCell>
-                    <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
-                      {broadcast.total_recipients}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      <RateCell
-                        value={broadcast.delivered_count}
-                        total={broadcast.total_recipients}
-                        color="bg-foreground/70"
-                      />
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      <RateCell
-                        value={broadcast.read_count}
-                        total={broadcast.total_recipients}
-                        color="bg-sky-500"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}
-                      >
-                        {status.pulse && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />
-                        )}
-                        {tStatus(status.label)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="hidden text-muted-foreground sm:table-cell">
-                      {new Date(broadcast.created_at).toLocaleDateString()}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <Card className="gap-0 overflow-hidden py-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5">
+              <ViewTabs
+                value={view}
+                onChange={setView}
+                items={VIEWS.map((v) => ({
+                  value: v,
+                  label: v === 'all' ? t('viewAll') : tStatus(v),
+                  count: v === 'all' ? broadcasts.length : totals.byStatus[v] ?? 0,
+                }))}
+              />
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="border-border hover:bg-transparent">
+                  <TableHead className="text-muted-foreground">{t('table.name')}</TableHead>
+                  <TableHead className="hidden text-right text-muted-foreground sm:table-cell">{t('table.recipients')}</TableHead>
+                  <TableHead className="hidden text-muted-foreground lg:table-cell">{t('table.read')}</TableHead>
+                  <TableHead className="text-muted-foreground">{t('table.status')}</TableHead>
+                  <TableHead className="hidden text-muted-foreground sm:table-cell">{t('table.date')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((broadcast) => {
+                  const status = getBroadcastStatus(broadcast.status);
+                  const read = percentOf(broadcast.read_count, broadcast.delivered_count);
+                  return (
+                    <TableRow
+                      key={broadcast.id}
+                      data-state={broadcast.id === selected?.id ? 'selected' : undefined}
+                      className="cursor-pointer border-border hover:bg-muted/50 data-[state=selected]:bg-muted"
+                      onClick={() => openRow(broadcast.id)}
+                    >
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <IconTile icon={PaperPlaneTiltIcon} />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">{broadcast.name}</p>
+                            <p className="truncate text-xs text-muted-foreground">{broadcast.template_name}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden text-right text-muted-foreground tabular-nums sm:table-cell">
+                        {broadcast.total_recipients.toLocaleString()}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        <div className="flex items-center gap-2">
+                          <span className="w-9 text-right text-xs tabular-nums text-foreground">{read}%</span>
+                          <Progress value={read} className="w-20" aria-label={t('table.read')} />
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}>
+                          <span className="size-1.5 rounded-full bg-current opacity-70" />
+                          {tStatus(status.label)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground sm:table-cell">
+                        {new Date(broadcast.scheduled_at ?? broadcast.created_at).toLocaleDateString()}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            {shown.length === 0 && (
+              <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('viewEmpty')}</p>
+            )}
+          </Card>
+
+          {selected && <CampaignSide broadcast={selected} onOpen={() => router.push(`/broadcasts/${selected.id}`)} />}
         </div>
       )}
     </div>
+  );
+}
+
+const VIEWS = ['all', 'sending', 'scheduled', 'sent', 'draft', 'failed'] as const;
+type View = (typeof VIEWS)[number];
+
+/** Right-hand summary of the selected campaign: the delivery funnel and what failed. */
+function CampaignSide({ broadcast: b, onOpen }: { broadcast: Broadcast; onOpen: () => void }) {
+  const t = useTranslations('Broadcasts.page');
+  const tStatus = useTranslations('Broadcasts.status');
+  const status = getBroadcastStatus(b.status);
+  const steps = [
+    { label: tStatus('sent'), value: b.sent_count, of: b.total_recipients },
+    { label: tStatus('delivered'), value: b.delivered_count, of: b.total_recipients },
+    { label: tStatus('read'), value: b.read_count, of: b.total_recipients },
+    { label: tStatus('replied'), value: b.replied_count, of: b.total_recipients },
+  ];
+  return (
+    <Card className="gap-0 py-0 xl:sticky xl:top-0">
+      <PanelHeader
+        icon={PaperPlaneTiltIcon}
+        title={b.name}
+        action={
+          <Button variant="ghost" size="icon-sm" onClick={onOpen} aria-label={t('openReport')}>
+            <ArrowUpRightIcon />
+          </Button>
+        }
+      />
+      <CardContent className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium ${status.classes}`}>
+            <span className="size-1.5 rounded-full bg-current opacity-70" />
+            {tStatus(status.label)}
+          </span>
+          <span>{b.template_name}</span>
+          <span>·</span>
+          <span>{new Date(b.scheduled_at ?? b.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground">{t('table.recipients')}</p>
+          <p className="font-heading text-3xl font-medium tabular-nums">{b.total_recipients.toLocaleString()}</p>
+        </div>
+        <div className="space-y-3">
+          {steps.map((s) => (
+            <div key={s.label}>
+              <div className="mb-1 flex items-baseline justify-between text-sm">
+                <span className="text-foreground">{s.label}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  <span className="font-medium text-foreground">{s.value.toLocaleString()}</span> · {percentOf(s.value, s.of)}%
+                </span>
+              </div>
+              <Progress value={percentOf(s.value, s.of)} aria-label={s.label} />
+            </div>
+          ))}
+        </div>
+        {b.failed_count > 0 && (
+          <div className="rounded-md border border-status-critical/25 bg-status-critical/8 p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-medium text-status-critical">
+              <WarningIcon className="size-4" />
+              {t('failedCount', { count: b.failed_count })}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{t('failedHint')}</p>
+          </div>
+        )}
+        <Button variant="outline" className="w-full" onClick={onOpen}>
+          {t('openReport')}
+          <ArrowRightIcon />
+        </Button>
+      </CardContent>
+    </Card>
   );
 }

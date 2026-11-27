@@ -20,7 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ArrowLeftIcon as ArrowLeft, CircleNotchIcon as Loader2, UsersIcon as Users, PaperPlaneTiltIcon as Send, ChecksIcon as CheckCheck, EyeIcon as Eye, WarningCircleIcon as AlertCircle, ChatCircleIcon as MessageCircle, FunnelIcon as Filter, DownloadIcon as Download, CaretDownIcon as ChevronDown, TrashIcon as Trash2, PlayCircleIcon as PlayCircle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
+import { ArrowLeftIcon as ArrowLeft, CircleNotchIcon as Loader2, FunnelIcon as Filter, DownloadIcon as Download, CaretDownIcon as ChevronDown, TrashIcon as Trash2, PlayCircleIcon as PlayCircle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import { toast } from 'sonner';
 import {
   getBroadcastStatus,
@@ -28,79 +28,9 @@ import {
 } from '@/lib/broadcast-status';
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { useTranslations } from 'next-intl';
-
-interface StatCardProps {
-  label: string;
-  value: number;
-  total: number;
-  icon: React.ReactNode;
-  color: string;
-}
-
-function StatCard({ label, value, total, icon, color }: StatCardProps) {
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between">
-        <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${color}`}>
-          {icon}
-        </div>
-        <span className="text-xs text-muted-foreground">{pct}%</span>
-      </div>
-      <p className="mt-3 text-2xl font-bold text-foreground">{value.toLocaleString()}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
-    </div>
-  );
-}
-
-interface FunnelStep {
-  label: string;
-  value: number;
-  color: string;
-}
-
-/**
- * Pure-CSS funnel chart: decreasing-width rounded bars.
- * Width is relative to the largest step (typically Sent) so we
- * always render a full bar at the top and proportional tails.
- */
-function FunnelChart({ steps }: { steps: FunnelStep[] }) {
-  const t = useTranslations('Broadcasts.detail');
-  const max = Math.max(...steps.map((s) => s.value), 1);
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <h3 className="mb-4 text-sm font-medium text-foreground">{t('funnel')}</h3>
-      <div className="space-y-2">
-        {steps.map((step) => {
-          const pctOfMax = Math.max(5, Math.round((step.value / max) * 100));
-          const pctOfSent =
-            steps[0].value > 0
-              ? Math.round((step.value / steps[0].value) * 100)
-              : 0;
-          return (
-            <div key={step.label} className="flex items-center gap-3">
-              <span className="w-20 shrink-0 text-xs text-muted-foreground">
-                {step.label}
-              </span>
-              <div className="relative h-7 flex-1 rounded-full bg-muted">
-                <div
-                  className={`h-7 rounded-full ${step.color} transition-[width] duration-500`}
-                  style={{ width: `${pctOfMax}%` }}
-                />
-                <span className="absolute inset-0 flex items-center px-3 text-xs font-medium text-foreground">
-                  {step.value.toLocaleString()}
-                  <span className="ml-2 text-muted-foreground/80">
-                    ({pctOfSent}%)
-                  </span>
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+import { Card } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { percentOf } from '@/lib/broadcast-summary';
 
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'pending',
@@ -318,12 +248,6 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
 
-  const funnelSteps: FunnelStep[] = [
-    { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
-    { label: t('stats.delivered'), value: broadcast.delivered_count, color: 'bg-teal-500' },
-    { label: t('stats.read'), value: broadcast.read_count, color: 'bg-blue-500' },
-    { label: t('stats.replied'), value: broadcast.replied_count, color: 'bg-indigo-500' },
-  ];
 
   return (
     <div className="space-y-6">
@@ -450,53 +374,8 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard
-          label={t('stats.totalRecipients')}
-          value={broadcast.total_recipients}
-          total={broadcast.total_recipients}
-          icon={<Users className="h-4 w-4" />}
-          color="bg-muted text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.sent')}
-          value={broadcast.sent_count}
-          total={broadcast.total_recipients}
-          icon={<Send className="h-4 w-4" />}
-          color="bg-primary/10 text-primary"
-        />
-        <StatCard
-          label={t('stats.delivered')}
-          value={broadcast.delivered_count}
-          total={broadcast.total_recipients}
-          icon={<CheckCheck className="h-4 w-4" />}
-          color="bg-teal-500/10 text-teal-400"
-        />
-        <StatCard
-          label={t('stats.read')}
-          value={broadcast.read_count}
-          total={broadcast.total_recipients}
-          icon={<Eye className="h-4 w-4" />}
-          color="bg-blue-500/10 text-blue-400"
-        />
-        <StatCard
-          label={t('stats.replied')}
-          value={broadcast.replied_count}
-          total={broadcast.total_recipients}
-          icon={<MessageCircle className="h-4 w-4" />}
-          color="bg-indigo-500/10 text-indigo-400"
-        />
-        <StatCard
-          label={t('stats.failed')}
-          value={broadcast.failed_count}
-          total={broadcast.total_recipients}
-          icon={<AlertCircle className="h-4 w-4" />}
-          color="bg-red-500/10 text-red-400"
-        />
-      </div>
-
-      <FunnelChart steps={funnelSteps} />
+      <DeliveryHero broadcast={broadcast} />
+      <StepCards broadcast={broadcast} />
 
       {/* Recipients Table */}
       <div className="rounded-xl border border-border bg-card">
@@ -627,6 +506,87 @@ export default function BroadcastDetailPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Mise-style hero: one segmented bar for where every recipient is right now. */
+function DeliveryHero({ broadcast: b }: { broadcast: Broadcast }) {
+  const t = useTranslations('Broadcasts.detail');
+  const tStatus = useTranslations('Broadcasts.status');
+  const total = Math.max(b.total_recipients, 1);
+  const read = b.read_count;
+  const deliveredOnly = Math.max(0, b.delivered_count - b.read_count);
+  const sentOnly = Math.max(0, b.sent_count - b.delivered_count - b.failed_count);
+  const failed = b.failed_count;
+  const pending = Math.max(0, b.total_recipients - b.sent_count);
+  const parts = [
+    { key: 'read', label: tStatus('read'), value: read, className: 'bg-emerald-500' },
+    { key: 'delivered', label: tStatus('delivered'), value: deliveredOnly, className: 'bg-sky-500' },
+    { key: 'sent', label: tStatus('sent'), value: sentOnly, className: 'bg-sky-200 dark:bg-sky-800' },
+    { key: 'failed', label: tStatus('failed'), value: failed, className: 'bg-status-critical' },
+    { key: 'pending', label: tStatus('pending'), value: pending, className: 'bg-muted' },
+  ];
+  return (
+    <Card className="gap-4 p-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs text-muted-foreground">{t('heroLabel')}</p>
+          <p className="font-heading text-4xl font-medium tracking-tight tabular-nums">
+            {b.delivered_count.toLocaleString()}
+            <span className="ml-2 text-xl text-muted-foreground">{t('heroOf', { total: b.total_recipients.toLocaleString() })}</span>
+          </p>
+        </div>
+        <p className="text-sm text-muted-foreground">{t('heroRead', { percent: percentOf(b.read_count, b.delivered_count) })}</p>
+      </div>
+      <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={t('heroLabel')}>
+        {parts.map((p) =>
+          p.value > 0 ? (
+            <div key={p.key} className={p.className} style={{ width: `${(p.value / total) * 100}%` }} title={`${p.label}: ${p.value}`} />
+          ) : null,
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
+        {parts.map((p) => (
+          <span key={p.key} className="inline-flex items-center gap-1.5 text-muted-foreground">
+            <span className={`size-2 rounded-full ${p.className}`} />
+            {p.label}
+            <span className="font-medium text-foreground tabular-nums">{p.value.toLocaleString()}</span>
+          </span>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** Step cards: each stage as a share of the stage before it, so drop-offs stand out. */
+function StepCards({ broadcast: b }: { broadcast: Broadcast }) {
+  const t = useTranslations('Broadcasts.detail');
+  const tStatus = useTranslations('Broadcasts.status');
+  const steps = [
+    { n: 1, label: tStatus('sent'), value: b.sent_count, base: b.total_recipients, baseLabel: t('ofRecipients') },
+    { n: 2, label: tStatus('delivered'), value: b.delivered_count, base: b.sent_count, baseLabel: t('ofSent') },
+    { n: 3, label: tStatus('read'), value: b.read_count, base: b.delivered_count, baseLabel: t('ofDelivered') },
+    { n: 4, label: tStatus('replied'), value: b.replied_count, base: b.read_count, baseLabel: t('ofRead') },
+  ];
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {steps.map((s) => {
+        const pct = percentOf(s.value, s.base);
+        const done = s.base > 0 && s.value >= s.base;
+        return (
+          <Card key={s.n} size="sm" className="gap-2 px-4">
+            <div className="flex items-center gap-2">
+              <span className="flex size-5 items-center justify-center rounded-sm bg-muted text-[11px] font-medium tabular-nums">{s.n}</span>
+              <span className="text-sm font-medium">{s.label}</span>
+              {done && <span className="ml-auto rounded-sm bg-status-good/12 px-1.5 py-0.5 text-[11px] font-medium text-status-good">{t('stepDone')}</span>}
+            </div>
+            <p className="font-heading text-2xl font-medium tabular-nums">{s.value.toLocaleString()}</p>
+            <Progress value={pct} aria-label={s.label} />
+            <p className="text-xs text-muted-foreground">{t('stepShare', { percent: pct, base: s.baseLabel })}</p>
+          </Card>
+        );
+      })}
     </div>
   );
 }

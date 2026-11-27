@@ -990,9 +990,9 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Difusiones",
+      "title": "Campañas",
       "subtitle": "Envía mensajes masivos a tus contactos usando plantillas aprobadas.",
-      "newBroadcast": "Nueva difusión",
+      "newBroadcast": "Nueva campaña",
       "noBroadcastsYet": "Aún no hay difusiones",
       "createFirst": "Crea tu primera difusión para llegar a tus contactos a gran escala.",
       "table": {
@@ -1006,7 +1006,18 @@
       },
       "errorLoad": "Error al cargar las difusiones",
       "broadcastInProgress": "Difusión en curso",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "metaCount": "{count, plural, =1 {1 campaña} other {# campañas}} · {sending} enviando",
+      "statSent": "Mensajes enviados",
+      "statAcross": "En {count} campañas",
+      "statDelivered": "Entregados",
+      "statRead": "Leídos",
+      "statReplied": "Respondidos",
+      "viewAll": "Todas",
+      "viewEmpty": "No hay campañas en esta vista.",
+      "openReport": "Abrir informe completo",
+      "failedCount": "{count, plural, =1 {1 mensaje falló} other {# mensajes fallaron}}",
+      "failedHint": "Abre el informe para ver cada motivo y reintentar."
     },
     "status": {
       "draft": "Borrador",
@@ -1068,7 +1079,16 @@
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
       "unknownError": "Error desconocido",
-      "unknownContact": "Desconocido"
+      "unknownContact": "Desconocido",
+      "heroLabel": "Entregados hasta ahora",
+      "heroOf": "de {total}",
+      "heroRead": "{percent}% de los entregados se leyeron",
+      "ofRecipients": "destinatarios",
+      "ofSent": "enviados",
+      "ofDelivered": "entregados",
+      "ofRead": "leídos",
+      "stepDone": "Listo",
+      "stepShare": "{percent}% de {base}"
     },
     "new": {
       "title": "Nueva difusión",

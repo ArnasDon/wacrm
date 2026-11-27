@@ -990,9 +990,9 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Broadcasts",
+      "title": "Campaigns",
       "subtitle": "Send bulk messages to your contacts using approved templates.",
-      "newBroadcast": "New Broadcast",
+      "newBroadcast": "New campaign",
       "noBroadcastsYet": "No broadcasts yet",
       "createFirst": "Create your first broadcast to reach your contacts at scale.",
       "table": {
@@ -1006,7 +1006,18 @@
       },
       "errorLoad": "Failed to load broadcasts",
       "broadcastInProgress": "Broadcast in progress",
-      "retry": "Retry"
+      "retry": "Retry",
+      "metaCount": "{count, plural, =1 {1 campaign} other {# campaigns}} · {sending} sending",
+      "statSent": "Messages sent",
+      "statAcross": "Across {count} campaigns",
+      "statDelivered": "Delivered",
+      "statRead": "Read",
+      "statReplied": "Replied",
+      "viewAll": "All",
+      "viewEmpty": "No campaigns in this view.",
+      "openReport": "Open full report",
+      "failedCount": "{count, plural, =1 {1 message failed} other {# messages failed}}",
+      "failedHint": "Open the report to see each reason and retry."
     },
     "status": {
       "draft": "Draft",
@@ -1068,7 +1079,16 @@
       "toastResumeStartedCapped": "Sending {count} recipients in the background. {remaining} more will need another run.",
       "toastResumeFailed": "Could not resume: {error}",
       "unknownError": "Unknown error",
-      "unknownContact": "Unknown"
+      "unknownContact": "Unknown",
+      "heroLabel": "Delivered so far",
+      "heroOf": "of {total}",
+      "heroRead": "{percent}% of delivered were read",
+      "ofRecipients": "recipients",
+      "ofSent": "sent",
+      "ofDelivered": "delivered",
+      "ofRead": "read",
+      "stepDone": "Done",
+      "stepShare": "{percent}% of {base}"
     },
     "new": {
       "title": "New Broadcast",

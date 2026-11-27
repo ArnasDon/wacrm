@@ -990,9 +990,9 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "Disparos",
+      "title": "Campanhas",
       "subtitle": "Envie mensagens em massa para seus contatos usando modelos aprovados.",
-      "newBroadcast": "Novo disparo",
+      "newBroadcast": "Nova campanha",
       "noBroadcastsYet": "Nenhum disparo ainda",
       "createFirst": "Crie seu primeiro disparo para alcançar seus contatos em escala.",
       "table": {
@@ -1006,7 +1006,18 @@
       },
       "errorLoad": "Falha ao carregar os disparos",
       "broadcastInProgress": "Disparo em andamento",
-      "retry": "Tentar novamente"
+      "retry": "Tentar novamente",
+      "metaCount": "{count, plural, =1 {1 campanha} other {# campanhas}} · {sending} enviando",
+      "statSent": "Mensagens enviadas",
+      "statAcross": "Em {count} campanhas",
+      "statDelivered": "Entregues",
+      "statRead": "Lidas",
+      "statReplied": "Respondidas",
+      "viewAll": "Todas",
+      "viewEmpty": "Nenhuma campanha nesta visão.",
+      "openReport": "Abrir relatório completo",
+      "failedCount": "{count, plural, =1 {1 mensagem falhou} other {# mensagens falharam}}",
+      "failedHint": "Abra o relatório para ver cada motivo e tentar de novo."
     },
     "status": {
       "draft": "Rascunho",
@@ -1068,7 +1079,16 @@
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
       "unknownError": "Erro desconhecido",
-      "unknownContact": "Desconhecido"
+      "unknownContact": "Desconhecido",
+      "heroLabel": "Entregues até agora",
+      "heroOf": "de {total}",
+      "heroRead": "{percent}% das entregues foram lidas",
+      "ofRecipients": "destinatários",
+      "ofSent": "enviadas",
+      "ofDelivered": "entregues",
+      "ofRead": "lidas",
+      "stepDone": "Concluído",
+      "stepShare": "{percent}% de {base}"
     },
     "new": {
       "title": "Novo disparo",

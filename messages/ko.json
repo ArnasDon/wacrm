@@ -990,9 +990,9 @@
   },
   "Broadcasts": {
     "page": {
-      "title": "브로드캐스트",
+      "title": "캠페인",
       "subtitle": "승인된 템플릿을 사용해 연락처에 대량 메시지를 보내세요.",
-      "newBroadcast": "새 브로드캐스트",
+      "newBroadcast": "새 캠페인",
       "noBroadcastsYet": "아직 브로드캐스트가 없습니다",
       "createFirst": "첫 브로드캐스트를 만들어 연락처에 대규모로 도달해보세요.",
       "table": {
@@ -1006,7 +1006,18 @@
       },
       "errorLoad": "브로드캐스트를 불러오지 못했습니다",
       "broadcastInProgress": "브로드캐스트 진행 중",
-      "retry": "다시 시도"
+      "retry": "다시 시도",
+      "metaCount": "캠페인 {count}개 · 발송 중 {sending}개",
+      "statSent": "보낸 메시지",
+      "statAcross": "캠페인 {count}개 합계",
+      "statDelivered": "전달됨",
+      "statRead": "읽음",
+      "statReplied": "답장",
+      "viewAll": "전체",
+      "viewEmpty": "이 보기에 캠페인이 없습니다.",
+      "openReport": "전체 보고서 열기",
+      "failedCount": "메시지 {count}건 실패",
+      "failedHint": "보고서에서 실패 이유를 확인하고 다시 시도하세요."
     },
     "status": {
       "draft": "초안",
@@ -1068,7 +1079,16 @@
       "toastResumeStartedCapped": "{count}명에게 백그라운드로 발송 중입니다. 나머지 {remaining}명은 한 번 더 실행해야 합니다.",
       "toastResumeFailed": "이어서 발송할 수 없습니다: {error}",
       "unknownError": "알 수 없는 오류",
-      "unknownContact": "알 수 없음"
+      "unknownContact": "알 수 없음",
+      "heroLabel": "지금까지 전달됨",
+      "heroOf": "/ {total}",
+      "heroRead": "전달된 메시지의 {percent}% 읽음",
+      "ofRecipients": "수신자",
+      "ofSent": "발송",
+      "ofDelivered": "전달",
+      "ofRead": "읽음",
+      "stepDone": "완료",
+      "stepShare": "{base} 대비 {percent}%"
     },
     "new": {
       "title": "새 브로드캐스트",

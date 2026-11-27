@@ -1660,7 +1660,14 @@
       "colTrigger": "Começa quando",
       "colStatus": "Status",
       "colRuns": "Execuções",
-      "colUpdated": "Atualizado"
+      "colUpdated": "Atualizado",
+      "searchPlaceholder": "Buscar fluxos",
+      "viewEmpty": "Nenhum fluxo nesta visão.",
+      "stepsTitle": "{count, plural, =1 {1 etapa} other {# etapas}}",
+      "moreSteps": "+{count} no editor",
+      "openEditor": "Abrir editor",
+      "draftTitle": "Ainda não está ativo",
+      "draftHint": "Revise as etapas e ative pelo editor."
     },
     "edit": {
       "notFound": "Fluxo não encontrado.",

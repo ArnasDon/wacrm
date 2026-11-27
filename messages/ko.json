@@ -1660,7 +1660,14 @@
       "colTrigger": "시작 조건",
       "colStatus": "상태",
       "colRuns": "실행",
-      "colUpdated": "수정일"
+      "colUpdated": "수정일",
+      "searchPlaceholder": "플로우 검색",
+      "viewEmpty": "이 보기에 플로우가 없습니다.",
+      "stepsTitle": "{count}단계",
+      "moreSteps": "편집기에 {count}개 더",
+      "openEditor": "편집기 열기",
+      "draftTitle": "아직 활성화 안 됨",
+      "draftHint": "단계를 확인한 뒤 편집기에서 활성화하세요."
     },
     "edit": {
       "notFound": "플로우를 찾을 수 없습니다.",

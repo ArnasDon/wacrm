@@ -45,7 +45,21 @@ export async function GET() {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-  return NextResponse.json({ flows: data ?? [] })
+  // Step types per flow for the gallery mini-maps: one query, not one per flow.
+  const ids = (data ?? []).map((f) => f.id)
+  const steps: Record<string, { type: string; key: string }[]> = {}
+  if (ids.length) {
+    const { data: nodes, error: nodesErr } = await supabase
+      .from('flow_nodes')
+      .select('flow_id, node_type, node_key, position_y')
+      .in('flow_id', ids)
+      .order('position_y', { ascending: true, nullsFirst: false })
+    if (nodesErr) {
+      return NextResponse.json({ error: nodesErr.message }, { status: 500 })
+    }
+    for (const n of nodes ?? []) (steps[n.flow_id] ??= []).push({ type: n.node_type, key: n.node_key })
+  }
+  return NextResponse.json({ flows: (data ?? []).map((f) => ({ ...f, steps: steps[f.id] ?? [] })) })
 }
 
 export async function POST(request: Request) {

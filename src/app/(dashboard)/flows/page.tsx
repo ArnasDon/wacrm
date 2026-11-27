@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FlowArrowIcon as Workflow, PlusIcon as Plus, TrashIcon as Trash2, PencilIcon as Pencil, CircleNotchIcon as Loader2, ChatIcon as MessageSquare, PlayCircleIcon as PlayCircle, PauseCircleIcon as PauseCircle, ArchiveIcon as Archive, QuestionIcon as HelpCircle, UserPlusIcon as UserPlus, FileTextIcon as FileText } from "@phosphor-icons/react";
+import { FlowArrowIcon as Workflow, PlusIcon as Plus, TrashIcon as Trash2, CircleNotchIcon as Loader2, ChatIcon as MessageSquare, QuestionIcon as HelpCircle, UserPlusIcon as UserPlus, FileTextIcon as FileText } from "@phosphor-icons/react";
 
 import { useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
@@ -18,11 +18,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { IconTile, PageHeader, ViewTabs } from "@/components/page/parts";
-import { SelectCells, SelectHead, TABLE_CARD, useRowSelection } from "@/components/page/table-bits";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { SquaresFourIcon, TableIcon } from "@phosphor-icons/react";
+import { Callout, Chip, KeyValues, PageHeader as EfPageHeader, Panel, SearchPill, Segmented, Toolbar, type Tone } from "@/components/ef";
+import { NodeIconChip, nodeColors, type NodeType } from "@/components/flows/shared";
+import { formatDistanceToNowStrict } from "date-fns";
+import { ArrowRightIcon, LightningIcon, PlayIcon, ClockIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,6 +43,8 @@ interface FlowRow {
   last_executed_at: string | null;
   created_at: string;
   updated_at: string;
+  /** Step types in canvas order, for the gallery mini-map. */
+  steps?: { type: string; key: string }[];
 }
 
 const STATUS_LABELS = (t: ReturnType<typeof useTranslations>): Record<FlowRow["status"], string> => ({
@@ -51,12 +52,6 @@ const STATUS_LABELS = (t: ReturnType<typeof useTranslations>): Record<FlowRow["s
   active: t("statusActive"),
   archived: t("statusArchived"),
 });
-
-const STATUS_COLORS: Record<FlowRow["status"], string> = {
-  draft: "border-border bg-muted text-muted-foreground",
-  active: "border-status-good/30 bg-status-good/10 text-status-good",
-  archived: "border-border bg-muted/50 text-muted-foreground",
-};
 
 interface TemplateSummary {
   slug: string;
@@ -84,9 +79,12 @@ export default function FlowsPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<"all" | FlowRow["status"]>("all");
-  const [layout, setLayout] = useState<"grid" | "table">("grid");
-  const visible = flows.filter((f) => view === "all" || f.status === view);
-  const sel = useRowSelection(visible.map((f) => f.id));
+  const [q, setQ] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const tb = useTranslations("Flows.builder");
+  const visible = flows.filter(
+    (f) => (view === "all" || f.status === view) && (!q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase())),
+  );
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 
   useEffect(() => {
@@ -195,108 +193,130 @@ export default function FlowsPage() {
     );
   }
 
+  const selected = visible.find((f) => f.id === selectedId) ?? visible[0] ?? null;
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        icon={Workflow}
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      <EfPageHeader
         title={t("title")}
-        meta={
-          <span className="inline-flex items-center rounded-sm bg-status-warning/14 px-1.5 py-0.5 text-[11px] font-medium text-status-warning">
-            {t("beta")}
-          </span>
-        }
-        description={t("description")}
+        chips={<Chip tone="warn">{t("beta")}</Chip>}
+        context={t("description")}
         actions={
-          <GatedButton canAct={canCreate} gateReason={tGate("reasons.createFlows")} onClick={() => setCreateOpen(true)}>
-            <Plus />
-            {t("newFlow")}
-          </GatedButton>
+          <>
+            <SearchPill value={q} onChange={setQ} placeholder={t("searchPlaceholder")} className="w-56" />
+            <GatedButton canAct={canCreate} gateReason={tGate("reasons.createFlows")} onClick={() => setCreateOpen(true)}>
+              <Plus />
+              {t("newFlow")}
+            </GatedButton>
+          </>
         }
       />
-      {flows.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-        <ViewTabs
-          value={view}
-          onChange={setView}
-          items={[
-            { value: "all", label: t("viewAll"), count: flows.length },
-            ...(["active", "draft", "archived"] as const).map((st) => ({
-              value: st,
-              label: STATUS_LABELS(t)[st],
-              count: flows.filter((f) => f.status === st).length,
-            })),
-          ]}
-        />
-        <ViewTabs
-          value={layout}
-          onChange={setLayout}
-          items={[
-            { value: "grid", label: t("layoutGrid"), icon: SquaresFourIcon },
-            { value: "table", label: t("layoutTable"), icon: TableIcon },
-          ]}
-        />
-        </div>
-      )}
 
       {flows.length === 0 ? (
-        <EmptyState
-          onCreate={() => setCreateOpen(true)}
-          canCreate={canCreate}
-          t={t}
-        />
+        <EmptyState onCreate={() => setCreateOpen(true)} canCreate={canCreate} t={t} />
       ) : (
-        layout === "table" ? (
-          <div className={TABLE_CARD}>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <SelectHead sel={sel} />
-                    <TableHead className="text-muted-foreground">{t("colName")}</TableHead>
-                    <TableHead className="hidden text-muted-foreground md:table-cell">{t("colTrigger")}</TableHead>
-                    <TableHead className="text-muted-foreground">{t("colStatus")}</TableHead>
-                    <TableHead className="text-right text-muted-foreground">{t("colRuns")}</TableHead>
-                    <TableHead className="hidden text-muted-foreground lg:table-cell">{t("colUpdated")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visible.map((flow, i) => (
-                    <TableRow key={flow.id} className="cursor-pointer" onClick={() => router.push(`/flows/${flow.id}`)} data-state={sel.selected.has(flow.id) ? "selected" : undefined}>
-                      <SelectCells sel={sel} id={flow.id} index={i} label={flow.name} />
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <IconTile icon={Workflow} />
-                          <div className="min-w-0">
-                            <p className="truncate font-medium">{flow.name}</p>
-                            {flow.description && <p className="max-w-xs truncate text-xs text-muted-foreground">{flow.description}</p>}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden max-w-xs truncate text-muted-foreground md:table-cell">{describeTrigger(flow, t)}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={cn("text-xs", STATUS_COLORS[flow.status])}>{STATUS_LABELS(t)[flow.status]}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{flow.execution_count}</TableCell>
-                      <TableCell className="hidden text-muted-foreground lg:table-cell">{new Date(flow.updated_at).toLocaleDateString()}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
-        ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {visible.map((flow) => (
-            <FlowCard
-              key={flow.id}
-              flow={flow}
-              onEdit={() => router.push(`/flows/${flow.id}`)}
-              onDelete={() => handleDelete(flow)}
-              t={t}
+        <>
+          <Toolbar>
+            <Segmented
+              value={view}
+              onChange={setView}
+              label={t("title")}
+              items={[
+                { value: "all", label: t("viewAll"), count: flows.length },
+                ...(["active", "draft", "archived"] as const).map((st) => ({
+                  value: st,
+                  label: STATUS_LABELS(t)[st],
+                  count: flows.filter((f) => f.status === st).length,
+                })),
+              ]}
             />
-          ))}
-        </div>
-        )
+          </Toolbar>
+
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+            {/* Gallery: each flow as a board with a mini-map of its steps */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {visible.map((flow) => {
+                const on = flow.id === selected?.id;
+                return (
+                  <button
+                    key={flow.id}
+                    type="button"
+                    onClick={() => setSelectedId(flow.id)}
+                    onDoubleClick={() => router.push(`/flows/${flow.id}`)}
+                    className={cn(
+                      "overflow-hidden rounded-lg bg-card text-left ring-1 transition-shadow",
+                      on ? "ring-2 ring-foreground" : "ring-line hover:shadow-md",
+                    )}
+                  >
+                    <MiniMap steps={flow.steps ?? []} />
+                    <div className="flex items-start justify-between gap-3 p-4">
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-medium">{flow.name}</p>
+                        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+                          {describeTrigger(flow, t)} · {formatDistanceToNowStrict(new Date(flow.updated_at), { addSuffix: true })}
+                        </p>
+                      </div>
+                      <Chip tone={FLOW_TONE[flow.status]} dot>{STATUS_LABELS(t)[flow.status]}</Chip>
+                    </div>
+                  </button>
+                );
+              })}
+              {visible.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground sm:col-span-2">{t("viewEmpty")}</p>}
+            </div>
+
+            {/* Inspector */}
+            {selected && (
+              <div className="space-y-6 xl:sticky xl:top-0">
+                <Panel
+                  icon={Workflow}
+                  title={selected.name}
+                  action={<Chip tone={FLOW_TONE[selected.status]} dot>{STATUS_LABELS(t)[selected.status]}</Chip>}
+                >
+                  {selected.description && <p className="mb-4 text-sm text-muted-foreground">{selected.description}</p>}
+                  <KeyValues
+                    items={[
+                      { icon: LightningIcon, label: t("colTrigger"), value: describeTrigger(selected, t) },
+                      { icon: PlayIcon, label: t("colRuns"), value: selected.execution_count.toLocaleString() },
+                      { icon: ClockIcon, label: t("colUpdated"), value: formatDistanceToNowStrict(new Date(selected.updated_at), { addSuffix: true }) },
+                    ]}
+                  />
+                  <div className="mt-5 border-t border-line pt-4">
+                    <p className="mb-3 text-sm font-medium">{t("stepsTitle", { count: selected.steps?.length ?? 0 })}</p>
+                    <ol className="relative space-y-2">
+                      {(selected.steps ?? []).slice(0, 8).map((st, i, arr) => (
+                        <li key={st.key} className="relative flex items-center gap-3">
+                          {i < arr.length - 1 && <span aria-hidden className="absolute top-8 left-4 h-2 w-px bg-line" />}
+                          <NodeIconChip type={st.type as NodeType} size={32} iconSize={16} className="rounded-md" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium">{tb(`nodes.${st.type}.label`)}</p>
+                            <p className="truncate font-mono text-xs text-muted-foreground">{st.key}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                    {(selected.steps?.length ?? 0) > 8 && (
+                      <p className="mt-2 text-xs text-muted-foreground">{t("moreSteps", { count: (selected.steps?.length ?? 0) - 8 })}</p>
+                    )}
+                  </div>
+                  <div className="mt-5 flex gap-2">
+                    <Button className="flex-1" onClick={() => router.push(`/flows/${selected.id}`)}>
+                      {t("openEditor")}
+                      <ArrowRightIcon />
+                    </Button>
+                    <Button variant="outline" size="icon" onClick={() => handleDelete(selected)} aria-label={t("delete")} className="text-destructive">
+                      <Trash2 />
+                    </Button>
+                  </div>
+                </Panel>
+                {selected.status === "draft" && (
+                  <Callout tone="blue" icon={Workflow} title={t("draftTitle")} action={{ label: t("openEditor"), href: `/flows/${selected.id}` }}>
+                    {t("draftHint")}
+                  </Callout>
+                )}
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -379,6 +399,32 @@ export default function FlowsPage() {
   );
 }
 
+const FLOW_TONE: Record<FlowRow["status"], Tone> = { active: "good", draft: "neutral", archived: "neutral" };
+
+/** Board thumbnail: the flow's steps as coloured blocks on a dotted canvas. */
+function MiniMap({ steps }: { steps: { type: string; key: string }[] }) {
+  const shown = steps.slice(0, 7);
+  return (
+    <div className="flex h-36 items-center gap-1.5 overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1px,transparent_1px)] px-5 [background-size:12px_12px]">
+      {shown.length === 0 ? (
+        <span className="text-xs text-muted-foreground">—</span>
+      ) : (
+        shown.map((st, i) => (
+          <span key={st.key} className="flex items-center gap-1.5">
+            <span
+              className="flex h-10 w-12 items-center justify-center rounded-md shadow-sm ring-1 ring-line"
+              style={{ background: nodeColors(st.type as NodeType).soft }}
+            >
+              <NodeIconChip type={st.type as NodeType} size={22} iconSize={12} className="rounded" />
+            </span>
+            {i < shown.length - 1 && <span className="h-px w-2 bg-muted-foreground/40" />}
+          </span>
+        ))
+      )}
+    </div>
+  );
+}
+
 function EmptyState({
   onCreate,
   canCreate,
@@ -409,75 +455,6 @@ function EmptyState({
         <Plus className="h-4 w-4" />
         {t("createFirst")}
       </GatedButton>
-    </div>
-  );
-}
-
-function FlowCard({
-  flow,
-  onEdit,
-  onDelete,
-  t,
-}: {
-  flow: FlowRow;
-  onEdit: () => void;
-  onDelete: () => void;
-  t: ReturnType<typeof useTranslations>;
-}) {
-  const triggerSummary = describeTrigger(flow, t);
-  const StatusIcon =
-    flow.status === "active"
-      ? PlayCircle
-      : flow.status === "archived"
-        ? Archive
-        : PauseCircle;
-  return (
-    <div className="flex flex-col overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
-      {/* Preview strip: the trigger on a dotted canvas, like a board thumbnail. */}
-      <button
-        type="button"
-        onClick={onEdit}
-        className="relative flex h-28 items-center gap-2 border-b border-border bg-muted/40 px-4 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:12px_12px]"
-        aria-label={t("edit")}
-      >
-        <span className="inline-flex max-w-[70%] items-center gap-1.5 truncate rounded-md bg-card px-2 py-1 text-[11px] font-medium shadow-sm ring-1 ring-border">
-          <Workflow className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{triggerSummary}</span>
-        </span>
-        <span className="h-px w-6 bg-border" />
-        <span className="rounded-md bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm ring-1 ring-border">…</span>
-      </button>
-      <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="truncate text-sm font-medium text-foreground">{flow.name}</h3>
-          <Badge variant="outline" className={cn("shrink-0 gap-1 text-[10px]", STATUS_COLORS[flow.status])}>
-            <StatusIcon className="h-3 w-3" />
-            {STATUS_LABELS(t)[flow.status]}
-          </Badge>
-        </div>
-        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{flow.description || triggerSummary}</p>
-        <div className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <MessageSquare className="h-3 w-3" />
-            {t("runCount", { count: flow.execution_count })}
-          </span>
-        </div>
-      </div>
-      <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
-        <Button variant="ghost" size="sm" onClick={onEdit}>
-          <Pencil className="h-3.5 w-3.5" />
-          {t("edit")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onDelete}
-          className="text-status-critical hover:bg-destructive/10 hover:text-status-critical"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          {t("delete")}
-        </Button>
-      </div>
     </div>
   );
 }

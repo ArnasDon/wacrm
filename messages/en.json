@@ -1399,7 +1399,9 @@
       "noDescription": "No description",
       "colName": "Automation",
       "colStatus": "Status",
-      "viewEmpty": "No automations in this view."
+      "viewEmpty": "No automations in this view.",
+      "pausedTitle": "Paused",
+      "pausedHint": "This automation is off, so nothing runs. Turn it on when it is ready."
     },
     "edit": {
       "loading": "Loading...",

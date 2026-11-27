@@ -1399,7 +1399,9 @@
       "noDescription": "설명 없음",
       "colName": "자동화",
       "colStatus": "상태",
-      "viewEmpty": "이 보기에 자동화가 없습니다."
+      "viewEmpty": "이 보기에 자동화가 없습니다.",
+      "pausedTitle": "일시 중지",
+      "pausedHint": "꺼져 있어 실행되지 않습니다. 준비되면 켜세요."
     },
     "edit": {
       "loading": "불러오는 중...",

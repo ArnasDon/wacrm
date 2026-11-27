@@ -1399,7 +1399,9 @@
       "noDescription": "Sem descrição",
       "colName": "Automação",
       "colStatus": "Status",
-      "viewEmpty": "Nenhuma automação nesta visão."
+      "viewEmpty": "Nenhuma automação nesta visão.",
+      "pausedTitle": "Pausada",
+      "pausedHint": "Está desligada e nada roda. Ligue quando estiver pronta."
     },
     "edit": {
       "loading": "Carregando...",

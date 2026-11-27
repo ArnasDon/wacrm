@@ -1399,7 +1399,9 @@
       "noDescription": "Sin descripción",
       "colName": "Automatización",
       "colStatus": "Estado",
-      "viewEmpty": "No hay automatizaciones en esta vista."
+      "viewEmpty": "No hay automatizaciones en esta vista.",
+      "pausedTitle": "En pausa",
+      "pausedHint": "Está apagada, no se ejecuta nada. Actívala cuando esté lista."
     },
     "edit": {
       "loading": "Cargando...",

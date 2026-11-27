@@ -4,7 +4,13 @@ import { useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
 
-import { BarChart } from '@/components/tremor/bar-chart'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis } from 'recharts'
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from '@/components/ui/chart'
 import {
   Card,
   CardAction,
@@ -45,20 +51,28 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
   const peakHours = busiestHours(data?.volume.hourly ?? [])
   const days = data?.days ?? 1
 
+  // shadcn chart (dashboard-01 area chart): keys are stable ids, labels come
+  // from the config so translated strings never become object keys.
+  const chartConfig = {
+    incoming: { label: incomingLabel, color: 'var(--primary)' },
+    outgoing: { label: outgoingLabel, color: 'var(--muted-foreground)' },
+    average: { label: averageLabel, color: 'var(--primary)' },
+  } satisfies ChartConfig
+
   const timeData = series.map((p) => {
     const d = bucketDate(p.t)
     return {
       label: byHour
         ? hourLabel(d.getHours())
         : format.dateTime(d, days <= 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }),
-      [incomingLabel]: p.incoming,
-      [outgoingLabel]: p.outgoing,
+      incoming: p.incoming,
+      outgoing: p.outgoing,
     }
   })
 
   const hoursData = (data?.volume.hourly ?? []).map((count, hour) => ({
     label: hourLabel(hour),
-    [averageLabel]: Math.round((count / days) * 10) / 10,
+    average: Math.round((count / days) * 10) / 10,
   }))
 
   const busiestLabel = busiest
@@ -68,7 +82,7 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
     : t('none')
 
   return (
-    <Card className="h-full">
+    <Card className="@container/card h-full">
       <CardHeader>
         <CardTitle>{t('title')}</CardTitle>
         <CardDescription>{view === 'time' ? t('description') : t('hoursDescription')}</CardDescription>
@@ -116,30 +130,34 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
                 </>
               )}
             </dl>
-            {view === 'time' ? (
-              <BarChart
-                className="min-h-[240px] flex-1"
-                data={timeData}
-                index="label"
-                categories={[incomingLabel, outgoingLabel]}
-                colors={['teal', 'violet']}
-                type="stacked"
-                yAxisWidth={36}
-                legendPosition="right"
-                valueFormatter={(v) => format.number(v)}
-              />
-            ) : (
-              <BarChart
-                className="min-h-[240px] flex-1"
-                data={hoursData}
-                index="label"
-                categories={[averageLabel]}
-                colors={['teal']}
-                yAxisWidth={36}
-                showLegend={false}
-                valueFormatter={(v) => format.number(v, { maximumFractionDigits: 1 })}
-              />
-            )}
+            <ChartContainer config={chartConfig} className="aspect-auto h-[250px] w-full">
+              {view === 'time' ? (
+                <AreaChart data={timeData}>
+                  <defs>
+                    <linearGradient id="fillIncoming" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--color-incoming)" stopOpacity={0.8} />
+                      <stop offset="95%" stopColor="var(--color-incoming)" stopOpacity={0.08} />
+                    </linearGradient>
+                    <linearGradient id="fillOutgoing" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--color-outgoing)" stopOpacity={0.5} />
+                      <stop offset="95%" stopColor="var(--color-outgoing)" stopOpacity={0.05} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                  <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
+                  <Area dataKey="outgoing" type="monotone" fill="url(#fillOutgoing)" stroke="var(--color-outgoing)" stackId="a" />
+                  <Area dataKey="incoming" type="monotone" fill="url(#fillIncoming)" stroke="var(--color-incoming)" stackId="a" />
+                </AreaChart>
+              ) : (
+                <BarChart data={hoursData}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
+                  <ChartTooltip cursor={false} content={<ChartTooltipContent hideIndicator />} />
+                  <Bar dataKey="average" fill="var(--color-average)" radius={4} />
+                </BarChart>
+              )}
+            </ChartContainer>
           </>
         )}
       </CardContent>

@@ -1,8 +1,8 @@
 /**
- * Meta per-message cost estimate for a broadcast (wabi addition).
+ * Meta per-message cost estimate for a broadcast (ef.chat addition).
  *
  * Meta bills each delivered template message by (recipient country, category).
- * wabi adds 0% markup: the business pays Meta directly, so this estimate IS the
+ * ef.chat adds 0% markup: the business pays Meta directly, so this estimate IS the
  * full WhatsApp cost of the send. Rates are approximate list prices; Meta changes
  * them (last big change 2026-10-01), so the UI labels this as an estimate.
  * Messages inside an open 24h service window or 72h ad entry window can be free.

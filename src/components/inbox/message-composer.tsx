@@ -563,22 +563,6 @@ export function MessageComposer({
           />
         </div>
       )}
-      {sessionExpired && (
-        <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
-          <p className="text-xs text-amber-400">
-            {t("sessionExpiredHint")}
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 text-xs text-amber-400 hover:text-amber-300"
-            onClick={onOpenTemplates}
-          >
-            <LayoutTemplate className="mr-1 h-3 w-3" />
-            {t("templates")}
-          </Button>
-        </div>
-      )}
 
       {/* Hidden file inputs driven by the attach menu. */}
       <input
@@ -645,12 +629,25 @@ export function MessageComposer({
             <Square className="h-4 w-4" />
           </Button>
         </div>
+      ) : sessionExpired && !readOnly ? (
+        // WhatsApp only allows approved templates after 24h of customer
+        // silence, so the composer becomes that one action.
+        <div className="flex items-center gap-3 rounded-xl border border-dashed border-border bg-muted/40 px-4 py-3">
+          <LayoutTemplate className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-medium text-foreground">{t("windowClosedTitle")}</p>
+            <p className="text-xs text-muted-foreground">{t("windowClosedBody")}</p>
+          </div>
+          <Button size="sm" className="h-8 shrink-0" onClick={onOpenTemplates}>
+            {t("sendTemplate")}
+          </Button>
+        </div>
       ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          {/* Action buttons. On mobile this group wraps to its own row
-              below the textarea (basis-full + order-2) so the input gets
-              the full width; on sm+ it sits inline before the textarea. */}
-          <div className="order-2 flex basis-full items-end gap-2 sm:order-1 sm:basis-auto">
+        // Intercom-style composer: one bordered box, text on top, a toolbar
+        // row below (tools left, send right). Same layout on every width.
+        <div className="flex flex-col rounded-xl border border-border bg-card transition-colors focus-within:border-foreground/25">
+          {/* Toolbar row (rendered after the textarea via order-2). */}
+          <div className="order-2 flex items-center gap-0.5 px-1.5 pb-1.5">
           {/* Attach menu — photo / video / document / voice. */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -662,7 +659,7 @@ export function MessageComposer({
                     ? undefined
                     : t("attachMedia")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -702,7 +699,7 @@ export function MessageComposer({
                     ? undefined
                     : t("moreActions")
               }
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
@@ -724,7 +721,7 @@ export function MessageComposer({
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
             title={readOnly ? undefined : t("sendTemplate")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+            className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
             onClick={onOpenTemplates}
           >
             <LayoutTemplate className="h-4 w-4" />
@@ -737,7 +734,7 @@ export function MessageComposer({
             gateReason={tGate("reasons.sendMessages")}
             disabled={drafting}
             title={readOnly ? undefined : t("draftWithAI")}
-            className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
+            className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground"
             onClick={handleDraft}
           >
             {drafting ? (
@@ -745,6 +742,18 @@ export function MessageComposer({
             ) : (
               <Sparkles className="h-4 w-4" />
             )}
+          </GatedButton>
+          <span className="flex-1" />
+          <GatedButton
+            size="sm"
+            canAct={!readOnly}
+            gateReason={tGate("reasons.sendMessages")}
+            disabled={!text.trim() || sessionExpired || sending}
+            onClick={handleSend}
+            className="h-8 gap-1.5 bg-primary px-3 text-[13px] hover:bg-primary/90 disabled:opacity-40"
+          >
+            {t("send")}
+            <Send className="h-3.5 w-3.5" />
           </GatedButton>
           </div>
 
@@ -767,29 +776,19 @@ export function MessageComposer({
             // The placeholder text also surfaces the read-only state.
             title={readOnly ? t("readOnlyTitle") : undefined}
             className={cn(
-              "order-1 min-w-0 flex-1 resize-none rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50 sm:order-2",
+              "order-1 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm text-foreground placeholder-muted-foreground outline-none",
               (sessionExpired || readOnly) && "cursor-not-allowed opacity-50"
             )}
           />
 
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={!text.trim() || sessionExpired || sending}
-            onClick={handleSend}
-            className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
         </div>
       )}
 
       {/* Hint sits outside the flex row so its height doesn't push
           `items-end` buttons below the textarea. Indented to line up
           under the textarea left edge. */}
-      {!draft && !recording && (
-        <p className="mt-1 pl-1 text-[10px] text-muted-foreground sm:pl-[5.5rem]">
+      {!draft && !recording && !sessionExpired && (
+        <p className="mt-1.5 pl-1 text-[11px] text-muted-foreground">
           {t("draftHint")}
         </p>
       )}

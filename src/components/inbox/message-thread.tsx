@@ -1,5 +1,6 @@
 "use client";
 
+import { fallbackTint } from "@/components/ui/avatar";
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -27,10 +28,13 @@ import {
   RefreshCw,
   PanelRightOpen,
   PanelRightClose,
+  CircleCheck,
+  RotateCcw,
+  MoreHorizontal,
+  CircleDashed,
 } from "lucide-react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -153,23 +157,16 @@ function groupMessagesByDate(messages: Message[]) {
   return groups;
 }
 
-const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
-  { label: "Open", value: "open", color: "text-primary" },
-  { label: "Pending", value: "pending", color: "text-amber-400" },
-  { label: "Closed", value: "closed", color: "text-muted-foreground" },
-];
-
 /**
- * WhatsApp-style doodle background applied to the chat area (both the
- * active thread and the empty state). The SVG tile lives at
- * `/public/inbox-doodle.svg`; the slate-950 colour sits underneath so
- * the doodles read as a subtle pattern rather than a stark grid.
+ * Plain tinted background for the chat area (active thread and empty
+ * state). ef.chat dropped the WhatsApp-style doodle tile: it read as
+ * template-y rather than a product surface.
  *
  * Defined once at module scope so the two render paths can't drift —
  * if we ever switch the asset, both spots update together.
  */
 const DOODLE_BG_CLASSES =
-  "bg-background bg-[url('/inbox-doodle.svg')] bg-repeat";
+  "bg-muted/40";
 
 export function MessageThread({
   conversation,
@@ -755,15 +752,34 @@ export function MessageThread({
       if (!conversation) return;
 
       const supabase = createClient();
-      await supabase
+      const { error } = await supabase
         .from("conversations")
         .update({ status })
         .eq("id", conversation.id);
+      if (error) {
+        console.error("Failed to update conversation status:", { id: conversation.id, status, message: error.message, code: error.code });
+        toast.error(t("statusUpdateFailed"));
+        return;
+      }
 
       onStatusChange(conversation.id, status);
     },
-    [conversation, onStatusChange]
+    [conversation, onStatusChange, t]
   );
+
+  // E closes the open thread (and the page moves to the next one), like Front.
+  useEffect(() => {
+    if (!conversation || conversation.status === "closed") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "e" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target;
+      if (el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName))) return;
+      e.preventDefault();
+      void handleStatusChange("closed");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [conversation, handleStatusChange]);
 
   const handleOpenTemplates = useCallback(() => {
     setTemplateModalOpen(true);
@@ -992,9 +1008,6 @@ export function MessageThread({
 
   const displayName = contact.name || contactHandle(contact);
   const messageGroups = groupMessagesByDate(messages);
-  const currentStatus = STATUS_OPTIONS.find(
-    (s) => s.value === conversation.status
-  );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
   const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
   const assignLabel = assignedAgentId
@@ -1011,138 +1024,64 @@ export function MessageThread({
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
     <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
-      {/* Header — solid card surface sits on top of the doodle so the
-          name/avatar/dropdowns stay legible. */}
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-3 py-3 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          {/* Back-to-list button — mobile only. Hidden on lg+ where the
-              conversation list is always visible next to the thread. */}
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={t("backToConversations")}
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-          )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
-            {displayName.charAt(0).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
-            <p className="truncate text-xs text-muted-foreground">
-              {contactHandle(contact)}
-            </p>
-          </div>
-          {/* Session timer badge — hidden on the narrowest phones so
-              the name + back arrow keep their room. */}
-          <Badge
-            variant="outline"
-            className={cn(
-              "ml-1 hidden gap-1 border-border text-[10px] sm:inline-flex sm:ml-2",
-              sessionInfo.expired ? "text-red-400" : "text-primary"
-            )}
+      {/* Header: who, reply window, then the actions an agent uses every
+          time (assign, close). Everything else lives in the ⋯ menu. */}
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3 sm:px-4">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={t("backToConversations")}
+            className="flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
           >
-            <Clock className="h-3 w-3" />
-            {sessionInfo.remaining}
-          </Badge>
+            <ArrowLeft className="size-5" />
+          </button>
+        )}
+        <div className="min-w-0">
+          <h2 className="truncate text-[15px] font-semibold text-foreground">{displayName}</h2>
+          <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+            <span className="truncate">{contactHandle(contact)}</span>
+            {sessionInfo.remaining && (
+              <>
+                <span aria-hidden>·</span>
+                <span className={cn("inline-flex shrink-0 items-center gap-1", sessionInfo.expired && "text-destructive")}>
+                  <Clock className="size-3" />
+                  {sessionInfo.expired ? t("windowClosed") : sessionInfo.remaining}
+                </span>
+              </>
+            )}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Contact-panel toggle — desktop only. The contact sidebar
-              eats a chunk of horizontal width that crowds the thread on
-              smaller laptops; this lets agents reclaim it when they just
-              want to read and reply. Hidden on mobile, where the sidebar
-              never renders as a permanent panel anyway. Issue #258. */}
-          {onToggleContactPanel && (
-            <button
-              type="button"
-              onClick={onToggleContactPanel}
-              aria-label={
-                contactPanelOpen ? t("hideContactPanel") : t("showContactPanel")
-              }
-              title={contactPanelOpen ? t("hideContact") : t("showContact")}
-              aria-pressed={contactPanelOpen}
-              className={cn(
-                "hidden h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted hover:text-foreground lg:inline-flex",
-                contactPanelOpen ? "text-primary" : "text-muted-foreground",
-              )}
-            >
-              {contactPanelOpen ? (
-                <PanelRightClose className="h-4 w-4" />
-              ) : (
-                <PanelRightOpen className="h-4 w-4" />
-              )}
-            </button>
-          )}
-
-          {/* Manual refresh — forces a refetch of the messages + the
-              conversation list (the parent bumps its resyncToken). Useful
-              when realtime missed an event or the agent just wants to be
-              sure nothing's stale. Only rendered when the parent wires
-              up `onRefresh`. */}
-          {onRefresh && (
-            <button
-              type="button"
-              onClick={handleRefreshClick}
-              disabled={isRefreshing}
-              aria-label={t("refreshConversation")}
-              title={t("refresh")}
-              className={cn(
-                "inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60",
-              )}
-            >
-              <RefreshCw
-                className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")}
-              />
-            </button>
-          )}
-
-          {/* Status dropdown */}
-          <DropdownMenu>
-            <DropdownMenuTrigger className={cn(
-                  "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
-                  currentStatus?.color ?? "text-muted-foreground"
-                )}>
-                {currentStatus ? t(`status${currentStatus.label}`) : t("status")}
-                <ChevronDown className="h-3 w-3" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="border-border bg-popover"
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <DropdownMenuItem
-                  key={opt.value}
-                  onClick={() => handleStatusChange(opt.value)}
-                  className={cn("text-sm", opt.color)}
-                >
-                  {t(`status${opt.label}`)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* Assign dropdown */}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <DropdownMenu>
             <DropdownMenuTrigger
-              className={cn(
-                "inline-flex items-center justify-center h-7 gap-1 px-2 text-xs rounded-md hover:bg-muted",
-                assignedAgentId ? "text-primary" : "text-muted-foreground"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-[13px] text-foreground hover:bg-muted"
+            >
+              {currentAssignee ? (
+                <span className={cn("flex size-5 items-center justify-center rounded-full text-[10px] font-semibold", fallbackTint(currentAssignee.full_name))}>
+                  {(currentAssignee.full_name || "?").charAt(0).toUpperCase()}
+                </span>
+              ) : (
+                <UserPlus className="size-3.5 text-muted-foreground" />
               )}
-            >
-              <UserPlus className="h-3 w-3" />
-              <span className="hidden sm:inline">{assignLabel}</span>
-              <ChevronDown className="h-3 w-3" />
+              <span className="hidden max-w-28 truncate sm:inline">
+                {assignedAgentId === user?.id ? t("you") : assignLabel}
+              </span>
+              <ChevronDown className="size-3 text-muted-foreground" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="border-border bg-popover"
-            >
+            <DropdownMenuContent align="end" className="w-56">
+              {user && assignedAgentId !== user.id && (
+                <>
+                  <DropdownMenuItem onClick={() => handleAssignChange(user.id)}>
+                    <UserPlus className="size-4" />
+                    {t("assignToMe")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
               {profiles.length === 0 ? (
-                <DropdownMenuItem disabled className="text-sm text-muted-foreground">
+                <DropdownMenuItem disabled className="text-muted-foreground">
                   {t("noTeammates")}
                 </DropdownMenuItem>
               ) : (
@@ -1150,42 +1089,74 @@ export function MessageThread({
                   const isSelected = p.user_id === assignedAgentId;
                   const presence = getPresence(p.user_id);
                   return (
-                    <DropdownMenuItem
-                      key={p.id}
-                      onClick={() => handleAssignChange(p.user_id)}
-                      className={cn(
-                        "text-sm",
-                        isSelected ? "text-primary" : "text-popover-foreground"
-                      )}
-                    >
+                    <DropdownMenuItem key={p.id} onClick={() => handleAssignChange(p.user_id)}>
                       <PresenceDot
                         status={presence}
-                        label={presenceLabel(
-                          presence,
-                          getRow(p.user_id)?.last_seen_at ?? null,
-                          now
-                        )}
-                        className="mr-2"
+                        label={presenceLabel(presence, getRow(p.user_id)?.last_seen_at ?? null, now)}
                       />
                       <span className="flex-1">
                         {p.full_name}
                         {p.user_id === user?.id ? t("me") : ""}
                       </span>
-                      {isSelected && <Check className="ml-2 h-3 w-3" />}
+                      {isSelected && <Check className="size-3.5" />}
                     </DropdownMenuItem>
                   );
                 })
               )}
               {assignedAgentId && (
                 <>
-                  <DropdownMenuSeparator className="bg-border" />
-                  <DropdownMenuItem
-                    onClick={() => handleAssignChange(null)}
-                    className="text-sm text-muted-foreground"
-                  >
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => handleAssignChange(null)} className="text-muted-foreground">
                     {t("unassign")}
                   </DropdownMenuItem>
                 </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {conversation.status === "closed" ? (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => void handleStatusChange("open")}>
+              <RotateCcw className="size-3.5" />
+              {t("reopen")}
+            </Button>
+          ) : (
+            <Button size="sm" className="h-8 gap-1.5" onClick={() => void handleStatusChange("closed")} title={t("closeHint")}>
+              <CircleCheck className="size-3.5" />
+              {t("close")}
+              <kbd className="ml-0.5 hidden rounded bg-primary-foreground/15 px-1 font-sans text-[10px] sm:inline">E</kbd>
+            </Button>
+          )}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={t("moreActions")}
+              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              {conversation.status === "pending" ? (
+                <DropdownMenuItem onClick={() => void handleStatusChange("open")}>
+                  <CircleDashed className="size-4" />
+                  {t("markOpen")}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => void handleStatusChange("pending")}>
+                  <CircleDashed className="size-4" />
+                  {t("markPending")}
+                </DropdownMenuItem>
+              )}
+              {onRefresh && (
+                <DropdownMenuItem onClick={handleRefreshClick} disabled={isRefreshing}>
+                  <RefreshCw className={cn("size-4", isRefreshing && "animate-spin")} />
+                  {t("refreshConversation")}
+                </DropdownMenuItem>
+              )}
+              {onToggleContactPanel && (
+                <DropdownMenuItem onClick={onToggleContactPanel} className="hidden lg:flex">
+                  {contactPanelOpen ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+                  {contactPanelOpen ? t("hideContactPanel") : t("showContactPanel")}
+                </DropdownMenuItem>
               )}
             </DropdownMenuContent>
           </DropdownMenu>

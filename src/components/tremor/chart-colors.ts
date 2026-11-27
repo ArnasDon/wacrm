@@ -14,6 +14,13 @@
 export type ColorUtility = "bg" | "stroke" | "fill" | "text"
 
 export const chartColors = {
+  // ef.chat brand red as the data accent (UI chrome stays ink).
+  brand: {
+    bg: "bg-[#D81413]",
+    stroke: "stroke-[#D81413]",
+    fill: "fill-[#D81413]",
+    text: "text-[#D81413]",
+  },
   blue: {
     bg: "bg-blue-500",
     stroke: "stroke-blue-500",

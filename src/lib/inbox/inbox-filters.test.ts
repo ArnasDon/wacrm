@@ -5,6 +5,8 @@ import {
   isAwaitingReply,
   isWindowClosing,
   parseInboxFilter,
+  applyInboxScope,
+  sortConversations,
 } from "./inbox-filters";
 
 const NOW = Date.parse("2026-10-16T12:00:00Z");
@@ -91,5 +93,31 @@ describe("applyInboxFilter", () => {
     const before = list.map((c) => c.id);
     applyInboxFilter(list, "waiting", NOW);
     expect(list.map((c) => c.id)).toEqual(before);
+  });
+});
+
+describe("mine / scope / sort", () => {
+  const list = [
+    conv("a", { assigned_agent_id: "me", last_message_at: ago(10) }),
+    conv("b", { assigned_agent_id: "me", status: "closed", last_message_at: ago(5) }),
+    conv("c", { assigned_agent_id: "other", status: "pending", last_message_at: ago(30), last_inbound_at: ago(30) }),
+    conv("d", { last_message_at: ago(1), last_inbound_at: ago(60), last_reply_at: ago(90) }),
+  ];
+
+  it("mine = my open conversations, empty without a user", () => {
+    expect(applyInboxFilter(list, "mine", NOW, "me").map((c) => c.id)).toEqual(["a"]);
+    expect(applyInboxFilter(list, "mine", NOW, null)).toEqual([]);
+  });
+
+  it("scope splits closed from open + pending", () => {
+    expect(applyInboxScope(list, "open").map((c) => c.id)).toEqual(["a", "c", "d"]);
+    expect(applyInboxScope(list, "closed").map((c) => c.id)).toEqual(["b"]);
+  });
+
+  it("sorts without mutating; waiting puts oldest unanswered first", () => {
+    expect(sortConversations(list, "newest").map((c) => c.id)).toEqual(["d", "b", "a", "c"]);
+    expect(sortConversations(list, "oldest").map((c) => c.id)).toEqual(["c", "a", "b", "d"]);
+    expect(sortConversations(list, "waiting").map((c) => c.id)).toEqual(["d", "c", "b", "a"]);
+    expect(list.map((c) => c.id)).toEqual(["a", "b", "c", "d"]);
   });
 });

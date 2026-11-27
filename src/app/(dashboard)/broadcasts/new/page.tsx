@@ -9,6 +9,7 @@ import { MessageTemplate } from '@/types';
 import { Step1ChooseTemplate } from '@/components/broadcasts/step1-choose-template';
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
+import { TemplatePhonePreview } from '@/components/broadcasts/template-phone-preview';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { Check } from 'lucide-react';
@@ -132,17 +133,17 @@ export default function NewBroadcastPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
+        <h1 className="text-xl font-semibold text-foreground">{t('title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t('subtitle')}
         </p>
       </div>
 
       {/* Step Indicator */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
         {steps.map((step, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -151,19 +152,19 @@ export default function NewBroadcastPage() {
             <div key={step.key} className="flex flex-1 items-center">
               <div className="flex items-center gap-2">
                 <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-medium transition-all ${
+                  className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold transition-all ${
                     isCompleted
                       ? 'bg-primary text-primary-foreground'
                       : isActive
-                        ? 'border-2 border-primary bg-primary/10 text-primary'
-                        : 'border border-border bg-muted text-muted-foreground'
+                        ? 'bg-primary text-primary-foreground ring-4 ring-primary/10'
+                        : 'border border-border bg-card text-muted-foreground'
                   }`}
                 >
-                  {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
+                  {isCompleted ? <Check className="h-3.5 w-3.5" /> : index + 1}
                 </div>
                 <span
-                  className={`hidden text-sm font-medium sm:block ${
-                    isActive ? 'text-foreground' : isCompleted ? 'text-primary' : 'text-muted-foreground'
+                  className={`hidden text-[13px] font-medium sm:block ${
+                    isActive || isCompleted ? 'text-foreground' : 'text-muted-foreground'
                   }`}
                 >
                   {t(`steps.${step.label}`)}
@@ -172,7 +173,7 @@ export default function NewBroadcastPage() {
               {index < steps.length - 1 && (
                 <div
                   className={`mx-3 h-px flex-1 ${
-                    index < currentStep ? 'bg-primary' : 'bg-muted'
+                    index < currentStep ? 'bg-foreground/40' : 'bg-border'
                   }`}
                 />
               )}
@@ -181,8 +182,9 @@ export default function NewBroadcastPage() {
         })}
       </div>
 
-      {/* Step Content */}
-      <div className="relative min-h-[400px]">
+      {/* Step content + live preview */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="relative min-h-[400px] rounded-xl border border-border bg-card p-5 sm:p-6">
         <div
           className="transition-all duration-300 ease-in-out"
           style={{
@@ -231,6 +233,12 @@ export default function NewBroadcastPage() {
             />
           )}
         </div>
+      </div>
+      <aside className="hidden lg:block">
+        <div className="sticky top-4">
+          <TemplatePhonePreview template={template} variables={variables} />
+        </div>
+      </aside>
       </div>
     </div>
   );

@@ -62,7 +62,7 @@ export function Step4ScheduleSend({
       }
     }
 
-    // wabi: estimate Meta's per-message charge from recipient countries.
+    // ef.chat: estimate Meta's per-message charge from recipient countries.
     // CSV rows are priced from the uploaded numbers directly (resolving them
     // would create contacts, which must not happen on a preview).
     async function calculateCost() {
@@ -142,7 +142,7 @@ export function Step4ScheduleSend({
         </div>
       </div>
 
-      {/* wabi: Meta cost preview */}
+      {/* ef.chat: Meta cost preview */}
       {cost && (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-2" data-testid="cost-preview">
           <div className="flex items-baseline justify-between gap-2">

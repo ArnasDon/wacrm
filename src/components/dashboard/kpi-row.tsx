@@ -26,8 +26,8 @@ export function KpiRow({
 
   if (!data) {
     return (
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 *:data-[slot=card]:bg-linear-to-t *:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card *:data-[slot=card]:shadow-xs dark:*:data-[slot=card]:bg-card">
+        {Array.from({ length: 4 }).map((_, i) => (
           <KpiTileSkeleton key={i} />
         ))}
       </div>
@@ -41,7 +41,7 @@ export function KpiRow({
   const percent = (v: number) => format.number(v, { style: 'percent', maximumFractionDigits: 0 })
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 *:data-[slot=card]:bg-linear-to-t *:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card *:data-[slot=card]:shadow-xs dark:*:data-[slot=card]:bg-card">
       <KpiTile
         title={t('newConversations')}
         info={t('newConversationsInfo')}
@@ -57,14 +57,6 @@ export function KpiRow({
         change={compare(replies.medianHuman, replies.medianHumanPrevious, true)}
         comparisonLabel={comparisonLabel}
         footer={<TargetBar value={replies.medianHuman} target={data.replyTargetMinutes} />}
-      />
-      <KpiTile
-        title={t('resolved')}
-        info={t('resolvedInfo')}
-        value={format.number(kpis.resolved)}
-        change={compare(kpis.resolved, kpis.resolvedPrevious)}
-        comparisonLabel={comparisonLabel}
-        footer={<Sparkline values={seriesValues(volume.series, 'resolved')} />}
       />
       <KpiTile
         title={t('dealsWon')}

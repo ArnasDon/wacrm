@@ -548,16 +548,32 @@ function InboxPageInner() {
     []
   );
 
+  // Visible list order, reported by ConversationList, for close-and-next.
+  const visibleRef = useRef<Conversation[]>([]);
+  const handleVisibleChange = useCallback((visible: Conversation[]) => {
+    visibleRef.current = visible;
+  }, []);
+
   const handleStatusChange = useCallback(
     (conversationId: string, status: ConversationStatus) => {
+      // Front-style: closing the open thread moves straight to the next one.
+      // Computed before the state update, from the pre-close visible order.
+      let next: Conversation | undefined;
+      if (status === "closed" && activeConversation?.id === conversationId) {
+        const list = visibleRef.current;
+        const i = list.findIndex((c) => c.id === conversationId);
+        if (i !== -1) next = list[i + 1] ?? list[i - 1];
+      }
       setConversations((prev) =>
         prev.map((c) => (c.id === conversationId ? { ...c, status } : c))
       );
-      if (activeConversation?.id === conversationId) {
+      if (next) {
+        handleSelectConversation(next);
+      } else if (activeConversation?.id === conversationId) {
         setActiveConversation((prev) => (prev ? { ...prev, status } : prev));
       }
     },
-    [activeConversation]
+    [activeConversation, handleSelectConversation]
   );
 
   const handleAssignChange = useCallback(
@@ -617,6 +633,7 @@ function InboxPageInner() {
             onConversationsLoaded={handleConversationsLoaded}
             resyncToken={resyncToken}
             initialFilter={parseInboxFilter(searchParams.get("filter"))}
+            onVisibleChange={handleVisibleChange}
           />
         </div>
 
@@ -658,7 +675,7 @@ function InboxPageInner() {
             agent hasn't collapsed it via the thread-header toggle (#258).
             Below `lg` it isn't rendered at all (`panelFits`), so the
             toggle — which is itself desktop-only — never affects it. */}
-        {contactPanelOpen && panelFits && (
+        {contactPanelOpen && panelFits && activeContact && (
           <div className="hidden lg:block">
             <ContactSidebar contact={activeContact} />
           </div>

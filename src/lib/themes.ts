@@ -14,6 +14,7 @@
  */
 
 export const THEME_IDS = [
+  "efchat",
   "violet",
   "emerald",
   "cobalt",
@@ -23,9 +24,9 @@ export const THEME_IDS = [
 
 export type ThemeId = (typeof THEME_IDS)[number];
 
-export const DEFAULT_THEME: ThemeId = "emerald"; // wabi brand: WhatsApp green
+export const DEFAULT_THEME: ThemeId = "efchat"; // ef.chat brand: ef.form red
 
-export const STORAGE_KEY = "wacrm.theme";
+export const STORAGE_KEY = "efchat.theme"; // renamed so old saved themes (emerald/violet) reset to the ef.chat default
 
 /**
  * MODE — the light/dark dimension, orthogonal to the accent theme.
@@ -43,7 +44,7 @@ export const MODES = ["light", "dark"] as const;
 
 export type Mode = (typeof MODES)[number];
 
-export const DEFAULT_MODE: Mode = "light"; // wabi brand: light by default
+export const DEFAULT_MODE: Mode = "light"; // ef.chat brand: light by default
 
 export const MODE_STORAGE_KEY = "wacrm.mode";
 
@@ -67,6 +68,12 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ReadonlyArray<ThemeMeta> = [
+  {
+    id: "efchat",
+    name: "ef.chat",
+    tagline: "ef.form red on ink and white. The brand default.",
+    swatch: "#D81413",
+  },
   {
     id: "violet",
     name: "Violet",

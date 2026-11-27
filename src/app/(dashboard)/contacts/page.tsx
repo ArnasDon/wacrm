@@ -1,5 +1,6 @@
 'use client';
 
+import { fallbackTint } from '@/components/ui/avatar';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -364,7 +365,7 @@ export default function ContactsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
+          <h1 className="text-xl font-semibold text-foreground">{t('title')}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
           </p>
@@ -401,6 +402,39 @@ export default function ContactsPage() {
           </GatedButton>
         </div>
       </div>
+
+      {/* Segments rail (saved views, Attio/folk-style) + list */}
+      <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+      <aside className="hidden flex-col gap-0.5 lg:flex">
+        <p className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">{t('segments')}</p>
+        <button
+          type="button"
+          onClick={() => { setSelectedTagIds([]); setPage(0); }}
+          className={`flex items-center justify-between rounded-md px-2 py-1.5 text-sm transition-colors ${
+            selectedTagIds.length === 0 ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+          }`}
+        >
+          {t('allContacts')}
+          <span className="text-xs tabular-nums text-muted-foreground">{totalCount || ''}</span>
+        </button>
+        {allTags.map((tag) => {
+          const active = selectedTagIds.length === 1 && selectedTagIds[0] === tag.id;
+          return (
+            <button
+              key={tag.id}
+              type="button"
+              onClick={() => { setSelectedTagIds([tag.id]); setPage(0); }}
+              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
+                active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+              }`}
+            >
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
+              <span className="truncate">{tag.name}</span>
+            </button>
+          );
+        })}
+      </aside>
+      <div className="min-w-0 space-y-4">
 
       {/* Search + tag filter */}
       <div className="space-y-2">
@@ -520,7 +554,7 @@ export default function ContactsPage() {
 
       {/* Bulk action bar */}
       {selected.size > 0 && (
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/40 px-4 py-2">
+        <div className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-xl border border-border bg-popover px-4 py-2 shadow-lg">
           <p className="text-sm text-foreground">
             {t('selectedCount', { count: selected.size })}
           </p>
@@ -548,10 +582,10 @@ export default function ContactsPage() {
       )}
 
       {/* Table */}
-      <div className="rounded-lg border border-border overflow-hidden">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <Table>
           <TableHeader>
-            <TableRow className="border-border hover:bg-transparent">
+            <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
               <TableHead className="w-10">
                 <Checkbox
                   checked={allOnPageSelected}
@@ -621,7 +655,15 @@ export default function ContactsPage() {
                     />
                   </TableCell>
                   <TableCell className="text-foreground font-medium">
-                    {contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}
+                    <span className="flex items-center gap-2.5">
+                      <span
+                        aria-hidden
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${fallbackTint(contact.name || contact.phone)}`}
+                      >
+                        {(contact.name || contact.phone || '?').replace('+', '').charAt(0).toUpperCase()}
+                      </span>
+                      {contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}
+                    </span>
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
                     {contact.phone}
@@ -748,6 +790,8 @@ export default function ContactsPage() {
           </div>
         </div>
       )}
+      </div>
+      </div>
 
       {/* Contact Form Dialog */}
       <ContactForm

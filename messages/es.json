@@ -41,7 +41,13 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "sectionCustomers": "Clientes",
+    "sectionEngage": "Interacción",
+    "sectionWorkspace": "Espacio de trabajo",
+    "navHome": "Inicio",
+    "navCampaigns": "Campañas",
+    "navDeals": "Negocios"
   },
   "Header": {
     "dashboard": "Panel",
@@ -60,7 +66,12 @@
     "menuSettings": "Configuración",
     "menuSignOut": "Cerrar sesión",
     "flows": "Flujos",
-    "aiAgents": "Agentes de IA"
+    "aiAgents": "Agentes de IA",
+    "crumbNew": "Nuevo",
+    "crumbEdit": "Editar",
+    "crumbLogs": "Registros",
+    "crumbRuns": "Ejecuciones",
+    "crumbDetails": "Detalles"
   },
   "ModeToggle": {
     "switchMode": "Cambiar al modo {mode}"
@@ -350,7 +361,19 @@
       "clearAll": "Limpiar todo",
       "noConversations": "No se encontraron conversaciones",
       "noMessagesYet": "Aún no hay mensajes",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "views": "Vistas",
+      "inbox": "Bandeja",
+      "filterMine": "Tu bandeja",
+      "sort": "Ordenar",
+      "sortNewest": "Más recientes",
+      "sortOldest": "Más antiguas",
+      "sortWaiting": "Más tiempo esperando",
+      "emptyMineTitle": "Nada asignado a ti",
+      "emptyMineHint": "Aquí aparecen las conversaciones abiertas asignadas a ti.",
+      "keyboardHint": "J / K para moverte, E para cerrar",
+      "waitingFor": "Esperando {time}",
+      "you": "Tú"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -388,7 +411,16 @@
       "assigneeNoLongerMember": "Ese compañero ya no es miembro de esta cuenta",
       "networkError": "error de red",
       "documentFallback": "Documento",
-      "you": "Tú"
+      "you": "Tú",
+      "windowClosed": "Ventana de respuesta cerrada",
+      "assignToMe": "Asignarme",
+      "reopen": "Reabrir",
+      "close": "Cerrar",
+      "closeHint": "Cerrar e ir a la siguiente conversación (E)",
+      "moreActions": "Más acciones",
+      "markPending": "Marcar como pendiente",
+      "markOpen": "Marcar como abierta",
+      "statusUpdateFailed": "No se pudo actualizar el estado de la conversación"
     },
     "sessionTimer": {
       "expired": "Expirada",
@@ -397,7 +429,7 @@
       "noCustomerMessages": "Sin mensajes del cliente"
     },
     "composer": {
-      "draftHint": "Toca ✨ para redactar una respuesta con IA; puedes editarla antes de enviarla",
+      "draftHint": "Usa el botón de IA para redactar una respuesta. Puedes editarla antes de enviarla.",
       "sessionExpiredHint": "La sesión de 24 horas expiró. Usa una plantilla para retomar el contacto.",
       "templates": "Plantillas",
       "readOnlyPlaceholder": "Solo lectura: los observadores pueden navegar, pero no responder",
@@ -439,7 +471,9 @@
         "document": "documento",
         "audio": "audio"
       },
-      "uploadFailed": "Falló la carga."
+      "uploadFailed": "Falló la carga.",
+      "windowClosedTitle": "Ventana de respuesta cerrada",
+      "windowClosedBody": "El cliente no ha escrito en 24 horas. Envía una plantilla aprobada para reiniciar el chat."
     },
     "bubble": {
       "photo": "Foto",
@@ -525,7 +559,8 @@
       "removeTag": "Quitar {tag}",
       "tagUpdateFailed": "No se pudieron actualizar las etiquetas del contacto.",
       "noDeals": "Sin negocios",
-      "addNotePlaceholder": "Agregar una nota..."
+      "addNotePlaceholder": "Agregar una nota...",
+      "contact": "Contacto"
     },
     "aiBanner": {
       "pausedTitle": "El asistente de IA está en pausa aquí",
@@ -584,7 +619,9 @@
       "toastBulkDeleted": "{count} contactos eliminados",
       "filterByTag": "Filtrar por {name}",
       "removeTagFilter": "Quitar el filtro {name}",
-      "selectContact": "Seleccionar {name}"
+      "selectContact": "Seleccionar {name}",
+      "segments": "Segmentos",
+      "allContacts": "Todos los contactos"
     },
     "form": {
       "addTitle": "Agregar contacto",
@@ -1094,7 +1131,7 @@
         "confirmDesc": "Estás a punto de enviar esta difusión a <b>{count, number}</b> {count, plural, =1 {contacto} other {contactos}} con la plantilla <b>{template}</b>. Esta acción no se puede deshacer.",
         "costTitle": "Estimated WhatsApp cost (paid to Meta)",
         "costCategory": "{category} template · priced by each recipient's country",
-        "costNote": "Estimate from Meta's list prices. You pay Meta directly; wabi adds 0% markup. Replies inside an open 24-hour chat or 72 hours after an ad click can be free."
+        "costNote": "Estimate from Meta's list prices. You pay Meta directly; ef.chat adds 0% markup. Replies inside an open 24-hour chat or 72 hours after an ad click can be free."
       }
     },
     "sending": {
@@ -1110,6 +1147,10 @@
       "apiRequestFailed": "Falló la solicitud a la API de difusión",
       "noPhoneOnContact": "El contacto no tiene número de teléfono",
       "unknownError": "Error desconocido"
+    },
+    "preview": {
+      "title": "Vista previa",
+      "empty": "Elige una plantilla para ver el mensaje"
     }
   },
   "Automations": {
@@ -1681,7 +1722,7 @@
       "done": "Listo",
       "dialogTitle": "Invitar a un compañero",
       "networkError": "No se pudo conectar con el servidor. ¿Intentar de nuevo?",
-      "fallbackAccountName": "nuestra cuenta de wabi",
+      "fallbackAccountName": "nuestra cuenta de ef.chat",
       "dialogDesc": "Genera un enlace de invitación de un solo uso. Compártelo por WhatsApp, Slack o el canal que prefieras; no se necesita servicio de correo.",
       "roleLabel": "Rol",
       "validForLabel": "Enlace válido por",
@@ -1698,7 +1739,7 @@
       "labelTooLong": "La etiqueta debe tener {max} caracteres o menos",
       "copied": "Enlace de invitación copiado",
       "clipboardBlocked": "Portapapeles bloqueado: copia el enlace manualmente",
-      "whatsappMessage": "Únete a {accountName} en wabi con este enlace (válido por {expiresInDays} días): {url}",
+      "whatsappMessage": "Únete a {accountName} en ef.chat con este enlace (válido por {expiresInDays} días): {url}",
       "createFailed": "No se pudo crear la invitación"
     },
     "tagsAndFields": {
@@ -1819,8 +1860,8 @@
       "saveResubmit": "Guardar y reenviar",
       "submitApproval": "Enviar para aprobación",
       "deleteDialogTitle": "¿Eliminar plantilla?",
-      "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de wabi. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
-      "deleteLocalDesc": "\"{name}\" se eliminará de wabi. Nunca se envió a Meta, así que no hace falta limpieza remota.",
+      "deleteMetaDesc": "\"{name}\" se eliminará de Meta y de ef.chat. Las difusiones activas que usen esta plantilla empezarán a fallar en su próximo envío. No se puede deshacer.",
+      "deleteLocalDesc": "\"{name}\" se eliminará de ef.chat. Nunca se envió a Meta, así que no hace falta limpieza remota.",
       "deleting": "Eliminando…",
       "delete": "Eliminar",
       "toastLoadFailed": "Error al cargar las plantillas",
@@ -1872,7 +1913,7 @@
       "notConnected": "No conectado",
       "connectedDesc": "Tu token de acceso se autentica con Meta. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
       "notConnectedDesc": "Configura abajo tus credenciales de la API de Meta para conectar tu cuenta de WhatsApp Business.",
-      "registered": "Registrado: Meta entregará los eventos a wabi",
+      "registered": "Registrado: Meta entregará los eventos a ef.chat",
       "notRegistered": "No registrado: Meta no entregará eventos",
       "verifyWithMeta": "Verificar con Meta",
       "subscribedSince": "Suscrito desde {date}. Haz clic en Verificar con Meta si los eventos dejan de llegar.",
@@ -1897,7 +1938,7 @@
       "twoStepPin": "PIN de verificación en dos pasos",
       "optional": "(opcional)",
       "pinPlaceholder": "PIN de 6 dígitos del Administrador de WhatsApp de Meta",
-      "pinHint": "Solo se necesita para recibir mensajes entrantes en un número de producción. Configúralo en Meta Business Manager → Cuentas de WhatsApp → Números de teléfono → Verificación en dos pasos y pégalo aquí para que wabi pueda suscribir el número; de lo contrario, Meta envía los eventos entrantes a la última app que reclamó el número (el síntoma que afecta a segundos números bajo una WABA compartida). Los números de prueba de Meta no tienen PIN y ya vienen registrados: déjalo en blanco para ellos. Dejarlo en blanco también mantiene intacto un registro existente.",
+      "pinHint": "Solo se necesita para recibir mensajes entrantes en un número de producción. Configúralo en Meta Business Manager → Cuentas de WhatsApp → Números de teléfono → Verificación en dos pasos y pégalo aquí para que ef.chat pueda suscribir el número; de lo contrario, Meta envía los eventos entrantes a la última app que reclamó el número (el síntoma que afecta a segundos números bajo una WABA compartida). Los números de prueba de Meta no tienen PIN y ya vienen registrados: déjalo en blanco para ellos. Dejarlo en blanco también mantiene intacto un registro existente.",
       "webhookTitle": "Configuración del webhook",
       "webhookDesc": "Usa esta URL como callback del webhook en el panel de la app de Meta.",
       "webhookUrl": "URL de callback del webhook",
@@ -2054,6 +2095,10 @@
         "dark": "oscuro"
       },
       "themes": {
+        "efchat": {
+          "name": "ef.chat",
+          "tagline": "Ink and white with the ef.form red mark. The brand default."
+        },
         "violet": {
           "name": "Violeta",
           "tagline": "El predeterminado: transmite confianza con un toque divertido."
@@ -2171,7 +2216,7 @@
     },
     "aiConfig": {
       "title": "Configuración del agente",
-      "description": "Usa tu propia clave de OpenAI, Anthropic o de una API compatible con OpenAI. wabi llama al proveedor directamente con tu clave, sin cargos de IA por puesto, y tus datos siguen siendo tuyos. Esto impulsa las respuestas redactadas por IA, el bot de respuesta automática y el Playground.",
+      "description": "Usa tu propia clave de OpenAI, Anthropic o de una API compatible con OpenAI. ef.chat llama al proveedor directamente con tu clave, sin cargos de IA por puesto, y tus datos siguen siendo tuyos. Esto impulsa las respuestas redactadas por IA, el bot de respuesta automática y el Playground.",
       "adminOnlyConfig": "Solo los administradores y propietarios pueden cambiar la configuración de IA.",
       "loadFailed": "Error al cargar la configuración de IA",
       "providerAndKey": "Proveedor y clave",
@@ -2499,7 +2544,7 @@
     "welcome_message": {
       "name": "Mensaje de bienvenida",
       "description": "Responde automáticamente a los contactos nuevos con un saludo.",
-      "text": "¡Hola! 👋 Gracias por escribirnos. Te responderemos en breve."
+      "text": "¡Hola! Gracias por escribirnos. Te responderemos en breve."
     },
     "out_of_office": {
       "name": "Fuera de horario",
@@ -2523,7 +2568,7 @@
       "name": "Menú de bienvenida",
       "description": "Saluda a los clientes que escriben una palabra clave y dirígelos al agente adecuado según sean nuevos o existentes.",
       "keywords": "soporte,ayuda,hola",
-      "text": "¡Hola! 👋 Bienvenido a soporte. ¿Ya eres cliente o eres nuevo?",
+      "text": "¡Hola! Bienvenido a soporte. ¿Ya eres cliente o eres nuevo?",
       "footer": "Toca un botón abajo para continuar.",
       "existingButton": "Ya soy cliente",
       "newButton": "Soy cliente nuevo",
@@ -2550,7 +2595,7 @@
     "lead_capture": {
       "name": "Captura de leads",
       "description": "Saluda a quienes escriben por primera vez, captura nombre + email + empresa y deriva a ventas con las respuestas en la nota.",
-      "intro": "¡Bienvenido! 👋 Te haré unas preguntas rápidas para ponerte en contacto con la persona adecuada.",
+      "intro": "¡Bienvenido! Te haré unas preguntas rápidas para ponerte en contacto con la persona adecuada.",
       "askName": "¿Cómo te llamas?",
       "askEmail": "¡Gracias, {name}! ¿Cuál es tu email de trabajo?",
       "askCompany": "Casi terminamos: ¿cómo se llama tu empresa?",
@@ -2931,7 +2976,7 @@
       "wabaIdDigits": "El WhatsApp Business Account ID debe contener solo dígitos: cópialo de Meta → WhatsApp → API Setup.",
       "pinDigits": "El PIN debe tener exactamente 6 dígitos.",
       "validateFailed": "Error al validar la configuración",
-      "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de wabi.",
+      "numberLinkedElsewhere": "Este número de WhatsApp ya está vinculado a otra cuenta en esta instancia. Cada número de teléfono solo puede conectarse a un usuario de ef.chat.",
       "encryptFailed": "Error al cifrar el token. Verifica que ENCRYPTION_KEY sea una cadena hexadecimal válida de 64 caracteres en tus variables de entorno.",
       "updateFailed": "Error al actualizar la configuración",
       "saveFailed": "Error al guardar la configuración",
@@ -2987,6 +3032,21 @@
       "submitFailed": "Error al enviar la plantilla.",
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
+    }
+  },
+  "Command": {
+    "placeholder": "Buscar o ir a…",
+    "empty": "Sin resultados",
+    "newBroadcast": "Nueva difusión",
+    "newAutomation": "Nueva automatización",
+    "whatsapp": "Ajustes de WhatsApp",
+    "templates": "Plantillas",
+    "members": "Miembros del equipo",
+    "apiKeys": "Claves API",
+    "group": {
+      "pages": "Páginas",
+      "actions": "Acciones",
+      "settings": "Configuración"
     }
   }
 }

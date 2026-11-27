@@ -41,7 +41,13 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "sectionCustomers": "고객",
+    "sectionEngage": "참여",
+    "sectionWorkspace": "워크스페이스",
+    "navHome": "홈",
+    "navCampaigns": "캠페인",
+    "navDeals": "딜"
   },
   "Header": {
     "dashboard": "대시보드",
@@ -60,7 +66,12 @@
     "menuSettings": "설정",
     "menuSignOut": "로그아웃",
     "flows": "플로우",
-    "aiAgents": "AI 에이전트"
+    "aiAgents": "AI 에이전트",
+    "crumbNew": "새로 만들기",
+    "crumbEdit": "편집",
+    "crumbLogs": "로그",
+    "crumbRuns": "실행",
+    "crumbDetails": "상세"
   },
   "ModeToggle": {
     "switchMode": "{mode} 모드로 전환"
@@ -350,7 +361,19 @@
       "clearAll": "모두 지우기",
       "noConversations": "대화를 찾을 수 없습니다",
       "noMessagesYet": "아직 메시지가 없습니다",
-      "unknown": "알 수 없음"
+      "unknown": "알 수 없음",
+      "views": "보기",
+      "inbox": "받은편지함",
+      "filterMine": "내 받은편지함",
+      "sort": "정렬",
+      "sortNewest": "최신순",
+      "sortOldest": "오래된순",
+      "sortWaiting": "오래 기다린 순",
+      "emptyMineTitle": "나에게 배정된 대화 없음",
+      "emptyMineHint": "나에게 배정된 진행 중 대화가 여기에 표시됩니다.",
+      "keyboardHint": "J / K 이동, E 종료",
+      "waitingFor": "{time} 대기 중",
+      "you": "나"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -388,7 +411,16 @@
       "assigneeNoLongerMember": "해당 팀원은 더 이상 이 계정의 멤버가 아닙니다",
       "networkError": "네트워크 오류",
       "documentFallback": "문서",
-      "you": "나"
+      "you": "나",
+      "windowClosed": "응답 창 닫힘",
+      "assignToMe": "나에게 배정",
+      "reopen": "다시 열기",
+      "close": "종료",
+      "closeHint": "종료하고 다음 대화로 이동 (E)",
+      "moreActions": "더 보기",
+      "markPending": "보류로 표시",
+      "markOpen": "진행 중으로 표시",
+      "statusUpdateFailed": "대화 상태를 업데이트할 수 없습니다"
     },
     "sessionTimer": {
       "expired": "만료됨",
@@ -397,7 +429,7 @@
       "noCustomerMessages": "고객 메시지 없음"
     },
     "composer": {
-      "draftHint": "✨를 눌러 AI로 답장 초안을 작성하세요 — 보내기 전에 수정할 수 있습니다",
+      "draftHint": "AI 버튼으로 답장 초안을 만드세요. 보내기 전에 수정할 수 있습니다.",
       "sessionExpiredHint": "24시간 세션이 만료되었습니다. 다시 연결하려면 템플릿을 사용하세요.",
       "templates": "템플릿",
       "readOnlyPlaceholder": "읽기 전용 — 뷰어는 열람만 가능하고 답장할 수 없습니다",
@@ -439,7 +471,9 @@
         "document": "문서",
         "audio": "오디오"
       },
-      "uploadFailed": "업로드에 실패했습니다."
+      "uploadFailed": "업로드에 실패했습니다.",
+      "windowClosedTitle": "응답 창 닫힘",
+      "windowClosedBody": "고객이 24시간 동안 메시지를 보내지 않았습니다. 승인된 템플릿을 보내 대화를 다시 시작하세요."
     },
     "bubble": {
       "photo": "사진",
@@ -525,7 +559,8 @@
       "removeTag": "{tag} 태그 제거",
       "tagUpdateFailed": "연락처 태그를 업데이트하지 못했습니다.",
       "noDeals": "딜 없음",
-      "addNotePlaceholder": "메모 추가..."
+      "addNotePlaceholder": "메모 추가...",
+      "contact": "연락처"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -584,7 +619,9 @@
       "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다",
       "filterByTag": "{name}(으)로 필터링",
       "removeTagFilter": "{name} 필터 제거",
-      "selectContact": "{name} 선택"
+      "selectContact": "{name} 선택",
+      "segments": "세그먼트",
+      "allContacts": "전체 연락처"
     },
     "form": {
       "addTitle": "연락처 추가",
@@ -1094,7 +1131,7 @@
         "confirmDesc": "<b>{template}</b> 템플릿으로 연락처 <b>{count, number}</b>명에게 이 브로드캐스트를 보내려고 합니다. 이 작업은 되돌릴 수 없습니다.",
         "costTitle": "Estimated WhatsApp cost (paid to Meta)",
         "costCategory": "{category} template · priced by each recipient's country",
-        "costNote": "Estimate from Meta's list prices. You pay Meta directly; wabi adds 0% markup. Replies inside an open 24-hour chat or 72 hours after an ad click can be free."
+        "costNote": "Estimate from Meta's list prices. You pay Meta directly; ef.chat adds 0% markup. Replies inside an open 24-hour chat or 72 hours after an ad click can be free."
       }
     },
     "sending": {
@@ -1110,6 +1147,10 @@
       "apiRequestFailed": "브로드캐스트 API 요청 실패",
       "noPhoneOnContact": "연락처에 전화번호가 없습니다",
       "unknownError": "알 수 없는 오류"
+    },
+    "preview": {
+      "title": "미리보기",
+      "empty": "템플릿을 선택하면 메시지가 보입니다"
     }
   },
   "Automations": {
@@ -1681,7 +1722,7 @@
       "done": "완료",
       "dialogTitle": "팀원 초대",
       "networkError": "서버에 연결할 수 없습니다. 다시 시도할까요?",
-      "fallbackAccountName": "우리 wabi 계정",
+      "fallbackAccountName": "우리 ef.chat 계정",
       "dialogDesc": "일회용 초대 링크를 생성합니다. WhatsApp, Slack 등 원하는 채널로 공유하세요 — 이메일 서비스가 필요하지 않습니다.",
       "roleLabel": "역할",
       "validForLabel": "링크 유효 기간",
@@ -2054,6 +2095,10 @@
         "dark": "다크"
       },
       "themes": {
+        "efchat": {
+          "name": "ef.chat",
+          "tagline": "Ink and white with the ef.form red mark. The brand default."
+        },
         "violet": {
           "name": "바이올렛",
           "tagline": "자신감에 경쾌함을 더한 기본 테마입니다."
@@ -2499,7 +2544,7 @@
     "welcome_message": {
       "name": "환영 메시지",
       "description": "처음 연락한 연락처에게 인사말로 자동 응답합니다.",
-      "text": "안녕하세요! 👋 연락 주셔서 감사합니다. 곧 답변드리겠습니다."
+      "text": "안녕하세요! 연락 주셔서 감사합니다. 곧 답변드리겠습니다."
     },
     "out_of_office": {
       "name": "부재중",
@@ -2523,7 +2568,7 @@
       "name": "환영 메뉴",
       "description": "키워드를 입력한 고객을 맞이하고 신규 또는 기존 고객 여부에 따라 적합한 상담원에게 연결합니다.",
       "keywords": "지원,도움,안녕",
-      "text": "안녕하세요! 👋 고객 지원에 오신 것을 환영합니다. 기존 고객이신가요, 신규 고객이신가요?",
+      "text": "안녕하세요! 고객 지원에 오신 것을 환영합니다. 기존 고객이신가요, 신규 고객이신가요?",
       "footer": "계속하려면 아래 버튼을 누르세요.",
       "existingButton": "기존 고객",
       "newButton": "신규 고객",
@@ -2550,7 +2595,7 @@
     "lead_capture": {
       "name": "리드 수집",
       "description": "처음 문의한 고객을 맞이하고 이름 + 이메일 + 회사를 수집한 뒤, 답변을 메모에 담아 영업팀에 인계합니다.",
-      "intro": "환영합니다! 👋 적합한 담당자에게 연결해 드리기 위해 몇 가지 간단한 질문을 드리겠습니다.",
+      "intro": "환영합니다! 적합한 담당자에게 연결해 드리기 위해 몇 가지 간단한 질문을 드리겠습니다.",
       "askName": "성함이 어떻게 되시나요?",
       "askEmail": "감사합니다, {name}님! 업무용 이메일 주소를 알려주세요.",
       "askCompany": "거의 끝났습니다 — 회사 이름이 무엇인가요?",
@@ -2931,7 +2976,7 @@
       "wabaIdDigits": "WhatsApp Business Account ID는 숫자만 포함해야 합니다 — Meta → WhatsApp → API Setup에서 복사하세요.",
       "pinDigits": "PIN은 정확히 6자리여야 합니다.",
       "validateFailed": "설정을 검증하지 못했습니다",
-      "numberLinkedElsewhere": "이 WhatsApp 전화번호는 이미 이 인스턴스의 다른 계정에 연결되어 있습니다. 각 전화번호는 하나의 wabi 사용자에만 연결할 수 있습니다.",
+      "numberLinkedElsewhere": "이 WhatsApp 전화번호는 이미 이 인스턴스의 다른 계정에 연결되어 있습니다. 각 전화번호는 하나의 ef.chat 사용자에만 연결할 수 있습니다.",
       "encryptFailed": "토큰을 암호화하지 못했습니다. 환경 변수의 ENCRYPTION_KEY가 유효한 64자 16진수 문자열인지 확인하세요.",
       "updateFailed": "설정을 업데이트하지 못했습니다",
       "saveFailed": "설정을 저장하지 못했습니다",
@@ -2987,6 +3032,21 @@
       "submitFailed": "템플릿을 제출하지 못했습니다.",
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
+    }
+  },
+  "Command": {
+    "placeholder": "검색 또는 이동…",
+    "empty": "결과 없음",
+    "newBroadcast": "새 브로드캐스트",
+    "newAutomation": "새 자동화",
+    "whatsapp": "WhatsApp 설정",
+    "templates": "메시지 템플릿",
+    "members": "팀원",
+    "apiKeys": "API 키",
+    "group": {
+      "pages": "페이지",
+      "actions": "작업",
+      "settings": "설정"
     }
   }
 }

@@ -17,7 +17,7 @@
     "linkInvalid": "That link couldn’t be used to sign you in. If you were confirming your email, it may already be verified — just sign in below. For a password reset, request a new link and open it in the same browser you requested it from."
   },
   "Sidebar": {
-    "title": "wabi",
+    "title": "ef.chat",
     "primaryNav": "Primary",
     "dashboard": "Dashboard",
     "inbox": "Inbox",
@@ -41,7 +41,13 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",
     "menuSettings": "Settings",
-    "menuSignOut": "Sign out"
+    "menuSignOut": "Sign out",
+    "sectionCustomers": "Customers",
+    "sectionEngage": "Engage",
+    "sectionWorkspace": "Workspace",
+    "navHome": "Home",
+    "navCampaigns": "Campaigns",
+    "navDeals": "Deals"
   },
   "Header": {
     "dashboard": "Dashboard",
@@ -60,7 +66,12 @@
     "menuSettings": "Settings",
     "menuSignOut": "Sign out",
     "flows": "Flows",
-    "aiAgents": "AI Agents"
+    "aiAgents": "AI Agents",
+    "crumbNew": "New",
+    "crumbEdit": "Edit",
+    "crumbLogs": "Logs",
+    "crumbRuns": "Runs",
+    "crumbDetails": "Details"
   },
   "ModeToggle": {
     "switchMode": "Switch to {mode} mode"
@@ -350,7 +361,19 @@
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "views": "Views",
+      "inbox": "Inbox",
+      "filterMine": "Your inbox",
+      "sort": "Sort",
+      "sortNewest": "Newest first",
+      "sortOldest": "Oldest first",
+      "sortWaiting": "Waiting longest",
+      "emptyMineTitle": "Nothing assigned to you",
+      "emptyMineHint": "Open conversations assigned to you show up here.",
+      "keyboardHint": "J / K to move, E to close",
+      "waitingFor": "Waiting {time}",
+      "you": "You"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -388,7 +411,16 @@
       "assigneeNoLongerMember": "That teammate is no longer a member of this account",
       "networkError": "network error",
       "documentFallback": "Document",
-      "you": "You"
+      "you": "You",
+      "windowClosed": "Reply window closed",
+      "assignToMe": "Assign to me",
+      "reopen": "Reopen",
+      "close": "Close",
+      "closeHint": "Close and go to the next conversation (E)",
+      "moreActions": "More actions",
+      "markPending": "Mark as pending",
+      "markOpen": "Mark as open",
+      "statusUpdateFailed": "Could not update the conversation status"
     },
     "sessionTimer": {
       "expired": "Expired",
@@ -397,7 +429,7 @@
       "noCustomerMessages": "No customer messages"
     },
     "composer": {
-      "draftHint": "Tap the ✨ to draft a reply with AI — you can edit it before sending",
+      "draftHint": "Use the AI button to draft a reply. You can edit it before sending.",
       "sessionExpiredHint": "24-hour session expired. Use a template to re-engage.",
       "templates": "Templates",
       "readOnlyPlaceholder": "Read-only — viewers can browse but not reply",
@@ -439,7 +471,9 @@
         "document": "document",
         "audio": "audio"
       },
-      "uploadFailed": "Upload failed."
+      "uploadFailed": "Upload failed.",
+      "windowClosedTitle": "Reply window closed",
+      "windowClosedBody": "The customer has not written in 24 hours. Send an approved template to restart the chat."
     },
     "bubble": {
       "photo": "Photo",
@@ -525,7 +559,8 @@
       "removeTag": "Remove {tag}",
       "tagUpdateFailed": "Could not update contact tags.",
       "noDeals": "No deals",
-      "addNotePlaceholder": "Add a note..."
+      "addNotePlaceholder": "Add a note...",
+      "contact": "Contact"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -584,7 +619,9 @@
       "toastBulkDeleted": "{count} contacts deleted",
       "filterByTag": "Filter by {name}",
       "removeTagFilter": "Remove {name} filter",
-      "selectContact": "Select {name}"
+      "selectContact": "Select {name}",
+      "segments": "Segments",
+      "allContacts": "All contacts"
     },
     "form": {
       "addTitle": "Add Contact",
@@ -1094,7 +1131,7 @@
         "confirmDesc": "You are about to send this broadcast to <b>{count, number}</b> {count, plural, =1 {contact} other {contacts}} using the <b>{template}</b> template. This action cannot be undone.",
         "costTitle": "Estimated WhatsApp cost (paid to Meta)",
         "costCategory": "{category} template · priced by each recipient's country",
-        "costNote": "Estimate from Meta's list prices. You pay Meta directly; wabi adds 0% markup. Replies inside an open 24-hour chat or 72 hours after an ad click can be free."
+        "costNote": "Estimate from Meta's list prices. You pay Meta directly; ef.chat adds 0% markup. Replies inside an open 24-hour chat or 72 hours after an ad click can be free."
       }
     },
     "sending": {
@@ -1110,6 +1147,10 @@
       "apiRequestFailed": "Broadcast API request failed",
       "noPhoneOnContact": "No phone number on contact",
       "unknownError": "Unknown error"
+    },
+    "preview": {
+      "title": "Preview",
+      "empty": "Pick a template to see the message"
     }
   },
   "Automations": {
@@ -1681,7 +1722,7 @@
       "done": "Done",
       "dialogTitle": "Invite a teammate",
       "networkError": "Could not reach the server. Try again?",
-      "fallbackAccountName": "our wabi account",
+      "fallbackAccountName": "our ef.chat account",
       "dialogDesc": "Generate a one-time invite link. Share it via WhatsApp, Slack, or any channel you like — no email service required.",
       "roleLabel": "Role",
       "validForLabel": "Link valid for",
@@ -1698,7 +1739,7 @@
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
-      "whatsappMessage": "Join {accountName} on wabi using this link (valid for {expiresInDays} days): {url}",
+      "whatsappMessage": "Join {accountName} on ef.chat using this link (valid for {expiresInDays} days): {url}",
       "createFailed": "Failed to create invitation"
     },
     "tagsAndFields": {
@@ -1819,8 +1860,8 @@
       "saveResubmit": "Save & Resubmit",
       "submitApproval": "Submit for Approval",
       "deleteDialogTitle": "Delete template?",
-      "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from wabi. Active broadcasts using this template will start failing on their next send. This can't be undone.",
-      "deleteLocalDesc": "\"{name}\" will be deleted from wabi. It was never submitted to Meta, so no remote cleanup is needed.",
+      "deleteMetaDesc": "\"{name}\" will be deleted from Meta and from ef.chat. Active broadcasts using this template will start failing on their next send. This can't be undone.",
+      "deleteLocalDesc": "\"{name}\" will be deleted from ef.chat. It was never submitted to Meta, so no remote cleanup is needed.",
       "deleting": "Deleting…",
       "delete": "Delete",
       "toastLoadFailed": "Failed to load templates",
@@ -1872,7 +1913,7 @@
       "notConnected": "Not Connected",
       "connectedDesc": "Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.",
       "notConnectedDesc": "Configure your Meta API credentials below to connect your WhatsApp Business account.",
-      "registered": "Registered — Meta will deliver events to wabi",
+      "registered": "Registered — Meta will deliver events to ef.chat",
       "notRegistered": "Not registered — Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
       "subscribedSince": "Subscribed since {date}. Click Verify with Meta if events stop arriving.",
@@ -1897,7 +1938,7 @@
       "twoStepPin": "Two-step verification PIN",
       "optional": "(optional)",
       "pinPlaceholder": "6-digit PIN from Meta WhatsApp Manager",
-      "pinHint": "Needed only to wire inbound messages for a production number. Set it in Meta Business Manager → WhatsApp Accounts → Phone Numbers → Two-step verification, then paste it here so wabi can subscribe the number — otherwise Meta routes inbound events to whichever app last claimed it (the symptom that hits second numbers under a shared WABA). Meta test numbers have no PIN and are pre-registered — leave this blank for them. Leaving it blank also keeps an existing registration untouched.",
+      "pinHint": "Needed only to wire inbound messages for a production number. Set it in Meta Business Manager → WhatsApp Accounts → Phone Numbers → Two-step verification, then paste it here so ef.chat can subscribe the number — otherwise Meta routes inbound events to whichever app last claimed it (the symptom that hits second numbers under a shared WABA). Meta test numbers have no PIN and are pre-registered — leave this blank for them. Leaving it blank also keeps an existing registration untouched.",
       "webhookTitle": "Webhook Configuration",
       "webhookDesc": "Use this URL as your webhook callback in the Meta App Dashboard.",
       "webhookUrl": "Webhook Callback URL",
@@ -2054,6 +2095,10 @@
         "dark": "dark"
       },
       "themes": {
+        "efchat": {
+          "name": "ef.chat",
+          "tagline": "Ink and white with the ef.form red mark. The brand default."
+        },
         "violet": {
           "name": "Violet",
           "tagline": "The default — confident, slightly playful."
@@ -2171,7 +2216,7 @@
     },
     "aiConfig": {
       "title": "Agent setup",
-      "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. wabi calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
+      "description": "Bring your own OpenAI, Anthropic, or OpenAI-compatible API key. ef.chat calls the provider directly with your key — no per-seat AI fees, and your data stays yours. This powers AI-drafted replies in the inbox, the auto-reply bot, and the Playground.",
       "adminOnlyConfig": "Only admins and owners can change the AI configuration.",
       "loadFailed": "Failed to load AI configuration",
       "providerAndKey": "Provider & key",
@@ -2274,7 +2319,7 @@
     "titleJoin": "Create account & join",
     "title": "Create account",
     "descJoin": "Verify your email, then accept the invitation to join your team.",
-    "desc": "Get started with wabi",
+    "desc": "Get started with ef.chat",
     "fullNameLabel": "Full name",
     "fullNamePlaceholder": "John Doe",
     "emailLabel": "Email",
@@ -2499,7 +2544,7 @@
     "welcome_message": {
       "name": "Welcome Message",
       "description": "Auto-reply to first-time contacts with a greeting.",
-      "text": "Hi! 👋 Thanks for reaching out. We'll get back to you shortly."
+      "text": "Hi! Thanks for reaching out. We'll get back to you shortly."
     },
     "out_of_office": {
       "name": "Out of Office",
@@ -2523,7 +2568,7 @@
       "name": "Welcome menu",
       "description": "Greet customers who type a keyword and route them to the right agent based on whether they're new or existing.",
       "keywords": "support,help,hi",
-      "text": "Hi! 👋 Welcome to support. Are you an existing customer or new here?",
+      "text": "Hi! Welcome to support. Are you an existing customer or new here?",
       "footer": "Tap a button below to continue.",
       "existingButton": "Existing customer",
       "newButton": "New customer",
@@ -2550,7 +2595,7 @@
     "lead_capture": {
       "name": "Lead capture",
       "description": "Greet first-time inbounds, capture name + email + company, then hand off to sales with the answers in the note.",
-      "intro": "Welcome! 👋 I'll ask a few quick questions so we can get you to the right person.",
+      "intro": "Welcome! I'll ask a few quick questions so we can get you to the right person.",
       "askName": "What's your name?",
       "askEmail": "Thanks {name}! What's your work email?",
       "askCompany": "Almost done — what's your company name?",
@@ -2931,7 +2976,7 @@
       "wabaIdDigits": "WhatsApp Business Account ID must contain only digits — copy it from Meta → WhatsApp → API Setup.",
       "pinDigits": "PIN must be exactly 6 digits.",
       "validateFailed": "Failed to validate configuration",
-      "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one wabi user.",
+      "numberLinkedElsewhere": "This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one ef.chat user.",
       "encryptFailed": "Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.",
       "updateFailed": "Failed to update configuration",
       "saveFailed": "Failed to save configuration",
@@ -2987,6 +3032,21 @@
       "submitFailed": "Failed to submit template.",
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
+    }
+  },
+  "Command": {
+    "placeholder": "Search or jump to…",
+    "empty": "No results",
+    "newBroadcast": "New broadcast",
+    "newAutomation": "New automation",
+    "whatsapp": "WhatsApp settings",
+    "templates": "Message templates",
+    "members": "Team members",
+    "apiKeys": "API keys",
+    "group": {
+      "pages": "Pages",
+      "actions": "Actions",
+      "settings": "Settings"
     }
   }
 }

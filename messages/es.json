@@ -1674,7 +1674,14 @@
       "draftTitle": "Aún no está activo",
       "draftHint": "Revisa los pasos y actívalo desde el editor.",
       "stepsLabel": "Pasos",
-      "moreActions": "Más acciones"
+      "moreActions": "Más acciones",
+      "phase": {
+        "start": "Inicio",
+        "talk": "Mensajes",
+        "ask": "Preguntas",
+        "decide": "Decisiones",
+        "finish": "Fin"
+      }
     },
     "edit": {
       "notFound": "Flujo no encontrado.",

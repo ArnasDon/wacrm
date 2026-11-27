@@ -19,9 +19,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Callout, Chip, PageHeader as EfPageHeader, SearchPill, Segmented, Toolbar, type Tone } from "@/components/ef";
-import { NodeIconChip, nodeColors, type NodeType } from "@/components/flows/shared";
 import { formatDistanceToNowStrict } from "date-fns";
-import { ArrowUpRightIcon, LightningIcon, DotsThreeIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, LightningIcon, DotsThreeIcon } from "@phosphor-icons/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +81,6 @@ export default function FlowsPage() {
   const [view, setView] = useState<"all" | FlowRow["status"]>("all");
   const [q, setQ] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const tb = useTranslations("Flows.builder");
   const visible = flows.filter(
     (f) => (view === "all" || f.status === view) && (!q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase())),
   );
@@ -249,7 +247,7 @@ export default function FlowsPage() {
                       on ? "ring-2 ring-foreground" : "ring-line hover:shadow-md",
                     )}
                   >
-                    <MiniMap steps={flow.steps ?? []} label={(type) => tb(`nodes.${type}.label`)} title={`${flow.name} · ${describeTrigger(flow, t)}`} />
+                    <MiniMap steps={flow.steps ?? []} title={`${flow.name} · ${describeTrigger(flow, t)}`} phaseLabel={(ph) => t(`phase.${ph}`)} />
                     <div className="flex items-start justify-between gap-3 p-4">
                       <div className="min-w-0">
                         <p className="truncate text-lg font-medium tracking-tight">{flow.name}</p>
@@ -318,18 +316,30 @@ export default function FlowsPage() {
                       </div>
                     </div>
 
-                    {/* Compact path: consecutive steps of one type merge ("Collect input ×3"). */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {compactSteps(selected.steps ?? []).map((g, i, arr) => (
-                        <span key={`${g.type}-${i}`} className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1.5 rounded-md bg-inset py-1 pr-2 pl-1 text-xs font-medium ring-1 ring-line">
-                            <NodeIconChip type={g.type as NodeType} size={20} iconSize={12} className="rounded" />
-                            {tb(`nodes.${g.type}.label`)}
-                            {g.count > 1 && <span className="text-muted-foreground tabular-nums">×{g.count}</span>}
-                          </span>
-                          {i < arr.length - 1 && <CaretRightIcon className="size-3 text-muted-foreground" />}
-                        </span>
-                      ))}
+                    {/* Steps by phase: label left, pastel stickies right (same language as the boards). */}
+                    <div className="divide-y divide-line rounded-md ring-1 ring-line">
+                      {(["start", "talk", "ask", "decide", "finish"] as Phase[]).map((ph) => {
+                        const items = (selected.steps ?? []).filter((st) => PHASE_OF[st.type] === ph);
+                        if (!items.length) return null;
+                        return (
+                          <div key={ph} className="flex items-start gap-3 px-3 py-2.5">
+                            <p className="w-20 shrink-0 pt-1 text-xs text-muted-foreground">{t(`phase.${ph}`)}</p>
+                            <div className="flex min-w-0 flex-wrap gap-1.5">
+                              {items.map((st) => (
+                                <span
+                                  key={st.key}
+                                  className={cn(
+                                    "rounded-[4px] px-2 py-1 text-xs font-medium text-foreground/80",
+                                    ph === "finish" ? "rounded-md bg-violet-300/90" : STICKY[ph],
+                                  )}
+                                >
+                                  {prettyKey(st.key)}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </section>
@@ -426,53 +436,73 @@ export default function FlowsPage() {
 
 const FLOW_TONE: Record<FlowRow["status"], Tone> = { active: "good", draft: "neutral", archived: "neutral" };
 
+type Phase = "start" | "talk" | "ask" | "decide" | "finish";
+const PHASE_OF: Record<string, Phase> = {
+  start: "start",
+  send_message: "talk",
+  send_buttons: "talk",
+  send_list: "talk",
+  send_media: "talk",
+  collect_input: "ask",
+  condition: "decide",
+  set_tag: "decide",
+  handoff: "finish",
+  end: "finish",
+};
+// Saturated pastel sticky fills, one per phase (Whiteboards ref).
+const STICKY: Record<Phase, string> = {
+  start: "bg-emerald-300/90",
+  talk: "bg-sky-300/90",
+  ask: "bg-amber-200",
+  decide: "bg-orange-300/90",
+  finish: "bg-rose-300/90",
+};
+
+/** "ask_email" -> "Ask email". */
+function prettyKey(key: string): string {
+  const t = key.replace(/[_-]+/g, " ").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : key;
+}
+
 /**
- * Board thumbnail (Whiteboards ref): the flow's steps as solid pastel
- * stickies inside a soft group with a tiny title, on a dotted canvas.
- * No accent borders: colour is the fill.
+ * Board thumbnail modelled on the Whiteboards ref: a title, labelled group
+ * boxes per phase holding pastel stickies with the step's words, and the
+ * finish step as a milestone pill with an arrow in. Colour is the fill.
  */
-function MiniMap({ steps, label, title }: { steps: { type: string; key: string }[]; label: (type: string) => string; title: string }) {
-  const shown = steps.slice(0, 8);
+function MiniMap({ steps, title, phaseLabel }: { steps: { type: string; key: string }[]; title: string; phaseLabel: (p: Phase) => string }) {
+  const groups = (["start", "talk", "ask", "decide"] as Phase[])
+    .map((ph) => ({ ph, items: steps.filter((st) => PHASE_OF[st.type] === ph).slice(0, 4) }))
+    .filter((g) => g.items.length);
+  const finish = steps.find((st) => PHASE_OF[st.type] === "finish");
   return (
-    <div className="relative flex h-56 items-center justify-center overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1px,transparent_1px)] px-6 [background-size:14px_14px]">
-      {shown.length === 0 ? (
-        <span className="text-xs text-muted-foreground">—</span>
+    <div className="h-60 overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1.2px,transparent_1.2px)] px-5 pt-4 [background-size:12px_12px]">
+      <p className="truncate text-xs font-medium text-foreground/80">{title}</p>
+      {steps.length === 0 ? (
+        <p className="mt-16 text-center text-xs text-muted-foreground">—</p>
       ) : (
-        <div className="w-full max-w-[22rem]">
-          <p className="mb-1.5 truncate text-[10px] font-medium text-muted-foreground">{title}</p>
-          <div className="grid grid-cols-4 gap-1.5 rounded-md bg-card/70 p-2 ring-1 ring-line">
-            {shown.map((st) => {
-              const solid = nodeColors(st.type as NodeType).solid;
-              return (
-                <span
-                  key={st.key}
-                  className="flex h-12 flex-col justify-between rounded-[4px] p-1.5"
-                  style={{ background: `color-mix(in oklch, ${solid} 38%, white)` }}
-                >
-                  <span className="line-clamp-2 text-[9px] leading-tight font-medium text-foreground/80">{label(st.type)}</span>
-                  <span className="truncate font-mono text-[8px] text-foreground/50">{st.key}</span>
-                </span>
-              );
-            })}
-          </div>
+        <div className="mt-3 flex items-start gap-2.5">
+          {groups.slice(0, 3).map((g) => (
+            <div key={g.ph} className="min-w-0 flex-1">
+              <p className="mb-1 text-[9px] text-muted-foreground">{phaseLabel(g.ph)}</p>
+              <div className="grid grid-cols-2 gap-1 rounded-md bg-card/80 p-1.5 ring-1 ring-line">
+                {g.items.map((st) => (
+                  <span key={st.key} className={cn("h-11 rounded-[3px] p-1 text-[8.5px] leading-tight text-foreground/80", STICKY[g.ph])}>
+                    {prettyKey(st.key)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+          {finish && (
+            <div className="flex shrink-0 items-center gap-1 self-center pt-3">
+              <span className="h-px w-3 bg-muted-foreground/50" />
+              <span className="rounded-lg bg-violet-300/90 px-2.5 py-2 text-[9px] font-medium text-foreground/80">{prettyKey(finish.key)}</span>
+            </div>
+          )}
         </div>
-      )}
-      {steps.length > 8 && (
-        <span className="absolute right-3 bottom-3 rounded-md bg-card px-1.5 py-0.5 text-[11px] text-muted-foreground ring-1 ring-line">+{steps.length - 8}</span>
       )}
     </div>
   );
-}
-
-/** Merge runs of the same step type for the compact path. */
-function compactSteps(steps: { type: string }[]): { type: string; count: number }[] {
-  const out: { type: string; count: number }[] = [];
-  for (const st of steps) {
-    const last = out[out.length - 1];
-    if (last && last.type === st.type) last.count += 1;
-    else out.push({ type: st.type, count: 1 });
-  }
-  return out;
 }
 
 function EmptyState({

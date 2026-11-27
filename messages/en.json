@@ -1152,7 +1152,11 @@
       "rateDelivered": "Delivered",
       "rateRead": "Read",
       "failedAlert": "{count, plural, =1 {1 message failed} other {# messages failed}}",
-      "failedAlertHint": "Check the error column below, fix the cause, then retry failed."
+      "failedAlertHint": "Check the error column below, fix the cause, then retry failed.",
+      "deliveryTitle": "Delivery",
+      "recipientsTitle": "Recipients",
+      "working": "Working on it…",
+      "step_stopped": "Stopped"
     },
     "new": {
       "title": "New campaign",

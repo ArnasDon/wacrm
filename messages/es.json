@@ -1152,7 +1152,11 @@
       "rateDelivered": "Entregados",
       "rateRead": "Leídos",
       "failedAlert": "{count, plural, =1 {1 mensaje falló} other {# mensajes fallaron}}",
-      "failedAlertHint": "Revisa la columna de error, corrige la causa y reintenta."
+      "failedAlertHint": "Revisa la columna de error, corrige la causa y reintenta.",
+      "deliveryTitle": "Entrega",
+      "recipientsTitle": "Destinatarios",
+      "working": "Procesando…",
+      "step_stopped": "Detenido"
     },
     "new": {
       "title": "Nueva campaña",

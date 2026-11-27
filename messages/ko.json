@@ -1152,7 +1152,11 @@
       "rateDelivered": "전달",
       "rateRead": "읽음",
       "failedAlert": "메시지 {count}건 실패",
-      "failedAlertHint": "아래 오류 열을 확인하고 원인을 고친 뒤 다시 시도하세요."
+      "failedAlertHint": "아래 오류 열을 확인하고 원인을 고친 뒤 다시 시도하세요.",
+      "deliveryTitle": "전달",
+      "recipientsTitle": "수신자",
+      "working": "처리 중…",
+      "step_stopped": "중단됨"
     },
     "new": {
       "title": "새 캠페인",

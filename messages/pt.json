@@ -1152,7 +1152,11 @@
       "rateDelivered": "Entregues",
       "rateRead": "Lidas",
       "failedAlert": "{count, plural, =1 {1 mensagem falhou} other {# mensagens falharam}}",
-      "failedAlertHint": "Veja a coluna de erro, corrija a causa e tente de novo."
+      "failedAlertHint": "Veja a coluna de erro, corrija a causa e tente de novo.",
+      "deliveryTitle": "Entrega",
+      "recipientsTitle": "Destinatários",
+      "working": "Processando…",
+      "step_stopped": "Parado"
     },
     "new": {
       "title": "Nova campanha",

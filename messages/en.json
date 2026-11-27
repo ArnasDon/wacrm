@@ -1038,7 +1038,12 @@
       "viewEmpty": "No campaigns in this view.",
       "openReport": "Open full report",
       "failedCount": "{count, plural, =1 {1 message failed} other {# messages failed}}",
-      "failedHint": "Open the report to see each reason and retry."
+      "failedHint": "Open the report to see each reason and retry.",
+      "viewAllCampaigns": "All campaigns",
+      "statReadOf": "{read} of {delivered} delivered",
+      "statFailed": "Failed",
+      "statFailedHint": "Messages WhatsApp did not deliver",
+      "byStage": "Where every message is now"
     },
     "status": {
       "draft": "Draft",

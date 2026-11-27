@@ -1038,7 +1038,12 @@
       "viewEmpty": "이 보기에 캠페인이 없습니다.",
       "openReport": "전체 보고서 열기",
       "failedCount": "메시지 {count}건 실패",
-      "failedHint": "보고서에서 실패 이유를 확인하고 다시 시도하세요."
+      "failedHint": "보고서에서 실패 이유를 확인하고 다시 시도하세요.",
+      "viewAllCampaigns": "전체 캠페인",
+      "statReadOf": "전달 {delivered}건 중 {read}건",
+      "statFailed": "실패",
+      "statFailedHint": "WhatsApp이 전달하지 못한 메시지",
+      "byStage": "메시지별 현재 상태"
     },
     "status": {
       "draft": "초안",

@@ -57,20 +57,12 @@ import {
   type OnNodeDrag,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { PlusIcon as Plus, TrashIcon as Trash2 } from "@phosphor-icons/react";
+import { PlusIcon as Plus, TrashIcon as Trash2, XIcon } from "@phosphor-icons/react";
 
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
 import {
   applyEdgeConnection,
   deriveCanvasEdges,
@@ -166,14 +158,14 @@ function FlowNodeCard({ data, selected }: NodeProps) {
         } as React.CSSProperties
       }
       className={cn(
-        'bg-card relative max-w-[260px] min-w-[220px] rounded-xl border px-3.5 py-3 text-left shadow-[0_2px_6px_rgba(0,0,0,0.18)] transition-[box-shadow,border-color]',
+        'bg-card relative w-[264px] rounded-xl border p-3 text-left shadow-[0_1px_3px_rgba(0,0,0,0.08)] transition-[box-shadow,border-color] hover:shadow-md',
         selected
           ? 'border-[var(--nc)]'
           : 'border-border hover:border-[var(--nc-ring)]',
         // Flash overrides hover/selected colors briefly. Tailwind's
         // built-in `animate-pulse` is too gentle; a ring with the
         // amber accent matches the list view's flash semantics.
-        isFlashed && '!border-amber-400 ring-2 ring-amber-400/60'
+        isFlashed && '!border-status-warning ring-2 ring-status-warning/50'
       )}
     >
       {hasTarget && (
@@ -184,33 +176,23 @@ function FlowNodeCard({ data, selected }: NodeProps) {
         />
       )}
 
-      <div className="flex items-center gap-2">
-        <NodeIconChip
-          type={node.node_type}
-          size={24}
-          iconSize={14}
-          className="rounded-md"
-        />
-        <span
-          className="truncate text-[10.5px] font-semibold tracking-wider uppercase"
-          style={{ color: c.text }}
-        >
-          {t(`nodes.${node.node_type}.label`)}
-        </span>
-        {isEntry && (
-          <span className="border-border text-muted-foreground ml-auto rounded border px-1.5 py-0.5 text-[8.5px] font-bold tracking-[0.1em] uppercase">
-            {t('badgeEntry')}
-          </span>
-        )}
-      </div>
-      <div className="text-muted-foreground mt-2 truncate font-mono text-[11px]">
-        {node.node_key}
-      </div>
-      {summary && (
-        <div className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed">
-          {summary}
+      {/* NexusFlow node: coloured icon tile, title, one-line summary. */}
+      <div className="flex items-start gap-3">
+        <NodeIconChip type={node.node_type} size={36} iconSize={18} className="rounded-lg" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium text-foreground">{t(`nodes.${node.node_type}.label`)}</span>
+            {isEntry && (
+              <span className="ml-auto rounded bg-status-good/12 px-1.5 py-0.5 text-[10px] font-semibold text-status-good">
+                {t('badgeEntry')}
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            {summary || node.node_key}
+          </div>
         </div>
-      )}
+      </div>
 
       {isMultiSlot && (
         <div className="border-border mt-2.5 flex flex-col gap-1 border-t pt-2.5">
@@ -614,73 +596,58 @@ function NodeEditSheet({
   onSetEntry: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
-  // Sheet is controlled — opens when a node is selected, closes via
-  // Esc / overlay / close button (all delegated to onClose).
-  const open = node !== null;
-  if (!node) {
-    return (
-      <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-        <SheetContent side="right" className="w-full sm:max-w-md" />
-      </Sheet>
-    );
-  }
-  const meta = NODE_META[node.node_type];
+  // Docked panel (NexusFlow "Node configuration"): shows while a node is
+  // selected, sits over the canvas edge instead of covering the page.
+  if (!node) return null;
   const c = nodeColors(node.node_type);
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent
-        side="right"
-        className="border-border bg-popover flex w-full flex-col gap-0 border-l p-0 sm:max-w-md"
-      >
-        <SheetHeader className="border-border flex-row items-center gap-3 space-y-0 border-b px-5 py-4">
-          <NodeIconChip type={node.node_type} size={36} iconSize={18} />
-          <div className="min-w-0 flex-1">
-            <SheetTitle className="flex items-center gap-2 text-[11px] font-semibold tracking-wider uppercase">
-              <span style={{ color: c.text }}>{t(`nodes.${node.node_type}.label`)}</span>
-              {isEntry && (
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-status-good uppercase">
-                  {t('badgeEntry')}
-                </span>
-              )}
-            </SheetTitle>
-            <SheetDescription className="text-muted-foreground mt-0.5 text-xs">
-              {t(`nodes.${node.node_type}.blurb`)}
-            </SheetDescription>
-          </div>
-          <code className="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px]">
-            {node.node_key}
-          </code>
-        </SheetHeader>
-
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
-          <NodeConfigForm
-            node={node}
-            allNodes={allNodes}
-            showAdvanced={false}
-            onUpdateConfig={onUpdateConfig}
-          />
+    <aside
+      aria-label={t(`nodes.${node.node_type}.label`)}
+      className="absolute top-4 right-4 bottom-4 z-20 flex w-[min(24rem,calc(100%-2rem))] flex-col overflow-hidden rounded-xl bg-card shadow-lg ring-1 ring-foreground/10"
+    >
+      <header className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <NodeIconChip type={node.node_type} size={36} iconSize={18} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <span style={{ color: c.text }}>{t(`nodes.${node.node_type}.label`)}</span>
+            {isEntry && (
+              <span className="rounded bg-status-good/12 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-status-good uppercase">
+                {t('badgeEntry')}
+              </span>
+            )}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">{t(`nodes.${node.node_type}.blurb`)}</p>
         </div>
-
-        <SheetFooter className="border-border border-t px-5 py-3 sm:flex-row sm:justify-between">
-          {!isEntry ? (
-            <Button variant="ghost" size="sm" onClick={onSetEntry}>
-              {t('setAsEntry')}
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onDelete}
-            className="text-status-critical hover:bg-destructive/10 hover:text-status-critical"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('closePanel')}>
+          <XIcon />
+        </Button>
+      </header>
+      <div className="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground">
+        {t('nodeKey')}
+        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{node.node_key}</code>
+      </div>
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+        <NodeConfigForm node={node} allNodes={allNodes} showAdvanced={false} onUpdateConfig={onUpdateConfig} />
+      </div>
+      <footer className="flex items-center justify-between gap-2 border-t border-border px-4 py-3">
+        {!isEntry ? (
+          <Button variant="outline" size="sm" onClick={onSetEntry}>
+            {t('setAsEntry')}
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={onDelete} className="text-destructive hover:bg-destructive/10">
+            <Trash2 className="size-3.5" />
             {t('deleteNode')}
           </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+          <Button size="sm" onClick={onClose}>
+            {t('done')}
+          </Button>
+        </div>
+      </footer>
+    </aside>
   );
 }
 

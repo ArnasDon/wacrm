@@ -1773,7 +1773,10 @@
           "label": "종료",
           "blurb": "플로우를 종료합니다"
         }
-      }
+      },
+      "closePanel": "패널 닫기",
+      "nodeKey": "노드 키",
+      "done": "완료"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",

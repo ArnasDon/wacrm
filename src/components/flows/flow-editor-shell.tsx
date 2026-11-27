@@ -32,7 +32,6 @@ import { FlowCanvas } from "./flow-canvas";
 import { FlowEditorProvider } from "./flow-editor-state";
 import { EditorHeader } from "./header";
 import { ValidationPanel } from "./validation-panel";
-import { NODE_META, nodeColors, type NodeType } from "./shared";
 import { cn } from "@/lib/utils";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
 import { useTranslations } from "next-intl";
@@ -48,11 +47,6 @@ const MOBILE_BREAKPOINT = "(max-width: 767px)";
 type View = "canvas" | "list";
 
 const STORAGE_KEY = "wacrm.flowEditor.view";
-
-// Legend covers every node type, derived from NODE_META so a new type
-// can't silently go undocumented. NODE_META's key order already reads
-// the way a flow flows: start → talk → capture → branch → mutate → end.
-const LEGEND_TYPES = Object.keys(NODE_META) as NodeType[];
 
 interface Props {
   initialFlow: FlowRow;
@@ -97,10 +91,10 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
     <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes}>
       {/* Full-screen editor (Opero / NexusFlow): top bar, full-bleed stage,
           floating view switch, legend and readiness card. */}
-      <div className="fixed inset-0 z-40 flex min-h-0 flex-col bg-background">
+      <div className="-m-4 flex h-[calc(100vh-3.5rem)] min-h-0 flex-col sm:-m-6">
         <EditorHeader />
 
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="relative m-3 mt-0 min-h-0 flex-1 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
           {effectiveView === "canvas" ? (
             <FlowCanvas />
           ) : (
@@ -130,18 +124,8 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
             </div>
           )}
 
-          {!isMobile && effectiveView === "canvas" && (
-            <div className="absolute bottom-4 left-1/2 z-10 hidden -translate-x-1/2 flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg bg-card px-3 py-2 shadow-sm ring-1 ring-border lg:flex">
-              {LEGEND_TYPES.map((t_type) => (
-                <span key={t_type} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="size-2.5 rounded-full" style={{ background: nodeColors(t_type).solid }} />
-                  {t(`nodes.${t_type}.label`)}
-                </span>
-              ))}
-            </div>
-          )}
 
-          <div className="absolute top-4 right-4 z-10 w-[min(22rem,calc(100%-2rem))]">
+          <div className="absolute top-16 left-4 z-10 w-[min(20rem,calc(100%-2rem))]">
             <ValidationPanel />
           </div>
         </div>

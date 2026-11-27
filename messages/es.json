@@ -1773,7 +1773,10 @@
           "label": "Fin",
           "blurb": "Termina el flujo"
         }
-      }
+      },
+      "closePanel": "Cerrar panel",
+      "nodeKey": "Clave del nodo",
+      "done": "Listo"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",

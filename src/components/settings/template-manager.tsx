@@ -57,7 +57,7 @@ const HEADER_FORMATS: HeaderFormat[] = ['none', 'text', 'image', 'video', 'docum
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
   Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
-  Authentication: 'bg-amber-600/20 text-status-warning border-amber-600/30',
+  Authentication: 'bg-amber-600/20 text-status-warning border-status-warning/30',
 };
 
 interface TemplateFormData {
@@ -590,7 +590,7 @@ export function TemplateManager() {
                       </p>
                     )}
                     {(template.rejection_reason || template.submission_error) && (
-                      <div className="flex items-start gap-1.5 text-xs text-status-critical bg-red-950/20 border border-red-900/40 rounded px-2 py-1.5">
+                      <div className="flex items-start gap-1.5 text-xs text-status-critical bg-status-critical/8 border border-status-critical/30 rounded px-2 py-1.5">
                         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
                         <span>
                           {template.rejection_reason || template.submission_error}
@@ -640,7 +640,7 @@ export function TemplateManager() {
                           ? t('deleteMetaLocallyTitle')
                           : t('deleteLocallyTitle')
                       }
-                      className="text-muted-foreground hover:text-status-critical hover:bg-red-950/30 h-8 w-8"
+                      className="text-muted-foreground hover:text-status-critical hover:bg-status-critical/8 h-8 w-8"
                     >
                       {deletingId === template.id ? (
                         <Loader2 className="size-4 animate-spin" />
@@ -679,7 +679,7 @@ export function TemplateManager() {
           </DialogHeader>
 
           {form.category === 'Authentication' && (
-            <div className="flex items-start gap-2 rounded border border-amber-700/40 bg-amber-950/30 px-3 py-2 text-xs text-status-warning">
+            <div className="flex items-start gap-2 rounded border border-status-warning/30 bg-status-warning/8 px-3 py-2 text-xs text-status-warning">
               <AlertCircle className="size-4 mt-0.5 shrink-0" />
               <p>{t.rich('authWarning', { bold: (chunks) => <strong>{chunks}</strong> })}</p>
             </div>
@@ -1033,7 +1033,7 @@ export function TemplateManager() {
                           variant="ghost"
                           size="icon"
                           onClick={() => removeButton(i)}
-                          className="text-muted-foreground hover:text-status-critical hover:bg-red-950/30 size-7"
+                          className="text-muted-foreground hover:text-status-critical hover:bg-status-critical/8 size-7"
                         >
                           <X className="size-3.5" />
                         </Button>

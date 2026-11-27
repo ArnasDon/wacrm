@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { EyeIcon as Eye, EyeSlashIcon as EyeOff, CopyIcon as Copy, CheckCircleIcon as CheckCircle2, XCircleIcon as XCircle, CircleNotchIcon as Loader2, ArrowSquareOutIcon as ExternalLink, LightningIcon as Zap, WarningIcon as AlertTriangle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import { createClient } from '@/lib/supabase/client';
@@ -534,19 +535,19 @@ export function WhatsAppConfig() {
         title={t("title")}
         description={t("description")}
       />
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="grid gap-8">
       {/* Main config form */}
-      <div className="space-y-6">
+      <div className="space-y-8">
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
-          <Alert className="bg-amber-950/40 border-amber-600/40">
+          <Alert className="bg-status-warning/8 border-status-warning/30">
             <div className="flex items-start gap-3">
               <AlertTriangle className="size-5 text-status-warning mt-0.5 shrink-0" />
               <div className="flex-1">
-                <AlertTitle className="text-amber-200 mb-1">
+                <AlertTitle className="text-status-warning mb-1">
                   {t('tokenCorrupted')}
                 </AlertTitle>
-                <AlertDescription className="text-amber-100/80 text-sm">
+                <AlertDescription className="text-status-warning text-sm">
                   {statusMessage}
                 </AlertDescription>
                 <Button
@@ -574,12 +575,12 @@ export function WhatsAppConfig() {
 
         {/* Last save failed — why, which field, and what to quote to Meta */}
         {saveFailure && (
-          <Alert className="bg-red-950/30 border-red-700/50">
+          <Alert className="bg-status-critical/8 border-status-critical/30">
             <div className="flex items-start gap-3">
               <XCircle className="size-5 text-status-critical mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
-                <AlertTitle className="text-red-200 mb-1">{t('lastSaveFailed')}</AlertTitle>
-                <AlertDescription className="text-red-100/80 text-sm">
+                <AlertTitle className="text-status-critical mb-1">{t('lastSaveFailed')}</AlertTitle>
+                <AlertDescription className="text-status-critical text-sm">
                   {saveFailure.message}
                 </AlertDescription>
                 {saveFailure.meta && renderMetaDetails(saveFailure.meta)}
@@ -588,42 +589,41 @@ export function WhatsAppConfig() {
           </Alert>
         )}
 
-        {/* Connection Status */}
-        <Alert className="bg-card border-border">
-          <div className="flex items-center gap-2">
-            {connectionStatus === 'connected' ? (
-              <CheckCircle2 className="size-4 text-primary" />
-            ) : (
-              <XCircle className="size-4 text-red-500" />
-            )}
-            <AlertTitle className="text-foreground mb-0">
-              {connectionStatus === 'connected' ? t('credentialsValid') : t('notConnected')}
-            </AlertTitle>
-          </div>
-          <AlertDescription className="text-muted-foreground">
-            {connectionStatus === 'connected'
-              ? t('connectedDesc')
-              : statusMessage ||
-                t('notConnectedDesc')}
-          </AlertDescription>
-          {connectionStatus === 'connected' && wabaSubscription?.checked && (
-            <p
-              className={
-                'mt-1 text-xs ' +
-                (wabaSubscription.subscribed === false
-                  ? 'text-status-warning'
-                  : 'text-muted-foreground')
-              }
+        {/* Status hero: one glance tells you if WhatsApp is live. */}
+        <Card className="gap-0 py-0">
+          <div className="flex flex-wrap items-start gap-4 p-5">
+            <span
+              className={cn(
+                'flex size-12 shrink-0 items-center justify-center rounded-xl',
+                connectionStatus === 'connected' ? 'bg-emerald-500 text-white' : 'bg-status-critical/10 text-status-critical',
+              )}
             >
-              {wabaSubscription.subscribed === false
-                ? t('wabaNotSubscribed')
-                : wabaSubscription.subscribed === true
-                  ? t('wabaSubscribed')
-                  : wabaSubscription.error}
-            </p>
-          )}
-          {connectionStatus !== 'connected' && statusMeta && renderMetaDetails(statusMeta)}
-        </Alert>
+              {connectionStatus === 'connected' ? <CheckCircle2 className="size-6" /> : <XCircle className="size-6" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-medium text-foreground">
+                {connectionStatus === 'connected' ? t('credentialsValid') : t('notConnected')}
+              </p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {connectionStatus === 'connected' ? t('connectedDesc') : statusMessage || t('notConnectedDesc')}
+              </p>
+              {connectionStatus === 'connected' && wabaSubscription?.checked && (
+                <p className={cn('mt-2 text-xs', wabaSubscription.subscribed === false ? 'text-status-warning' : 'text-muted-foreground')}>
+                  {wabaSubscription.subscribed === false
+                    ? t('wabaNotSubscribed')
+                    : wabaSubscription.subscribed === true
+                      ? t('wabaSubscribed')
+                      : wabaSubscription.error}
+                </p>
+              )}
+              {connectionStatus !== 'connected' && statusMeta && renderMetaDetails(statusMeta)}
+            </div>
+            <Button variant="outline" onClick={handleTestConnection} disabled={testing || !config}>
+              {testing ? <Loader2 className="size-4 animate-spin" /> : <Zap className="size-4" />}
+              {testing ? t('testing') : t('testConnection')}
+            </Button>
+          </div>
+        </Card>
 
         {/* Registration Status — the "is it actually live?" check.
             Credentials being valid is necessary but not sufficient;
@@ -634,8 +634,8 @@ export function WhatsAppConfig() {
           <Alert
             className={
               isRegistered
-                ? 'bg-emerald-950/30 border-emerald-700/50'
-                : 'bg-amber-950/30 border-amber-700/50'
+                ? 'bg-status-good/8 border-status-good/30'
+                : 'bg-status-warning/8 border-status-warning/30'
             }
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -647,7 +647,7 @@ export function WhatsAppConfig() {
                 )}
                 <AlertTitle
                   className={
-                    'mb-0 ' + (isRegistered ? 'text-emerald-200' : 'text-amber-200')
+                    'mb-0 ' + (isRegistered ? 'text-status-good' : 'text-status-warning')
                   }
                 >
                   {isRegistered
@@ -729,14 +729,13 @@ export function WhatsAppConfig() {
         )}
 
         {/* API Credentials */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-foreground">{t('apiCredentialsTitle')}</CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t('apiCredentialsDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        <section className="grid gap-4 2xl:grid-cols-[15rem_minmax(0,1fr)]">
+          <div>
+            <h3 className="text-base font-medium text-foreground">{t('apiCredentialsTitle')}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">{t('apiCredentialsDesc')}</p>
+          </div>
+          <Card className="py-0">
+          <CardContent className="space-y-4 p-5">
             <div className="space-y-2">
               <Label className="text-muted-foreground">{t('phoneNumberId')}</Label>
               <Input
@@ -836,17 +835,17 @@ export function WhatsAppConfig() {
               </p>
             </div>
           </CardContent>
-        </Card>
+          </Card>
+        </section>
 
         {/* Webhook URL */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-foreground">{t('webhookTitle')}</CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t('webhookDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <section className="grid gap-4 2xl:grid-cols-[15rem_minmax(0,1fr)]">
+          <div>
+            <h3 className="text-base font-medium text-foreground">{t('webhookTitle')}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">{t('webhookDesc')}</p>
+          </div>
+          <Card className="py-0">
+          <CardContent className="p-5">
             <div className="space-y-2">
               <Label className="text-muted-foreground">{t('webhookUrl')}</Label>
               <div className="flex gap-2">
@@ -866,20 +865,20 @@ export function WhatsAppConfig() {
               </div>
             </div>
           </CardContent>
-        </Card>
+          </Card>
+        </section>
 
         {/* Attachment retention. Only meaningful once a number is
             connected, since it governs what the webhook does with
             inbound media. */}
         {config && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-foreground">{t('mediaTitle')}</CardTitle>
-              <CardDescription className="text-muted-foreground">
-                {t('mediaDesc')}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+          <section className="grid gap-4 2xl:grid-cols-[15rem_minmax(0,1fr)]">
+            <div>
+              <h3 className="text-base font-medium text-foreground">{t('mediaTitle')}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{t('mediaDesc')}</p>
+            </div>
+            <Card className="py-0">
+            <CardContent className="p-5">
               <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
                 <div>
                   <p className="text-sm font-medium text-foreground">
@@ -902,7 +901,8 @@ export function WhatsAppConfig() {
                 />
               </div>
             </CardContent>
-          </Card>
+            </Card>
+          </section>
         )}
 
         {/* Action Buttons */}
@@ -921,30 +921,12 @@ export function WhatsAppConfig() {
               t('saveConfig')
             )}
           </Button>
-          <Button
-            variant="outline"
-            onClick={handleTestConnection}
-            disabled={testing || !config}
-            className="border-border text-muted-foreground hover:text-foreground hover:bg-muted"
-          >
-            {testing ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {t('testing')}
-              </>
-            ) : (
-              <>
-                <Zap className="size-4" />
-                {t('testConnection')}
-              </>
-            )}
-          </Button>
           {config && (
             <Button
               variant="outline"
               onClick={handleReset}
               disabled={resetting}
-              className="border-red-900 text-status-critical hover:text-status-critical hover:bg-red-950/40"
+              className="text-destructive hover:bg-destructive/10"
             >
               {resetting ? (
                 <>
@@ -962,16 +944,14 @@ export function WhatsAppConfig() {
         </div>
       </div>
 
-      {/* Setup Instructions Sidebar */}
-      <div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-foreground text-base">{t('setupInstructions')}</CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t('setupInstructionsDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+      {/* How to connect: same row layout as the sections above */}
+      <section className="grid gap-4 2xl:grid-cols-[15rem_minmax(0,1fr)]">
+        <div>
+          <h3 className="text-base font-medium text-foreground">{t('setupInstructions')}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{t('setupInstructionsDesc')}</p>
+        </div>
+        <Card className="py-0">
+          <CardContent className="p-5">
             <Accordion>
               <AccordionItem className="border-border">
                 <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
@@ -1055,7 +1035,7 @@ export function WhatsAppConfig() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </section>
     </div>
     </section>
   );

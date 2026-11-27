@@ -452,7 +452,7 @@ export function MembersTab() {
                         size="sm"
                         onClick={() => setRemovingMember(member)}
                         disabled={isBusy}
-                        className="border-red-500/40 bg-red-500/10 text-status-critical hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
+                        className="border-red-500/40 bg-red-500/10 text-status-critical hover:bg-red-500/20 hover:border-red-500/60 hover:text-status-critical"
                       >
                         <Trash2 className="size-4" />
                       </Button>
@@ -537,7 +537,7 @@ export function MembersTab() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleRevoke(inv)}
-                        className="border-red-500/40 bg-red-500/10 text-status-critical hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
+                        className="border-red-500/40 bg-red-500/10 text-status-critical hover:bg-red-500/20 hover:border-red-500/60 hover:text-status-critical"
                       >
                         <MailX className="size-4" />
                         {t('revoke')}

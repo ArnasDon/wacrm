@@ -55,7 +55,7 @@ const STATUS_META: Record<
   { classes: string; icon: typeof Clock }
 > = {
   active: {
-    classes: "border-emerald-600/40 bg-emerald-500/10 text-status-good",
+    classes: "border-status-good/30 bg-emerald-500/10 text-status-good",
     icon: PlayCircle,
   },
   completed: {
@@ -63,7 +63,7 @@ const STATUS_META: Record<
     icon: CircleCheck,
   },
   handed_off: {
-    classes: "border-amber-600/40 bg-amber-500/10 text-status-warning",
+    classes: "border-status-warning/30 bg-amber-500/10 text-status-warning",
     icon: UserPlus,
   },
   timed_out: {
@@ -79,7 +79,7 @@ const STATUS_META: Record<
     icon: CircleSlash,
   },
   failed: {
-    classes: "border-red-600/40 bg-red-500/10 text-status-critical",
+    classes: "border-status-critical/30 bg-red-500/10 text-status-critical",
     icon: CircleAlert,
   },
 };

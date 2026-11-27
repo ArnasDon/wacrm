@@ -176,7 +176,7 @@ function StatusChip({ status }: { status: BuilderState["status"] }) {
       label: t("statusDraft"),
     },
     active: {
-      cls: "border-emerald-600/40 bg-emerald-500/10 text-status-good",
+      cls: "border-status-good/30 bg-emerald-500/10 text-status-good",
       label: t("statusActive"),
     },
     archived: {

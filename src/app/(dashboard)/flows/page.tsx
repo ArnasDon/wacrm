@@ -476,7 +476,7 @@ function MiniMap({ steps, title, phaseLabel }: { steps: { type: string; key: str
   const finish = steps.find((st) => PHASE_OF[st.type] === "finish");
   return (
     <div className="h-60 overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1.2px,transparent_1.2px)] px-5 pt-4 [background-size:12px_12px]">
-      <p className="truncate text-xs font-medium text-zinc-900">{title}</p>
+      <p className="truncate text-xs font-medium text-foreground">{title}</p>
       {steps.length === 0 ? (
         <p className="mt-16 text-center text-xs text-muted-foreground">—</p>
       ) : (

@@ -73,7 +73,7 @@ export function SetupCard() {
   }
 
   return (
-    <div className="mx-2 mb-1 rounded-lg bg-card p-3 text-xs ring-1 ring-foreground/10 group-data-[collapsible=icon]:hidden">
+    <div className="mx-2 mb-1 rounded-lg bg-card p-3 text-xs ring-1 ring-foreground/10 group-data-[collapsible=icon]:hidden [@media(max-height:820px)]:hidden">
       <span className="inline-flex size-7 items-center justify-center rounded-md bg-orange-400/15 text-orange-500">
         <RocketLaunchIcon className="size-4" />
       </span>

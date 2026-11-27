@@ -162,7 +162,7 @@ export default function NewBroadcastPage() {
 
       {/* Step composer: rail | one step | preview */}
       <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)_360px]">
-        <nav aria-label={t('stepsLabel')} className="lg:sticky lg:top-0">
+        <nav aria-label={t('stepsLabel')}>
           <ol className="space-y-1">
             {steps.map((st, i) => {
               const locked = i > 0 && !template;
@@ -250,7 +250,7 @@ export default function NewBroadcastPage() {
           </Panel>
         </div>
 
-        <aside className="hidden space-y-6 2xl:sticky 2xl:top-0 2xl:block">
+        <aside className="hidden space-y-6 2xl:block">
           <Panel title={t('readyTitle')}>
             <ul className="space-y-2.5 text-[15px]">
               {checks.map((c) => (

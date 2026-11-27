@@ -1171,7 +1171,7 @@
       "broadcastFailed": "Falló la difusión",
       "toastSendTakenOver": "Otro envío tomó el control de esta difusión, así que esta pestaña dejó de enviar. Abre la difusión para seguir su progreso.",
       "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos.",
-      "subtitleOnePage": "Elige una plantilla, a quién enviarla, completa los campos y envía. Todo en una página.",
+      "subtitleOnePage": "Cuatro pasos cortos. La vista previa se actualiza mientras avanzas.",
       "back": "Volver a campañas",
       "checkTemplate": "Plantilla elegida",
       "checkAudience": "Audiencia: {type}",
@@ -1189,7 +1189,13 @@
         "audience": "Quién la recibe",
         "personalize": "Completa las variables",
         "send": "Nombre, programar, enviar"
-      }
+      },
+      "saveDraftTop": "Guardar borrador",
+      "stepsLabel": "Pasos de la campaña",
+      "stepOf": "Paso {n} de {total} ·",
+      "cancel": "Cancelar",
+      "prev": "Atrás",
+      "continueTo": "Continuar a {step}"
     },
     "wizard": {
       "next": "Siguiente",

@@ -1171,7 +1171,7 @@
       "broadcastFailed": "Falha no disparo",
       "toastSendTakenOver": "Outro envio assumiu esta transmissão, então esta aba parou de enviar. Abra a transmissão para acompanhar o progresso.",
       "toastSendInterrupted": "O envio parou porque a conexão com o servidor caiu. Abra a transmissão e use Retomar envio para enviar aos destinatários restantes. O botão aparece em até 5 minutos.",
-      "subtitleOnePage": "Escolha um modelo, quem recebe, preencha os campos e envie. Tudo em uma página.",
+      "subtitleOnePage": "Quatro passos curtos. A prévia à direita se atualiza conforme você avança.",
       "back": "Voltar às campanhas",
       "checkTemplate": "Modelo escolhido",
       "checkAudience": "Público: {type}",
@@ -1189,7 +1189,13 @@
         "audience": "Quem recebe",
         "personalize": "Preencha as variáveis",
         "send": "Nome, agendar, enviar"
-      }
+      },
+      "saveDraftTop": "Salvar rascunho",
+      "stepsLabel": "Etapas da campanha",
+      "stepOf": "Etapa {n} de {total} ·",
+      "cancel": "Cancelar",
+      "prev": "Voltar",
+      "continueTo": "Continuar para {step}"
     },
     "wizard": {
       "next": "Avançar",

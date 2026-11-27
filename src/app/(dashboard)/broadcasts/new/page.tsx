@@ -12,7 +12,8 @@ import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { TemplatePhonePreview } from '@/components/broadcasts/template-phone-preview';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
-import { CheckIcon, CircleIcon, ArrowLeftIcon } from "@phosphor-icons/react";
+import { CheckIcon, CircleIcon, ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react";
+import { PageHeader, Panel } from '@/components/ef';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
@@ -41,6 +42,7 @@ export default function NewBroadcastPage() {
   >({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [name, setName] = useState('');
+  const [step, setStep] = useState(0);
 
   async function handleSend() {
     if (!template) return;
@@ -127,108 +129,140 @@ export default function NewBroadcastPage() {
     router.push('/broadcasts');
   }
 
-  const sections = [
+  const steps = [
     { key: 'template', done: !!template },
-    { key: 'audience', done: !!template },
-    { key: 'personalize', done: !!template },
-    { key: 'send', done: !!name.trim() },
+    { key: 'audience', done: !!template && step > 1 },
+    { key: 'personalize', done: !!template && step > 2 },
+    { key: 'send', done: false },
   ] as const;
   const checks = [
     { label: t('checkTemplate'), ok: !!template },
     { label: t('checkAudience', { type: t(`audienceType.${audience.type}`) }), ok: true },
     { label: t('checkName'), ok: !!name.trim() },
   ];
+  const canNext = step === 0 ? !!template : true;
+  const cur = steps[step];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex items-start gap-3">
-        <Button variant="outline" size="icon" onClick={() => router.push('/broadcasts')} aria-label={t('back')}>
-          <ArrowLeftIcon />
-        </Button>
-        <div>
-          <h1 className="text-[28px] leading-tight font-normal tracking-tight text-foreground">{t('title')}</h1>
-          <p className="mt-1 text-[15px] text-muted-foreground">{t('subtitleOnePage')}</p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1400px] space-y-6">
+      <PageHeader
+        back={
+          <Button variant="outline" size="icon" onClick={() => router.push('/broadcasts')} aria-label={t('back')}>
+            <ArrowLeftIcon />
+          </Button>
+        }
+        title={t('title')}
+        context={t('subtitleOnePage')}
+        actions={
+          <Button variant="outline" onClick={handleSaveDraft} disabled={!template || !name.trim() || isProcessing}>
+            {t('saveDraftTop')}
+          </Button>
+        }
+      />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div
-          className="min-w-0 space-y-4"
-          style={{ opacity: isProcessing ? 0.6 : 1, pointerEvents: isProcessing ? 'none' : 'auto' }}
-        >
-          {sections.map((sec, i) => {
-            const locked = sec.key !== 'template' && sec.key !== 'audience' && !template;
-            return (
-              <section key={sec.key} className="rounded-xl bg-card ring-1 ring-foreground/10">
-                <header className="flex items-center gap-3 border-b border-border px-5 py-3.5">
-                  <span
+      {/* Step composer: rail | one step | preview */}
+      <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)_360px]">
+        <nav aria-label={t('stepsLabel')} className="lg:sticky lg:top-0">
+          <ol className="space-y-1">
+            {steps.map((st, i) => {
+              const locked = i > 0 && !template;
+              const on = i === step;
+              return (
+                <li key={st.key}>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setStep(i)}
+                    aria-current={on ? 'step' : undefined}
                     className={cn(
-                      'flex size-7 items-center justify-center rounded-full text-xs font-medium',
-                      sec.done ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                      'flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left transition-colors disabled:opacity-50',
+                      on ? 'bg-card ring-1 ring-line shadow-sm' : 'hover:bg-card/60',
                     )}
                   >
-                    {sec.done ? <CheckIcon className="size-3.5" /> : i + 1}
-                  </span>
-                  <h2 className="text-base font-medium text-foreground">{t(`steps.${sec.key}`)}</h2>
-                  <span className="ml-auto text-sm text-muted-foreground">{t(`sectionHint.${sec.key}`)}</span>
-                </header>
-                <div className="p-5">
-                  {locked ? (
-                    <p className="text-sm text-muted-foreground">{t('pickTemplateFirst')}</p>
-                  ) : sec.key === 'template' ? (
-                    <Step1ChooseTemplate embedded selectedTemplate={template} onSelect={setTemplate} onNext={() => {}} onBack={() => {}} />
-                  ) : sec.key === 'audience' ? (
-                    <Step2SelectAudience embedded audience={audience} onUpdate={setAudience} onNext={() => {}} onBack={() => {}} />
-                  ) : sec.key === 'personalize' && template ? (
-                    <Step3Personalize
-                      embedded
-                      template={template}
-                      variables={variables}
-                      onUpdate={setVariables}
-                      headerMediaUrl={headerMediaUrl}
-                      onHeaderMediaUrlChange={setHeaderMediaUrl}
-                      onNext={() => {}}
-                      onBack={() => {}}
-                    />
-                  ) : template ? (
-                    <Step4ScheduleSend
-                      embedded
-                      name={name}
-                      onNameChange={setName}
-                      template={template}
-                      audience={audience}
-                      onSend={handleSend}
-                      onSaveDraft={handleSaveDraft}
-                      onBack={() => {}}
-                      isProcessing={isProcessing}
-                      progress={progress}
-                    />
-                  ) : null}
-                </div>
-              </section>
-            );
-          })}
+                    <span
+                      className={cn(
+                        'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium',
+                        st.done ? 'bg-status-good text-white' : on ? 'bg-foreground text-background' : 'bg-card ring-1 ring-line text-muted-foreground',
+                      )}
+                    >
+                      {st.done ? <CheckIcon className="size-3.5" /> : i + 1}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-medium">{t(`steps.${st.key}`)}</span>
+                      <span className="block text-sm text-muted-foreground">{t(`sectionHint.${st.key}`)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        <div style={{ opacity: isProcessing ? 0.6 : 1, pointerEvents: isProcessing ? 'none' : 'auto' }} className="min-w-0">
+          <Panel
+            title={
+              <span className="flex items-center gap-2">
+                <span className="text-muted-foreground tabular-nums">{t('stepOf', { n: step + 1, total: steps.length })}</span>
+                {t(`steps.${cur.key}`)}
+              </span>
+            }
+          >
+            {cur.key === 'template' ? (
+              <Step1ChooseTemplate embedded selectedTemplate={template} onSelect={setTemplate} onNext={() => {}} onBack={() => {}} />
+            ) : cur.key === 'audience' ? (
+              <Step2SelectAudience embedded audience={audience} onUpdate={setAudience} onNext={() => {}} onBack={() => {}} />
+            ) : cur.key === 'personalize' && template ? (
+              <Step3Personalize
+                embedded
+                template={template}
+                variables={variables}
+                onUpdate={setVariables}
+                headerMediaUrl={headerMediaUrl}
+                onHeaderMediaUrlChange={setHeaderMediaUrl}
+                onNext={() => {}}
+                onBack={() => {}}
+              />
+            ) : template ? (
+              <Step4ScheduleSend
+                embedded
+                name={name}
+                onNameChange={setName}
+                template={template}
+                audience={audience}
+                onSend={handleSend}
+                onSaveDraft={handleSaveDraft}
+                onBack={() => {}}
+                isProcessing={isProcessing}
+                progress={progress}
+              />
+            ) : null}
+            {step < steps.length - 1 && (
+              <div className="mt-6 flex items-center justify-between border-t border-line pt-4">
+                <Button variant="outline" onClick={() => (step === 0 ? router.push('/broadcasts') : setStep(step - 1))}>
+                  {step === 0 ? t('cancel') : t('prev')}
+                </Button>
+                <Button onClick={() => setStep(step + 1)} disabled={!canNext}>
+                  {t('continueTo', { step: t(`steps.${steps[step + 1].key}`) })}
+                  <ArrowRightIcon />
+                </Button>
+              </div>
+            )}
+          </Panel>
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-0">
-          <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-            <p className="mb-3 text-base font-medium">{t('readyTitle')}</p>
-            <ul className="space-y-2 text-sm">
+        <aside className="hidden space-y-6 2xl:sticky 2xl:top-0 2xl:block">
+          <Panel title={t('readyTitle')}>
+            <ul className="space-y-2.5 text-[15px]">
               {checks.map((c) => (
-                <li key={c.label} className="flex items-center gap-2">
-                  <span
-                    className={cn(
-                      'flex size-5 items-center justify-center rounded-full',
-                      c.ok ? 'bg-status-good/15 text-status-good' : 'bg-muted text-muted-foreground',
-                    )}
-                  >
+                <li key={c.label} className="flex items-center gap-2.5">
+                  <span className={cn('flex size-5 items-center justify-center rounded-full', c.ok ? 'bg-status-good/12 text-status-good' : 'bg-inset text-muted-foreground ring-1 ring-line')}>
                     {c.ok ? <CheckIcon className="size-3" /> : <CircleIcon className="size-2" weight="fill" />}
                   </span>
                   <span className={c.ok ? 'text-foreground' : 'text-muted-foreground'}>{c.label}</span>
                 </li>
               ))}
             </ul>
-          </div>
+          </Panel>
           <TemplatePhonePreview template={template} variables={variables} />
         </aside>
       </div>

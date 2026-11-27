@@ -1171,7 +1171,7 @@
       "broadcastFailed": "브로드캐스트 실패",
       "toastSendTakenOver": "다른 전송 작업이 이 브로드캐스트를 넘겨받아 이 탭에서는 전송을 중단했습니다. 브로드캐스트를 열어 진행 상황을 확인하세요.",
       "toastSendInterrupted": "서버 연결이 끊겨 전송이 중단되었습니다. 브로드캐스트를 열고 이어서 발송을 눌러 남은 수신자에게 보내세요. 버튼은 5분 이내에 표시됩니다.",
-      "subtitleOnePage": "템플릿 선택, 대상 선택, 변수 입력 후 보내기. 한 페이지에서 끝냅니다.",
+      "subtitleOnePage": "짧은 4단계입니다. 오른쪽 미리보기가 바로 바뀝니다.",
       "back": "캠페인으로 돌아가기",
       "checkTemplate": "템플릿 선택됨",
       "checkAudience": "대상: {type}",
@@ -1189,7 +1189,13 @@
         "audience": "받는 사람",
         "personalize": "변수 채우기",
         "send": "이름, 예약, 보내기"
-      }
+      },
+      "saveDraftTop": "임시 저장",
+      "stepsLabel": "캠페인 단계",
+      "stepOf": "{total}단계 중 {n} ·",
+      "cancel": "취소",
+      "prev": "이전",
+      "continueTo": "{step}(으)로 계속"
     },
     "wizard": {
       "next": "다음",

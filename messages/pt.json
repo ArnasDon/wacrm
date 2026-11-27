@@ -820,7 +820,8 @@
       "deleteNote": "Excluir nota",
       "qMessages": "Mensagens 30 d",
       "qDeals": "Negócios abertos",
-      "qLast": "Última mensagem"
+      "qLast": "Última mensagem",
+      "notesHeading": "Notas"
     },
     "importModal": {
       "title": "Importar contatos",

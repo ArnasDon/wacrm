@@ -820,7 +820,8 @@
       "deleteNote": "메모 삭제",
       "qMessages": "30일 메시지",
       "qDeals": "진행 거래",
-      "qLast": "마지막 메시지"
+      "qLast": "마지막 메시지",
+      "notesHeading": "메모"
     },
     "importModal": {
       "title": "연락처 가져오기",

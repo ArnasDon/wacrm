@@ -20,9 +20,8 @@ import {
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, XIcon as X, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon, ChatCircleIcon, CalendarBlankIcon, UserIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
-import { Chip } from '@/components/ef';
-import { formatDistanceToNowStrict } from 'date-fns';
+import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, XIcon as X, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon, ChatCircleIcon, CalendarBlankIcon, UserIcon, SlidersHorizontalIcon, NotePencilIcon, HandshakeIcon } from "@phosphor-icons/react";
+import { Chip, Panel } from '@/components/ef';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import Link from 'next/link';
 import { fallbackTint } from '@/lib/avatar-tint';
@@ -476,7 +475,7 @@ export function ContactDetailView({
         ) : (
           <div className="flex h-full min-h-0 flex-col">
             {/* One sheet, no tabs: header with actions, profile (edit in place), activity. */}
-            <SheetHeader className="shrink-0 gap-0 border-b border-line p-0">
+            <SheetHeader className="shrink-0 gap-0 border-b border-line bg-card p-0">
               <div className="flex items-center gap-1 px-4 pt-3 pr-14">
                 {(onPrev || onNext) && (
                   <>
@@ -531,20 +530,7 @@ export function ContactDetailView({
                   </div>
                 </div>
               </div>
-              {/* Quick numbers: full-width strip under the identity */}
-              <dl className="grid grid-cols-3 divide-x divide-line border-y border-line">
-                {[
-                  { k: t('qMessages'), v: String(activity?.messages30 ?? 0) },
-                  { k: t('qDeals'), v: formatCurrency(deals.filter((d) => d.status !== 'lost').reduce((n, d) => n + Number(d.value || 0), 0), defaultCurrency) },
-                  { k: t('qLast'), v: activity?.lastAt ? formatDistanceToNowStrict(new Date(activity.lastAt), { addSuffix: true }) : '—' },
-                ].map((x) => (
-                  <div key={x.k} className="min-w-0 px-5 py-3">
-                    <dt className="text-xs text-muted-foreground">{x.k}</dt>
-                    <dd className="mt-0.5 truncate text-lg tabular-nums">{x.v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="flex flex-wrap gap-2 px-5 py-3">
+              <div className="flex flex-wrap gap-2 px-5 pb-5">
                 {activity?.conversationId ? (
                   <Button render={<Link href={`/inbox?c=${activity.conversationId}`} />} nativeButton={false}>
                     <ChatCircleIcon className="size-4" />
@@ -558,11 +544,9 @@ export function ContactDetailView({
               </div>
             </SheetHeader>
 
-            <div className="min-h-0 flex-1 overflow-y-auto @container">
-              <div className="grid gap-px bg-line @[44rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-                {/* Profile: click a value to edit; saves when you leave the field */}
-                <section className="space-y-1 bg-background p-5">
-                  <p className="mb-2 text-sm font-medium">{t('profileTitle')}</p>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background p-4">
+              <Panel icon={UserIcon} iconTone="blue" title={t('profileTitle')} flush>
+                <div className="space-y-0.5 p-3">
                   <InlineRow icon={UserIcon} label={t('name')} value={editName} onChange={setEditName} onCommit={saveDetails} placeholder={t('unnamed')} />
                   <InlineRow icon={Phone} label={t('phone')} value={editPhone} onChange={setEditPhone} onCommit={saveDetails} />
                   <InlineRow icon={Mail} label={t('email')} value={editEmail} onChange={setEditEmail} onCommit={saveDetails} placeholder="—" />
@@ -578,99 +562,93 @@ export function ContactDetailView({
                       placeholder="—"
                     />
                   ))}
-                  <p className="flex items-center gap-2 px-2 pt-2 text-xs text-muted-foreground">
-                    <CalendarBlankIcon className="size-3.5" />
-                    {t('knownSince')} {new Date(contact.created_at).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </p>
-                </section>
+                </div>
+                <p className="flex items-center gap-2 border-t border-line px-5 py-3 text-xs text-muted-foreground">
+                  <CalendarBlankIcon className="size-3.5" />
+                  {t('knownSince')} {new Date(contact.created_at).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })}
+                </p>
+              </Panel>
 
-                {/* Activity: last messages, notes, deals */}
-                <section className="space-y-6 bg-background p-5">
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <p className="text-sm font-medium">{t('recentTitle')}</p>
-                      {activity?.lastAt && (
-                        <span className="text-xs text-muted-foreground">
-                          {t('statMessages', { count: activity.messages30 })}
-                        </span>
-                      )}
-                    </div>
-                    {recent.length === 0 ? (
-                      <p className="rounded-md bg-inset px-3 py-4 text-center text-sm text-muted-foreground ring-1 ring-line">{t('activityNone')}</p>
-                    ) : (
-                      <div className="space-y-1.5 rounded-md bg-inset p-3 ring-1 ring-line">
-                        {recent.map((m) => {
-                          const mine = m.sender_type !== 'customer';
-                          return (
-                            <div key={m.id} className={mine ? 'flex justify-end' : 'flex'}>
-                              <p
-                                className={
-                                  mine
-                                    ? 'max-w-[85%] rounded-md rounded-br-sm bg-foreground px-2.5 py-1.5 text-sm text-background'
-                                    : 'max-w-[85%] rounded-md rounded-bl-sm bg-card px-2.5 py-1.5 text-sm ring-1 ring-line'
-                                }
-                              >
-                                {m.content_text || t('mediaMessage')}
-                              </p>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="mb-2 text-sm font-medium">{t('notesTitle', { count: notes.length })}</p>
-                    <div className="flex gap-2">
-                      <Textarea
-                        value={newNote}
-                        onChange={(e) => setNewNote(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void addNote();
-                        }}
-                        placeholder={t('notePlaceholder')}
-                        rows={2}
-                        className="min-h-0 resize-none"
-                      />
-                      <Button size="icon" onClick={addNote} disabled={!newNote.trim() || savingNote} aria-label={t('addNoteBtn')}>
-                        {savingNote ? <Loader2 className="animate-spin" /> : <Plus />}
-                      </Button>
-                    </div>
-                    <ul className="mt-2 space-y-1.5">
-                      {notes.slice(0, 5).map((n) => (
-                        <li key={n.id} className="group rounded-md bg-accent-orange-soft px-3 py-2 text-sm">
-                          <p className="whitespace-pre-wrap">{n.note_text}</p>
-                          <p className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                            {new Date(n.created_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
-                            <button type="button" onClick={() => deleteNote(n.id)} className="opacity-0 group-hover:opacity-100 hover:text-destructive" aria-label={t('deleteNote')}>
-                              <Trash2 className="size-3.5" />
-                            </button>
+              <Panel
+                icon={ChatCircleIcon}
+                iconTone="good"
+                title={t('recentTitle')}
+                count={activity?.lastAt ? activity.messages30 : undefined}
+              >
+                {recent.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t('activityNone')}</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {recent.map((m) => {
+                      const mine = m.sender_type !== 'customer';
+                      return (
+                        <div key={m.id} className={mine ? 'flex justify-end' : 'flex'}>
+                          <p
+                            className={
+                              mine
+                                ? 'max-w-[85%] rounded-md bg-foreground px-3 py-1.5 text-sm text-background'
+                                : 'max-w-[85%] rounded-md bg-inset px-3 py-1.5 text-sm ring-1 ring-line'
+                            }
+                          >
+                            {m.content_text || t('mediaMessage')}
                           </p>
-                        </li>
-                      ))}
-                    </ul>
+                        </div>
+                      );
+                    })}
                   </div>
+                )}
+              </Panel>
 
-                  <div>
-                    <p className="mb-2 text-sm font-medium">{t('linkedDeals')}</p>
-                    {deals.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">{t('noDealsYet')}</p>
-                    ) : (
-                      <ul className="space-y-1.5">
-                        {deals.slice(0, 4).map((d) => (
-                          <li key={d.id} className="flex items-center gap-3 rounded-md bg-inset px-3 py-2.5 text-sm ring-1 ring-line">
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate font-medium">{d.title}</span>
-                              {d.stage && <span className="text-xs text-muted-foreground">{d.stage.name}</span>}
-                            </span>
-                            <span className="tabular-nums">{formatCurrency(Number(d.value || 0), d.currency || defaultCurrency)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </section>
-              </div>
+              <Panel icon={NotePencilIcon} iconTone="orange" title={t('notesHeading')} count={notes.length}>
+                <div className="flex gap-2">
+                  <Textarea
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void addNote();
+                    }}
+                    placeholder={t('notePlaceholder')}
+                    rows={2}
+                    className="min-h-0 resize-none"
+                  />
+                  <Button size="icon" onClick={addNote} disabled={!newNote.trim() || savingNote} aria-label={t('addNoteBtn')}>
+                    {savingNote ? <Loader2 className="animate-spin" /> : <Plus />}
+                  </Button>
+                </div>
+                {notes.length > 0 && (
+                  <ul className="mt-3 divide-y divide-line">
+                    {notes.slice(0, 5).map((n) => (
+                      <li key={n.id} className="group py-2.5 text-sm first:pt-0 last:pb-0">
+                        <p className="whitespace-pre-wrap">{n.note_text}</p>
+                        <p className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+                          {new Date(n.created_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
+                          <button type="button" onClick={() => deleteNote(n.id)} className="opacity-0 group-hover:opacity-100 hover:text-destructive" aria-label={t('deleteNote')}>
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+
+              <Panel icon={HandshakeIcon} iconTone="neutral" title={t('linkedDeals')} count={deals.length} flush>
+                {deals.length === 0 ? (
+                  <p className="p-5 text-sm text-muted-foreground">{t('noDealsYet')}</p>
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {deals.slice(0, 4).map((d) => (
+                      <li key={d.id} className="flex items-center gap-3 px-5 py-3 text-sm">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{d.title}</span>
+                          {d.stage && <span className="text-xs text-muted-foreground">{d.stage.name}</span>}
+                        </span>
+                        <span className="tabular-nums">{formatCurrency(Number(d.value || 0), d.currency || defaultCurrency)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
             </div>
           </div>
         )}

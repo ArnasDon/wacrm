@@ -3,7 +3,8 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { SelectCells, SelectHead, SelectionBar, TABLE_CARD, useRowSelection } from "@/components/page/table-bits";
+import { SelectCells, SelectHead, SelectionBar, useRowSelection } from "@/components/page/table-bits";
+import { SHEET } from "@/components/ef";
 import { fallbackTint } from "@/lib/avatar-tint";
 import { formatCurrency } from "@/lib/currency";
 import type { Deal, PipelineStage } from "@/types";
@@ -29,11 +30,11 @@ export function DealsTable({
   const sel = useRowSelection(rows.map((d) => d.id));
 
   return (
-    <div className={TABLE_CARD}>
+    <div className="overflow-hidden rounded-lg bg-card ring-1 ring-line">
       <div className="overflow-x-auto">
-        <Table>
+        <Table className={SHEET.table}>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
+            <TableRow className={SHEET.headRow}>
               <SelectHead sel={sel} disabled={rows.length === 0} />
               <TableHead className="text-muted-foreground">{t("deal")}</TableHead>
               <TableHead className="text-muted-foreground">{t("stage")}</TableHead>
@@ -52,7 +53,7 @@ export function DealsTable({
                 <TableRow
                   key={deal.id}
                   data-state={sel.selected.has(deal.id) ? "selected" : undefined}
-                  className="cursor-pointer"
+                  className={`${SHEET.row} cursor-pointer`}
                   onClick={() => onEditDeal(deal)}
                 >
                   <SelectCells sel={sel} id={deal.id} index={i} label={deal.title} />

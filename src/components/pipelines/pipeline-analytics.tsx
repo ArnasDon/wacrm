@@ -2,11 +2,10 @@
 
 import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
-import { CurrencyDollarIcon as DollarSign, TrendUpIcon as TrendingUp, TargetIcon as Target, TrophyIcon as Trophy, InfoIcon as Info } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
 import { useTranslations } from "next-intl";
-import { StatStrip } from "@/components/page/parts";
+import { StatRow } from "@/components/ef";
 
 interface PipelineAnalyticsProps {
   stages: PipelineStage[];
@@ -82,12 +81,12 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
 
   // Fixora KPI row: four numbers on the canvas; the rest stay in tooltips' place as pills.
   return (
-    <StatStrip
+    <StatRow
       items={[
-        { icon: DollarSign, label: t("pipelineValue"), value: formatCurrency(stats.totalValue, defaultCurrency), aside: t("dealsCount", { count: stats.totalCount }) },
-        { icon: TrendingUp, label: t("weightedValue"), value: formatCurrency(stats.weightedValue, defaultCurrency), aside: t("byStageOdds") },
-        { icon: Target, label: t("avgDealSize"), value: formatCurrency(stats.avgValue, defaultCurrency) },
-        { icon: Trophy, label: t("wonThisMonth"), value: stats.wonThisMonth, aside: t("lostCount", { count: stats.lostThisMonth }) },
+        { label: t("pipelineValue"), value: formatCurrency(stats.totalValue, defaultCurrency), pill: t("dealsCount", { count: stats.totalCount }) },
+        { label: t("weightedValue"), value: formatCurrency(stats.weightedValue, defaultCurrency), pill: t("byStageOdds") },
+        { label: t("avgDealSize"), value: formatCurrency(stats.avgValue, defaultCurrency) },
+        { label: t("wonThisMonth"), value: stats.wonThisMonth, pill: t("lostCount", { count: stats.lostThisMonth }) },
       ]}
     />
   );

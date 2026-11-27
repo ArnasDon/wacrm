@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { GitBranchIcon as GitBranch, PlusIcon as Plus, GearIcon as Settings, KanbanIcon, TableIcon } from "@phosphor-icons/react";
 import { DealsTable } from "@/components/pipelines/deals-table";
-import { PageHeader, ViewTabs } from "@/components/page/parts";
+import { PageHeader, Segmented, Toolbar } from "@/components/ef";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
 import { useAuth } from "@/hooks/use-auth";
@@ -315,9 +315,8 @@ export default function PipelinesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={KanbanIcon}
         title={t("title")}
-        meta={selectedPipeline ? t("metaDeals", { count: deals.length, stages: stages.length }) : undefined}
+        context={selectedPipeline ? t("metaDeals", { count: deals.length, stages: stages.length }) : undefined}
         actions={
           <>
             {selectedPipeline && (
@@ -350,7 +349,8 @@ export default function PipelinesPage() {
       />
 
       {pipelines.length > 1 && (
-        <ViewTabs
+        <Segmented
+          label={t("title")}
           value={selectedPipelineId}
           onChange={setSelectedPipelineId}
           items={pipelines.map((p) => ({ value: p.id, label: p.name, icon: GitBranch }))}
@@ -380,7 +380,9 @@ export default function PipelinesPage() {
       ) : (
         <>
           <PipelineAnalytics stages={stages} deals={deals} />
-          <ViewTabs
+          <Toolbar>
+          <Segmented
+            label={t("viewBoard")}
             value={layout}
             onChange={setLayout}
             items={[
@@ -388,6 +390,7 @@ export default function PipelinesPage() {
               { value: "table", label: t("viewTable"), icon: TableIcon, count: deals.length },
             ]}
           />
+          </Toolbar>
           {layout === "board" ? (
             <PipelineBoard
               stages={stages}

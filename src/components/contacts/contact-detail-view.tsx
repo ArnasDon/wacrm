@@ -26,7 +26,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CopyIcon as Copy, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, FloppyDiskIcon as Save, XIcon as X, CurrencyDollarIcon as DollarSign, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react";
+import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CopyIcon as Copy, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, FloppyDiskIcon as Save, XIcon as X, CurrencyDollarIcon as DollarSign, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon, ChatCircleIcon, NotePencilIcon, CalendarBlankIcon } from "@phosphor-icons/react";
+import Link from 'next/link';
+import { formatDistanceToNowStrict } from 'date-fns';
+import { fallbackTint } from '@/lib/avatar-tint';
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
@@ -128,6 +131,9 @@ export function ContactDetailView({
 
   // Deals tab
   const [deals, setDeals] = useState<Deal[]>([]);
+  const [tab, setTab] = useState<string>('overview');
+  // Conversation summary for the overview: latest chat, messages in 30 days.
+  const [activity, setActivity] = useState<{ conversationId: string | null; lastAt: string | null; messages30: number } | null>(null);
   const [loadingDeals, setLoadingDeals] = useState(false);
 
   const fetchContact = useCallback(async () => {
@@ -213,15 +219,43 @@ export function ContactDetailView({
     setLoadingDeals(false);
   }, [contactId, supabase]);
 
+  const fetchActivity = useCallback(async () => {
+    if (!contactId) return;
+    const { data: convs, error } = await supabase
+      .from('conversations')
+      .select('id, last_message_at')
+      .eq('contact_id', contactId)
+      .order('last_message_at', { ascending: false, nullsFirst: false });
+    if (error) {
+      console.error('[contact-drawer] activity failed', { contactId, message: error.message });
+      setActivity({ conversationId: null, lastAt: null, messages30: 0 });
+      return;
+    }
+    const ids = (convs ?? []).map((c) => c.id);
+    let messages30 = 0;
+    if (ids.length) {
+      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const { count } = await supabase
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .in('conversation_id', ids)
+        .gte('created_at', since);
+      messages30 = count ?? 0;
+    }
+    setActivity({ conversationId: ids[0] ?? null, lastAt: convs?.[0]?.last_message_at ?? null, messages30 });
+  }, [contactId, supabase]);
+
   useEffect(() => {
     if (open && contactId) {
+      setTab('overview');
+      fetchActivity();
       fetchContact();
       fetchTags();
       fetchNotes();
       fetchCustomFields();
       fetchDeals();
     }
-  }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals]);
+  }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals, fetchActivity]);
 
   async function copyPhone() {
     if (!contact) return;
@@ -442,110 +476,136 @@ export function ContactDetailView({
           </div>
         ) : (
           <div className="flex flex-col h-full">
-            {/* Header */}
-            <SheetHeader className="p-4 border-b border-border/50">
-              {(onPrev || onNext) && (
-                <div className="mb-2 flex items-center gap-1">
-                  <Button variant="outline" size="icon-sm" onClick={onPrev} disabled={!onPrev} aria-label={t('prevRecord')}>
-                    <CaretUpIcon />
-                  </Button>
-                  <Button variant="outline" size="icon-sm" onClick={onNext} disabled={!onNext} aria-label={t('nextRecord')}>
-                    <CaretDownIcon />
-                  </Button>
-                </div>
-              )}
-              <div className="flex items-center gap-3">
-                <Avatar className="size-12 bg-muted border border-border">
-                  <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                    {getInitials(contact.name)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1 min-w-0">
-                  <SheetTitle className="text-popover-foreground truncate">
-                    {contact.name || t('unnamed')}
-                  </SheetTitle>
-                  <SheetDescription className="text-muted-foreground text-xs mt-0.5">
-                    {t('contactDetailsDesc')}
-                  </SheetDescription>
-                  <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-muted-foreground">
-                    <button
-                      onClick={copyPhone}
-                      className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer"
-                    >
-                      <Phone className="size-3" />
-                      {contactHandle(contact)}
-                      {copiedPhone ? (
-                        <Check className="size-3 text-primary" />
-                      ) : (
-                        <Copy className="size-3" />
-                      )}
-                    </button>
-                    {contact.email && (
-                      <span className="flex items-center gap-1">
-                        <Mail className="size-3" />
-                        {contact.email}
-                      </span>
-                    )}
-                    {contact.company && (
-                      <span className="flex items-center gap-1">
-                        <Building2 className="size-3" />
-                        {contact.company}
-                      </span>
-                    )}
-                  </div>
-                </div>
+            {/* Record header (Locally record page): nav, identity, actions. */}
+            <SheetHeader className="gap-0 border-b border-border p-0">
+              <div className="flex items-center gap-1 px-4 pt-3 pr-14">
+                {(onPrev || onNext) && (
+                  <>
+                    <Button variant="outline" size="icon-sm" onClick={onPrev} disabled={!onPrev} aria-label={t('prevRecord')}>
+                      <CaretUpIcon />
+                    </Button>
+                    <Button variant="outline" size="icon-sm" onClick={onNext} disabled={!onNext} aria-label={t('nextRecord')}>
+                      <CaretDownIcon />
+                    </Button>
+                  </>
+                )}
+                <span className="ml-2 truncate text-sm text-muted-foreground">
+                  {t('crumbContacts')} <span className="mx-1">/</span>
+                  <span className="text-foreground">{contact.name || t('unnamed')}</span>
+                </span>
               </div>
-              <div className="mt-3">
-                <Button
-                  size="sm"
-                  onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate}
-                  className="bg-primary text-primary-foreground hover:bg-primary/90"
-                >
-                  {sendingTemplate ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <LayoutTemplate className="size-4" />
+              <div className="px-5 pt-5 pb-4">
+                <span className={`flex size-16 items-center justify-center rounded-full text-xl font-semibold ${fallbackTint(contact.name || contact.phone)}`}>
+                  {getInitials(contact.name)}
+                </span>
+                <SheetTitle className="mt-3 text-2xl font-normal tracking-tight text-foreground">
+                  {contact.name || t('unnamed')}
+                </SheetTitle>
+                <SheetDescription className="mt-0.5 text-[15px] text-muted-foreground">
+                  {[contact.company, contactHandle(contact)].filter(Boolean).join(' · ')}
+                </SheetDescription>
+                {(contactTagIds.length > 0 || activity) && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {activity && activity.lastAt && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-status-good/10 px-2.5 py-0.5 text-sm text-status-good">
+                        <span className="size-1.5 rounded-full bg-current" />
+                        {t('chipActive')}
+                      </span>
+                    )}
+                    {contactTagIds.map((id) => {
+                      const tag = allTags.find((x) => x.id === id);
+                      return tag ? (
+                        <span key={id} className="rounded-full border border-border px-2.5 py-0.5 text-sm text-foreground">
+                          {tag.name}
+                        </span>
+                      ) : null;
+                    })}
+                  </div>
+                )}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => setTemplatePickerOpen(true)} disabled={sendingTemplate}>
+                    {sendingTemplate ? <Loader2 className="size-4 animate-spin" /> : <LayoutTemplate className="size-4" />}
+                    {t('sendTemplateBtn')}
+                  </Button>
+                  {activity?.conversationId && (
+                    <Button variant="outline" render={<Link href={`/inbox?c=${activity.conversationId}`} />} nativeButton={false}>
+                      <ChatCircleIcon className="size-4" />
+                      {t('openChat')}
+                    </Button>
                   )}
-                  {t('sendTemplateBtn')}
-                </Button>
+                  <Button variant="outline" onClick={() => setTab('notes')}>
+                    <NotePencilIcon className="size-4" />
+                    {t('addNoteBtn')}
+                  </Button>
+                </div>
               </div>
             </SheetHeader>
 
-            {/* Tabs */}
-            <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0">
-              <TabsList className="bg-muted/50 border-b border-border mx-4 mt-3">
-                <TabsTrigger
-                  value="details"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
-                >
-                  {t('tabs.details')}
-                </TabsTrigger>
-                <TabsTrigger
-                  value="tags"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
-                >
-                  {t('tabs.tags')}
-                </TabsTrigger>
-                <TabsTrigger
-                  value="notes"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
-                >
-                  {t('tabs.notes')}
-                </TabsTrigger>
-                <TabsTrigger
-                  value="custom"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
-                >
-                  {t('tabs.custom')}
-                </TabsTrigger>
-                <TabsTrigger
-                  value="deals"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
-                >
-                  {t('tabs.deals')}
-                </TabsTrigger>
+            {/* Tabs: underline style */}
+            <Tabs value={tab} onValueChange={(v) => setTab(v as string)} className="flex min-h-0 flex-1 flex-col">
+              <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-5">
+                {([
+                  ['overview', t('tabs.overview'), undefined],
+                  ['details', t('tabs.details'), undefined],
+                  ['notes', t('tabs.notes'), notes.length],
+                  ['deals', t('tabs.deals'), deals.length],
+                  ['tags', t('tabs.tags'), undefined],
+                  ['custom', t('tabs.custom'), undefined],
+                ] as const).map(([v, label, n]) => (
+                  <TabsTrigger key={v} value={v} className="flex-none px-0 text-sm">
+                    {label}
+                    {!!n && <span className="text-muted-foreground tabular-nums">{n}</span>}
+                  </TabsTrigger>
+                ))}
               </TabsList>
+
+              {/* Overview: activity summary, about, linked records */}
+              <TabsContent value="overview" className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+                <div className="rounded-xl bg-muted/50 p-4 ring-1 ring-border">
+                  <p className="text-[15px] text-foreground">
+                    {activity?.lastAt
+                      ? t('activityLine', { ago: formatDistanceToNowStrict(new Date(activity.lastAt), { addSuffix: true }), count: activity.messages30 })
+                      : t('activityNone')}
+                  </p>
+                  <div className="mt-3 space-y-2 border-t border-border pt-3 text-sm">
+                    <p className="flex items-center gap-2 text-muted-foreground"><ChatCircleIcon className="size-4" />{t('statMessages', { count: activity?.messages30 ?? 0 })}</p>
+                    <p className="flex items-center gap-2 text-muted-foreground"><NotePencilIcon className="size-4" />{t('statNotes', { count: notes.length })}</p>
+                    <p className="flex items-center gap-2 text-muted-foreground"><DollarSign className="size-4" />{t('statDeals', { count: deals.length })}</p>
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-3.5 text-[15px]">
+                  <dt className="flex items-center gap-2 text-muted-foreground"><Phone className="size-4" />{t('phone')}</dt>
+                  <dd className="truncate">
+                    <button type="button" onClick={copyPhone} className="inline-flex items-center gap-1.5 hover:underline">
+                      {contactHandle(contact)}
+                      {copiedPhone ? <Check className="size-3.5 text-status-good" /> : <Copy className="size-3.5 text-muted-foreground" />}
+                    </button>
+                  </dd>
+                  <dt className="flex items-center gap-2 text-muted-foreground"><Mail className="size-4" />{t('email')}</dt>
+                  <dd className="truncate">{contact.email ? <span className="text-sky-700">{contact.email}</span> : <span className="text-muted-foreground">—</span>}</dd>
+                  <dt className="flex items-center gap-2 text-muted-foreground"><Building2 className="size-4" />{t('company')}</dt>
+                  <dd className="truncate">{contact.company || <span className="text-muted-foreground">—</span>}</dd>
+                  <dt className="flex items-center gap-2 text-muted-foreground"><CalendarBlankIcon className="size-4" />{t('knownSince')}</dt>
+                  <dd>{new Date(contact.created_at).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })}</dd>
+                </dl>
+
+                {deals.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-base font-medium">{t('linkedDeals')}</p>
+                    <ul className="divide-y divide-border overflow-hidden rounded-lg ring-1 ring-border">
+                      {deals.slice(0, 4).map((d) => (
+                        <li key={d.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
+                          <DollarSign className="size-4 text-muted-foreground" />
+                          <span className="flex-1 truncate">{d.title}</span>
+                          {d.stage && <span className="rounded-full border border-border px-2 py-0.5 text-xs">{d.stage.name}</span>}
+                          <span className="tabular-nums">{formatCurrency(Number(d.value || 0), d.currency || defaultCurrency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </TabsContent>
 
               {/* Details Tab */}
               <TabsContent value="details" className="flex-1 overflow-y-auto px-4 py-3">

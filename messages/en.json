@@ -738,7 +738,8 @@
         "tags": "Tags",
         "noTags": "No tags",
         "noDeals": "No deals",
-        "addNotePlaceholder": "Add a note..."
+        "addNotePlaceholder": "Add a note...",
+        "overview": "Overview"
       },
       "actions": {
         "edit": "Edit",
@@ -793,7 +794,18 @@
       "networkError": "network error",
       "prevRecord": "Previous contact",
       "nextRecord": "Next contact",
-      "resize": "Drag to resize"
+      "resize": "Drag to resize",
+      "crumbContacts": "Contacts",
+      "chipActive": "Active chat",
+      "openChat": "Open chat",
+      "addNoteBtn": "Note",
+      "activityLine": "Last message {ago} · {count, plural, =1 {1 message} other {# messages}} in 30 days",
+      "activityNone": "No WhatsApp messages with this contact yet.",
+      "statMessages": "{count, plural, =1 {1 message} other {# messages}} in 30 days",
+      "statNotes": "{count, plural, =1 {1 note} other {# notes}}",
+      "statDeals": "{count, plural, =1 {1 deal} other {# deals}}",
+      "knownSince": "Known since",
+      "linkedDeals": "Deals"
     },
     "importModal": {
       "title": "Import Contacts",

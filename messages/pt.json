@@ -738,7 +738,8 @@
         "tags": "Tags",
         "noTags": "Sem tags",
         "noDeals": "Sem negócios",
-        "addNotePlaceholder": "Adicionar uma nota..."
+        "addNotePlaceholder": "Adicionar uma nota...",
+        "overview": "Visão geral"
       },
       "actions": {
         "edit": "Editar",
@@ -793,7 +794,18 @@
       "networkError": "erro de rede",
       "prevRecord": "Contato anterior",
       "nextRecord": "Próximo contato",
-      "resize": "Arraste para redimensionar"
+      "resize": "Arraste para redimensionar",
+      "crumbContacts": "Contatos",
+      "chipActive": "Conversa ativa",
+      "openChat": "Abrir conversa",
+      "addNoteBtn": "Nota",
+      "activityLine": "Última mensagem {ago} · {count, plural, =1 {1 mensagem} other {# mensagens}} em 30 dias",
+      "activityNone": "Ainda não há mensagens de WhatsApp com este contato.",
+      "statMessages": "{count, plural, =1 {1 mensagem} other {# mensagens}} em 30 dias",
+      "statNotes": "{count, plural, =1 {1 nota} other {# notas}}",
+      "statDeals": "{count, plural, =1 {1 negócio} other {# negócios}}",
+      "knownSince": "Contato desde",
+      "linkedDeals": "Negócios"
     },
     "importModal": {
       "title": "Importar contatos",

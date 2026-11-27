@@ -738,7 +738,8 @@
         "tags": "태그",
         "noTags": "태그 없음",
         "noDeals": "딜 없음",
-        "addNotePlaceholder": "메모 추가..."
+        "addNotePlaceholder": "메모 추가...",
+        "overview": "개요"
       },
       "actions": {
         "edit": "수정",
@@ -793,7 +794,18 @@
       "networkError": "네트워크 오류",
       "prevRecord": "이전 연락처",
       "nextRecord": "다음 연락처",
-      "resize": "드래그하여 크기 조절"
+      "resize": "드래그하여 크기 조절",
+      "crumbContacts": "연락처",
+      "chipActive": "진행 중 대화",
+      "openChat": "대화 열기",
+      "addNoteBtn": "메모",
+      "activityLine": "마지막 메시지 {ago} · 30일간 메시지 {count}건",
+      "activityNone": "이 연락처와 아직 WhatsApp 메시지가 없습니다.",
+      "statMessages": "30일간 메시지 {count}건",
+      "statNotes": "메모 {count}개",
+      "statDeals": "거래 {count}건",
+      "knownSince": "등록일",
+      "linkedDeals": "거래"
     },
     "importModal": {
       "title": "연락처 가져오기",

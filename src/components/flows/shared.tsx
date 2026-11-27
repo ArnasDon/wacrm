@@ -88,7 +88,7 @@ export const NODE_META: Record<
   start: {
     slugSeed: 'Start',
     icon: PlayCircle,
-    color: 'text-emerald-400',
+    color: 'text-status-good',
     category: 'flow',
   },
   send_message: {
@@ -136,7 +136,7 @@ export const NODE_META: Record<
   handoff: {
     slugSeed: 'Handoff to agent',
     icon: UserPlus,
-    color: 'text-amber-400',
+    color: 'text-status-warning',
     category: 'flow',
   },
   end: {

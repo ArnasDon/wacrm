@@ -95,64 +95,55 @@ export function FlowEditorShell({ initialFlow, initialNodes }: Props) {
 
   return (
     <FlowEditorProvider initialFlow={initialFlow} initialNodes={initialNodes}>
-      <div className="flex h-full min-h-0 flex-col">
+      {/* Full-screen editor (Opero / NexusFlow): top bar, full-bleed stage,
+          floating view switch, legend and readiness card. */}
+      <div className="fixed inset-0 z-40 flex min-h-0 flex-col bg-background">
         <EditorHeader />
 
-        {/* ---- mode row: view toggle + node-type legend ----
-            Omitted entirely on mobile (canvas is unavailable there and
-            the legend is lg-only), so there's no empty band above the
-            stage on small screens. */}
-        {!isMobile && (
-          <div className="flex items-center gap-4 px-6 py-3.5">
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          {effectiveView === "canvas" ? (
+            <FlowCanvas />
+          ) : (
+            <div className="absolute inset-0 overflow-y-auto bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:20px_20px]">
+              <FlowBuilder />
+            </div>
+          )}
+
+          {!isMobile && (
             <div
               role="group"
               aria-label={t("editorView")}
-              className="inline-flex gap-0.5 rounded-lg border border-border bg-muted p-0.5"
+              className="absolute top-4 left-4 z-10 inline-flex gap-0.5 rounded-lg bg-card p-0.5 shadow-sm ring-1 ring-border"
             >
               <SegButton
                 active={effectiveView === "canvas"}
                 onClick={() => choose("canvas")}
-                icon={<GitFork className="h-3.5 w-3.5" />}
+                icon={<GitFork className="size-4" />}
                 label={t("canvasView")}
               />
               <SegButton
                 active={effectiveView === "list"}
                 onClick={() => choose("list")}
-                icon={<List className="h-3.5 w-3.5" />}
+                icon={<List className="size-4" />}
                 label={t("listView")}
               />
             </div>
-            <div className="ml-auto hidden flex-wrap items-center gap-x-3.5 gap-y-1.5 lg:flex">
+          )}
+
+          {!isMobile && effectiveView === "canvas" && (
+            <div className="absolute bottom-4 left-1/2 z-10 hidden -translate-x-1/2 flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg bg-card px-3 py-2 shadow-sm ring-1 ring-border lg:flex">
               {LEGEND_TYPES.map((t_type) => (
-                <span
-                  key={t_type}
-                  className="inline-flex items-center gap-1.5 text-[11.5px] text-muted-foreground"
-                >
-                  <span
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ background: nodeColors(t_type).solid }}
-                  />
+                <span key={t_type} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="size-2.5 rounded-full" style={{ background: nodeColors(t_type).solid }} />
                   {t(`nodes.${t_type}.label`)}
                 </span>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* ---- stage: the active view, owning its own overflow ---- */}
-        <div className="relative mx-6 min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-card-2">
-          {effectiveView === "canvas" ? (
-            <FlowCanvas />
-          ) : (
-            <div className="absolute inset-0 overflow-y-auto">
-              <FlowBuilder />
-            </div>
           )}
-        </div>
 
-        {/* ---- validation / activate-readiness bar ---- */}
-        <div className="px-6 pb-5 pt-3">
-          <ValidationPanel />
+          <div className="absolute top-4 right-4 z-10 w-[min(22rem,calc(100%-2rem))]">
+            <ValidationPanel />
+          </div>
         </div>
       </div>
     </FlowEditorProvider>
@@ -198,7 +189,7 @@ function SegButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+        "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
         active
           ? "bg-card text-foreground shadow-sm"
           : "text-muted-foreground hover:text-foreground",

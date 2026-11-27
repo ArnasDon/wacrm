@@ -1596,7 +1596,14 @@
       "triggerFirstInbound": "Se activa con el primer mensaje entrante de un contacto",
       "triggerManual": "Activación manual",
       "cloneFailedStatus": "Error al clonar: {status}",
-      "viewAll": "Todos"
+      "viewAll": "Todos",
+      "layoutGrid": "Cuadrícula",
+      "layoutTable": "Tabla",
+      "colName": "Flujo",
+      "colTrigger": "Empieza cuando",
+      "colStatus": "Estado",
+      "colRuns": "Ejecuciones",
+      "colUpdated": "Actualizado"
     },
     "edit": {
       "notFound": "Flujo no encontrado.",

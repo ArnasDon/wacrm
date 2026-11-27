@@ -140,7 +140,7 @@ function StatusIcon({
     case "failed":
       return (
         <span className="inline-flex" title={title ?? undefined}>
-          <XCircle className="h-3 w-3 text-red-400" />
+          <XCircle className="h-3 w-3 text-status-critical" />
         </span>
       );
     default:

@@ -609,8 +609,8 @@ function InboxPageInner() {
           so it pushes the panels down instead of overlapping them. */}
       {whatsappConnected === false && (
         <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-400" />
-          <p className="text-xs text-amber-400">
+          <WifiOff className="h-4 w-4 text-status-warning" />
+          <p className="text-xs text-status-warning">
             {t("whatsappNotConnected")}
           </p>
         </div>

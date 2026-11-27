@@ -19,7 +19,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { PageHeader, ViewTabs } from "@/components/page/parts";
+import { IconTile, PageHeader, ViewTabs } from "@/components/page/parts";
+import { SelectCells, SelectHead, TABLE_CARD, useRowSelection } from "@/components/page/table-bits";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { SquaresFourIcon, TableIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -81,6 +84,9 @@ export default function FlowsPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [view, setView] = useState<"all" | FlowRow["status"]>("all");
+  const [layout, setLayout] = useState<"grid" | "table">("grid");
+  const visible = flows.filter((f) => view === "all" || f.status === view);
+  const sel = useRowSelection(visible.map((f) => f.id));
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 
   useEffect(() => {
@@ -208,6 +214,7 @@ export default function FlowsPage() {
         }
       />
       {flows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
         <ViewTabs
           value={view}
           onChange={setView}
@@ -220,6 +227,15 @@ export default function FlowsPage() {
             })),
           ]}
         />
+        <ViewTabs
+          value={layout}
+          onChange={setLayout}
+          items={[
+            { value: "grid", label: t("layoutGrid"), icon: SquaresFourIcon },
+            { value: "table", label: t("layoutTable"), icon: TableIcon },
+          ]}
+        />
+        </div>
       )}
 
       {flows.length === 0 ? (
@@ -229,8 +245,48 @@ export default function FlowsPage() {
           t={t}
         />
       ) : (
+        layout === "table" ? (
+          <div className={TABLE_CARD}>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <SelectHead sel={sel} />
+                    <TableHead className="text-muted-foreground">{t("colName")}</TableHead>
+                    <TableHead className="hidden text-muted-foreground md:table-cell">{t("colTrigger")}</TableHead>
+                    <TableHead className="text-muted-foreground">{t("colStatus")}</TableHead>
+                    <TableHead className="text-right text-muted-foreground">{t("colRuns")}</TableHead>
+                    <TableHead className="hidden text-muted-foreground lg:table-cell">{t("colUpdated")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.map((flow, i) => (
+                    <TableRow key={flow.id} className="cursor-pointer" onClick={() => router.push(`/flows/${flow.id}`)} data-state={sel.selected.has(flow.id) ? "selected" : undefined}>
+                      <SelectCells sel={sel} id={flow.id} index={i} label={flow.name} />
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <IconTile icon={Workflow} />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{flow.name}</p>
+                            {flow.description && <p className="max-w-xs truncate text-xs text-muted-foreground">{flow.description}</p>}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden max-w-xs truncate text-muted-foreground md:table-cell">{describeTrigger(flow, t)}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={cn("text-xs", STATUS_COLORS[flow.status])}>{STATUS_LABELS(t)[flow.status]}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{flow.execution_count}</TableCell>
+                      <TableCell className="hidden text-muted-foreground lg:table-cell">{new Date(flow.updated_at).toLocaleDateString()}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {flows.filter((f) => view === "all" || f.status === view).map((flow) => (
+          {visible.map((flow) => (
             <FlowCard
               key={flow.id}
               flow={flow}
@@ -240,6 +296,7 @@ export default function FlowsPage() {
             />
           ))}
         </div>
+        )
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -415,7 +472,7 @@ function FlowCard({
           variant="ghost"
           size="sm"
           onClick={onDelete}
-          className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          className="text-status-critical hover:bg-destructive/10 hover:text-status-critical"
         >
           <Trash2 className="h-3.5 w-3.5" />
           {t("delete")}

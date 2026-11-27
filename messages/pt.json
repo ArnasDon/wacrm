@@ -1596,7 +1596,14 @@
       "triggerFirstInbound": "Acionado pela primeira mensagem recebida de um contato",
       "triggerManual": "Acionamento manual",
       "cloneFailedStatus": "Falha ao clonar: {status}",
-      "viewAll": "Todos"
+      "viewAll": "Todos",
+      "layoutGrid": "Grade",
+      "layoutTable": "Tabela",
+      "colName": "Fluxo",
+      "colTrigger": "Começa quando",
+      "colStatus": "Status",
+      "colRuns": "Execuções",
+      "colUpdated": "Atualizado"
     },
     "edit": {
       "notFound": "Fluxo não encontrado.",

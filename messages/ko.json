@@ -1596,7 +1596,14 @@
       "triggerFirstInbound": "연락처의 첫 수신 메시지에서 트리거됨",
       "triggerManual": "수동 트리거",
       "cloneFailedStatus": "복제 실패: {status}",
-      "viewAll": "전체"
+      "viewAll": "전체",
+      "layoutGrid": "그리드",
+      "layoutTable": "표",
+      "colName": "플로우",
+      "colTrigger": "시작 조건",
+      "colStatus": "상태",
+      "colRuns": "실행",
+      "colUpdated": "수정일"
     },
     "edit": {
       "notFound": "플로우를 찾을 수 없습니다.",

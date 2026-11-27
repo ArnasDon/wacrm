@@ -1596,7 +1596,14 @@
       "triggerFirstInbound": "Triggers on a contact's first-ever inbound message",
       "triggerManual": "Manual trigger",
       "cloneFailedStatus": "Clone failed: {status}",
-      "viewAll": "All"
+      "viewAll": "All",
+      "layoutGrid": "Grid",
+      "layoutTable": "Table",
+      "colName": "Flow",
+      "colTrigger": "Starts when",
+      "colStatus": "Status",
+      "colRuns": "Runs",
+      "colUpdated": "Updated"
     },
     "edit": {
       "notFound": "Flow not found.",

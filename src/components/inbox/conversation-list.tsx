@@ -500,7 +500,7 @@ function ConversationRow({
           </span>
           <span className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
             {waiting && (
-              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-status-warning">
                 <Hourglass className="size-3" />
                 {t("waitingFor", { time: formatDistanceToNowStrict(new Date(conversation.last_inbound_at!), { locale: dateLocale }) })}
               </span>

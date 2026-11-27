@@ -681,7 +681,14 @@
       "removeTagFilter": "{name} 필터 제거",
       "selectContact": "{name} 선택",
       "segments": "세그먼트",
-      "allContacts": "전체 연락처"
+      "allContacts": "전체 연락처",
+      "statTotal": "전체 연락처",
+      "statRecent": "30일 내 추가",
+      "statRecentHint": "이번 달 새 연락처",
+      "statTags": "태그",
+      "statTagsHint": "태그로 대상 그룹을 만드세요",
+      "prevPage": "이전",
+      "nextPage": "다음"
     },
     "form": {
       "addTitle": "연락처 추가",
@@ -781,7 +788,10 @@
       "toastCustomFieldsFailed": "커스텀 필드를 저장하지 못했습니다",
       "toastTemplateSent": "\"{name}\" 템플릿을 보냈습니다",
       "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}",
-      "networkError": "네트워크 오류"
+      "networkError": "네트워크 오류",
+      "prevRecord": "이전 연락처",
+      "nextRecord": "다음 연락처",
+      "resize": "드래그하여 크기 조절"
     },
     "importModal": {
       "title": "연락처 가져오기",

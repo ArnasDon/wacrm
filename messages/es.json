@@ -681,7 +681,14 @@
       "removeTagFilter": "Quitar el filtro {name}",
       "selectContact": "Seleccionar {name}",
       "segments": "Segmentos",
-      "allContacts": "Todos los contactos"
+      "allContacts": "Todos los contactos",
+      "statTotal": "Todos los contactos",
+      "statRecent": "Añadidos en 30 días",
+      "statRecentHint": "Personas nuevas este mes",
+      "statTags": "Etiquetas",
+      "statTagsHint": "Usa etiquetas para crear audiencias",
+      "prevPage": "Anterior",
+      "nextPage": "Siguiente"
     },
     "form": {
       "addTitle": "Agregar contacto",
@@ -781,7 +788,10 @@
       "toastCustomFieldsFailed": "Error al guardar los campos personalizados",
       "toastTemplateSent": "Plantilla \"{name}\" enviada",
       "toastTemplateFailed": "Error al enviar la plantilla: {reason}",
-      "networkError": "error de red"
+      "networkError": "error de red",
+      "prevRecord": "Contacto anterior",
+      "nextRecord": "Contacto siguiente",
+      "resize": "Arrastra para cambiar el tamaño"
     },
     "importModal": {
       "title": "Importar contactos",

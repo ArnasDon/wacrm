@@ -681,7 +681,14 @@
       "removeTagFilter": "Remove {name} filter",
       "selectContact": "Select {name}",
       "segments": "Segments",
-      "allContacts": "All contacts"
+      "allContacts": "All contacts",
+      "statTotal": "All contacts",
+      "statRecent": "Added in 30 days",
+      "statRecentHint": "New people this month",
+      "statTags": "Tags",
+      "statTagsHint": "Use tags to build audiences",
+      "prevPage": "Previous",
+      "nextPage": "Next"
     },
     "form": {
       "addTitle": "Add Contact",
@@ -781,7 +788,10 @@
       "toastCustomFieldsFailed": "Failed to save custom fields",
       "toastTemplateSent": "Template \"{name}\" sent",
       "toastTemplateFailed": "Failed to send template: {reason}",
-      "networkError": "network error"
+      "networkError": "network error",
+      "prevRecord": "Previous contact",
+      "nextRecord": "Next contact",
+      "resize": "Drag to resize"
     },
     "importModal": {
       "title": "Import Contacts",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
@@ -26,7 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CopyIcon as Copy, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, FloppyDiskIcon as Save, XIcon as X, CurrencyDollarIcon as DollarSign, LayoutIcon as LayoutTemplate } from "@phosphor-icons/react";
+import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CopyIcon as Copy, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, FloppyDiskIcon as Save, XIcon as X, CurrencyDollarIcon as DollarSign, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
@@ -37,6 +37,45 @@ interface ContactDetailViewProps {
   onOpenChange: (open: boolean) => void;
   contactId: string | null;
   onUpdated: () => void;
+  /** Move to the previous / next row of the list behind the drawer. */
+  onPrev?: () => void;
+  onNext?: () => void;
+}
+
+const DRAWER_WIDTH_KEY = 'efchat:contact-drawer-width';
+const DRAWER_MIN = 420;
+
+/** Remembered drawer width, clamped to the window so it never covers the list fully. */
+function useDrawerWidth() {
+  const [width, setWidth] = useState(560);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(DRAWER_WIDTH_KEY));
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (saved >= DRAWER_MIN) setWidth(saved);
+    } catch {
+      // storage blocked: keep the default
+    }
+  }, []);
+  const dragging = useRef(false);
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragging.current = true;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!dragging.current) return;
+    const max = window.innerWidth - 240;
+    setWidth(Math.round(Math.min(max, Math.max(DRAWER_MIN, window.innerWidth - e.clientX))));
+  };
+  const onPointerUp = () => {
+    dragging.current = false;
+    try {
+      localStorage.setItem(DRAWER_WIDTH_KEY, String(width));
+    } catch {
+      // ignore
+    }
+  };
+  return { width, handle: { onPointerDown, onPointerMove, onPointerUp } };
 }
 
 export function ContactDetailView({
@@ -44,7 +83,10 @@ export function ContactDetailView({
   onOpenChange,
   contactId,
   onUpdated,
+  onPrev,
+  onNext,
 }: ContactDetailViewProps) {
+  const drawer = useDrawerWidth();
   const t = useTranslations('Contacts.detailView');
   const locale = useLocale();
   const supabase = createClient();
@@ -382,8 +424,18 @@ export function ContactDetailView({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="bg-popover border-border text-popover-foreground sm:max-w-lg w-full p-0"
+        style={{ '--drawer-w': `${drawer.width}px` } as React.CSSProperties}
+        overlayClassName="bg-black/10 supports-backdrop-filter:backdrop-blur-none"
+        className="bg-popover border-border text-popover-foreground p-0 data-[side=right]:w-full data-[side=right]:sm:w-(--drawer-w) data-[side=right]:sm:max-w-none"
       >
+        {/* Drag the left edge to resize (desktop). */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('resize')}
+          {...drawer.handle}
+          className="absolute inset-y-0 left-0 z-10 hidden w-1.5 cursor-col-resize hover:bg-primary/40 sm:block"
+        />
         {loading || !contact ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="size-6 animate-spin text-primary" />
@@ -392,6 +444,16 @@ export function ContactDetailView({
           <div className="flex flex-col h-full">
             {/* Header */}
             <SheetHeader className="p-4 border-b border-border/50">
+              {(onPrev || onNext) && (
+                <div className="mb-2 flex items-center gap-1">
+                  <Button variant="outline" size="icon-sm" onClick={onPrev} disabled={!onPrev} aria-label={t('prevRecord')}>
+                    <CaretUpIcon />
+                  </Button>
+                  <Button variant="outline" size="icon-sm" onClick={onNext} disabled={!onNext} aria-label={t('nextRecord')}>
+                    <CaretDownIcon />
+                  </Button>
+                </div>
+              )}
               <div className="flex items-center gap-3">
                 <Avatar className="size-12 bg-muted border border-border">
                   <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">

@@ -38,6 +38,9 @@ import {
 } from '@/components/ui/popover';
 import { MagnifyingGlassIcon as Search, PlusIcon as Plus, UploadIcon as Upload, DotsThreeIcon as MoreHorizontal, PencilIcon as Pencil, TrashIcon as Trash2, CircleNotchIcon as Loader2, UsersIcon as Users, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, SlidersHorizontalIcon as SlidersHorizontal, FunnelIcon as Filter, XIcon as X } from "@phosphor-icons/react";
 import { ContactForm } from '@/components/contacts/contact-form';
+import { Card } from '@/components/ui/card';
+import { PageHeader, StatStrip, ViewTabs } from '@/components/page/parts';
+import { AddressBookIcon, UserPlusIcon, TagIcon, PhoneIcon, EnvelopeIcon, BuildingsIcon, CalendarBlankIcon, UserIcon } from '@phosphor-icons/react';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
@@ -90,6 +93,10 @@ export default function ContactsPage() {
 
   // All tags for display
   const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
+  // Unfiltered numbers for the stat strip and the view tabs. Small per-account
+  // counts, loaded once and after writes.
+  const [stats, setStats] = useState<{ total: number; recent: number } | null>(null);
+  const [tagCounts, setTagCounts] = useState<Record<string, number>>({});
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
@@ -225,6 +232,42 @@ export default function ContactsPage() {
     fetchTags();
   }, [fetchTags]);
 
+  const fetchStats = useCallback(async () => {
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const [all, recent] = await Promise.all([
+      supabase.from('contacts').select('id', { count: 'exact', head: true }),
+      supabase.from('contacts').select('id', { count: 'exact', head: true }).gte('created_at', since),
+    ]);
+    if (all.error || recent.error) {
+      console.error('[contacts] stats failed', all.error ?? recent.error);
+      return;
+    }
+    setStats({ total: all.count ?? 0, recent: recent.count ?? 0 });
+  }, [supabase]);
+
+  // ponytail: one count query per tag. Fine for tens of tags; past ~50 move
+  // to a grouped RPC (select tag_id, count(*) ... group by tag_id).
+  const fetchTagCounts = useCallback(async (ids: string[]) => {
+    const rows = await Promise.all(
+      ids.map((id) =>
+        supabase.from('contact_tags').select('contact_id', { count: 'exact', head: true }).eq('tag_id', id),
+      ),
+    );
+    const next: Record<string, number> = {};
+    ids.forEach((id, i) => (next[id] = rows[i].count ?? 0));
+    setTagCounts(next);
+  }, [supabase]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchStats();
+  }, [fetchStats]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchTagCounts(Object.keys(tagsMap));
+  }, [tagsMap, fetchTagCounts]);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContacts();
@@ -321,6 +364,7 @@ export default function ContactsPage() {
     setBulkDeleteOpen(false);
   }
 
+  const detailIndex = contacts.findIndex((c) => c.id === detailContactId);
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
   const hasNext = page < totalPages - 1;
   const hasPrev = page > 0;
@@ -348,15 +392,12 @@ export default function ContactsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        icon={AddressBookIcon}
+        title={t('title')}
+        meta={stats ? t('subtitle', { count: stats.total }) : undefined}
+        actions={
+          <>
           {canEditSettings && (
             <Button
               variant="outline"
@@ -386,41 +427,28 @@ export default function ContactsPage() {
             <Plus className="size-4" />
             {t('addContactBtn')}
           </GatedButton>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      {/* Segments rail (saved views, Attio/folk-style) + list */}
-      <div className="grid gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
-      <aside className="hidden flex-col gap-0.5 lg:flex">
-        <p className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">{t('segments')}</p>
-        <button
-          type="button"
-          onClick={() => { setSelectedTagIds([]); setPage(0); }}
-          className={`flex items-center justify-between rounded-md px-2 py-1.5 text-sm transition-colors ${
-            selectedTagIds.length === 0 ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-          }`}
-        >
-          {t('allContacts')}
-          <span className="text-xs tabular-nums text-muted-foreground">{totalCount || ''}</span>
-        </button>
-        {allTags.map((tag) => {
-          const active = selectedTagIds.length === 1 && selectedTagIds[0] === tag.id;
-          return (
-            <button
-              key={tag.id}
-              type="button"
-              onClick={() => { setSelectedTagIds([tag.id]); setPage(0); }}
-              className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
-                active ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-              }`}
-            >
-              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} />
-              <span className="truncate">{tag.name}</span>
-            </button>
-          );
-        })}
-      </aside>
-      <div className="min-w-0 space-y-4">
+      <StatStrip
+        items={[
+          { icon: AddressBookIcon, tone: 'blue', label: t('statTotal'), value: stats?.total ?? '—' },
+          { icon: UserPlusIcon, tone: 'green', label: t('statRecent'), value: stats?.recent ?? '—', aside: t('statRecentHint') },
+          { icon: TagIcon, tone: 'violet', label: t('statTags'), value: allTags.length, aside: t('statTagsHint') },
+        ]}
+      />
+
+      <ViewTabs
+        value={selectedTagIds.length === 1 ? selectedTagIds[0] : 'all'}
+        onChange={(v) => { setSelectedTagIds(v === 'all' ? [] : [v]); setPage(0); }}
+        items={[
+          { value: 'all', label: t('allContacts'), count: stats?.total },
+          ...allTags.map((tag) => ({ value: tag.id, label: tag.name, count: tagCounts[tag.id] })),
+        ]}
+      />
+
+      <div className="space-y-4">
 
       {/* Search + tag filter */}
       <div className="space-y-2">
@@ -568,7 +596,7 @@ export default function ContactsPage() {
       )}
 
       {/* Table */}
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <Card className="gap-0 overflow-hidden py-0">
         <Table>
           <TableHeader>
             <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
@@ -581,19 +609,20 @@ export default function ContactsPage() {
                   aria-label={t('selectAllOnPage')}
                 />
               </TableHead>
-              <TableHead className="text-muted-foreground">{t('tableColumns.name')}</TableHead>
-              <TableHead className="text-muted-foreground">{t('tableColumns.phone')}</TableHead>
-              <TableHead className="text-muted-foreground hidden md:table-cell">{t('tableColumns.email')}</TableHead>
-              <TableHead className="text-muted-foreground hidden lg:table-cell">{t('tableColumns.company')}</TableHead>
-              <TableHead className="text-muted-foreground hidden md:table-cell">{t('tableColumns.tags')}</TableHead>
-              <TableHead className="text-muted-foreground hidden lg:table-cell">{t('tableColumns.createdAt')}</TableHead>
+              <TableHead className="hidden w-10 text-muted-foreground sm:table-cell">#</TableHead>
+              <TableHead className="text-muted-foreground"><span className="inline-flex items-center gap-1.5"><UserIcon className="size-3.5" />{t('tableColumns.name')}</span></TableHead>
+              <TableHead className="text-muted-foreground"><span className="inline-flex items-center gap-1.5"><PhoneIcon className="size-3.5" />{t('tableColumns.phone')}</span></TableHead>
+              <TableHead className="text-muted-foreground hidden md:table-cell"><span className="inline-flex items-center gap-1.5"><EnvelopeIcon className="size-3.5" />{t('tableColumns.email')}</span></TableHead>
+              <TableHead className="text-muted-foreground hidden lg:table-cell"><span className="inline-flex items-center gap-1.5"><BuildingsIcon className="size-3.5" />{t('tableColumns.company')}</span></TableHead>
+              <TableHead className="text-muted-foreground hidden md:table-cell"><span className="inline-flex items-center gap-1.5"><TagIcon className="size-3.5" />{t('tableColumns.tags')}</span></TableHead>
+              <TableHead className="text-muted-foreground hidden lg:table-cell"><span className="inline-flex items-center gap-1.5"><CalendarBlankIcon className="size-3.5" />{t('tableColumns.createdAt')}</span></TableHead>
               <TableHead className="text-muted-foreground w-12" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               <TableRow className="border-border">
-                <TableCell colSpan={8} className="text-center py-12">
+                <TableCell colSpan={9} className="text-center py-12">
                   <div className="flex flex-col items-center gap-2">
                     <Loader2 className="size-6 animate-spin text-primary" />
                     <p className="text-sm text-muted-foreground">{t('loading')}</p>
@@ -602,7 +631,7 @@ export default function ContactsPage() {
               </TableRow>
             ) : contacts.length === 0 ? (
               <TableRow className="border-border">
-                <TableCell colSpan={8} className="text-center py-12">
+                <TableCell colSpan={9} className="text-center py-12">
                   <div className="flex flex-col items-center gap-2">
                     <Users className="size-8 text-muted-foreground" />
                     <p className="text-sm text-muted-foreground">
@@ -627,7 +656,7 @@ export default function ContactsPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              contacts.map((contact) => (
+              contacts.map((contact, i) => (
                 <TableRow
                   key={contact.id}
                   className="border-border hover:bg-muted/50 cursor-pointer"
@@ -640,6 +669,7 @@ export default function ContactsPage() {
                       aria-label={t('selectContact', { name: contact.name || contact.phone })}
                     />
                   </TableCell>
+                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums sm:table-cell">{page * PAGE_SIZE + i + 1}</TableCell>
                   <TableCell className="text-foreground font-medium">
                     <span className="flex items-center gap-2.5">
                       <span
@@ -739,44 +769,33 @@ export default function ContactsPage() {
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">
-            {t('showingPagination', {
-              start: page * PAGE_SIZE + 1,
-              end: Math.min((page + 1) * PAGE_SIZE, totalCount),
-              total: totalCount
-            })}
-          </p>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon-sm"
-              disabled={!hasPrev}
-              onClick={() => setPage((p) => p - 1)}
-              className="border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <span className="text-xs text-muted-foreground px-2">
-              {t('pageCount', { page: page + 1, total: totalPages })}
-            </span>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              disabled={!hasNext}
-              onClick={() => setPage((p) => p + 1)}
-              className="border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
+        {totalCount > 0 && (
+          <div className="flex items-center justify-between border-t border-border px-4 py-2.5">
+            <p className="text-xs text-muted-foreground">
+              {t('showingPagination', {
+                start: page * PAGE_SIZE + 1,
+                end: Math.min((page + 1) * PAGE_SIZE, totalCount),
+                total: totalCount,
+              })}
+            </p>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="sm" disabled={!hasPrev} onClick={() => setPage((p) => p - 1)}>
+                  <ChevronLeft />
+                  {t('prevPage')}
+                </Button>
+                <span className="px-2 text-xs text-muted-foreground tabular-nums">
+                  {t('pageCount', { page: page + 1, total: totalPages })}
+                </span>
+                <Button variant="outline" size="sm" disabled={!hasNext} onClick={() => setPage((p) => p + 1)}>
+                  {t('nextPage')}
+                  <ChevronRight />
+                </Button>
+              </div>
+            )}
           </div>
-        </div>
-      )}
-      </div>
+        )}
+      </Card>
       </div>
 
       {/* Contact Form Dialog */}
@@ -801,6 +820,8 @@ export default function ContactsPage() {
         onOpenChange={setDetailOpen}
         contactId={detailContactId}
         onUpdated={fetchContacts}
+        onPrev={detailIndex > 0 ? () => setDetailContactId(contacts[detailIndex - 1].id) : undefined}
+        onNext={detailIndex >= 0 && detailIndex < contacts.length - 1 ? () => setDetailContactId(contacts[detailIndex + 1].id) : undefined}
       />
 
       {/* Import Modal */}

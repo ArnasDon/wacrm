@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, type ComponentType } from 'react'
+import { useState } from 'react'
 import {
   ArrowRightIcon,
   CaretRightIcon,
@@ -20,9 +20,8 @@ import {
 import { useTranslations } from 'next-intl'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import {
   Item,
@@ -38,31 +37,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { buildAttentionItems, percentChange, type AttentionItem } from '@/lib/dashboard/attention-items'
 import { minutesBetween, waitTone, type DashboardOverview } from '@/lib/dashboard/overview'
 import { cn } from '@/lib/utils'
+import { IconTile, PanelHeader, StatStrip, type PageIcon, type Stat } from '@/components/page/parts'
 import { FailedMessagesDialog } from './failed-messages-dialog'
 import { initialsOf } from './initials'
 import { useFormatDuration } from './use-format-duration'
 
-type Icon = ComponentType<{ className?: string }>
-type TileTone = 'blue' | 'orange' | 'violet' | 'outline' | 'critical' | 'serious' | 'warning'
-
-const TILE: Record<TileTone, string> = {
-  blue: 'bg-sky-500 text-white',
-  orange: 'bg-orange-400 text-white',
-  violet: 'bg-violet-500 text-white',
-  outline: 'bg-card text-foreground ring-1 ring-border',
-  critical: 'bg-status-critical/12 text-status-critical ring-1 ring-status-critical/20',
-  serious: 'bg-status-serious/12 text-status-serious ring-1 ring-status-serious/20',
-  warning: 'bg-status-warning/14 text-status-warning ring-1 ring-status-warning/25',
-}
-
-/** Small rounded square holding an icon; the colour marks the kind of thing. */
-export function IconTile({ icon: I, tone = 'outline', className }: { icon: Icon; tone?: TileTone; className?: string }) {
-  return (
-    <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md', TILE[tone], className)}>
-      <I className="size-4" />
-    </span>
-  )
-}
+type Icon = PageIcon
 
 const WAIT_TEXT = { critical: 'text-status-critical', warning: 'text-status-warning', normal: 'text-foreground' } as const
 const DAY_MIN = 24 * 60
@@ -95,7 +75,7 @@ export function TodayStats({ data, now }: { data: DashboardOverview | null; now:
   const readRate = k.broadcastDelivered > 0 ? (k.broadcastRead / k.broadcastDelivered) * 100 : null
   const readPrev = k.broadcastDeliveredPrevious > 0 ? (k.broadcastReadPrevious / k.broadcastDeliveredPrevious) * 100 : null
 
-  const cells: { icon: Icon; tone: TileTone; label: string; value: string; footer: React.ReactNode; aside?: string; href?: string }[] = [
+  const cells: Stat[] = [
     {
       icon: ChatCircleIcon,
       tone: 'blue',
@@ -146,38 +126,7 @@ export function TodayStats({ data, now }: { data: DashboardOverview | null; now:
     },
   ]
 
-  return (
-    <Card className="grid grid-cols-2 gap-px bg-border py-0 xl:grid-cols-4">
-      {cells.map((c, i) => {
-        const body = (
-          <>
-            <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-              <IconTile icon={c.icon} tone={c.tone} />
-              <span className="truncate text-sm font-medium text-foreground">{c.label}</span>
-              {c.href && <CaretRightIcon className="ml-auto size-3.5 text-muted-foreground" />}
-            </div>
-            <div className="px-4 pt-3 pb-4">
-              <p className="font-heading text-2xl font-medium sm:text-3xl tracking-tight text-foreground tabular-nums">{c.value}</p>
-              <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                <span className="flex min-w-0 items-center gap-1.5">{c.footer}</span>
-                {c.aside && <span className="hidden truncate sm:inline">{c.aside}</span>}
-              </div>
-            </div>
-          </>
-        )
-        const edge = 'min-w-0 bg-card'
-        return c.href ? (
-          <Link key={c.label} href={c.href} className={cn(edge, 'transition-colors hover:bg-muted/40')}>
-            {body}
-          </Link>
-        ) : (
-          <div key={c.label} className={edge}>
-            {body}
-          </div>
-        )
-      })}
-    </Card>
-  )
+  return <StatStrip items={cells} />
 }
 
 /* ---------------- Priority queue ---------------- */
@@ -191,19 +140,17 @@ export function PriorityQueue({ data, now }: { data: DashboardOverview | null; n
 
   return (
     <Card className="gap-0 py-0">
-      <CardHeader className="border-b border-border py-3">
-        <CardTitle className="flex items-center gap-2.5 text-sm">
-          <IconTile icon={ChatCircleIcon} />
-          {t('priorityTitle')}
-          {data && <Badge variant="outline">{queue.length}</Badge>}
-        </CardTitle>
-        <CardAction>
+      <PanelHeader
+        icon={ChatCircleIcon}
+        title={t('priorityTitle')}
+        count={data ? queue.length : undefined}
+        action={
           <Link href="/inbox?filter=waiting" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}>
             {tq('openInbox')}
             <CaretRightIcon />
           </Link>
-        </CardAction>
-      </CardHeader>
+        }
+      />
       <CardContent className="p-2">
         {!data ? (
           <div className="space-y-2">
@@ -299,13 +246,13 @@ export function NeedsAttention({ data }: { data: DashboardOverview | null }) {
 
   return (
     <Card className="gap-0 py-0">
-      <CardHeader className="border-b border-border py-3">
-        <CardTitle className="flex items-center gap-2.5 text-sm">
-          <IconTile icon={WarningIcon} tone={items.length ? 'critical' : 'outline'} />
-          {t('attentionTitle')}
-          {items.length > 0 && <Badge variant="destructive">{items.length}</Badge>}
-        </CardTitle>
-      </CardHeader>
+      <PanelHeader
+        icon={WarningIcon}
+        tone={items.length ? 'critical' : 'outline'}
+        title={t('attentionTitle')}
+        count={items.length || undefined}
+        countTone="destructive"
+      />
       <CardContent className="p-2">
         {!data ? (
           <Skeleton className="h-40 w-full" />
@@ -383,12 +330,7 @@ export function HourlyDots({ data, now }: { data: DashboardOverview | null; now:
 
   return (
     <Card className="gap-0 py-0">
-      <CardHeader className="border-b border-border py-3">
-        <CardTitle className="flex items-center gap-2.5 text-sm">
-          <IconTile icon={ChartBarIcon} />
-          {t('hourlyTitle')}
-        </CardTitle>
-      </CardHeader>
+      <PanelHeader icon={ChartBarIcon} title={t('hourlyTitle')} />
       <CardContent className="p-4">
         {!data ? (
           <Skeleton className="h-32 w-full" />

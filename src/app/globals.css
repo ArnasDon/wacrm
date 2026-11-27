@@ -46,6 +46,12 @@
    * bg-primary-soft-2, hover:bg-primary-hover. */
   --color-card-2: var(--card-2);
   --color-brand: var(--brand);
+  --color-accent-blue: var(--accent-blue);
+  --color-accent-blue-soft: var(--accent-blue-soft);
+  --color-accent-orange: var(--accent-orange);
+  --color-accent-orange-soft: var(--accent-orange-soft);
+  --color-inset: var(--inset);
+  --color-line: var(--line);
   --color-brand-soft: var(--brand-soft);
   --shadow-card: var(--elev-card);
   --color-primary-hover: var(--primary-hover);
@@ -127,6 +133,12 @@ html[data-mode="dark"] {
   --status-critical: #e05252;
   --brand: var(--primary);
   --brand-soft: var(--primary-soft);
+  --accent-blue: oklch(0.6 0.16 252);
+  --accent-blue-soft: oklch(0.6 0.16 252 / 0.12);
+  --accent-orange: oklch(0.75 0.15 58);
+  --accent-orange-soft: oklch(0.75 0.15 58 / 0.16);
+  --inset: var(--muted);
+  --line: var(--border);
   --elev-card: 0 1px 2px rgb(0 0 0 / 0.2);
 }
 
@@ -304,6 +316,15 @@ html[data-theme="efchat"][data-mode="light"] {
   --brand-soft: rgb(216 20 19 / 0.08);
   --card-2: var(--muted);
   --elev-card: 0 1px 2px rgb(0 0 0 / 0.05);
+  /* ef core design system (docs/DESIGN.md): two data accents, an inset
+     surface for rows inside cards, one hairline colour, 12px base radius. */
+  --accent-blue: oklch(0.55 0.17 252);
+  --accent-blue-soft: oklch(0.55 0.17 252 / 0.1);
+  --accent-orange: oklch(0.75 0.15 58);
+  --accent-orange-soft: oklch(0.75 0.15 58 / 0.16);
+  --inset: oklch(0.976 0.003 85);
+  --line: oklch(0 0 0 / 0.08);
+  --radius: 0.75rem;
 }
 
 html[data-theme="efchat"][data-mode="dark"] {
@@ -345,6 +366,13 @@ html[data-theme="efchat"][data-mode="dark"] {
   --brand-soft: rgb(239 68 68 / 0.14);
   --card-2: var(--muted);
   --elev-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --accent-blue: oklch(0.68 0.15 252);
+  --accent-blue-soft: oklch(0.68 0.15 252 / 0.16);
+  --accent-orange: oklch(0.78 0.13 58);
+  --accent-orange-soft: oklch(0.78 0.13 58 / 0.18);
+  --inset: oklch(0.24 0.006 56);
+  --line: oklch(1 0 0 / 0.08);
+  --radius: 0.75rem;
 }
 
 

@@ -1092,7 +1092,17 @@
       "ofDelivered": "전달",
       "ofRead": "읽음",
       "stepDone": "완료",
-      "stepShare": "{base} 대비 {percent}%"
+      "stepShare": "{base} 대비 {percent}%",
+      "moreActions": "더 보기",
+      "searchRecipients": "이름 또는 전화번호 검색",
+      "aboutTitle": "캠페인 정보",
+      "aboutTemplate": "템플릿",
+      "aboutLanguage": "언어",
+      "aboutRecipients": "수신자",
+      "aboutCreated": "생성일",
+      "aboutScheduled": "예약 시간",
+      "messageTitle": "메시지",
+      "deleteTitle": "이 캠페인을 삭제할까요?"
     },
     "new": {
       "title": "새 브로드캐스트",
@@ -3156,6 +3166,13 @@
       "pages": "페이지",
       "actions": "작업",
       "settings": "설정"
+    }
+  },
+  "Common": {
+    "table": {
+      "selectAll": "모든 행 선택",
+      "selected": "{count}개 선택됨",
+      "clear": "선택 해제"
     }
   }
 }

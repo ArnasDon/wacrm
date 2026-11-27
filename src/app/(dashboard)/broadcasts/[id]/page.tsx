@@ -4,7 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { fetchAllPages } from '@/lib/supabase/paged-query';
-import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
+import { Broadcast, BroadcastRecipient, RecipientStatus, MessageTemplate } from '@/types';
+import { Input } from '@/components/ui/input';
+import { CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { IconTile, PanelHeader, ViewTabs } from '@/components/page/parts';
+import { SelectCells, SelectHead, TABLE_CARD, useRowSelection } from '@/components/page/table-bits';
+import { TemplatePhonePreview } from '@/components/broadcasts/template-phone-preview';
+import { fallbackTint } from '@/lib/avatar-tint';
+import { DotsThreeIcon, MagnifyingGlassIcon, WarningIcon, InfoIcon, ChatCircleTextIcon } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -20,7 +28,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ArrowLeftIcon as ArrowLeft, CircleNotchIcon as Loader2, FunnelIcon as Filter, DownloadIcon as Download, CaretDownIcon as ChevronDown, TrashIcon as Trash2, PlayCircleIcon as PlayCircle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
+import { ArrowLeftIcon as ArrowLeft, CircleNotchIcon as Loader2, DownloadIcon as Download, TrashIcon as Trash2, PlayCircleIcon as PlayCircle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import { toast } from 'sonner';
 import {
   getBroadcastStatus,
@@ -77,6 +85,8 @@ export default function BroadcastDetailPage() {
     'all',
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [search, setSearch] = useState('');
+  const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deliveryInFlight, setDeliveryInFlight] = useState(false);
   const [resumingScope, setResumingScope] = useState<
@@ -95,6 +105,13 @@ export default function BroadcastDetailPage() {
 
       if (bcError) throw bcError;
       setBroadcast(bc);
+      const { data: tpl } = await supabase
+        .from('message_templates')
+        .select('*')
+        .eq('name', bc.template_name)
+        .eq('language', bc.template_language)
+        .maybeSingle();
+      setTemplate((tpl as MessageTemplate | null) ?? null);
       setDeliveryInFlight(await isBroadcastDeliveryInFlight(supabase, broadcastId));
 
       const recs = await fetchAllPages<BroadcastRecipient>((from, to) =>
@@ -125,6 +142,8 @@ export default function BroadcastDetailPage() {
         : recipients.filter((r) => r.status === statusFilter),
     [recipients, statusFilter],
   );
+
+  const sel = useRowSelection(filteredRecipients.map((r) => r.id));
 
   function handleExport() {
     if (!broadcast) return;
@@ -249,124 +268,82 @@ export default function BroadcastDetailPage() {
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
 
 
+  const counts = recipients.reduce<Partial<Record<RecipientStatus, number>>>((m, r) => {
+    m[r.status] = (m[r.status] ?? 0) + 1;
+    return m;
+  }, {});
+  const q = search.trim().toLowerCase();
+  const shown = q
+    ? filteredRecipients.filter((r) =>
+        [r.contact?.name, r.contact?.phone].some((v) => v?.toLowerCase().includes(q)),
+      )
+    : filteredRecipients;
+
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header: back, name, status, one line of facts, actions */}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => router.push('/broadcasts')}
-            className="border-border"
-          >
-            <ArrowLeft className="h-4 w-4" />
+        <div className="flex min-w-0 items-start gap-3">
+          <Button variant="outline" size="icon" onClick={() => router.push('/broadcasts')} aria-label={t('backToBroadcasts')}>
+            <ArrowLeft />
           </Button>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-[28px] leading-tight font-normal tracking-tight text-foreground">{broadcast.name}</h1>
-              <span
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}
-              >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="truncate text-[28px] leading-tight font-normal tracking-tight text-foreground">{broadcast.name}</h1>
+              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${status.classes}`}>
+                <span className="size-1.5 rounded-full bg-current opacity-70" />
                 {tStatus(status.label)}
               </span>
             </div>
-            <div className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
-              <span>{t('template', { name: broadcast.template_name })}</span>
-              <span>-</span>
-              <span>
-                {t('createdAt', { date: new Date(broadcast.created_at).toLocaleDateString() })}
-              </span>
-            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t('template', { name: broadcast.template_name })} · {t('createdAt', { date: new Date(broadcast.created_at).toLocaleDateString() })}
+            </p>
           </div>
         </div>
-
-        {/* Delete — inline-confirm pattern matches the pipeline-settings
-            "Delete Pipeline" flow. Mid-send broadcasts can't be deleted
-            because orphaning in-flight Meta messages would leave the
-            funnel inconsistent. */}
-        {confirmDelete ? (
-          <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-sm">
-            <span className="text-red-300">{t('deletePrompt')}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmDelete(false)}
-              disabled={deleting}
-              className="h-7 border-border bg-transparent text-muted-foreground hover:bg-muted"
-            >
-              {t('cancel')}
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleDelete}
-              disabled={deleting}
-              className="h-7 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              {deleting ? t('deleting') : t('confirm')}
-            </Button>
-          </div>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={broadcast.status === 'sending'}
-            onClick={() => setConfirmDelete(true)}
-            title={
-              broadcast.status === 'sending'
-                ? t('cannotDeleteSending')
-                : t('deleteHover')
-            }
-            className="border-red-500/30 bg-transparent text-red-400 hover:bg-red-500/10 disabled:opacity-40"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {t('delete')}
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={handleExport} disabled={recipients.length === 0}>
+            <Download />
+            {t('exportCsv')}
           </Button>
-        )}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label={t('moreActions')} />}>
+              <DotsThreeIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={broadcast.status === 'sending'}
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 />
+                {t('delete')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
-      {/* Resume / retry (issue #472). Only rendered when there is
-          actually something outstanding. */}
       {!deliveryInFlight && (pendingCount > 0 || retryableCount > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-          <div className="text-sm">
-            <p className="font-medium text-foreground">
-              {isStalled ? t('resumeStalledTitle') : t('resumeTitle')}
-            </p>
-            <p className="mt-0.5 text-muted-foreground">
-              {isStalled
-                ? t('resumeStalledHint', { count: pendingCount })
-                : t('resumeHint', { count: retryableCount })}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-warning/30 bg-status-warning/8 p-4">
+          <div className="flex items-start gap-3 text-sm">
+            <IconTile icon={WarningIcon} tone="warning" />
+            <div>
+              <p className="font-medium text-foreground">{isStalled ? t('resumeStalledTitle') : t('resumeTitle')}</p>
+              <p className="mt-0.5 text-muted-foreground">
+                {isStalled ? t('resumeStalledHint', { count: pendingCount }) : t('resumeHint', { count: retryableCount })}
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {pendingCount > 0 && (
-              <Button
-                size="sm"
-                onClick={() => handleResume('pending')}
-                disabled={resumingScope !== null}
-              >
-                {resumingScope === 'pending' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <PlayCircle className="h-3.5 w-3.5" />
-                )}
+              <Button onClick={() => handleResume('pending')} disabled={resumingScope !== null}>
+                {resumingScope === 'pending' ? <Loader2 className="animate-spin" /> : <PlayCircle />}
                 {t('resumePending', { count: pendingCount })}
               </Button>
             )}
             {retryableCount > 0 && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => handleResume('failed')}
-                disabled={resumingScope !== null}
-                className="border-border text-muted-foreground hover:bg-muted"
-              >
-                {resumingScope === 'failed' ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <RotateCcw className="h-3.5 w-3.5" />
-                )}
+              <Button variant="outline" onClick={() => handleResume('failed')} disabled={resumingScope !== null}>
+                {resumingScope === 'failed' ? <Loader2 className="animate-spin" /> : <RotateCcw />}
                 {t('retryFailed', { count: retryableCount })}
               </Button>
             )}
@@ -374,138 +351,142 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      <DeliveryHero broadcast={broadcast} />
-      <StepCards broadcast={broadcast} />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-5">
+          <DeliveryHero broadcast={broadcast} />
+          <StepCards broadcast={broadcast} />
 
-      {/* Recipients Table */}
-      <div className="rounded-xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-          <h2 className="text-sm font-medium text-foreground">
-            {statusFilter !== 'all'
-              ? t('recipientsHeader', { filtered: filteredRecipients.length, total: recipients.length })
-              : t('recipientsHeaderAll', { total: recipients.length })}
-          </h2>
-          <div className="flex items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-border text-muted-foreground hover:bg-muted"
-                  />
-                }
-              >
-                <Filter className="h-3.5 w-3.5" />
-                {statusFilter === 'all'
-                  ? t('allStatuses')
-                  : tStatus(getRecipientStatus(statusFilter).label)}
-                <ChevronDown className="h-3 w-3" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="border-border bg-popover">
-                <DropdownMenuItem
-                  onClick={() => setStatusFilter('all')}
-                  className={
-                    statusFilter === 'all' ? 'text-primary' : 'text-popover-foreground'
-                  }
-                >
-                  {t('allStatuses')}
-                </DropdownMenuItem>
-                {RECIPIENT_STATUSES.map((s) => (
-                  <DropdownMenuItem
-                    key={s}
-                    onClick={() => setStatusFilter(s)}
-                    className={
-                      statusFilter === s
-                        ? 'text-primary'
-                        : 'text-popover-foreground'
-                    }
-                  >
-                    {tStatus(getRecipientStatus(s).label)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleExport}
-              disabled={recipients.length === 0}
-              className="border-border text-muted-foreground hover:bg-muted"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {t('exportCsv')}
-            </Button>
+          {/* Recipients */}
+          <div className={TABLE_CARD}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <ViewTabs
+                value={statusFilter}
+                onChange={setStatusFilter}
+                items={[
+                  { value: 'all' as const, label: t('allStatuses'), count: recipients.length },
+                  ...RECIPIENT_STATUSES.filter((s) => counts[s]).map((s) => ({
+                    value: s,
+                    label: tStatus(getRecipientStatus(s).label),
+                    count: counts[s],
+                  })),
+                ]}
+              />
+              <div className="relative w-full sm:w-64">
+                <MagnifyingGlassIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('searchRecipients')} className="pl-8" />
+              </div>
+            </div>
+            {shown.length === 0 ? (
+              <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                {recipients.length === 0 ? t('noRecipients') : t('noRecipientsFilter')}
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <SelectHead sel={sel} />
+                      <TableHead className="text-muted-foreground">{t('table.contact')}</TableHead>
+                      <TableHead className="text-muted-foreground">{t('table.status')}</TableHead>
+                      <TableHead className="hidden text-muted-foreground md:table-cell">{t('table.sent')}</TableHead>
+                      <TableHead className="hidden text-muted-foreground lg:table-cell">{t('table.read')}</TableHead>
+                      <TableHead className="text-muted-foreground">{t('table.error')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map((recipient, i) => {
+                      const rStatus = getRecipientStatus(recipient.status);
+                      const name = recipient.contact?.name ?? t('unknownContact');
+                      return (
+                        <TableRow key={recipient.id} data-state={sel.selected.has(recipient.id) ? 'selected' : undefined}>
+                          <SelectCells sel={sel} id={recipient.id} index={i} label={name} />
+                          <TableCell>
+                            <div className="flex items-center gap-2.5">
+                              <span className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${fallbackTint(name)}`}>
+                                {name.charAt(0).toUpperCase()}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-foreground">{name}</p>
+                                <p className="truncate text-xs text-muted-foreground tabular-nums">{recipient.contact?.phone ?? '-'}</p>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${rStatus.classes}`}>
+                              <span className="size-1.5 rounded-full bg-current opacity-70" />
+                              {tStatus(rStatus.label)}
+                            </span>
+                          </TableCell>
+                          <TableCell className="hidden text-muted-foreground md:table-cell">
+                            {recipient.sent_at ? new Date(recipient.sent_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-'}
+                          </TableCell>
+                          <TableCell className="hidden text-muted-foreground lg:table-cell">
+                            {recipient.read_at ? new Date(recipient.read_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-'}
+                          </TableCell>
+                          <TableCell className="max-w-xs truncate text-xs text-status-critical">{recipient.error_message ?? ''}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+            <div className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+              {t('recipientsHeader', { filtered: shown.length, total: recipients.length })}
+            </div>
           </div>
         </div>
 
-        {filteredRecipients.length === 0 ? (
-          <div className="flex h-32 items-center justify-center">
-            <p className="text-sm text-muted-foreground">
-              {recipients.length === 0
-                ? t('noRecipients')
-                : t('noRecipientsFilter')}
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-border hover:bg-transparent">
-                  <TableHead className="text-muted-foreground">{t('table.contact')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.phone')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.status')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.sent')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.delivered')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.read')}</TableHead>
-                  <TableHead className="text-muted-foreground">{t('table.error')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRecipients.map((recipient) => {
-                  const rStatus = getRecipientStatus(recipient.status);
-                  return (
-                    <TableRow key={recipient.id} className="border-border">
-                      <TableCell className="font-medium text-foreground">
-                        {recipient.contact?.name ?? t('unknownContact')}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.contact?.phone ?? '-'}
-                      </TableCell>
-                      <TableCell>
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${rStatus.classes}`}
-                        >
-                          {tStatus(rStatus.label)}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.sent_at
-                          ? new Date(recipient.sent_at).toLocaleString()
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.delivered_at
-                          ? new Date(recipient.delivered_at).toLocaleString()
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {recipient.read_at
-                          ? new Date(recipient.read_at).toLocaleString()
-                          : '-'}
-                      </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-red-400">
-                        {recipient.error_message ?? '-'}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+        {/* Side: facts + the message itself */}
+        <div className="space-y-5 xl:sticky xl:top-0">
+          <Card className="gap-0 py-0">
+            <PanelHeader icon={InfoIcon} title={t('aboutTitle')} />
+            <CardContent className="p-4">
+              <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-3 text-sm">
+                <dt className="text-muted-foreground">{t('table.status')}</dt>
+                <dd>{tStatus(status.label)}</dd>
+                <dt className="text-muted-foreground">{t('aboutTemplate')}</dt>
+                <dd className="truncate">{broadcast.template_name}</dd>
+                <dt className="text-muted-foreground">{t('aboutLanguage')}</dt>
+                <dd>{broadcast.template_language}</dd>
+                <dt className="text-muted-foreground">{t('aboutRecipients')}</dt>
+                <dd className="tabular-nums">{broadcast.total_recipients.toLocaleString()}</dd>
+                <dt className="text-muted-foreground">{t('aboutCreated')}</dt>
+                <dd>{new Date(broadcast.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+                {broadcast.scheduled_at && (
+                  <>
+                    <dt className="text-muted-foreground">{t('aboutScheduled')}</dt>
+                    <dd>{new Date(broadcast.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+                  </>
+                )}
+              </dl>
+            </CardContent>
+          </Card>
+          <Card className="gap-0 py-0">
+            <PanelHeader icon={ChatCircleTextIcon} title={t('messageTitle')} />
+            <CardContent className="p-4">
+              <TemplatePhonePreview template={template} variables={{}} />
+            </CardContent>
+          </Card>
+        </div>
       </div>
+
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('deleteTitle')}</DialogTitle>
+            <DialogDescription>{t('deletePrompt')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDelete(false)} disabled={deleting}>
+              {t('cancel')}
+            </Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+              {deleting ? t('deleting') : t('confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1092,7 +1092,17 @@
       "ofDelivered": "entregados",
       "ofRead": "leídos",
       "stepDone": "Listo",
-      "stepShare": "{percent}% de {base}"
+      "stepShare": "{percent}% de {base}",
+      "moreActions": "Más acciones",
+      "searchRecipients": "Buscar nombre o teléfono",
+      "aboutTitle": "Sobre esta campaña",
+      "aboutTemplate": "Plantilla",
+      "aboutLanguage": "Idioma",
+      "aboutRecipients": "Destinatarios",
+      "aboutCreated": "Creada",
+      "aboutScheduled": "Programada para",
+      "messageTitle": "Mensaje",
+      "deleteTitle": "¿Eliminar esta campaña?"
     },
     "new": {
       "title": "Nueva difusión",
@@ -3156,6 +3166,13 @@
       "pages": "Páginas",
       "actions": "Acciones",
       "settings": "Configuración"
+    }
+  },
+  "Common": {
+    "table": {
+      "selectAll": "Seleccionar todas las filas",
+      "selected": "{count} seleccionadas",
+      "clear": "Quitar selección"
     }
   }
 }

@@ -596,7 +596,7 @@ export default function ContactsPage() {
       )}
 
       {/* Table */}
-      <Card className="gap-0 overflow-hidden py-0">
+      <Card className="gap-0 overflow-hidden rounded-md py-0">
         <Table>
           <TableHeader>
             <TableRow className="border-border bg-muted/50 hover:bg-muted/50">

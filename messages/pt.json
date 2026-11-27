@@ -1092,7 +1092,17 @@
       "ofDelivered": "entregues",
       "ofRead": "lidas",
       "stepDone": "Concluído",
-      "stepShare": "{percent}% de {base}"
+      "stepShare": "{percent}% de {base}",
+      "moreActions": "Mais ações",
+      "searchRecipients": "Buscar nome ou telefone",
+      "aboutTitle": "Sobre esta campanha",
+      "aboutTemplate": "Modelo",
+      "aboutLanguage": "Idioma",
+      "aboutRecipients": "Destinatários",
+      "aboutCreated": "Criada",
+      "aboutScheduled": "Agendada para",
+      "messageTitle": "Mensagem",
+      "deleteTitle": "Excluir esta campanha?"
     },
     "new": {
       "title": "Novo disparo",
@@ -3156,6 +3166,13 @@
       "pages": "Páginas",
       "actions": "Ações",
       "settings": "Configurações"
+    }
+  },
+  "Common": {
+    "table": {
+      "selectAll": "Selecionar todas as linhas",
+      "selected": "{count} selecionadas",
+      "clear": "Limpar seleção"
     }
   }
 }

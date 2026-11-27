@@ -19,6 +19,7 @@ import { Progress } from '@/components/ui/progress';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { IconTile, PageHeader, PanelHeader, StatStrip, ViewTabs } from '@/components/page/parts';
 import { percentOf, summarizeBroadcasts } from '@/lib/broadcast-summary';
+import { SelectCells, SelectHead, TABLE_CARD, useRowSelection } from '@/components/page/table-bits';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
@@ -114,6 +115,7 @@ export default function BroadcastsPage() {
     [broadcasts, view],
   );
   const selected = shown.find((b) => b.id === selectedId) ?? shown[0] ?? null;
+  const sel = useRowSelection(shown.map((b) => b.id));
 
   // Wide screens show the side summary; narrow ones go straight to the report.
   function openRow(id: string) {
@@ -219,7 +221,7 @@ export default function BroadcastsPage() {
         </Card>
       ) : (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <Card className="gap-0 overflow-hidden py-0">
+          <div className={TABLE_CARD}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5">
               <ViewTabs
                 value={view}
@@ -234,6 +236,7 @@ export default function BroadcastsPage() {
             <Table>
               <TableHeader>
                 <TableRow className="border-border hover:bg-transparent">
+                  <SelectHead sel={sel} />
                   <TableHead className="text-muted-foreground">{t('table.name')}</TableHead>
                   <TableHead className="hidden text-right text-muted-foreground sm:table-cell">{t('table.recipients')}</TableHead>
                   <TableHead className="hidden text-muted-foreground lg:table-cell">{t('table.read')}</TableHead>
@@ -242,7 +245,7 @@ export default function BroadcastsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {shown.map((broadcast) => {
+                {shown.map((broadcast, i) => {
                   const status = getBroadcastStatus(broadcast.status);
                   const read = percentOf(broadcast.read_count, broadcast.delivered_count);
                   return (
@@ -252,6 +255,7 @@ export default function BroadcastsPage() {
                       className="cursor-pointer border-border hover:bg-muted/50 data-[state=selected]:bg-muted"
                       onClick={() => openRow(broadcast.id)}
                     >
+                      <SelectCells sel={sel} id={broadcast.id} index={i} label={broadcast.name} />
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <IconTile icon={PaperPlaneTiltIcon} />
@@ -287,7 +291,7 @@ export default function BroadcastsPage() {
             {shown.length === 0 && (
               <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('viewEmpty')}</p>
             )}
-          </Card>
+          </div>
 
           {selected && <CampaignSide broadcast={selected} onOpen={() => router.push(`/broadcasts/${selected.id}`)} />}
         </div>

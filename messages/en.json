@@ -1092,7 +1092,17 @@
       "ofDelivered": "delivered",
       "ofRead": "read",
       "stepDone": "Done",
-      "stepShare": "{percent}% of {base}"
+      "stepShare": "{percent}% of {base}",
+      "moreActions": "More actions",
+      "searchRecipients": "Search name or phone",
+      "aboutTitle": "About this campaign",
+      "aboutTemplate": "Template",
+      "aboutLanguage": "Language",
+      "aboutRecipients": "Recipients",
+      "aboutCreated": "Created",
+      "aboutScheduled": "Scheduled for",
+      "messageTitle": "Message",
+      "deleteTitle": "Delete this campaign?"
     },
     "new": {
       "title": "New Broadcast",
@@ -3156,6 +3166,13 @@
       "pages": "Pages",
       "actions": "Actions",
       "settings": "Settings"
+    }
+  },
+  "Common": {
+    "table": {
+      "selectAll": "Select all rows",
+      "selected": "{count} selected",
+      "clear": "Clear selection"
     }
   }
 }

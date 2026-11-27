@@ -12,15 +12,11 @@ import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { TemplatePhonePreview } from '@/components/broadcasts/template-phone-preview';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
-import { CheckIcon as Check } from "@phosphor-icons/react";
+import { CheckIcon, CircleIcon, ArrowLeftIcon } from "@phosphor-icons/react";
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 
-const steps = [
-  { label: 'template', key: 'template' },
-  { label: 'audience', key: 'audience' },
-  { label: 'personalize', key: 'personalize' },
-  { label: 'send', key: 'send' },
-] as const;
 
 export default function NewBroadcastPage() {
   const router = useRouter();
@@ -28,7 +24,6 @@ export default function NewBroadcastPage() {
   const { accountId } = useAuth();
   const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
 
-  const [currentStep, setCurrentStep] = useState(0);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [audience, setAudience] = useState<{
     type: 'all' | 'tags' | 'custom_field' | 'csv';
@@ -132,113 +127,110 @@ export default function NewBroadcastPage() {
     router.push('/broadcasts');
   }
 
+  const sections = [
+    { key: 'template', done: !!template },
+    { key: 'audience', done: !!template },
+    { key: 'personalize', done: !!template },
+    { key: 'send', done: !!name.trim() },
+  ] as const;
+  const checks = [
+    { label: t('checkTemplate'), ok: !!template },
+    { label: t('checkAudience', { type: t(`audienceType.${audience.type}`) }), ok: true },
+    { label: t('checkName'), ok: !!name.trim() },
+  ];
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-[28px] leading-tight font-normal tracking-tight text-foreground">{t('title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('subtitle')}
-        </p>
+      <div className="flex items-start gap-3">
+        <Button variant="outline" size="icon" onClick={() => router.push('/broadcasts')} aria-label={t('back')}>
+          <ArrowLeftIcon />
+        </Button>
+        <div>
+          <h1 className="text-[28px] leading-tight font-normal tracking-tight text-foreground">{t('title')}</h1>
+          <p className="mt-1 text-[15px] text-muted-foreground">{t('subtitleOnePage')}</p>
+        </div>
       </div>
 
-      {/* Step Indicator */}
-      <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
-        {steps.map((step, index) => {
-          const isActive = index === currentStep;
-          const isCompleted = index < currentStep;
-
-          return (
-            <div key={step.key} className="flex flex-1 items-center">
-              <div className="flex items-center gap-2">
-                <div
-                  className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold transition-all ${
-                    isCompleted
-                      ? 'bg-primary text-primary-foreground'
-                      : isActive
-                        ? 'bg-primary text-primary-foreground ring-4 ring-primary/10'
-                        : 'border border-border bg-card text-muted-foreground'
-                  }`}
-                >
-                  {isCompleted ? <Check className="h-3.5 w-3.5" /> : index + 1}
-                </div>
-                <span
-                  className={`hidden text-[13px] font-medium sm:block ${
-                    isActive || isCompleted ? 'text-foreground' : 'text-muted-foreground'
-                  }`}
-                >
-                  {t(`steps.${step.label}`)}
-                </span>
-              </div>
-              {index < steps.length - 1 && (
-                <div
-                  className={`mx-3 h-px flex-1 ${
-                    index < currentStep ? 'bg-foreground/40' : 'bg-border'
-                  }`}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Step content + live preview */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="relative min-h-[400px] rounded-xl border border-border bg-card p-5 sm:p-6">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div
-          className="transition-all duration-300 ease-in-out"
-          style={{
-            opacity: isProcessing ? 0.6 : 1,
-            pointerEvents: isProcessing ? 'none' : 'auto',
-          }}
+          className="min-w-0 space-y-4"
+          style={{ opacity: isProcessing ? 0.6 : 1, pointerEvents: isProcessing ? 'none' : 'auto' }}
         >
-          {currentStep === 0 && (
-            <Step1ChooseTemplate
-              selectedTemplate={template}
-              onSelect={setTemplate}
-              onNext={() => setCurrentStep(1)}
-              onBack={() => router.push('/broadcasts')}
-            />
-          )}
-          {currentStep === 1 && (
-            <Step2SelectAudience
-              audience={audience}
-              onUpdate={setAudience}
-              onNext={() => setCurrentStep(2)}
-              onBack={() => setCurrentStep(0)}
-            />
-          )}
-          {currentStep === 2 && template && (
-            <Step3Personalize
-              template={template}
-              variables={variables}
-              onUpdate={setVariables}
-              headerMediaUrl={headerMediaUrl}
-              onHeaderMediaUrlChange={setHeaderMediaUrl}
-              onNext={() => setCurrentStep(3)}
-              onBack={() => setCurrentStep(1)}
-            />
-          )}
-          {currentStep === 3 && template && (
-            <Step4ScheduleSend
-              name={name}
-              onNameChange={setName}
-              template={template}
-              audience={audience}
-              onSend={handleSend}
-              onSaveDraft={handleSaveDraft}
-              onBack={() => setCurrentStep(2)}
-              isProcessing={isProcessing}
-              progress={progress}
-            />
-          )}
+          {sections.map((sec, i) => {
+            const locked = sec.key !== 'template' && sec.key !== 'audience' && !template;
+            return (
+              <section key={sec.key} className="rounded-xl bg-card ring-1 ring-foreground/10">
+                <header className="flex items-center gap-3 border-b border-border px-5 py-3.5">
+                  <span
+                    className={cn(
+                      'flex size-7 items-center justify-center rounded-full text-xs font-medium',
+                      sec.done ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {sec.done ? <CheckIcon className="size-3.5" /> : i + 1}
+                  </span>
+                  <h2 className="text-base font-medium text-foreground">{t(`steps.${sec.key}`)}</h2>
+                  <span className="ml-auto text-sm text-muted-foreground">{t(`sectionHint.${sec.key}`)}</span>
+                </header>
+                <div className="p-5">
+                  {locked ? (
+                    <p className="text-sm text-muted-foreground">{t('pickTemplateFirst')}</p>
+                  ) : sec.key === 'template' ? (
+                    <Step1ChooseTemplate embedded selectedTemplate={template} onSelect={setTemplate} onNext={() => {}} onBack={() => {}} />
+                  ) : sec.key === 'audience' ? (
+                    <Step2SelectAudience embedded audience={audience} onUpdate={setAudience} onNext={() => {}} onBack={() => {}} />
+                  ) : sec.key === 'personalize' && template ? (
+                    <Step3Personalize
+                      embedded
+                      template={template}
+                      variables={variables}
+                      onUpdate={setVariables}
+                      headerMediaUrl={headerMediaUrl}
+                      onHeaderMediaUrlChange={setHeaderMediaUrl}
+                      onNext={() => {}}
+                      onBack={() => {}}
+                    />
+                  ) : template ? (
+                    <Step4ScheduleSend
+                      embedded
+                      name={name}
+                      onNameChange={setName}
+                      template={template}
+                      audience={audience}
+                      onSend={handleSend}
+                      onSaveDraft={handleSaveDraft}
+                      onBack={() => {}}
+                      isProcessing={isProcessing}
+                      progress={progress}
+                    />
+                  ) : null}
+                </div>
+              </section>
+            );
+          })}
         </div>
-      </div>
-      <aside className="hidden lg:block">
-        <div className="sticky top-4">
+
+        <aside className="space-y-4 lg:sticky lg:top-0">
+          <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+            <p className="mb-3 text-base font-medium">{t('readyTitle')}</p>
+            <ul className="space-y-2 text-sm">
+              {checks.map((c) => (
+                <li key={c.label} className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'flex size-5 items-center justify-center rounded-full',
+                      c.ok ? 'bg-status-good/15 text-status-good' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {c.ok ? <CheckIcon className="size-3" /> : <CircleIcon className="size-2" weight="fill" />}
+                  </span>
+                  <span className={c.ok ? 'text-foreground' : 'text-muted-foreground'}>{c.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
           <TemplatePhonePreview template={template} variables={variables} />
-        </div>
-      </aside>
+        </aside>
       </div>
     </div>
   );

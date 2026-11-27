@@ -24,6 +24,8 @@ interface VariableMapping {
 }
 
 interface Step3Props {
+  /** One-page composer: hide this step's own title and Back/Next footer. */
+  embedded?: boolean;
   template: MessageTemplate;
   variables: Record<string, VariableMapping>;
   onUpdate: (variables: Record<string, VariableMapping>) => void;
@@ -68,7 +70,7 @@ const SAMPLE_CONTACT: Contact = {
   updated_at: new Date().toISOString(),
 };
 
-export function Step3Personalize({
+export function Step3Personalize({ embedded,
   template,
   variables,
   onUpdate,
@@ -243,7 +245,7 @@ export function Step3Personalize({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">{t('personalize.title')}</h2>
+        {!embedded && <h2 className="text-lg font-semibold text-foreground">{t('personalize.title')}</h2>}
         <p className="mt-1 text-sm text-muted-foreground">
           {t('personalize.subtitle')}
         </p>
@@ -436,6 +438,7 @@ export function Step3Personalize({
         </div>
       )}
 
+      {!embedded && (
       <div className="flex items-center justify-between border-t border-border pt-4">
         <Button
           variant="outline"
@@ -454,6 +457,7 @@ export function Step3Personalize({
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
+      )}
     </div>
   );
 }

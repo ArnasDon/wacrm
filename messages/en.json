@@ -1105,7 +1105,7 @@
       "deleteTitle": "Delete this campaign?"
     },
     "new": {
-      "title": "New Broadcast",
+      "title": "New campaign",
       "subtitle": "Create and send a broadcast message to your contacts.",
       "steps": {
         "template": "Template",
@@ -1120,7 +1120,26 @@
       "toastDraftSaved": "Draft saved",
       "broadcastFailed": "Broadcast failed",
       "toastSendTakenOver": "Another delivery took over this broadcast, so this tab stopped sending. Open the broadcast to follow its progress.",
-      "toastSendInterrupted": "Sending stopped because the connection to the server dropped. Open the broadcast and select Resume sending to reach the remaining recipients. The button appears within 5 minutes."
+      "toastSendInterrupted": "Sending stopped because the connection to the server dropped. Open the broadcast and select Resume sending to reach the remaining recipients. The button appears within 5 minutes.",
+      "subtitleOnePage": "Pick a template, choose who gets it, fill the blanks, then send. All on one page.",
+      "back": "Back to campaigns",
+      "checkTemplate": "Template chosen",
+      "checkAudience": "Audience: {type}",
+      "checkName": "Campaign has a name",
+      "readyTitle": "Ready to send",
+      "pickTemplateFirst": "Pick a template above first.",
+      "audienceType": {
+        "all": "all contacts",
+        "tags": "by tags",
+        "custom_field": "by field",
+        "csv": "CSV upload"
+      },
+      "sectionHint": {
+        "template": "Approved by Meta",
+        "audience": "Who gets it",
+        "personalize": "Fill the variables",
+        "send": "Name, schedule, send"
+      }
     },
     "wizard": {
       "next": "Next",

@@ -1105,7 +1105,7 @@
       "deleteTitle": "이 캠페인을 삭제할까요?"
     },
     "new": {
-      "title": "새 브로드캐스트",
+      "title": "새 캠페인",
       "subtitle": "연락처에 보낼 브로드캐스트 메시지를 만듭니다.",
       "steps": {
         "template": "템플릿",
@@ -1120,7 +1120,26 @@
       "toastDraftSaved": "초안이 저장되었습니다",
       "broadcastFailed": "브로드캐스트 실패",
       "toastSendTakenOver": "다른 전송 작업이 이 브로드캐스트를 넘겨받아 이 탭에서는 전송을 중단했습니다. 브로드캐스트를 열어 진행 상황을 확인하세요.",
-      "toastSendInterrupted": "서버 연결이 끊겨 전송이 중단되었습니다. 브로드캐스트를 열고 이어서 발송을 눌러 남은 수신자에게 보내세요. 버튼은 5분 이내에 표시됩니다."
+      "toastSendInterrupted": "서버 연결이 끊겨 전송이 중단되었습니다. 브로드캐스트를 열고 이어서 발송을 눌러 남은 수신자에게 보내세요. 버튼은 5분 이내에 표시됩니다.",
+      "subtitleOnePage": "템플릿 선택, 대상 선택, 변수 입력 후 보내기. 한 페이지에서 끝냅니다.",
+      "back": "캠페인으로 돌아가기",
+      "checkTemplate": "템플릿 선택됨",
+      "checkAudience": "대상: {type}",
+      "checkName": "캠페인 이름 있음",
+      "readyTitle": "보낼 준비",
+      "pickTemplateFirst": "먼저 위에서 템플릿을 고르세요.",
+      "audienceType": {
+        "all": "전체 연락처",
+        "tags": "태그별",
+        "custom_field": "필드별",
+        "csv": "CSV 업로드"
+      },
+      "sectionHint": {
+        "template": "Meta 승인 완료",
+        "audience": "받는 사람",
+        "personalize": "변수 채우기",
+        "send": "이름, 예약, 보내기"
+      }
     },
     "wizard": {
       "next": "다음",

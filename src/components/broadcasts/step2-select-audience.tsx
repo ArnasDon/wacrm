@@ -28,13 +28,15 @@ interface AudienceConfig {
 }
 
 interface Step2Props {
+  /** One-page composer: hide this step's own title and Back/Next footer. */
+  embedded?: boolean;
   audience: AudienceConfig;
   onUpdate: (audience: AudienceConfig) => void;
   onNext: () => void;
   onBack: () => void;
 }
 
-export function Step2SelectAudience({
+export function Step2SelectAudience({ embedded,
   audience,
   onUpdate,
   onNext,
@@ -233,7 +235,7 @@ export function Step2SelectAudience({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">{t('selectAudience.title')}</h2>
+        {!embedded && <h2 className="text-lg font-semibold text-foreground">{t('selectAudience.title')}</h2>}
         <p className="mt-1 text-sm text-muted-foreground">
           {t('selectAudience.subtitle')}
         </p>
@@ -475,6 +477,7 @@ export function Step2SelectAudience({
         )}
       </div>
 
+      {!embedded && (
       <div className="flex items-center justify-between border-t border-border pt-4">
         <Button
           variant="outline"
@@ -493,6 +496,7 @@ export function Step2SelectAudience({
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
+      )}
     </div>
   );
 }

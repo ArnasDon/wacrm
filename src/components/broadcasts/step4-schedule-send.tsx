@@ -21,6 +21,8 @@ import { ArrowLeftIcon as ArrowLeft, PaperPlaneTiltIcon as Send, CircleNotchIcon
 import { useTranslations } from 'next-intl';
 
 interface Step4Props {
+  /** One-page composer: hide this step's own title and Back/Next footer. */
+  embedded?: boolean;
   name: string;
   onNameChange: (name: string) => void;
   template: MessageTemplate;
@@ -32,7 +34,7 @@ interface Step4Props {
   progress: number;
 }
 
-export function Step4ScheduleSend({
+export function Step4ScheduleSend({ embedded,
   name,
   onNameChange,
   template,
@@ -93,7 +95,7 @@ export function Step4ScheduleSend({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">{t('scheduleSend.title')}</h2>
+        {!embedded && <h2 className="text-lg font-semibold text-foreground">{t('scheduleSend.title')}</h2>}
         <p className="mt-1 text-sm text-muted-foreground">
           {t('scheduleSend.subtitle')}
         </p>
@@ -188,6 +190,7 @@ export function Step4ScheduleSend({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+        {embedded ? <span /> : (
         <Button
           variant="outline"
           onClick={onBack}
@@ -197,6 +200,7 @@ export function Step4ScheduleSend({
           <ArrowLeft className="h-4 w-4" />
           {t('back')}
         </Button>
+        )}
 
         <div className="flex items-center gap-2">
           {onSaveDraft && (

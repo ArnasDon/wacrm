@@ -14,13 +14,15 @@ const categoryColors: Record<string, string> = {
 };
 
 interface Step1Props {
+  /** One-page composer: hide this step's own title and Back/Next footer. */
+  embedded?: boolean;
   selectedTemplate: MessageTemplate | null;
   onSelect: (template: MessageTemplate) => void;
   onNext: () => void;
   onBack: () => void;
 }
 
-export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
+export function Step1ChooseTemplate({ embedded, selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
   const t = useTranslations('Broadcasts.wizard');
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +72,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
+        {!embedded && <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>}
         <p className="mt-1 text-sm text-muted-foreground">
           {t('chooseTemplate.subtitle')}
         </p>
@@ -119,6 +121,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
         </div>
       )}
 
+      {!embedded && (
       <div className="flex items-center justify-between border-t border-border pt-4">
         <Button variant="outline" onClick={onBack} className="border-border text-muted-foreground">
           {t('back')}
@@ -132,6 +135,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
+      )}
     </div>
   );
 }

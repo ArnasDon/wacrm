@@ -1105,7 +1105,7 @@
       "deleteTitle": "¿Eliminar esta campaña?"
     },
     "new": {
-      "title": "Nueva difusión",
+      "title": "Nueva campaña",
       "subtitle": "Crea y envía un mensaje masivo a tus contactos.",
       "steps": {
         "template": "Plantilla",
@@ -1120,7 +1120,26 @@
       "toastDraftSaved": "Borrador guardado",
       "broadcastFailed": "Falló la difusión",
       "toastSendTakenOver": "Otro envío tomó el control de esta difusión, así que esta pestaña dejó de enviar. Abre la difusión para seguir su progreso.",
-      "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos."
+      "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos.",
+      "subtitleOnePage": "Elige una plantilla, a quién enviarla, completa los campos y envía. Todo en una página.",
+      "back": "Volver a campañas",
+      "checkTemplate": "Plantilla elegida",
+      "checkAudience": "Audiencia: {type}",
+      "checkName": "La campaña tiene nombre",
+      "readyTitle": "Lista para enviar",
+      "pickTemplateFirst": "Primero elige una plantilla arriba.",
+      "audienceType": {
+        "all": "todos los contactos",
+        "tags": "por etiquetas",
+        "custom_field": "por campo",
+        "csv": "CSV"
+      },
+      "sectionHint": {
+        "template": "Aprobada por Meta",
+        "audience": "Quién la recibe",
+        "personalize": "Completa las variables",
+        "send": "Nombre, programar, enviar"
+      }
     },
     "wizard": {
       "next": "Siguiente",

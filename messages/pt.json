@@ -1105,7 +1105,7 @@
       "deleteTitle": "Excluir esta campanha?"
     },
     "new": {
-      "title": "Novo disparo",
+      "title": "Nova campanha",
       "subtitle": "Crie e envie uma mensagem em massa para seus contatos.",
       "steps": {
         "template": "Modelo",
@@ -1120,7 +1120,26 @@
       "toastDraftSaved": "Rascunho salvo",
       "broadcastFailed": "Falha no disparo",
       "toastSendTakenOver": "Outro envio assumiu esta transmissão, então esta aba parou de enviar. Abra a transmissão para acompanhar o progresso.",
-      "toastSendInterrupted": "O envio parou porque a conexão com o servidor caiu. Abra a transmissão e use Retomar envio para enviar aos destinatários restantes. O botão aparece em até 5 minutos."
+      "toastSendInterrupted": "O envio parou porque a conexão com o servidor caiu. Abra a transmissão e use Retomar envio para enviar aos destinatários restantes. O botão aparece em até 5 minutos.",
+      "subtitleOnePage": "Escolha um modelo, quem recebe, preencha os campos e envie. Tudo em uma página.",
+      "back": "Voltar às campanhas",
+      "checkTemplate": "Modelo escolhido",
+      "checkAudience": "Público: {type}",
+      "checkName": "Campanha tem nome",
+      "readyTitle": "Pronta para enviar",
+      "pickTemplateFirst": "Escolha um modelo acima primeiro.",
+      "audienceType": {
+        "all": "todos os contatos",
+        "tags": "por tags",
+        "custom_field": "por campo",
+        "csv": "CSV"
+      },
+      "sectionHint": {
+        "template": "Aprovado pela Meta",
+        "audience": "Quem recebe",
+        "personalize": "Preencha as variáveis",
+        "send": "Nome, agendar, enviar"
+      }
     },
     "wizard": {
       "next": "Avançar",

@@ -551,7 +551,7 @@ function FlowCanvasInner() {
             maskColor="color-mix(in oklch, var(--background) 70%, transparent)"
             className="!border-border !bg-card !rounded-xl !border !shadow-[0_6px_20px_-8px_rgba(0,0,0,0.5)]"
           />
-          <Panel position="top-center" className="!top-4">
+          <Panel position="top-right" className="!top-4 !right-4 rounded-lg bg-card p-1 shadow-sm ring-1 ring-line">
             <CanvasAddNodeButton t={t} />
           </Panel>
         </ReactFlow>
@@ -702,14 +702,15 @@ function CanvasAddNodeButton({ t }: { t: ReturnType<typeof useTranslations> }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-medium shadow-[0_6px_20px_-8px_rgba(0,0,0,0.5)] transition-colors"
+        className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors"
         aria-label={t('addNode')}
       >
         <Plus className="h-4 w-4" />
         {t('addNode')}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        align="start"
+        align="end"
+        side="bottom"
         className="border-border bg-popover w-[268px] p-1.5"
       >
         {groupNodeTypesByCategory(ADD_NODE_TYPES).map((group, i) => (

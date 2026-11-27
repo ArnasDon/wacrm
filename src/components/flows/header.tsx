@@ -24,10 +24,10 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ArrowLeftIcon as ArrowLeft, RadioButtonIcon as CircleDot, ClockCounterClockwiseIcon as History, CircleNotchIcon as Loader2, PauseCircleIcon as PauseCircle, PlayCircleIcon as PlayCircle, FloppyDiskIcon as Save, TrashIcon as Trash2, FlowArrowIcon as Workflow } from "@phosphor-icons/react";
+import { ArrowLeftIcon as ArrowLeft, ClockCounterClockwiseIcon as History, CircleNotchIcon as Loader2, PauseCircleIcon as PauseCircle, PlayCircleIcon as PlayCircle, FloppyDiskIcon as Save, TrashIcon as Trash2, FlowArrowIcon as Workflow } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Chip } from "@/components/ef";
 import {
   useFlowEditor,
   type BuilderState,
@@ -165,34 +165,13 @@ export function EditorHeader() {
 }
 
 function StatusChip({ status }: { status: BuilderState["status"] }) {
-  // Status labels live with the flows list so the chip and the list
-  // badge can never drift apart.
+  // Labels live with the flows list so the chip and list badge never drift.
   const t = useTranslations("Flows.list");
-  const cfg = {
-    draft: {
-      // Neutral, not amber — amber is reserved for the adjacent
-      // "Edited" dirty signal, so the two don't read as the same alert.
-      cls: "border-border bg-muted text-muted-foreground",
-      label: t("statusDraft"),
-    },
-    active: {
-      cls: "border-status-good/30 bg-emerald-500/10 text-status-good",
-      label: t("statusActive"),
-    },
-    archived: {
-      cls: "border-border bg-muted/50 text-muted-foreground",
-      label: t("statusArchived"),
-    },
-  }[status];
+  const tone = status === "active" ? "good" : "neutral";
+  const label = status === "active" ? t("statusActive") : status === "archived" ? t("statusArchived") : t("statusDraft");
   return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium",
-        cfg.cls,
-      )}
-    >
-      <CircleDot className="h-3 w-3" />
-      {cfg.label}
-    </span>
+    <Chip tone={tone} dot>
+      {label}
+    </Chip>
   );
 }

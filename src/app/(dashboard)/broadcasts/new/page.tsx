@@ -136,7 +136,7 @@ export default function NewBroadcastPage() {
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
       <div>
-        <h1 className="font-heading text-xl font-medium tracking-tight text-foreground">{t('title')}</h1>
+        <h1 className="text-[28px] leading-tight font-normal tracking-tight text-foreground">{t('title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t('subtitle')}
         </p>

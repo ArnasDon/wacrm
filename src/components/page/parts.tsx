@@ -2,10 +2,9 @@
 
 import Link from 'next/link'
 import type { ComponentType, ReactNode } from 'react'
-import { CaretRightIcon } from '@phosphor-icons/react'
 
 import { Badge } from '@/components/ui/badge'
-import { Card, CardAction, CardHeader, CardTitle } from '@/components/ui/card'
+import { CardAction, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 
@@ -18,36 +17,39 @@ import { cn } from '@/lib/utils'
 export type PageIcon = ComponentType<{ className?: string }>
 export type TileTone = 'blue' | 'orange' | 'violet' | 'green' | 'outline' | 'critical' | 'serious' | 'warning' | 'good'
 
+// Fixora palette: tiles are outlined and quiet; only info/AI (blue) and
+// problems get colour. Old tone names map onto these so callers stay valid.
+const OUTLINE = 'bg-card text-foreground ring-1 ring-border'
 const TILE: Record<TileTone, string> = {
-  blue: 'bg-sky-500 text-white',
-  orange: 'bg-orange-400 text-white',
-  violet: 'bg-violet-500 text-white',
-  green: 'bg-emerald-500 text-white',
-  outline: 'bg-card text-foreground ring-1 ring-border',
-  critical: 'bg-status-critical/12 text-status-critical ring-1 ring-status-critical/20',
-  serious: 'bg-status-serious/12 text-status-serious ring-1 ring-status-serious/20',
-  warning: 'bg-status-warning/14 text-status-warning ring-1 ring-status-warning/25',
-  good: 'bg-status-good/12 text-status-good ring-1 ring-status-good/20',
+  blue: 'bg-sky-600 text-white',
+  orange: OUTLINE,
+  violet: OUTLINE,
+  green: OUTLINE,
+  outline: OUTLINE,
+  critical: 'bg-status-critical/10 text-status-critical ring-1 ring-status-critical/20',
+  serious: 'bg-status-serious/10 text-status-serious ring-1 ring-status-serious/20',
+  warning: 'bg-status-warning/12 text-status-warning ring-1 ring-status-warning/25',
+  good: OUTLINE,
 }
 
 /** Small rounded square holding an icon; the colour marks the kind of thing. */
 export function IconTile({ icon: I, tone = 'outline', className }: { icon: PageIcon; tone?: TileTone; className?: string }) {
   return (
-    <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md', TILE[tone], className)}>
-      <I className="size-4" />
+    <span className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg', TILE[tone], className)}>
+      <I className="size-[18px]" />
     </span>
   )
 }
 
-/** Mise-style header: icon, title, one line of context, actions on the right. */
+/** Fixora-style header: large title, one line of context, actions on the right. */
 export function PageHeader({
-  icon,
   title,
   meta,
   description,
   actions,
   className,
 }: {
+  /** Kept for callers; the Fixora header shows no icon. */
   icon?: PageIcon
   title: ReactNode
   meta?: ReactNode
@@ -58,12 +60,11 @@ export function PageHeader({
   return (
     <div className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-3', className)}>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {icon && <IconTile icon={icon} />}
-          <h1 className="font-heading text-xl font-medium tracking-tight text-foreground">{title}</h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-[28px] leading-tight font-normal tracking-tight text-foreground">{title}</h1>
           {meta && <span className="text-sm text-muted-foreground">{meta}</span>}
         </div>
-        {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}
+        {description && <p className="mt-1 text-[15px] text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -80,41 +81,35 @@ export type Stat = {
   href?: string
 }
 
-/** One card split into 2 (mobile) or N (desktop) number cells. */
+/** Fixora KPI row: label, big number with a small pill, sitting on the canvas. */
 export function StatStrip({ items, className }: { items: Stat[]; className?: string }) {
-  const cols = items.length >= 4 ? 'xl:grid-cols-4' : items.length === 3 ? 'xl:grid-cols-3' : 'xl:grid-cols-2'
+  const cols = items.length >= 4 ? 'lg:grid-cols-4' : items.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
   return (
-    <Card className={cn('grid grid-cols-2 gap-px bg-border py-0 [&>*:last-child:nth-child(odd)]:col-span-2 xl:[&>*:last-child:nth-child(odd)]:col-span-1', cols, className)}>
+    <div className={cn('grid grid-cols-2 gap-x-6 gap-y-5', cols, className)}>
       {items.map((c) => {
         const body = (
           <>
-            <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
-              <IconTile icon={c.icon} tone={c.tone ?? 'outline'} />
-              <span className="truncate text-sm font-medium text-foreground">{c.label}</span>
-              {c.href && <CaretRightIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground" />}
-            </div>
-            <div className="px-4 pt-3 pb-4">
-              <div className="font-heading text-2xl font-medium tracking-tight text-foreground tabular-nums sm:text-3xl">{c.value}</div>
-              {(c.footer || c.aside) && (
-                <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                  <span className="flex min-w-0 items-center gap-1.5">{c.footer}</span>
-                  {c.aside && <span className="hidden truncate sm:inline">{c.aside}</span>}
-                </div>
+            <p className="text-[15px] text-muted-foreground">{c.label}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-4xl leading-none font-normal tracking-tight text-foreground tabular-nums">{c.value}</span>
+              {c.aside && (
+                <span className="rounded-full bg-card px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-border">{c.aside}</span>
               )}
             </div>
+            {c.footer && <div className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground">{c.footer}</div>}
           </>
         )
         return c.href ? (
-          <Link key={c.label} href={c.href} className="min-w-0 bg-card transition-colors hover:bg-muted/40">
+          <Link key={c.label} href={c.href} className="min-w-0 rounded-lg transition-opacity hover:opacity-80">
             {body}
           </Link>
         ) : (
-          <div key={c.label} className="min-w-0 bg-card">
+          <div key={c.label} className="min-w-0">
             {body}
           </div>
         )
       })}
-    </Card>
+    </div>
   )
 }
 
@@ -137,8 +132,8 @@ export function PanelHeader({
   className?: string
 }) {
   return (
-    <CardHeader className={cn('border-b border-border py-3', className)}>
-      <CardTitle className="flex min-w-0 items-center gap-2.5 text-sm">
+    <CardHeader className={cn('border-b border-border py-3.5', className)}>
+      <CardTitle className="flex min-w-0 items-center gap-3 text-base font-medium">
         {icon && <IconTile icon={icon} tone={tone} />}
         <span className="truncate">{title}</span>
         {count !== undefined && <Badge variant={countTone}>{count}</Badge>}
@@ -164,9 +159,9 @@ export function ViewTabs<T extends string>({
 }) {
   return (
     <Tabs value={value} onValueChange={(v) => onChange(v as T)} className={cn('max-w-full overflow-x-auto', className)}>
-      <TabsList>
+      <TabsList className="h-10 rounded-full p-1">
         {items.map((it) => (
-          <TabsTrigger key={it.value} value={it.value} className="gap-1.5 px-3">
+          <TabsTrigger key={it.value} value={it.value} className="gap-1.5 rounded-full px-3.5 text-sm">
             {it.icon && <it.icon className="size-3.5" />}
             {it.label}
             {it.count !== undefined && <span className="text-muted-foreground tabular-nums">{it.count}</span>}

@@ -1136,7 +1136,20 @@
       "aboutCreated": "Criada",
       "aboutScheduled": "Agendada para",
       "messageTitle": "Mensagem",
-      "deleteTitle": "Excluir esta campanha?"
+      "deleteTitle": "Excluir esta campanha?",
+      "fixTitle": "Algo não está certo?",
+      "fixHint": "Correções rápidas",
+      "factRemaining": "Restantes",
+      "factSent": "Enviada",
+      "stepsTitle": "Etapas de entrega",
+      "step_done": "Concluído",
+      "step_active": "Em andamento",
+      "step_next": "Próximo",
+      "rateTitle": "Taxa de leitura",
+      "rateDelivered": "Entregues",
+      "rateRead": "Lidas",
+      "failedAlert": "{count, plural, =1 {1 mensagem falhou} other {# mensagens falharam}}",
+      "failedAlertHint": "Veja a coluna de erro, corrija a causa e tente de novo."
     },
     "new": {
       "title": "Nova campanha",

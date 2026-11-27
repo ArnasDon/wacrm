@@ -12,7 +12,8 @@ import { IconTile, PanelHeader, ViewTabs } from '@/components/page/parts';
 import { SelectCells, SelectHead, TABLE_CARD, useRowSelection } from '@/components/page/table-bits';
 import { TemplatePhonePreview } from '@/components/broadcasts/template-phone-preview';
 import { fallbackTint } from '@/lib/avatar-tint';
-import { DotsThreeIcon, MagnifyingGlassIcon, WarningIcon, InfoIcon, ChatCircleTextIcon } from '@phosphor-icons/react';
+import { DotsThreeIcon, MagnifyingGlassIcon, WarningIcon, InfoIcon, ChatCircleTextIcon, PaperPlaneTiltIcon, ListChecksIcon, CheckIcon, ChartBarIcon } from '@phosphor-icons/react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -37,7 +38,6 @@ import {
 import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { useTranslations } from 'next-intl';
 import { Card } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
 import { percentOf } from '@/lib/broadcast-summary';
 
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -353,7 +353,7 @@ export default function BroadcastDetailPage() {
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-5">
-          <DeliveryHero broadcast={broadcast} />
+          <DeliveryHero broadcast={broadcast} pending={pendingCount} />
           <StepCards broadcast={broadcast} />
 
           {/* Recipients */}
@@ -435,10 +435,33 @@ export default function BroadcastDetailPage() {
               {t('recipientsHeader', { filtered: shown.length, total: recipients.length })}
             </div>
           </div>
+          {/* Something not right? (Mise) */}
+          <Card className="gap-0 py-0">
+            <PanelHeader icon={WarningIcon} title={t('fixTitle')} action={<span className="text-xs text-muted-foreground">{t('fixHint')}</span>} />
+            <CardContent className="flex flex-wrap gap-2 p-4">
+              <Button variant="outline" disabled={retryableCount === 0 || resumingScope !== null} onClick={() => handleResume('failed')}>
+                <RotateCcw />
+                {t('retryFailed', { count: retryableCount })}
+              </Button>
+              <Button variant="outline" disabled={pendingCount === 0 || resumingScope !== null || deliveryInFlight} onClick={() => handleResume('pending')}>
+                <PlayCircle />
+                {t('resumePending', { count: pendingCount })}
+              </Button>
+              <Button variant="outline" onClick={handleExport} disabled={recipients.length === 0}>
+                <Download />
+                {t('exportCsv')}
+              </Button>
+              <Button variant="outline" className="text-destructive" disabled={broadcast.status === 'sending'} onClick={() => setConfirmDelete(true)}>
+                <Trash2 />
+                {t('delete')}
+              </Button>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Side: facts + the message itself */}
         <div className="space-y-5 xl:sticky xl:top-0">
+          <RateCard broadcast={broadcast} />
           <Card className="gap-0 py-0">
             <PanelHeader icon={InfoIcon} title={t('aboutTitle')} />
             <CardContent className="p-4">
@@ -491,83 +514,135 @@ export default function BroadcastDetailPage() {
   );
 }
 
-/** Mise-style hero: one segmented bar for where every recipient is right now. */
-function DeliveryHero({ broadcast: b }: { broadcast: Broadcast }) {
+/** Mise hero: big number, block progress bar, a row of facts. */
+function DeliveryHero({ broadcast: b, pending }: { broadcast: Broadcast; pending: number }) {
   const t = useTranslations('Broadcasts.detail');
-  const tStatus = useTranslations('Broadcasts.status');
   const total = Math.max(b.total_recipients, 1);
-  const read = b.read_count;
-  const deliveredOnly = Math.max(0, b.delivered_count - b.read_count);
-  const sentOnly = Math.max(0, b.sent_count - b.delivered_count - b.failed_count);
-  const failed = b.failed_count;
-  const pending = Math.max(0, b.total_recipients - b.sent_count);
-  const parts = [
-    { key: 'read', label: tStatus('read'), value: read, className: 'bg-emerald-500' },
-    { key: 'delivered', label: tStatus('delivered'), value: deliveredOnly, className: 'bg-sky-500' },
-    { key: 'sent', label: tStatus('sent'), value: sentOnly, className: 'bg-sky-200 dark:bg-sky-800' },
-    { key: 'failed', label: tStatus('failed'), value: failed, className: 'bg-status-critical' },
-    { key: 'pending', label: tStatus('pending'), value: pending, className: 'bg-muted' },
-  ];
+  const BLOCKS = 40;
+  const done = Math.round((b.delivered_count / total) * BLOCKS);
+  const failed = Math.round((b.failed_count / total) * BLOCKS);
   return (
-    <Card className="gap-4 p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs text-muted-foreground">{t('heroLabel')}</p>
-          <p className="font-heading text-4xl font-medium tracking-tight tabular-nums">
-            {b.delivered_count.toLocaleString()}
-            <span className="ml-2 text-xl text-muted-foreground">{t('heroOf', { total: b.total_recipients.toLocaleString() })}</span>
+    <Card className="gap-0 p-5">
+      <div className="flex flex-col gap-5 sm:flex-row">
+        <span className="flex size-28 shrink-0 items-center justify-center rounded-xl bg-muted ring-1 ring-border">
+          <PaperPlaneTiltIcon className="size-10 text-muted-foreground" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted-foreground">{t('heroLabel')}</p>
+          <p className="mt-1 flex items-baseline gap-2">
+            <span className="text-5xl leading-none font-normal tracking-tight tabular-nums">{b.delivered_count.toLocaleString()}</span>
+            <span className="text-xl text-muted-foreground">{t('heroOf', { total: b.total_recipients.toLocaleString() })}</span>
           </p>
+          <div className="mt-4 flex gap-[3px]" role="img" aria-label={t('heroLabel')}>
+            {Array.from({ length: BLOCKS }).map((_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  'h-3 flex-1 rounded-[3px]',
+                  i < done ? 'bg-foreground' : i < done + failed ? 'bg-status-critical' : 'bg-muted ring-1 ring-border ring-inset',
+                )}
+              />
+            ))}
+          </div>
+          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
+            <div><dt className="text-muted-foreground">{t('factRemaining')}</dt><dd className="font-medium tabular-nums">{pending.toLocaleString()}</dd></div>
+            <div><dt className="text-muted-foreground">{t('factSent')}</dt><dd className="font-medium">{new Date(b.scheduled_at ?? b.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</dd></div>
+            <div><dt className="text-muted-foreground">{t('aboutTemplate')}</dt><dd className="truncate font-medium">{b.template_name}</dd></div>
+            <div><dt className="text-muted-foreground">{t('aboutLanguage')}</dt><dd className="font-medium">{b.template_language}</dd></div>
+          </dl>
         </div>
-        <p className="text-sm text-muted-foreground">{t('heroRead', { percent: percentOf(b.read_count, b.delivered_count) })}</p>
-      </div>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label={t('heroLabel')}>
-        {parts.map((p) =>
-          p.value > 0 ? (
-            <div key={p.key} className={p.className} style={{ width: `${(p.value / total) * 100}%` }} title={`${p.label}: ${p.value}`} />
-          ) : null,
-        )}
-      </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs">
-        {parts.map((p) => (
-          <span key={p.key} className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className={`size-2 rounded-full ${p.className}`} />
-            {p.label}
-            <span className="font-medium text-foreground tabular-nums">{p.value.toLocaleString()}</span>
-          </span>
-        ))}
       </div>
     </Card>
   );
 }
 
-/** Step cards: each stage as a share of the stage before it, so drop-offs stand out. */
+/** Mise "Instructions": each delivery stage as a step tile with Done / In progress / Next. */
 function StepCards({ broadcast: b }: { broadcast: Broadcast }) {
   const t = useTranslations('Broadcasts.detail');
   const tStatus = useTranslations('Broadcasts.status');
   const steps = [
-    { n: 1, label: tStatus('sent'), value: b.sent_count, base: b.total_recipients, baseLabel: t('ofRecipients') },
-    { n: 2, label: tStatus('delivered'), value: b.delivered_count, base: b.sent_count, baseLabel: t('ofSent') },
-    { n: 3, label: tStatus('read'), value: b.read_count, base: b.delivered_count, baseLabel: t('ofDelivered') },
-    { n: 4, label: tStatus('replied'), value: b.replied_count, base: b.read_count, baseLabel: t('ofRead') },
+    { label: tStatus('sent'), value: b.sent_count, base: b.total_recipients, baseLabel: t('ofRecipients') },
+    { label: tStatus('delivered'), value: b.delivered_count, base: b.sent_count, baseLabel: t('ofSent') },
+    { label: tStatus('read'), value: b.read_count, base: b.delivered_count, baseLabel: t('ofDelivered') },
+    { label: tStatus('replied'), value: b.replied_count, base: b.read_count, baseLabel: t('ofRead') },
   ];
+  const current = steps.findIndex((s) => s.base === 0 || s.value < s.base);
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {steps.map((s) => {
-        const pct = percentOf(s.value, s.base);
-        const done = s.base > 0 && s.value >= s.base;
-        return (
-          <Card key={s.n} size="sm" className="gap-2 px-4">
-            <div className="flex items-center gap-2">
-              <span className="flex size-5 items-center justify-center rounded-sm bg-muted text-[11px] font-medium tabular-nums">{s.n}</span>
-              <span className="text-sm font-medium">{s.label}</span>
-              {done && <span className="ml-auto rounded-sm bg-status-good/12 px-1.5 py-0.5 text-[11px] font-medium text-status-good">{t('stepDone')}</span>}
+    <Card className="gap-0 py-0">
+      <PanelHeader icon={ListChecksIcon} title={t('stepsTitle')} />
+      <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
+        {steps.map((s, i) => {
+          const state = current === -1 || i < current ? 'done' : i === current ? 'active' : 'next';
+          return (
+            <div
+              key={s.label}
+              className={cn(
+                'rounded-xl p-3.5',
+                state === 'active' ? 'bg-card ring-2 ring-foreground' : 'bg-muted/60 ring-1 ring-border',
+              )}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    'flex size-6 items-center justify-center rounded-md text-xs font-medium',
+                    state === 'done' ? 'bg-status-good text-white' : 'bg-card ring-1 ring-border',
+                  )}
+                >
+                  {state === 'done' ? <CheckIcon className="size-3.5" /> : i + 1}
+                </span>
+                <span className="text-[15px] font-medium">{s.label}</span>
+                <span
+                  className={cn(
+                    'ml-auto rounded-md px-1.5 py-0.5 text-xs',
+                    state === 'done' ? 'bg-status-good/12 text-status-good' : state === 'active' ? 'bg-status-warning/12 text-status-warning' : 'text-muted-foreground ring-1 ring-border',
+                  )}
+                >
+                  {t(`step_${state}`)}
+                </span>
+              </div>
+              <p className="mt-3 text-2xl tabular-nums">{s.value.toLocaleString()}</p>
+              <p className="text-sm text-muted-foreground">{t('stepShare', { percent: percentOf(s.value, s.base), base: s.baseLabel })}</p>
             </div>
-            <p className="font-heading text-2xl font-medium tabular-nums">{s.value.toLocaleString()}</p>
-            <Progress value={pct} aria-label={s.label} />
-            <p className="text-xs text-muted-foreground">{t('stepShare', { percent: pct, base: s.baseLabel })}</p>
-          </Card>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+/** Mise "Yield": delivered vs read as two tiles, red note when sends fail. */
+function RateCard({ broadcast: b }: { broadcast: Broadcast }) {
+  const t = useTranslations('Broadcasts.detail');
+  const delivered = percentOf(b.delivered_count, b.total_recipients);
+  const read = percentOf(b.read_count, b.delivered_count);
+  return (
+    <Card className="gap-0 py-0">
+      <PanelHeader icon={ChartBarIcon} title={t('rateTitle')} />
+      <CardContent className="space-y-3 p-4">
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { k: t('rateDelivered'), v: delivered, bad: false },
+            { k: t('rateRead'), v: read, bad: b.delivered_count > 0 && read < 50 },
+          ].map((x) => (
+            <div key={x.k} className="rounded-xl bg-muted/60 p-3 ring-1 ring-border">
+              <p className="text-xs text-muted-foreground">{x.k}</p>
+              <p className={cn('mt-1 text-3xl tabular-nums', x.bad && 'text-status-critical')}>{x.v}%</p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card">
+                <div className={cn('h-full rounded-full', x.bad ? 'bg-status-critical' : 'bg-foreground')} style={{ width: `${x.v}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+        {b.failed_count > 0 && (
+          <div className="rounded-xl border border-status-critical/30 bg-status-critical/8 p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-medium text-status-critical">
+              <WarningIcon className="size-4" />
+              {t('failedAlert', { count: b.failed_count })}
+            </p>
+            <p className="mt-1 text-muted-foreground">{t('failedAlertHint')}</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

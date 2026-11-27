@@ -1136,7 +1136,20 @@
       "aboutCreated": "생성일",
       "aboutScheduled": "예약 시간",
       "messageTitle": "메시지",
-      "deleteTitle": "이 캠페인을 삭제할까요?"
+      "deleteTitle": "이 캠페인을 삭제할까요?",
+      "fixTitle": "문제가 있나요?",
+      "fixHint": "빠른 해결",
+      "factRemaining": "남음",
+      "factSent": "발송",
+      "stepsTitle": "전달 단계",
+      "step_done": "완료",
+      "step_active": "진행 중",
+      "step_next": "다음",
+      "rateTitle": "읽음률",
+      "rateDelivered": "전달",
+      "rateRead": "읽음",
+      "failedAlert": "메시지 {count}건 실패",
+      "failedAlertHint": "아래 오류 열을 확인하고 원인을 고친 뒤 다시 시도하세요."
     },
     "new": {
       "title": "새 캠페인",

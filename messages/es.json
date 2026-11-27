@@ -1136,7 +1136,20 @@
       "aboutCreated": "Creada",
       "aboutScheduled": "Programada para",
       "messageTitle": "Mensaje",
-      "deleteTitle": "¿Eliminar esta campaña?"
+      "deleteTitle": "¿Eliminar esta campaña?",
+      "fixTitle": "¿Algo no va bien?",
+      "fixHint": "Arreglos rápidos",
+      "factRemaining": "Pendientes",
+      "factSent": "Enviada",
+      "stepsTitle": "Pasos de entrega",
+      "step_done": "Listo",
+      "step_active": "En curso",
+      "step_next": "Siguiente",
+      "rateTitle": "Tasa de lectura",
+      "rateDelivered": "Entregados",
+      "rateRead": "Leídos",
+      "failedAlert": "{count, plural, =1 {1 mensaje falló} other {# mensajes fallaron}}",
+      "failedAlertHint": "Revisa la columna de error, corrige la causa y reintenta."
     },
     "new": {
       "title": "Nueva campaña",

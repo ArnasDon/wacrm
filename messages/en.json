@@ -1136,7 +1136,20 @@
       "aboutCreated": "Created",
       "aboutScheduled": "Scheduled for",
       "messageTitle": "Message",
-      "deleteTitle": "Delete this campaign?"
+      "deleteTitle": "Delete this campaign?",
+      "fixTitle": "Something not right?",
+      "fixHint": "Quick fixes for this campaign",
+      "factRemaining": "Remaining",
+      "factSent": "Sent",
+      "stepsTitle": "Delivery steps",
+      "step_done": "Done",
+      "step_active": "In progress",
+      "step_next": "Next",
+      "rateTitle": "Read rate",
+      "rateDelivered": "Delivered",
+      "rateRead": "Read",
+      "failedAlert": "{count, plural, =1 {1 message failed} other {# messages failed}}",
+      "failedAlertHint": "Check the error column below, fix the cause, then retry failed."
     },
     "new": {
       "title": "New campaign",

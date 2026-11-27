@@ -152,7 +152,7 @@ function groupMessagesByDate(messages: Message[]) {
  * if we ever switch the asset, both spots update together.
  */
 const DOODLE_BG_CLASSES =
-  "bg-muted/40";
+  "bg-[#efeae2] dark:bg-muted/40";
 
 export function MessageThread({
   conversation,
@@ -1009,7 +1009,7 @@ export function MessageThread({
     // clipped and the hover toolbar overlaps the Tags panel. Letting the
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
-    <div className={cn("flex min-w-0 flex-1 flex-col", DOODLE_BG_CLASSES)}>
+    <div className={cn("flex min-w-0 flex-1 flex-col overflow-hidden lg:rounded-xl lg:ring-1 lg:ring-foreground/10", DOODLE_BG_CLASSES)}>
       {/* Header: who, reply window, then the actions an agent uses every
           time (assign, close). Everything else lives in the ⋯ menu. */}
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3 sm:px-4">

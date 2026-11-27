@@ -616,7 +616,8 @@ function InboxPageInner() {
         </div>
       )}
 
-      <div className="flex flex-1 overflow-hidden">
+      {/* Columns as separate cards on the canvas (refs: Mise / inbox ref). */}
+      <div className="flex flex-1 gap-3 overflow-hidden lg:p-3">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
             thread can occupy the full width. Always visible on lg+. */}

@@ -163,7 +163,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="flex h-full w-72 flex-col border-l border-border bg-card">
+    <div className="flex h-full w-72 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
       <ScrollArea className="flex-1">
         <div className="p-4">
           {/* Identity */}

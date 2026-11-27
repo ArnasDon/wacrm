@@ -246,7 +246,7 @@ export function ConversationList({
   return (
     <div className="flex h-full w-full lg:w-auto">
       {/* Folders panel */}
-      <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r border-border bg-sidebar px-2 py-3 lg:flex">
+      <aside className="hidden w-52 shrink-0 flex-col overflow-y-auto px-2 py-3 lg:flex">
         <p className="px-2 pb-2 text-sm font-semibold text-foreground">{t("inbox")}</p>
         {FOLDERS.map((f) => (
           <FolderButton key={f.value} active={filter === f.value} icon={f.icon} label={t(f.key)} count={counts[f.value]} onClick={() => setFilter(f.value)} />
@@ -279,7 +279,7 @@ export function ConversationList({
       </aside>
 
       {/* List */}
-      <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
+      <div className="flex h-full w-full flex-col overflow-hidden bg-card lg:w-80 lg:rounded-xl lg:ring-1 lg:ring-foreground/10">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
           {/* Below lg the folders panel is hidden; the title becomes the folder switcher. */}
           <DropdownMenu>
@@ -435,7 +435,7 @@ function FolderButton({
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors",
-        active ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+        active ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
       )}
     >
       <Icon className="size-4 shrink-0" />

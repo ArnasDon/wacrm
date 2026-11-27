@@ -6,7 +6,7 @@ import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate } from '@/types';
+import type { Contact, Tag, ContactNote, CustomField, Deal, MessageTemplate } from '@/types';
 import {
   TemplatePicker,
   type TemplateSendValues,
@@ -18,17 +18,13 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui/sheet';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CopyIcon as Copy, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, FloppyDiskIcon as Save, XIcon as X, CurrencyDollarIcon as DollarSign, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon, ChatCircleIcon, NotePencilIcon, CalendarBlankIcon } from "@phosphor-icons/react";
-import Link from 'next/link';
+import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, XIcon as X, LayoutIcon as LayoutTemplate, CaretUpIcon, CaretDownIcon, ChatCircleIcon, CalendarBlankIcon, UserIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
+import { Chip } from '@/components/ef';
 import { formatDistanceToNowStrict } from 'date-fns';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import Link from 'next/link';
 import { fallbackTint } from '@/lib/avatar-tint';
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
@@ -97,7 +93,6 @@ export function ContactDetailView({
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [loading, setLoading] = useState(false);
-  const [copiedPhone, setCopiedPhone] = useState(false);
 
   // Send template — lets the business initiate (or re-open) a conversation
   // with this contact by sending an approved template. The send route
@@ -131,9 +126,9 @@ export function ContactDetailView({
 
   // Deals tab
   const [deals, setDeals] = useState<Deal[]>([]);
-  const [tab, setTab] = useState<string>('overview');
   // Conversation summary for the overview: latest chat, messages in 30 days.
   const [activity, setActivity] = useState<{ conversationId: string | null; lastAt: string | null; messages30: number } | null>(null);
+  const [recent, setRecent] = useState<{ id: string; content_text: string | null; sender_type: string; created_at: string }[]>([]);
   const [loadingDeals, setLoadingDeals] = useState(false);
 
   const fetchContact = useCallback(async () => {
@@ -243,11 +238,21 @@ export function ContactDetailView({
       messages30 = count ?? 0;
     }
     setActivity({ conversationId: ids[0] ?? null, lastAt: convs?.[0]?.last_message_at ?? null, messages30 });
+    if (ids[0]) {
+      const { data: last } = await supabase
+        .from('messages')
+        .select('id, content_text, sender_type, created_at')
+        .eq('conversation_id', ids[0])
+        .order('created_at', { ascending: false })
+        .limit(3);
+      setRecent((last ?? []).reverse());
+    } else {
+      setRecent([]);
+    }
   }, [contactId, supabase]);
 
   useEffect(() => {
     if (open && contactId) {
-      setTab('overview');
       fetchActivity();
       fetchContact();
       fetchTags();
@@ -257,12 +262,6 @@ export function ContactDetailView({
     }
   }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals, fetchActivity]);
 
-  async function copyPhone() {
-    if (!contact) return;
-    await navigator.clipboard.writeText(contactHandle(contact));
-    setCopiedPhone(true);
-    setTimeout(() => setCopiedPhone(false), 2000);
-  }
 
   async function saveDetails() {
     if (!contactId || !editPhone.trim()) {
@@ -475,9 +474,9 @@ export function ContactDetailView({
             <Loader2 className="size-6 animate-spin text-primary" />
           </div>
         ) : (
-          <div className="flex flex-col h-full">
-            {/* Record header (Locally record page): nav, identity, actions. */}
-            <SheetHeader className="gap-0 border-b border-border p-0">
+          <div className="flex h-full min-h-0 flex-col">
+            {/* One sheet, no tabs: header with actions, profile (edit in place), activity. */}
+            <SheetHeader className="shrink-0 gap-0 border-b border-line p-0">
               <div className="flex items-center gap-1 px-4 pt-3 pr-14">
                 {(onPrev || onNext) && (
                   <>
@@ -489,385 +488,190 @@ export function ContactDetailView({
                     </Button>
                   </>
                 )}
-                <span className="ml-2 truncate text-sm text-muted-foreground">
-                  {t('crumbContacts')} <span className="mx-1">/</span>
-                  <span className="text-foreground">{contact.name || t('unnamed')}</span>
-                </span>
+                <span className="ml-2 truncate text-sm text-muted-foreground">{t('crumbContacts')}</span>
               </div>
-              <div className="px-5 pt-5 pb-4">
-                <span className={`flex size-16 items-center justify-center rounded-full text-xl font-semibold ${fallbackTint(contact.name || contact.phone)}`}>
+              <div className="flex items-start gap-4 px-5 pt-4 pb-4">
+                <span className={`flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold ${fallbackTint(contact.name || contact.phone)}`}>
                   {getInitials(contact.name)}
                 </span>
-                <SheetTitle className="mt-3 text-2xl font-normal tracking-tight text-foreground">
-                  {contact.name || t('unnamed')}
-                </SheetTitle>
-                <SheetDescription className="mt-0.5 text-[15px] text-muted-foreground">
-                  {[contact.company, contactHandle(contact)].filter(Boolean).join(' · ')}
-                </SheetDescription>
-                {(contactTagIds.length > 0 || activity) && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {activity && activity.lastAt && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-status-good/10 px-2.5 py-0.5 text-sm text-status-good">
-                        <span className="size-1.5 rounded-full bg-current" />
-                        {t('chipActive')}
-                      </span>
-                    )}
+                <div className="min-w-0 flex-1">
+                  <SheetTitle className="truncate text-2xl font-normal tracking-tight">{contact.name || t('unnamed')}</SheetTitle>
+                  <SheetDescription className="mt-0.5 truncate text-[15px] text-muted-foreground">
+                    {[contact.company, contactHandle(contact)].filter(Boolean).join(' · ')}
+                  </SheetDescription>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {activity?.lastAt && <Chip tone="good" dot>{t('chipActive')}</Chip>}
                     {contactTagIds.map((id) => {
                       const tag = allTags.find((x) => x.id === id);
                       return tag ? (
-                        <span key={id} className="rounded-full border border-border px-2.5 py-0.5 text-sm text-foreground">
-                          {tag.name}
-                        </span>
+                        <button key={id} type="button" onClick={() => toggleTag(id)} disabled={savingTags} title={t('removeTag')} className="group">
+                          <Chip>
+                            <span className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
+                            {tag.name}
+                            <X className="size-3 opacity-40 group-hover:opacity-100" />
+                          </Chip>
+                        </button>
                       ) : null;
                     })}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground ring-1 ring-dashed ring-line hover:text-foreground">
+                        <Plus className="size-3" />
+                        {t('addTag')}
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-52">
+                        {allTags.map((tag) => (
+                          <DropdownMenuItem key={tag.id} onClick={() => toggleTag(tag.id)}>
+                            <span className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
+                            <span className="flex-1">{tag.name}</span>
+                            {contactTagIds.includes(tag.id) && <Check className="size-3.5" />}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
-                )}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button variant="outline" onClick={() => setTemplatePickerOpen(true)} disabled={sendingTemplate}>
-                    {sendingTemplate ? <Loader2 className="size-4 animate-spin" /> : <LayoutTemplate className="size-4" />}
-                    {t('sendTemplateBtn')}
-                  </Button>
-                  {activity?.conversationId && (
-                    <Button variant="outline" render={<Link href={`/inbox?c=${activity.conversationId}`} />} nativeButton={false}>
-                      <ChatCircleIcon className="size-4" />
-                      {t('openChat')}
-                    </Button>
-                  )}
-                  <Button variant="outline" onClick={() => setTab('notes')}>
-                    <NotePencilIcon className="size-4" />
-                    {t('addNoteBtn')}
-                  </Button>
                 </div>
+              </div>
+              {/* Quick numbers: full-width strip under the identity */}
+              <dl className="grid grid-cols-3 divide-x divide-line border-y border-line">
+                {[
+                  { k: t('qMessages'), v: String(activity?.messages30 ?? 0) },
+                  { k: t('qDeals'), v: formatCurrency(deals.filter((d) => d.status !== 'lost').reduce((n, d) => n + Number(d.value || 0), 0), defaultCurrency) },
+                  { k: t('qLast'), v: activity?.lastAt ? formatDistanceToNowStrict(new Date(activity.lastAt), { addSuffix: true }) : '—' },
+                ].map((x) => (
+                  <div key={x.k} className="min-w-0 px-5 py-3">
+                    <dt className="text-xs text-muted-foreground">{x.k}</dt>
+                    <dd className="mt-0.5 truncate text-lg tabular-nums">{x.v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex flex-wrap gap-2 px-5 py-3">
+                {activity?.conversationId ? (
+                  <Button render={<Link href={`/inbox?c=${activity.conversationId}`} />} nativeButton={false}>
+                    <ChatCircleIcon className="size-4" />
+                    {t('openChat')}
+                  </Button>
+                ) : null}
+                <Button variant="outline" onClick={() => setTemplatePickerOpen(true)} disabled={sendingTemplate}>
+                  {sendingTemplate ? <Loader2 className="size-4 animate-spin" /> : <LayoutTemplate className="size-4" />}
+                  {t('sendTemplateBtn')}
+                </Button>
               </div>
             </SheetHeader>
 
-            {/* Tabs: underline style */}
-            <Tabs value={tab} onValueChange={(v) => setTab(v as string)} className="flex min-h-0 flex-1 flex-col">
-              <TabsList variant="line" className="w-full justify-start gap-4 border-b border-border px-5">
-                {([
-                  ['overview', t('tabs.overview'), undefined],
-                  ['details', t('tabs.details'), undefined],
-                  ['notes', t('tabs.notes'), notes.length],
-                  ['deals', t('tabs.deals'), deals.length],
-                  ['tags', t('tabs.tags'), undefined],
-                  ['custom', t('tabs.custom'), undefined],
-                ] as const).map(([v, label, n]) => (
-                  <TabsTrigger key={v} value={v} className="flex-none px-0 text-sm">
-                    {label}
-                    {!!n && <span className="text-muted-foreground tabular-nums">{n}</span>}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-
-              {/* Overview: activity summary, about, linked records */}
-              <TabsContent value="overview" className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-                <div className="rounded-xl bg-muted/50 p-4 ring-1 ring-border">
-                  <p className="text-[15px] text-foreground">
-                    {activity?.lastAt
-                      ? t('activityLine', { ago: formatDistanceToNowStrict(new Date(activity.lastAt), { addSuffix: true }), count: activity.messages30 })
-                      : t('activityNone')}
+            <div className="min-h-0 flex-1 overflow-y-auto @container">
+              <div className="grid gap-px bg-line @[44rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+                {/* Profile: click a value to edit; saves when you leave the field */}
+                <section className="space-y-1 bg-background p-5">
+                  <p className="mb-2 text-sm font-medium">{t('profileTitle')}</p>
+                  <InlineRow icon={UserIcon} label={t('name')} value={editName} onChange={setEditName} onCommit={saveDetails} placeholder={t('unnamed')} />
+                  <InlineRow icon={Phone} label={t('phone')} value={editPhone} onChange={setEditPhone} onCommit={saveDetails} />
+                  <InlineRow icon={Mail} label={t('email')} value={editEmail} onChange={setEditEmail} onCommit={saveDetails} placeholder="—" />
+                  <InlineRow icon={Building2} label={t('company')} value={editCompany} onChange={setEditCompany} onCommit={saveDetails} placeholder="—" />
+                  {customFields.map((field) => (
+                    <InlineRow
+                      key={field.id}
+                      icon={SlidersHorizontalIcon}
+                      label={field.field_name}
+                      value={customValues[field.id] ?? ''}
+                      onChange={(v) => setCustomValues((prev) => ({ ...prev, [field.id]: v }))}
+                      onCommit={saveCustomFields}
+                      placeholder="—"
+                    />
+                  ))}
+                  <p className="flex items-center gap-2 px-2 pt-2 text-xs text-muted-foreground">
+                    <CalendarBlankIcon className="size-3.5" />
+                    {t('knownSince')} {new Date(contact.created_at).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })}
                   </p>
-                  <div className="mt-3 space-y-2 border-t border-border pt-3 text-sm">
-                    <p className="flex items-center gap-2 text-muted-foreground"><ChatCircleIcon className="size-4" />{t('statMessages', { count: activity?.messages30 ?? 0 })}</p>
-                    <p className="flex items-center gap-2 text-muted-foreground"><NotePencilIcon className="size-4" />{t('statNotes', { count: notes.length })}</p>
-                    <p className="flex items-center gap-2 text-muted-foreground"><DollarSign className="size-4" />{t('statDeals', { count: deals.length })}</p>
-                  </div>
-                </div>
+                </section>
 
-                <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-3.5 text-[15px]">
-                  <dt className="flex items-center gap-2 text-muted-foreground"><Phone className="size-4" />{t('phone')}</dt>
-                  <dd className="truncate">
-                    <button type="button" onClick={copyPhone} className="inline-flex items-center gap-1.5 hover:underline">
-                      {contactHandle(contact)}
-                      {copiedPhone ? <Check className="size-3.5 text-status-good" /> : <Copy className="size-3.5 text-muted-foreground" />}
-                    </button>
-                  </dd>
-                  <dt className="flex items-center gap-2 text-muted-foreground"><Mail className="size-4" />{t('email')}</dt>
-                  <dd className="truncate">{contact.email ? <span className="text-sky-700">{contact.email}</span> : <span className="text-muted-foreground">—</span>}</dd>
-                  <dt className="flex items-center gap-2 text-muted-foreground"><Building2 className="size-4" />{t('company')}</dt>
-                  <dd className="truncate">{contact.company || <span className="text-muted-foreground">—</span>}</dd>
-                  <dt className="flex items-center gap-2 text-muted-foreground"><CalendarBlankIcon className="size-4" />{t('knownSince')}</dt>
-                  <dd>{new Date(contact.created_at).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })}</dd>
-                </dl>
-
-                {deals.length > 0 && (
+                {/* Activity: last messages, notes, deals */}
+                <section className="space-y-6 bg-background p-5">
                   <div>
-                    <p className="mb-2 text-base font-medium">{t('linkedDeals')}</p>
-                    <ul className="divide-y divide-border overflow-hidden rounded-lg ring-1 ring-border">
-                      {deals.slice(0, 4).map((d) => (
-                        <li key={d.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                          <DollarSign className="size-4 text-muted-foreground" />
-                          <span className="flex-1 truncate">{d.title}</span>
-                          {d.stage && <span className="rounded-full border border-border px-2 py-0.5 text-xs">{d.stage.name}</span>}
-                          <span className="tabular-nums">{formatCurrency(Number(d.value || 0), d.currency || defaultCurrency)}</span>
+                    <div className="mb-2 flex items-center justify-between">
+                      <p className="text-sm font-medium">{t('recentTitle')}</p>
+                      {activity?.lastAt && (
+                        <span className="text-xs text-muted-foreground">
+                          {t('statMessages', { count: activity.messages30 })}
+                        </span>
+                      )}
+                    </div>
+                    {recent.length === 0 ? (
+                      <p className="rounded-md bg-inset px-3 py-4 text-center text-sm text-muted-foreground ring-1 ring-line">{t('activityNone')}</p>
+                    ) : (
+                      <div className="space-y-1.5 rounded-md bg-inset p-3 ring-1 ring-line">
+                        {recent.map((m) => {
+                          const mine = m.sender_type !== 'customer';
+                          return (
+                            <div key={m.id} className={mine ? 'flex justify-end' : 'flex'}>
+                              <p
+                                className={
+                                  mine
+                                    ? 'max-w-[85%] rounded-md rounded-br-sm bg-foreground px-2.5 py-1.5 text-sm text-background'
+                                    : 'max-w-[85%] rounded-md rounded-bl-sm bg-card px-2.5 py-1.5 text-sm ring-1 ring-line'
+                                }
+                              >
+                                {m.content_text || t('mediaMessage')}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="mb-2 text-sm font-medium">{t('notesTitle', { count: notes.length })}</p>
+                    <div className="flex gap-2">
+                      <Textarea
+                        value={newNote}
+                        onChange={(e) => setNewNote(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void addNote();
+                        }}
+                        placeholder={t('notePlaceholder')}
+                        rows={2}
+                        className="min-h-0 resize-none"
+                      />
+                      <Button size="icon" onClick={addNote} disabled={!newNote.trim() || savingNote} aria-label={t('addNoteBtn')}>
+                        {savingNote ? <Loader2 className="animate-spin" /> : <Plus />}
+                      </Button>
+                    </div>
+                    <ul className="mt-2 space-y-1.5">
+                      {notes.slice(0, 5).map((n) => (
+                        <li key={n.id} className="group rounded-md bg-accent-orange-soft px-3 py-2 text-sm">
+                          <p className="whitespace-pre-wrap">{n.note_text}</p>
+                          <p className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+                            {new Date(n.created_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
+                            <button type="button" onClick={() => deleteNote(n.id)} className="opacity-0 group-hover:opacity-100 hover:text-destructive" aria-label={t('deleteNote')}>
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </p>
                         </li>
                       ))}
                     </ul>
                   </div>
-                )}
-              </TabsContent>
 
-              {/* Details Tab */}
-              <TabsContent value="details" className="flex-1 overflow-y-auto px-4 py-3">
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('name')}</Label>
-                    <Input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">
-                      {t('phone')} <span className="text-status-critical">*</span>
-                    </Label>
-                    <Input
-                      value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('email')}</Label>
-                    <Input
-                      value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('company')}</Label>
-                    <Input
-                      value={editCompany}
-                      onChange={(e) => setEditCompany(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <Button
-                    onClick={saveDetails}
-                    disabled={savingDetails}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
-                    size="sm"
-                  >
-                    {savingDetails ? (
-                      <Loader2 className="size-3.5 animate-spin" />
+                  <div>
+                    <p className="mb-2 text-sm font-medium">{t('linkedDeals')}</p>
+                    {deals.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">{t('noDealsYet')}</p>
                     ) : (
-                      <Save className="size-3.5" />
-                    )}
-                    {t('saveChangesBtn')}
-                  </Button>
-                </div>
-              </TabsContent>
-
-              {/* Tags Tab */}
-              <TabsContent value="tags" className="flex-1 overflow-y-auto px-4 py-3">
-                <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground">
-                    {t('tagsTab.clickTagDesc')}
-                  </p>
-                  {allTags.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      {t('tagsTab.noTagsAvailable')}
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {allTags.map((tag) => {
-                        const selected = contactTagIds.includes(tag.id);
-                        return (
-                          <button
-                            key={tag.id}
-                            onClick={() => toggleTag(tag.id)}
-                            disabled={savingTags}
-                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
-                              selected
-                                ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'
-                                : 'opacity-50 hover:opacity-80'
-                            }`}
-                            style={{
-                              backgroundColor: tag.color + '20',
-                              color: tag.color,
-                            }}
-                          >
-                            {selected && <Check className="size-3 mr-1" />}
-                            {tag.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </TabsContent>
-
-              {/* Notes Tab */}
-              <TabsContent value="notes" className="flex-1 flex flex-col min-h-0 px-4 py-3">
-                <div className="space-y-2 mb-3">
-                  <Textarea
-                    value={newNote}
-                    onChange={(e) => setNewNote(e.target.value)}
-                    placeholder={t('notesTab.placeholder')}
-                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[60px] text-sm resize-none"
-                  />
-                  <Button
-                    onClick={addNote}
-                    disabled={!newNote.trim() || savingNote}
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground"
-                    size="sm"
-                  >
-                    {savingNote ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="size-3.5" />
-                    )}
-                    {t('notesTab.save')}
-                  </Button>
-                </div>
-
-                <div className="flex-1 overflow-y-auto space-y-2">
-                  {loadingNotes ? (
-                    <div className="flex items-center justify-center py-8">
-                      <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : notes.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-8">
-                      {t('notesTab.noNotes')}
-                    </p>
-                  ) : (
-                    notes.map((note) => (
-                      <div
-                        key={note.id}
-                        className="rounded-lg bg-muted/50 border border-border/50 p-3 group"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm text-muted-foreground whitespace-pre-wrap flex-1">
-                            {note.note_text}
-                          </p>
-                          <button
-                            onClick={() => deleteNote(note.id)}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-status-critical transition-all cursor-pointer shrink-0"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1.5">
-                          {new Date(note.created_at).toLocaleDateString(locale, {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </p>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </TabsContent>
-
-              {/* Custom Fields Tab */}
-              <TabsContent value="custom" className="flex-1 overflow-y-auto px-4 py-3">
-                {loadingCustom ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                  </div>
-                ) : customFields.length === 0 ? (
-                  <p className="text-sm text-muted-foreground text-center py-8">
-                    {t('noCustomFields')}
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {customFields.map((field) => (
-                      <div key={field.id} className="space-y-1.5">
-                        <Label className="text-muted-foreground text-xs capitalize">
-                          {field.field_name}
-                        </Label>
-                        <Input
-                          value={customValues[field.id] ?? ''}
-                          onChange={(e) =>
-                            setCustomValues((prev) => ({
-                              ...prev,
-                              [field.id]: e.target.value,
-                            }))
-                          }
-                          placeholder={t('enterCustomField', { name: field.field_name })}
-                          className="bg-muted border-border text-foreground h-8 text-sm placeholder:text-muted-foreground"
-                        />
-                      </div>
-                    ))}
-                    <Button
-                      onClick={saveCustomFields}
-                      disabled={savingCustom}
-                      className="bg-primary hover:bg-primary/90 text-primary-foreground w-full"
-                      size="sm"
-                    >
-                      {savingCustom ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <Save className="size-3.5" />
-                      )}
-                      {t('saveCustomFieldsBtn')}
-                    </Button>
-                  </div>
-                )}
-              </TabsContent>
-
-              {/* Deals Tab */}
-              <TabsContent value="deals" className="flex-1 overflow-y-auto px-4 py-3">
-                {loadingDeals ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="size-5 animate-spin text-primary" />
-                  </div>
-                ) : deals.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">{t('dealsTab.noDeals')}</p>
-                ) : (
-                  <div className="space-y-2">
-                    {deals.map((deal) => (
-                      <div
-                        key={deal.id}
-                        className="rounded-lg border border-border bg-muted/50 p-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-medium text-foreground">
-                            {deal.title}
-                          </p>
-                          {deal.stage && (
-                            <span
-                              className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
-                              style={{
-                                backgroundColor: `${deal.stage.color}20`,
-                                color: deal.stage.color,
-                              }}
-                            >
-                              {deal.stage.name}
+                      <ul className="space-y-1.5">
+                        {deals.slice(0, 4).map((d) => (
+                          <li key={d.id} className="flex items-center gap-3 rounded-md bg-inset px-3 py-2.5 text-sm ring-1 ring-line">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-medium">{d.title}</span>
+                              {d.stage && <span className="text-xs text-muted-foreground">{d.stage.name}</span>}
                             </span>
-                          )}
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <DollarSign className="size-3" />
-                            {formatCurrency(
-                              deal.value ?? 0,
-                              deal.currency || defaultCurrency,
-                            )}
-                          </span>
-                          {deal.status && deal.status !== 'open' && (
-                            <span
-                              className={
-                                deal.status === 'won'
-                                  ? 'text-primary'
-                                  : 'text-status-critical'
-                              }
-                            >
-                              {deal.status}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                            <span className="tabular-nums">{formatCurrency(Number(d.value || 0), d.currency || defaultCurrency)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                )}
-              </TabsContent>
-            </Tabs>
+                </section>
+              </div>
+            </div>
           </div>
         )}
       </SheetContent>
@@ -878,5 +682,49 @@ export function ContactDetailView({
       onSelect={handleSendTemplate}
     />
     </>
+  );
+}
+
+/** A profile value that reads like text and turns into an input on click. Commits on blur / Enter. */
+function InlineRow({
+  icon: I,
+  label,
+  value,
+  onChange,
+  onCommit,
+  placeholder,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onCommit: () => void;
+  placeholder?: string;
+}) {
+  const [initial, setInitial] = useState(value);
+  return (
+    <label className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-2 rounded-md px-2 py-1 hover:bg-inset">
+      <span className="flex items-center gap-2 text-sm text-muted-foreground">
+        <I className="size-4 shrink-0" />
+        <span className="truncate">{label}</span>
+      </span>
+      <input
+        value={value}
+        placeholder={placeholder}
+        onFocus={() => setInitial(value)}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => {
+          if (value !== initial) onCommit();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') {
+            onChange(initial);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className="h-8 min-w-0 rounded-md bg-transparent px-2 text-[15px] outline-none placeholder:text-muted-foreground focus:bg-card focus:ring-2 focus:ring-ring/40"
+      />
+    </label>
   );
 }

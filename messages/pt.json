@@ -808,7 +808,19 @@
       "statNotes": "{count, plural, =1 {1 nota} other {# notas}}",
       "statDeals": "{count, plural, =1 {1 negócio} other {# negócios}}",
       "knownSince": "Contato desde",
-      "linkedDeals": "Negócios"
+      "linkedDeals": "Negócios",
+      "profileTitle": "Perfil",
+      "recentTitle": "Últimas mensagens",
+      "notesTitle": "Notas {count}",
+      "notePlaceholder": "Escreva uma nota para o time. Cmd+Enter para salvar",
+      "mediaMessage": "Mensagem de mídia",
+      "noDealsYet": "Ainda não há negócios.",
+      "addTag": "Tag",
+      "removeTag": "Remover tag",
+      "deleteNote": "Excluir nota",
+      "qMessages": "Mensagens 30 d",
+      "qDeals": "Negócios abertos",
+      "qLast": "Última mensagem"
     },
     "importModal": {
       "title": "Importar contatos",

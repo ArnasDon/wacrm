@@ -808,7 +808,19 @@
       "statNotes": "{count, plural, =1 {1 note} other {# notes}}",
       "statDeals": "{count, plural, =1 {1 deal} other {# deals}}",
       "knownSince": "Known since",
-      "linkedDeals": "Deals"
+      "linkedDeals": "Deals",
+      "profileTitle": "Profile",
+      "recentTitle": "Latest messages",
+      "notesTitle": "Notes {count}",
+      "notePlaceholder": "Write a note for the team. Cmd+Enter to save",
+      "mediaMessage": "Media message",
+      "noDealsYet": "No deals yet.",
+      "addTag": "Tag",
+      "removeTag": "Remove tag",
+      "deleteNote": "Delete note",
+      "qMessages": "Messages 30d",
+      "qDeals": "Open deals",
+      "qLast": "Last message"
     },
     "importModal": {
       "title": "Import Contacts",

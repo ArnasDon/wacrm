@@ -808,7 +808,19 @@
       "statNotes": "메모 {count}개",
       "statDeals": "거래 {count}건",
       "knownSince": "등록일",
-      "linkedDeals": "거래"
+      "linkedDeals": "거래",
+      "profileTitle": "프로필",
+      "recentTitle": "최근 메시지",
+      "notesTitle": "메모 {count}",
+      "notePlaceholder": "팀 메모를 쓰세요. Cmd+Enter로 저장",
+      "mediaMessage": "미디어 메시지",
+      "noDealsYet": "아직 거래가 없습니다.",
+      "addTag": "태그",
+      "removeTag": "태그 제거",
+      "deleteNote": "메모 삭제",
+      "qMessages": "30일 메시지",
+      "qDeals": "진행 거래",
+      "qLast": "마지막 메시지"
     },
     "importModal": {
       "title": "연락처 가져오기",

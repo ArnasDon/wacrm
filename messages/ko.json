@@ -893,7 +893,9 @@
         "proposalSent": "제안서 발송",
         "negotiation": "협상",
         "won": "성사"
-      }
+      },
+      "title": "거래",
+      "metaDeals": "거래 {count}건 · 단계 {stages}개"
     },
     "board": {
       "dropDealHere": "여기에 딜을 놓으세요",
@@ -1275,7 +1277,18 @@
         "duplicateError": "복제하지 못했습니다",
         "deleteError": "삭제하지 못했습니다"
       },
-      "loadFailed": "자동화를 불러오지 못했습니다"
+      "loadFailed": "자동화를 불러오지 못했습니다",
+      "statActive": "활성",
+      "statOf": "/ {total}",
+      "statRuns": "총 실행",
+      "statLastRun": "마지막 실행",
+      "viewAll": "전체",
+      "viewActive": "활성",
+      "viewPaused": "일시 중지",
+      "when": "조건",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "noDescription": "설명 없음"
     },
     "edit": {
       "loading": "불러오는 중...",
@@ -1521,7 +1534,8 @@
       "triggerKeyword": "트리거 조건: {keywords}",
       "triggerFirstInbound": "연락처의 첫 수신 메시지에서 트리거됨",
       "triggerManual": "수동 트리거",
-      "cloneFailedStatus": "복제 실패: {status}"
+      "cloneFailedStatus": "복제 실패: {status}",
+      "viewAll": "전체"
     },
     "edit": {
       "notFound": "플로우를 찾을 수 없습니다.",
@@ -2502,7 +2516,10 @@
     "retry": "다시 시도",
     "emptyTitle": "아직 알림이 없습니다",
     "emptyDesc": "누군가 대화를 배정하면 여기에 알림이 표시됩니다.",
-    "unread": "읽지 않음"
+    "unread": "읽지 않음",
+    "unreadCount": "읽지 않음 {count}",
+    "viewAll": "전체",
+    "viewUnread": "읽지 않음"
   },
   "Agents": {
     "title": "AI 에이전트",

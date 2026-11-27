@@ -1,6 +1,8 @@
 'use client';
 
 import { Suspense, useMemo, type ReactNode } from 'react';
+import { PageHeader } from '@/components/page/parts';
+import { GearIcon } from '@phosphor-icons/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -87,14 +89,7 @@ function SettingsPageInner() {
 
   return (
     <div>
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">
-          {t('pageTitle')}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('pageDesc')}
-        </p>
-      </div>
+      <PageHeader icon={GearIcon} title={t('pageTitle')} description={t('pageDesc')} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
         <SettingsRail active={section} onSelect={go} hints={hints} />

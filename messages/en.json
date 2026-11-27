@@ -893,7 +893,9 @@
         "proposalSent": "Proposal Sent",
         "negotiation": "Negotiation",
         "won": "Won"
-      }
+      },
+      "title": "Deals",
+      "metaDeals": "{count, plural, =1 {1 deal} other {# deals}} · {stages} stages"
     },
     "board": {
       "dropDealHere": "Drop a deal here",
@@ -1275,7 +1277,18 @@
         "duplicateError": "Failed to duplicate",
         "deleteError": "Failed to delete"
       },
-      "loadFailed": "Failed to load automations"
+      "loadFailed": "Failed to load automations",
+      "statActive": "Active",
+      "statOf": "of {total}",
+      "statRuns": "Total runs",
+      "statLastRun": "Last run",
+      "viewAll": "All",
+      "viewActive": "Active",
+      "viewPaused": "Paused",
+      "when": "When",
+      "on": "On",
+      "off": "Off",
+      "noDescription": "No description"
     },
     "edit": {
       "loading": "Loading...",
@@ -1521,7 +1534,8 @@
       "triggerKeyword": "Triggers on: {keywords}",
       "triggerFirstInbound": "Triggers on a contact's first-ever inbound message",
       "triggerManual": "Manual trigger",
-      "cloneFailedStatus": "Clone failed: {status}"
+      "cloneFailedStatus": "Clone failed: {status}",
+      "viewAll": "All"
     },
     "edit": {
       "notFound": "Flow not found.",
@@ -2502,7 +2516,10 @@
     "retry": "Retry",
     "emptyTitle": "No notifications yet",
     "emptyDesc": "You'll see an alert here when someone assigns you a conversation.",
-    "unread": "Unread"
+    "unread": "Unread",
+    "unreadCount": "{count} unread",
+    "viewAll": "All",
+    "viewUnread": "Unread"
   },
   "Agents": {
     "title": "AI Agents",

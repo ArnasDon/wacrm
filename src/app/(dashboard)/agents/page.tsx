@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { PageHeader } from '@/components/page/parts';
 import { useTranslations } from 'next-intl';
 import { RobotIcon as Bot, SparkleIcon as Sparkles, SlidersHorizontalIcon as Settings2, ChartBarIcon as BarChart3 } from "@phosphor-icons/react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -40,15 +41,7 @@ export default function AgentsPage() {
 
   return (
     <div>
-      <div className="flex items-center gap-2">
-        <Bot className="h-6 w-6 text-primary" />
-        <h1 className="text-xl font-semibold text-foreground">
-          {t('title')}
-        </h1>
-      </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {t('description')}
-      </p>
+      <PageHeader icon={Bot} title={t('title')} description={t('description')} />
 
       {decided && (
         <Tabs

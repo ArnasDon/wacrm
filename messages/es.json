@@ -893,7 +893,9 @@
         "proposalSent": "Propuesta enviada",
         "negotiation": "Negociación",
         "won": "Ganado"
-      }
+      },
+      "title": "Negocios",
+      "metaDeals": "{count, plural, =1 {1 negocio} other {# negocios}} · {stages} etapas"
     },
     "board": {
       "dropDealHere": "Suelta un negocio aquí",
@@ -1275,7 +1277,18 @@
         "duplicateError": "Error al duplicar",
         "deleteError": "Error al eliminar"
       },
-      "loadFailed": "No se pudieron cargar las automatizaciones"
+      "loadFailed": "No se pudieron cargar las automatizaciones",
+      "statActive": "Activas",
+      "statOf": "de {total}",
+      "statRuns": "Ejecuciones",
+      "statLastRun": "Última ejecución",
+      "viewAll": "Todas",
+      "viewActive": "Activas",
+      "viewPaused": "Pausadas",
+      "when": "Cuando",
+      "on": "Activa",
+      "off": "Pausada",
+      "noDescription": "Sin descripción"
     },
     "edit": {
       "loading": "Cargando...",
@@ -1521,7 +1534,8 @@
       "triggerKeyword": "Se activa con: {keywords}",
       "triggerFirstInbound": "Se activa con el primer mensaje entrante de un contacto",
       "triggerManual": "Activación manual",
-      "cloneFailedStatus": "Error al clonar: {status}"
+      "cloneFailedStatus": "Error al clonar: {status}",
+      "viewAll": "Todos"
     },
     "edit": {
       "notFound": "Flujo no encontrado.",
@@ -2502,7 +2516,10 @@
     "retry": "Reintentar",
     "emptyTitle": "Aún no hay notificaciones",
     "emptyDesc": "Verás una alerta aquí cuando alguien te asigne una conversación.",
-    "unread": "Sin leer"
+    "unread": "Sin leer",
+    "unreadCount": "{count} sin leer",
+    "viewAll": "Todas",
+    "viewUnread": "Sin leer"
   },
   "Agents": {
     "title": "Agentes de IA",

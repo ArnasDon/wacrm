@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PageHeader, ViewTabs } from "@/components/page/parts";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -26,6 +27,7 @@ export default function NotificationsPage() {
   const dateLocale = getDateLocale(useLocale());
   const router = useRouter();
   const { accountId } = useAuth();
+  const [view, setView] = useState<"all" | "unread">("all");
   const [notifications, setNotifications] = useState<Notification[] | null>(
     null,
   );
@@ -195,13 +197,12 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("description")}
-          </p>
-        </div>
+      <PageHeader
+        icon={Bell}
+        title={t("title")}
+        meta={unreadIds.length > 0 ? t("unreadCount", { count: unreadIds.length }) : undefined}
+        description={t("description")}
+        actions={
         <Button
           variant="outline"
           size="sm"
@@ -215,7 +216,18 @@ export default function NotificationsPage() {
           )}
           {t("markAllRead")}
         </Button>
-      </div>
+        }
+      />
+      {notifications.length > 0 && (
+        <ViewTabs
+          value={view}
+          onChange={setView}
+          items={[
+            { value: "all", label: t("viewAll"), count: notifications.length },
+            { value: "unread", label: t("viewUnread"), count: unreadIds.length },
+          ]}
+        />
+      )}
 
       {notifications.length === 0 ? (
         <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/40">
@@ -230,8 +242,8 @@ export default function NotificationsPage() {
           </p>
         </div>
       ) : (
-        <ul className="space-y-2">
-          {notifications.map((n) => {
+        <ul className="divide-y divide-border overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
+          {notifications.filter((n) => view === "all" || !n.read_at).map((n) => {
             const Icon = TYPE_ICON[n.type] ?? Bell;
             const isUnread = !n.read_at;
             const copy = notificationText(n, {
@@ -244,23 +256,21 @@ export default function NotificationsPage() {
                   type="button"
                   onClick={() => handleClick(n)}
                   className={cn(
-                    "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors",
-                    isUnread
-                      ? "border-primary/30 bg-primary/5 hover:border-primary/50"
-                      : "border-border bg-card hover:border-border/70",
+                    "flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/50",
+                    isUnread && "bg-primary/5",
                   )}
                 >
                   <div
                     className={cn(
-                      "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg",
-                      isUnread ? "bg-primary/15" : "bg-muted",
+                      "flex size-8 flex-shrink-0 items-center justify-center rounded-md ring-1",
+                      isUnread ? "bg-primary/15 ring-primary/30" : "bg-card ring-border",
                     )}
                     aria-hidden
                   >
                     <Icon
                       className={cn(
-                        "h-5 w-5",
-                        isUnread ? "text-primary" : "text-muted-foreground",
+                        "size-4",
+                        isUnread ? "text-foreground" : "text-muted-foreground",
                       )}
                     />
                   </div>

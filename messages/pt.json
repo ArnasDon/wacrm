@@ -893,7 +893,9 @@
         "proposalSent": "Proposta enviada",
         "negotiation": "Negociação",
         "won": "Ganho"
-      }
+      },
+      "title": "Negócios",
+      "metaDeals": "{count, plural, =1 {1 negócio} other {# negócios}} · {stages} etapas"
     },
     "board": {
       "dropDealHere": "Solte um negócio aqui",
@@ -1275,7 +1277,18 @@
         "duplicateError": "Falha ao duplicar",
         "deleteError": "Falha ao excluir"
       },
-      "loadFailed": "Falha ao carregar as automações"
+      "loadFailed": "Falha ao carregar as automações",
+      "statActive": "Ativas",
+      "statOf": "de {total}",
+      "statRuns": "Execuções",
+      "statLastRun": "Última execução",
+      "viewAll": "Todas",
+      "viewActive": "Ativas",
+      "viewPaused": "Pausadas",
+      "when": "Quando",
+      "on": "Ativa",
+      "off": "Pausada",
+      "noDescription": "Sem descrição"
     },
     "edit": {
       "loading": "Carregando...",
@@ -1521,7 +1534,8 @@
       "triggerKeyword": "Acionado por: {keywords}",
       "triggerFirstInbound": "Acionado pela primeira mensagem recebida de um contato",
       "triggerManual": "Acionamento manual",
-      "cloneFailedStatus": "Falha ao clonar: {status}"
+      "cloneFailedStatus": "Falha ao clonar: {status}",
+      "viewAll": "Todos"
     },
     "edit": {
       "notFound": "Fluxo não encontrado.",
@@ -2502,7 +2516,10 @@
     "retry": "Tentar novamente",
     "emptyTitle": "Nenhuma notificação ainda",
     "emptyDesc": "Você verá um alerta aqui quando alguém atribuir uma conversa a você.",
-    "unread": "Não lidas"
+    "unread": "Não lidas",
+    "unreadCount": "{count} não lidas",
+    "viewAll": "Todas",
+    "viewUnread": "Não lidas"
   },
   "Agents": {
     "title": "Agentes de IA",

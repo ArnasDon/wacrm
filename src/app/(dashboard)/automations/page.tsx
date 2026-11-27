@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import { LightningIcon as Zap, PlusIcon as Plus, DotsThreeVerticalIcon as MoreVertical, CopyIcon as Copy, PencilIcon as Pencil, TrashIcon as Trash2, FileTextIcon as FileText, ChatCircleIcon as MessageCircle, ClockIcon as Clock, UsersIcon as Users, PhoneCallIcon as PhoneCall, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
+import { LightningIcon as Zap, PlusIcon as Plus, DotsThreeVerticalIcon as MoreVertical, CopyIcon as Copy, PencilIcon as Pencil, TrashIcon as Trash2, FileTextIcon as FileText, ChatCircleIcon as MessageCircle, ClockIcon as Clock, UsersIcon as Users, PhoneCallIcon as PhoneCall, CircleNotchIcon as Loader2, PlayIcon } from "@phosphor-icons/react";
+import { IconTile, PageHeader, StatStrip, ViewTabs } from "@/components/page/parts"
 
 import { createClient } from "@/lib/supabase/client"
 import { useCan } from "@/hooks/use-can"
@@ -54,6 +55,8 @@ export default function AutomationsPage() {
   const [error, setError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Automation | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [view, setView] = useState<"all" | "active" | "paused">("all")
+  const tRelative = useTranslations("Automations.relative")
 
   async function load() {
     try {
@@ -146,25 +149,41 @@ export default function AutomationsPage() {
 
   const showTemplates = automations.length < 3
 
+  const activeCount = automations.filter((a) => a.is_active).length
+  const totalRuns = automations.reduce((n, a) => n + (a.execution_count ?? 0), 0)
+  const lastRun = automations.reduce<string | null>(
+    (m, a) => (a.last_executed_at && (!m || a.last_executed_at > m) ? a.last_executed_at : m),
+    null,
+  )
+  const shown = automations.filter((a) => (view === "all" ? true : view === "active" ? a.is_active : !a.is_active))
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("subtitle")}
-          </p>
-        </div>
-        <GatedButton
-          canAct={canCreate}
-          gateReason={tGate("reasons.createAutomations")}
-          onClick={() => router.push("/automations/new")}
-          className="bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="h-4 w-4" />
-          {t("create")}
-        </GatedButton>
-      </div>
+      <PageHeader
+        icon={Zap}
+        title={t("title")}
+        description={t("subtitle")}
+        actions={
+          <GatedButton
+            canAct={canCreate}
+            gateReason={tGate("reasons.createAutomations")}
+            onClick={() => router.push("/automations/new")}
+          >
+            <Plus />
+            {t("create")}
+          </GatedButton>
+        }
+      />
+
+      {automations.length > 0 && (
+        <StatStrip
+          items={[
+            { icon: Zap, tone: "green", label: t("statActive"), value: activeCount, aside: t("statOf", { total: automations.length }) },
+            { icon: PlayIcon, tone: "blue", label: t("statRuns"), value: totalRuns.toLocaleString() },
+            { icon: Clock, tone: "outline", label: t("statLastRun"), value: lastRun ? formatRelative(lastRun, tRelative) : "—" },
+          ]}
+        />
+      )}
 
       {showTemplates && (
         <section>
@@ -202,8 +221,18 @@ export default function AutomationsPage() {
           </p>
         </div>
       ) : (
+        <div className="space-y-3">
+        <ViewTabs
+          value={view}
+          onChange={setView}
+          items={[
+            { value: "all", label: t("viewAll"), count: automations.length },
+            { value: "active", label: t("viewActive"), count: activeCount },
+            { value: "paused", label: t("viewPaused"), count: automations.length - activeCount },
+          ]}
+        />
         <ul className="space-y-3">
-          {automations.map((a) => (
+          {shown.map((a) => (
             <AutomationCard
               key={a.id}
               automation={a}
@@ -216,6 +245,7 @@ export default function AutomationsPage() {
             />
           ))}
         </ul>
+        </div>
       )}
 
       <Dialog open={!!pendingDelete} onOpenChange={(v) => !v && setPendingDelete(null)}>
@@ -273,54 +303,47 @@ function AutomationCard({
     ? tTriggers(`${automation.trigger_type}.label`)
     : automation.trigger_type
   return (
-    <li className="rounded-xl border border-border bg-card transition-colors hover:border-border">
-      <div className="flex items-center gap-4 p-4">
-        <div
-          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10"
-          aria-hidden
-        >
-          <Zap className="h-5 w-5 text-primary" />
-        </div>
-
-        <button
-          type="button"
-          onClick={onEdit}
-          className="min-w-0 flex-1 text-left"
-        >
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-semibold text-foreground">
-              {automation.name}
-            </span>
-            {automation.is_active && (
-              <span className="relative flex h-2 w-2" aria-label={t("activeIndicator")}>
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-              </span>
-            )}
-          </div>
-          {automation.description && (
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">{automation.description}</p>
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
-                meta.pillClass,
-              )}
-            >
+    <li className="overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
+      <div className="grid items-stretch gap-px bg-border md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]">
+        {/* When */}
+        <div className="flex items-center gap-3 bg-card px-4 py-3">
+          <IconTile icon={Zap} tone={automation.is_active ? "green" : "outline"} />
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{t("when")}</p>
+            <span className={cn("mt-0.5 inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", meta.pillClass)}>
               {triggerLabel}
             </span>
-            <span className="tabular-nums">
+          </div>
+        </div>
+
+        {/* Workflow */}
+        <button type="button" onClick={onEdit} className="min-w-0 bg-card px-4 py-3 text-left transition-colors hover:bg-muted/40">
+          <div className="flex items-center gap-2">
+            <span className="truncate text-sm font-medium text-foreground">{automation.name}</span>
+            <span
+              className={cn(
+                "rounded-sm px-1.5 py-0.5 text-[11px] font-medium",
+                automation.is_active ? "bg-status-good/12 text-status-good" : "bg-muted text-muted-foreground",
+              )}
+            >
+              {automation.is_active ? t("on") : t("off")}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+            {automation.description || t("noDescription")}
+          </p>
+        </button>
+
+        {/* Runs + controls */}
+        <div className="flex items-center gap-4 bg-card px-4 py-3">
+          <div className="text-right text-xs">
+            <p className="font-medium text-foreground tabular-nums">
               {automation.execution_count === 1
                 ? t("runs", { count: automation.execution_count })
                 : t("runsPlural", { count: automation.execution_count })}
-            </span>
-            <span aria-hidden>·</span>
-            <span>{t("lastRun", { time: formatRelative(automation.last_executed_at, tRelative) })}</span>
+            </p>
+            <p className="text-muted-foreground">{t("lastRun", { time: formatRelative(automation.last_executed_at, tRelative) })}</p>
           </div>
-        </button>
-
-        <div className="flex items-center gap-3">
           <Switch
             checked={automation.is_active}
             onCheckedChange={(v) => onToggle(!!v)}

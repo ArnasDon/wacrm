@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader, ViewTabs } from "@/components/page/parts";
 import { cn } from "@/lib/utils";
 
 /**
@@ -50,7 +51,7 @@ const STATUS_LABELS = (t: ReturnType<typeof useTranslations>): Record<FlowRow["s
 
 const STATUS_COLORS: Record<FlowRow["status"], string> = {
   draft: "border-border bg-muted text-muted-foreground",
-  active: "border-emerald-600/40 bg-emerald-500/10 text-emerald-300",
+  active: "border-status-good/30 bg-status-good/10 text-status-good",
   archived: "border-border bg-muted/50 text-muted-foreground",
 };
 
@@ -79,6 +80,7 @@ export default function FlowsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<"all" | FlowRow["status"]>("all");
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 
   useEffect(() => {
@@ -188,28 +190,37 @@ export default function FlowsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold text-foreground">{t("title")}</h1>
-            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
-              {t("beta")}
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("description")}
-          </p>
-        </div>
-        <GatedButton
-          canAct={canCreate}
-          gateReason={tGate("reasons.createFlows")}
-          onClick={() => setCreateOpen(true)}
-        >
-          <Plus className="h-4 w-4" />
-          {t("newFlow")}
-        </GatedButton>
-      </header>
+    <div className="space-y-6">
+      <PageHeader
+        icon={Workflow}
+        title={t("title")}
+        meta={
+          <span className="inline-flex items-center rounded-sm bg-status-warning/14 px-1.5 py-0.5 text-[11px] font-medium text-status-warning">
+            {t("beta")}
+          </span>
+        }
+        description={t("description")}
+        actions={
+          <GatedButton canAct={canCreate} gateReason={tGate("reasons.createFlows")} onClick={() => setCreateOpen(true)}>
+            <Plus />
+            {t("newFlow")}
+          </GatedButton>
+        }
+      />
+      {flows.length > 0 && (
+        <ViewTabs
+          value={view}
+          onChange={setView}
+          items={[
+            { value: "all", label: t("viewAll"), count: flows.length },
+            ...(["active", "draft", "archived"] as const).map((st) => ({
+              value: st,
+              label: STATUS_LABELS(t)[st],
+              count: flows.filter((f) => f.status === st).length,
+            })),
+          ]}
+        />
+      )}
 
       {flows.length === 0 ? (
         <EmptyState
@@ -219,7 +230,7 @@ export default function FlowsPage() {
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {flows.map((flow) => (
+          {flows.filter((f) => view === "all" || f.status === view).map((flow) => (
             <FlowCard
               key={flow.id}
               flow={flow}
@@ -364,38 +375,38 @@ function FlowCard({
         ? Archive
         : PauseCircle;
   return (
-    <div className="flex flex-col rounded-lg border border-border bg-card p-4 transition-colors hover:border-border">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Workflow className="h-4 w-4 shrink-0 text-primary" />
-          <h3 className="truncate text-sm font-semibold text-foreground">
-            {flow.name}
-          </h3>
-        </div>
-        <Badge
-          variant="outline"
-          className={cn(
-            "shrink-0 gap-1 text-[10px]",
-            STATUS_COLORS[flow.status],
-          )}
-        >
-          <StatusIcon className="h-3 w-3" />
-          {STATUS_LABELS(t)[flow.status]}
-        </Badge>
-      </div>
-
-      <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
-        {flow.description || triggerSummary}
-      </p>
-
-      <div className="mt-4 flex items-center gap-3 text-[11px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <MessageSquare className="h-3 w-3" />
-          {t("runCount", { count: flow.execution_count })}
+    <div className="flex flex-col overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
+      {/* Preview strip: the trigger on a dotted canvas, like a board thumbnail. */}
+      <button
+        type="button"
+        onClick={onEdit}
+        className="relative flex h-28 items-center gap-2 border-b border-border bg-muted/40 px-4 bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:12px_12px]"
+        aria-label={t("edit")}
+      >
+        <span className="inline-flex max-w-[70%] items-center gap-1.5 truncate rounded-md bg-card px-2 py-1 text-[11px] font-medium shadow-sm ring-1 ring-border">
+          <Workflow className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{triggerSummary}</span>
         </span>
+        <span className="h-px w-6 bg-border" />
+        <span className="rounded-md bg-card px-2 py-1 text-[11px] text-muted-foreground shadow-sm ring-1 ring-border">…</span>
+      </button>
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="truncate text-sm font-medium text-foreground">{flow.name}</h3>
+          <Badge variant="outline" className={cn("shrink-0 gap-1 text-[10px]", STATUS_COLORS[flow.status])}>
+            <StatusIcon className="h-3 w-3" />
+            {STATUS_LABELS(t)[flow.status]}
+          </Badge>
+        </div>
+        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{flow.description || triggerSummary}</p>
+        <div className="mt-3 flex items-center gap-3 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1">
+            <MessageSquare className="h-3 w-3" />
+            {t("runCount", { count: flow.execution_count })}
+          </span>
+        </div>
       </div>
-
-      <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
+      <div className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
         <Button variant="ghost" size="sm" onClick={onEdit}>
           <Pencil className="h-3.5 w-3.5" />
           {t("edit")}

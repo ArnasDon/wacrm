@@ -89,7 +89,7 @@ export default function AutomationLogsPage({
           <ArrowLeft className="h-4 w-4" />
         </button>
         <div>
-          <h1 className="text-xl font-semibold text-foreground">{automation.name}</h1>
+          <h1 className="font-heading text-xl font-medium tracking-tight text-foreground">{automation.name}</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">{t("title")}</p>
         </div>
       </div>

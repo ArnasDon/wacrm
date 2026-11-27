@@ -329,7 +329,8 @@
         },
         "previewTitle": "Seus números vão aparecer aqui",
         "previewHint": "Quando os clientes começarem a escrever, esta página mostra quem está esperando, a rapidez das respostas da equipe e como estão seus negócios e campanhas.",
-        "previewAction": "Abrir caixa de entrada"
+        "previewAction": "Abrir caixa de entrada",
+        "skip": "Pular"
       },
       "duration": {
         "seconds": "{value} s",
@@ -620,7 +621,8 @@
       "tagUpdateFailed": "Não foi possível atualizar as tags do contato.",
       "noDeals": "Sem negócios",
       "addNotePlaceholder": "Adicionar uma nota...",
-      "contact": "Contato"
+      "contact": "Contato",
+      "details": "Detalhes"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",

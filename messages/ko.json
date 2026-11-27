@@ -329,7 +329,8 @@
         },
         "previewTitle": "여기에 지표가 표시됩니다",
         "previewHint": "고객이 메시지를 보내기 시작하면 이 페이지에 대기 중인 고객, 팀의 답장 속도, 딜과 캠페인 현황이 표시됩니다.",
-        "previewAction": "인박스 열기"
+        "previewAction": "인박스 열기",
+        "skip": "건너뛰기"
       },
       "duration": {
         "seconds": "{value}초",
@@ -620,7 +621,8 @@
       "tagUpdateFailed": "연락처 태그를 업데이트하지 못했습니다.",
       "noDeals": "딜 없음",
       "addNotePlaceholder": "메모 추가...",
-      "contact": "연락처"
+      "contact": "연락처",
+      "details": "상세"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",

@@ -329,7 +329,8 @@
         },
         "previewTitle": "Your numbers will show up here",
         "previewHint": "Once customers start messaging you, this page shows who is waiting, how fast your team replies, and how your deals and campaigns are doing.",
-        "previewAction": "Open inbox"
+        "previewAction": "Open inbox",
+        "skip": "Skip"
       },
       "duration": {
         "seconds": "{value} s",
@@ -620,7 +621,8 @@
       "tagUpdateFailed": "Could not update contact tags.",
       "noDeals": "No deals",
       "addNotePlaceholder": "Add a note...",
-      "contact": "Contact"
+      "contact": "Contact",
+      "details": "Details"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",

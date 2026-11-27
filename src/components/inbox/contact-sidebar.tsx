@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { format } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
@@ -180,6 +181,19 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             </div>
           </div>
 
+          <Tabs defaultValue="details">
+            <TabsList className="mb-1 w-full">
+              <TabsTrigger value="details">{tSidebar("details")}</TabsTrigger>
+              <TabsTrigger value="deals">
+                {tSidebar("deals")}
+                {deals.length > 0 && <span className="text-muted-foreground tabular-nums">{deals.length}</span>}
+              </TabsTrigger>
+              <TabsTrigger value="notes">
+                {tSidebar("notes")}
+                {notes.length > 0 && <span className="text-muted-foreground tabular-nums">{notes.length}</span>}
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="details" className="mt-0">
           <Section title={tSidebar("contact")}>
             <div className="space-y-0.5">
               <button
@@ -278,6 +292,8 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           </Section>
 
           {/* Active Deals */}
+            </TabsContent>
+            <TabsContent value="deals" className="mt-0">
           <Section title={tSidebar("deals")} count={deals.length}>
             <div className="space-y-2">
               {deals.length === 0 ? (
@@ -315,6 +331,8 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
           </Section>
 
           {/* Notes */}
+            </TabsContent>
+            <TabsContent value="notes" className="mt-0">
           <Section title={tSidebar("notes")} count={notes.length}>
             <div>
               <div className="flex gap-2">
@@ -352,6 +370,8 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               </div>
             </div>
           </Section>
+            </TabsContent>
+          </Tabs>
         </div>
       </ScrollArea>
     </div>

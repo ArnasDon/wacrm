@@ -329,7 +329,8 @@
         },
         "previewTitle": "Aquí aparecerán tus cifras",
         "previewHint": "Cuando los clientes empiecen a escribirte, esta página mostrará quién espera, lo rápido que responde tu equipo y cómo van tus negocios y campañas.",
-        "previewAction": "Abrir bandeja de entrada"
+        "previewAction": "Abrir bandeja de entrada",
+        "skip": "Omitir"
       },
       "duration": {
         "seconds": "{value} s",
@@ -620,7 +621,8 @@
       "tagUpdateFailed": "No se pudieron actualizar las etiquetas del contacto.",
       "noDeals": "Sin negocios",
       "addNotePlaceholder": "Agregar una nota...",
-      "contact": "Contacto"
+      "contact": "Contacto",
+      "details": "Detalles"
     },
     "aiBanner": {
       "pausedTitle": "El asistente de IA está en pausa aquí",

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { AlertTriangle, GitBranch } from 'lucide-react'
+import { WarningIcon as AlertTriangle, GitBranchIcon as GitBranch } from "@phosphor-icons/react";
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'

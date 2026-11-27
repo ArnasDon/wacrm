@@ -9,7 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { TrendingUpIcon, TrendingDownIcon } from "lucide-react"
+import { TrendUpIcon as TrendingUpIcon, TrendDownIcon as TrendingDownIcon } from "@phosphor-icons/react";
 
 export function SectionCards() {
   return (

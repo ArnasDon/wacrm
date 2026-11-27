@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { CopyIcon as Copy, KeyIcon as KeyRound, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2 } from "@phosphor-icons/react";
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

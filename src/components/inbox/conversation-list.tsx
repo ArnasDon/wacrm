@@ -1,7 +1,7 @@
 "use client";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fallbackTint } from "@/components/ui/avatar";
+import { fallbackTint } from "@/lib/avatar-tint";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -21,20 +21,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import type { Conversation, Tag } from "@/types";
-import {
-  Search,
-  ChevronDown,
-  X,
-  Inbox as InboxIcon,
-  UserRound,
-  Users,
-  Mail,
-  Hourglass,
-  TimerOff,
-  ArrowDownUp,
-  Check,
-  Building2,
-} from "lucide-react";
+import { MagnifyingGlassIcon as Search, CaretDownIcon as ChevronDown, XIcon as X, TrayIcon as InboxIcon, UserIcon as UserRound, UsersIcon as Users, EnvelopeIcon as Mail, HourglassIcon as Hourglass, TimerIcon as TimerOff, ArrowsDownUpIcon as ArrowDownUp, CheckIcon as Check, BuildingsIcon as Building2 } from "@phosphor-icons/react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";

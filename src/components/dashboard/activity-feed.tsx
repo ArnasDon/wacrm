@@ -2,14 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import {
-  MessageSquare,
-  UserPlus,
-  Briefcase,
-  Radio,
-  Zap,
-  Inbox,
-} from 'lucide-react'
+import { ChatIcon as MessageSquare, UserPlusIcon as UserPlus, BriefcaseIcon as Briefcase, RadioIcon as Radio, LightningIcon as Zap, TrayIcon as Inbox } from "@phosphor-icons/react";
 import type { ComponentType } from 'react'
 import type { ActivityItem, ActivityKind } from '@/lib/dashboard/types'
 import { cn } from '@/lib/utils'

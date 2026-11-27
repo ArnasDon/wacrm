@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { Bell, BellRing, CircleAlert, Loader2 } from 'lucide-react';
+import { BellIcon as Bell, BellRingingIcon as BellRing, WarningCircleIcon as CircleAlert, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 

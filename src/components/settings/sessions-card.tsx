@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, LogOut } from 'lucide-react';
+import { CircleNotchIcon as Loader2, SignOutIcon as LogOut } from "@phosphor-icons/react";
 
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';

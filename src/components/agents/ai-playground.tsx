@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Bot, RotateCcw, Send, Loader2, UserCircle2, ArrowRight } from 'lucide-react';
+import { RobotIcon as Bot, ArrowCounterClockwiseIcon as RotateCcw, PaperPlaneTiltIcon as Send, CircleNotchIcon as Loader2, UserCircleIcon as UserCircle2, ArrowRightIcon as ArrowRight } from "@phosphor-icons/react";
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 

@@ -19,14 +19,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import {
-  CircleAlert,
-  Plus,
-  Trash2,
-  ChevronDown,
-  ChevronUp,
-  CornerDownRight,
-} from 'lucide-react';
+import { WarningCircleIcon as CircleAlert, PlusIcon as Plus, TrashIcon as Trash2, CaretDownIcon as ChevronDown, CaretUpIcon as ChevronUp, ArrowElbowDownRightIcon as CornerDownRight } from "@phosphor-icons/react";
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

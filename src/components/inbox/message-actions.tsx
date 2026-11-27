@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { CornerUpLeft, Copy, SmilePlus } from "lucide-react";
+import { ArrowBendUpLeftIcon as CornerUpLeft, CopyIcon as Copy, SmileyIcon as SmilePlus } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { shouldOpenTouchToolbar } from "@/lib/inbox/context-menu";

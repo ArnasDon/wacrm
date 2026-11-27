@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
+import { ArrowLeftIcon as ArrowLeft, ArrowRightIcon as ArrowRight, EyeIcon as Eye, ImageIcon, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
 

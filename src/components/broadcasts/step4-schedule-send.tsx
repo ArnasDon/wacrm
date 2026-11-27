@@ -17,7 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, Send, Loader2, Users, Save, Receipt } from 'lucide-react';
+import { ArrowLeftIcon as ArrowLeft, PaperPlaneTiltIcon as Send, CircleNotchIcon as Loader2, UsersIcon as Users, FloppyDiskIcon as Save, ReceiptIcon as Receipt } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 interface Step4Props {

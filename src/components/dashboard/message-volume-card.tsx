@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageSquare } from 'lucide-react'
+import { ChatIcon as MessageSquare } from "@phosphor-icons/react";
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis } from 'recharts'

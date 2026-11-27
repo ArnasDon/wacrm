@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageSquare, Pencil, Plus, Trash2, Zap } from "lucide-react";
+import { CircleNotchIcon as Loader2, ChatIcon as MessageSquare, PencilIcon as Pencil, PlusIcon as Plus, TrashIcon as Trash2, LightningIcon as Zap } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 

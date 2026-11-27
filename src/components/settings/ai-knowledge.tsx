@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen } from 'lucide-react';
+import { CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, PencilIcon as Pencil, ArrowsClockwiseIcon as RefreshCw, BookOpenIcon as BookOpen } from "@phosphor-icons/react";
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

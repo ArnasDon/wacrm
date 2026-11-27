@@ -2,17 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  Plus,
-  Trash2,
-  Loader2,
-  RefreshCw,
-  AlertCircle,
-  X,
-  Pencil,
-  RotateCcw,
-  Upload,
-} from 'lucide-react';
+import { PlusIcon as Plus, TrashIcon as Trash2, CircleNotchIcon as Loader2, ArrowsClockwiseIcon as RefreshCw, WarningCircleIcon as AlertCircle, XIcon as X, PencilIcon as Pencil, ArrowCounterClockwiseIcon as RotateCcw, UploadIcon as Upload } from "@phosphor-icons/react";
 import { createClient } from '@/lib/supabase/client';
 import {
   uploadAccountMedia,

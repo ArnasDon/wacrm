@@ -12,7 +12,7 @@ import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { TemplatePhonePreview } from '@/components/broadcasts/template-phone-preview';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
-import { Check } from 'lucide-react';
+import { CheckIcon as Check } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 const steps = [

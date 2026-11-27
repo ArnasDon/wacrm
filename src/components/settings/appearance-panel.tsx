@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Moon, Palette, SunMoon, Sun } from "lucide-react";
+import { CheckIcon as Check, MoonIcon as Moon, PaletteIcon as Palette, CircleHalfIcon as SunMoon, SunIcon as Sun } from "@phosphor-icons/react";
 
 import { useTheme } from "@/hooks/use-theme";
 import { MODES, THEMES, type Mode, type ThemeId } from "@/lib/themes";

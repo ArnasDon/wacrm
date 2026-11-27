@@ -7,17 +7,7 @@ import { parseBroadcastCsv } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import {
-  Users,
-  Tags,
-  Filter,
-  Upload,
-  FileText,
-  Loader2,
-  ArrowRight,
-  ArrowLeft,
-  X,
-} from 'lucide-react';
+import { UsersIcon as Users, TagIcon as Tags, FunnelIcon as Filter, UploadIcon as Upload, FileTextIcon as FileText, CircleNotchIcon as Loader2, ArrowRightIcon as ArrowRight, ArrowLeftIcon as ArrowLeft, XIcon as X } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';

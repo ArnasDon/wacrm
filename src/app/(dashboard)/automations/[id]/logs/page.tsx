@@ -2,14 +2,7 @@
 
 import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import {
-  ArrowLeft,
-  Check,
-  Loader2,
-  X,
-  ChevronDown,
-  ChevronRight,
-} from "lucide-react"
+import { ArrowLeftIcon as ArrowLeft, CheckIcon as Check, CircleNotchIcon as Loader2, XIcon as X, CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl"
 
 import { createClient } from "@/lib/supabase/client"

@@ -20,22 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  ArrowLeft,
-  Loader2,
-  Users,
-  Send,
-  CheckCheck,
-  Eye,
-  AlertCircle,
-  MessageCircle,
-  Filter,
-  Download,
-  ChevronDown,
-  Trash2,
-  PlayCircle,
-  RotateCcw,
-} from 'lucide-react';
+import { ArrowLeftIcon as ArrowLeft, CircleNotchIcon as Loader2, UsersIcon as Users, PaperPlaneTiltIcon as Send, ChecksIcon as CheckCheck, EyeIcon as Eye, WarningCircleIcon as AlertCircle, ChatCircleIcon as MessageCircle, FunnelIcon as Filter, DownloadIcon as Download, CaretDownIcon as ChevronDown, TrashIcon as Trash2, PlayCircleIcon as PlayCircle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import { toast } from 'sonner';
 import {
   getBroadcastStatus,

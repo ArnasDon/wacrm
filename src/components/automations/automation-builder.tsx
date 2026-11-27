@@ -10,30 +10,7 @@ import {
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
-import {
-  ArrowLeft,
-  ChevronDown,
-  Plus,
-  Trash2,
-  GripVertical,
-  MessageSquare,
-  FileText,
-  Tag,
-  TagIcon,
-  UserCheck,
-  PencilLine,
-  Briefcase,
-  Hourglass,
-  GitBranch,
-  Webhook,
-  CircleSlash,
-  Zap,
-  Loader2,
-  ArrowDown,
-  ArrowUp,
-  MousePointerClick,
-  List,
-} from "lucide-react"
+import { ArrowLeftIcon as ArrowLeft, CaretDownIcon as ChevronDown, PlusIcon as Plus, TrashIcon as Trash2, DotsSixVerticalIcon as GripVertical, ChatIcon as MessageSquare, FileTextIcon as FileText, TagIcon as Tag, TagIcon, UserCheckIcon as UserCheck, PencilLineIcon as PencilLine, BriefcaseIcon as Briefcase, HourglassIcon as Hourglass, GitBranchIcon as GitBranch, WebhooksLogoIcon as Webhook, ProhibitIcon as CircleSlash, LightningIcon as Zap, CircleNotchIcon as Loader2, ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, CursorClickIcon as MousePointerClick, ListIcon as List } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"

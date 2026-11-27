@@ -16,19 +16,7 @@
  * file .tsx future-proofs it for inline JSX in node-card renderers.
  */
 
-import {
-  Flag,
-  GitFork,
-  Inbox,
-  ListChecks,
-  ListPlus,
-  MessageCircle,
-  Paperclip,
-  PlayCircle,
-  Tag,
-  UserPlus,
-  Workflow,
-} from 'lucide-react';
+import { FlagIcon as Flag, GitForkIcon as GitFork, TrayIcon as Inbox, ListChecksIcon as ListChecks, ListPlusIcon as ListPlus, ChatCircleIcon as MessageCircle, PaperclipIcon as Paperclip, PlayCircleIcon as PlayCircle, TagIcon as Tag, UserPlusIcon as UserPlus, FlowArrowIcon as Workflow } from "@phosphor-icons/react/ssr";
 
 import { cn } from '@/lib/utils';
 

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Check } from 'lucide-react'
+import { CheckIcon as Check } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'

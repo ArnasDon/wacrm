@@ -1,8 +1,8 @@
 "use client";
 
-import { fallbackTint } from "@/components/ui/avatar";
+import { fallbackTint } from "@/lib/avatar-tint";
 import type { Deal, PipelineStage } from "@/types";
-import { Calendar, Check, X } from "lucide-react";
+import { CalendarIcon as Calendar, CheckIcon as Check, XIcon as X } from "@phosphor-icons/react";
 import { formatCurrency } from "@/lib/currency";
 import { useLocale, useTranslations } from "next-intl";
 

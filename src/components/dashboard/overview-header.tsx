@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { Briefcase, ChevronDown, Plus, Radio, UserPlus, Zap } from 'lucide-react'
+import { BriefcaseIcon as Briefcase, CaretDownIcon as ChevronDown, PlusIcon as Plus, RadioIcon as Radio, UserPlusIcon as UserPlus, LightningIcon as Zap } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'

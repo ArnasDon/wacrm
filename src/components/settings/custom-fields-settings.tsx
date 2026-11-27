@@ -1,6 +1,6 @@
 'use client';
 
-import { Shield, SlidersHorizontal } from 'lucide-react';
+import { ShieldIcon as Shield, SlidersHorizontalIcon as SlidersHorizontal } from "@phosphor-icons/react";
 
 import {
   Card,

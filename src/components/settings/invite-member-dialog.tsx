@@ -16,7 +16,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, Loader2, MessageCircle, Sparkles } from 'lucide-react';
+import { CopyIcon as Copy, CircleNotchIcon as Loader2, ChatCircleIcon as MessageCircle, SparkleIcon as Sparkles } from "@phosphor-icons/react";
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import {

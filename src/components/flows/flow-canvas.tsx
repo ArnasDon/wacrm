@@ -57,7 +57,7 @@ import {
   type OnNodeDrag,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Plus, Trash2 } from 'lucide-react';
+import { PlusIcon as Plus, TrashIcon as Trash2 } from "@phosphor-icons/react";
 
 import { useTranslations } from 'next-intl';
 

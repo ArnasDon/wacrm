@@ -28,15 +28,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import {
-  Upload,
-  FileText,
-  Loader2,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  Tag,
-} from 'lucide-react';
+import { UploadIcon as Upload, FileTextIcon as FileText, CircleNotchIcon as Loader2, CheckCircleIcon as CheckCircle, XCircleIcon as XCircle, WarningIcon as AlertTriangle, TagIcon as Tag } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 const DEFAULT_TAG_COLOR = '#3b82f6';

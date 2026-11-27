@@ -2,19 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  Loader2,
-  CircleCheck,
-  CircleAlert,
-  Clock,
-  UserPlus,
-  PlayCircle,
-  CircleSlash,
-  PauseCircle,
-  ChevronDown,
-  ChevronRight,
-} from "lucide-react";
+import { ArrowLeftIcon as ArrowLeft, CircleNotchIcon as Loader2, CheckCircleIcon as CircleCheck, WarningCircleIcon as CircleAlert, ClockIcon as Clock, UserPlusIcon as UserPlus, PlayCircleIcon as PlayCircle, ProhibitIcon as CircleSlash, PauseCircleIcon as PauseCircle, CaretDownIcon as ChevronDown, CaretRightIcon as ChevronRight } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { format, formatDistance } from "date-fns";
 

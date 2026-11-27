@@ -23,15 +23,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import {
-  AlertTriangle,
-  Loader2,
-  Mail,
-  MailX,
-  Plus,
-  Trash2,
-  UsersRound,
-} from 'lucide-react';
+import { WarningIcon as AlertTriangle, CircleNotchIcon as Loader2, EnvelopeIcon as Mail, EnvelopeSimpleIcon as MailX, PlusIcon as Plus, TrashIcon as Trash2, UsersIcon as UsersRound } from "@phosphor-icons/react";
 
 import {
   Avatar,

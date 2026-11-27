@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { ExternalLink, ImageIcon, Phone, Reply } from "lucide-react";
+import { ArrowSquareOutIcon as ExternalLink, ImageIcon, PhoneIcon as Phone, ArrowBendUpLeftIcon as Reply } from "@phosphor-icons/react";
 import type { MessageTemplate } from "@/types";
 
 type VarMap = Record<string, { type: "static" | "field" | "custom_field"; value: string }>;

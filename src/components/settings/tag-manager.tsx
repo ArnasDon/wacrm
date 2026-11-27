@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Tag as TagIcon, X } from 'lucide-react';
+import { CircleNotchIcon as Loader2, PlusIcon as Plus, TagIcon, XIcon as X } from "@phosphor-icons/react";
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { fetchAccountTags } from '@/lib/settings/account-catalog';

@@ -7,7 +7,7 @@
 //      diff against upstream stays scoped to this `import` line.
 //   2. The legend slider's arrow icons (`RiArrowLeftSLine` /
 //      `RiArrowRightSLine` from `@remixicon/react`) are swapped
-//      for `ChevronLeft` / `ChevronRight` from `lucide-react`,
+//      for `ChevronLeft` / `ChevronRight` from the icon set,
 //      which is already in the project's deps.
 //
 // Everything else — the chart logic, accessibility behaviour,
@@ -23,7 +23,7 @@
 "use client"
 
 import React from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight } from "@phosphor-icons/react/ssr";
 import {
   Bar,
   CartesianGrid,

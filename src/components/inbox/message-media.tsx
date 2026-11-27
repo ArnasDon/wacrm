@@ -1,14 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import {
-  Download,
-  FileText,
-  ImageOff,
-  Loader2,
-  Maximize2,
-  type LucideIcon,
-} from "lucide-react";
+import { DownloadIcon as Download, FileTextIcon as FileText, ImageBrokenIcon as ImageOff, CircleNotchIcon as Loader2, ArrowsOutIcon as Maximize2, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
@@ -78,7 +71,7 @@ function MediaActionButton({
   onClick,
   busy = false,
 }: {
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   label: string;
   onClick: () => void;
   busy?: boolean;

@@ -2,15 +2,7 @@
 
 import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
-import {
-  DollarSign,
-  TrendingUp,
-  Target,
-  BarChart3,
-  Trophy,
-  XCircle,
-  Info,
-} from "lucide-react";
+import { CurrencyDollarIcon as DollarSign, TrendUpIcon as TrendingUp, TargetIcon as Target, ChartBarIcon as BarChart3, TrophyIcon as Trophy, XCircleIcon as XCircle, InfoIcon as Info } from "@phosphor-icons/react";
 import {
   Tooltip,
   TooltipContent,

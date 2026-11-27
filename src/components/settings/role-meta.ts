@@ -1,10 +1,5 @@
-import {
-  Crown,
-  Shield,
-  UserCog,
-  UserIcon,
-  type LucideIcon,
-} from 'lucide-react';
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { CrownIcon as Crown, ShieldIcon as Shield, UserGearIcon as UserCog, UserIcon } from "@phosphor-icons/react/ssr";
 
 import type { AccountRole } from '@/lib/auth/roles';
 import type { ChipVariant } from './settings-chip';
@@ -20,7 +15,7 @@ import type { ChipVariant } from './settings-chip';
  */
 export const ROLE_META: Record<
   AccountRole,
-  { icon: LucideIcon; label: string; variant: ChipVariant; className: string }
+  { icon: PhosphorIcon; label: string; variant: ChipVariant; className: string }
 > = {
   owner: {
     icon: Crown,

@@ -3,20 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Workflow,
-  Plus,
-  Trash2,
-  Pencil,
-  Loader2,
-  MessageSquare,
-  PlayCircle,
-  PauseCircle,
-  Archive,
-  HelpCircle,
-  UserPlus,
-  FileText,
-} from "lucide-react";
+import { FlowArrowIcon as Workflow, PlusIcon as Plus, TrashIcon as Trash2, PencilIcon as Pencil, CircleNotchIcon as Loader2, ChatIcon as MessageSquare, PlayCircleIcon as PlayCircle, PauseCircleIcon as PauseCircle, ArchiveIcon as Archive, QuestionIcon as HelpCircle, UserPlusIcon as UserPlus, FileTextIcon as FileText } from "@phosphor-icons/react";
 
 import { useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";

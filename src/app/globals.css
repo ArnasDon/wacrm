@@ -9,7 +9,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-heading);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -235,68 +235,6 @@ html[data-theme="rose"] {
   --sidebar-ring: oklch(0.645 0.22 16);
 }
 
-/* ef.chat brand, ef.form style: ink is the working colour (buttons, active
-   states, outgoing bubbles); red #D81413 is reserved for the logo mark and
-   destructive/error states, so it keeps meaning. */
-html[data-theme="efchat"] {
-  --primary: #0f0e0e;
-  --primary-foreground: #ffffff;
-  --primary-hover: #2b2929;
-  --primary-soft: rgb(15 14 14 / 0.05);
-  --primary-soft-2: rgb(15 14 14 / 0.09);
-  --ring: rgb(15 14 14 / 0.35);
-  --chart-1: #0f0e0e;
-  --chart-2: #d81413;
-  --sidebar-primary: #0f0e0e;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-ring: rgb(15 14 14 / 0.35);
-}
-/* ef.chat design system (docs/DESIGN.md). Three surface levels so blocks
-   separate at a glance: frame (sidebar + outer edge) -> canvas (page) ->
-   white cards. Ink buttons; brand red marks "you are here" and "needs you". */
-html[data-theme="efchat"] {
-  --brand: #d81413;
-  --brand-soft: rgb(216 20 19 / 0.08);
-  --elev-card: 0 1px 2px rgb(15 14 14 / 0.06);
-  --chart-1: #d81413;
-  --chart-2: #0f0e0e;
-  --chart-3: #8a8584;
-  --chart-4: #c9c5c3;
-  --chart-5: #f0a8a7;
-}
-html[data-theme="efchat"][data-mode="light"] {
-  --background: #efeeeb;
-  --foreground: #0f0e0e;
-  --card: #ffffff;
-  --card-2: #fbfaf9;
-  --popover: #ffffff;
-  --muted: #f3f2f0;
-  --muted-foreground: #66615f;
-  --secondary: #f3f2f0;
-  --accent: #f3f2f0;
-  --border: rgb(15 14 14 / 0.1);
-  --input: rgb(15 14 14 / 0.14);
-  --sidebar: #e6e4e0;
-  --sidebar-accent: #ffffff;
-  --sidebar-border: rgb(15 14 14 / 0.08);
-}
-/* Dark mode: ink would vanish on a dark background, so invert it. */
-html[data-theme="efchat"][data-mode="dark"] {
-  --primary: #f5f5f4;
-  --primary-foreground: #0f0e0e;
-  --primary-hover: #ffffff;
-  --primary-soft: rgb(255 255 255 / 0.07);
-  --primary-soft-2: rgb(255 255 255 / 0.12);
-  --ring: rgb(255 255 255 / 0.4);
-  --chart-1: #f5f5f4;
-  --sidebar-primary: #f5f5f4;
-  --sidebar-primary-foreground: #0f0e0e;
-}
-/* Thinner icon strokes read calmer and more product-like than lucide's 2px default. */
-svg.lucide {
-  stroke-width: 1.75;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -318,3 +256,93 @@ svg.lucide {
     letter-spacing: -0.012em;
   }
 }
+
+/* ef.chat theme = user's shadcn preset b6TqMNb5Wb (mira, olive, lime,
+   emerald charts, phosphor, IBM Plex Sans + Space Grotesk). To change it:
+   `npx shadcn apply <preset>`, then move its :root/.dark blocks here. */
+html[data-theme="efchat"][data-mode="light"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.153 0.006 107.1);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.153 0.006 107.1);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.153 0.006 107.1);
+  --primary: oklch(0.841 0.238 128.85);
+  --primary-foreground: oklch(0.405 0.101 131.063);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.966 0.005 106.5);
+  --muted-foreground: oklch(0.58 0.031 107.3);
+  --accent: oklch(0.966 0.005 106.5);
+  --accent-foreground: oklch(0.228 0.013 107.4);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.93 0.007 106.5);
+  --input: oklch(0.93 0.007 106.5);
+  --ring: oklch(0.737 0.021 106.9);
+  --chart-1: oklch(0.845 0.143 164.978);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.596 0.145 163.225);
+  --chart-4: oklch(0.508 0.118 165.612);
+  --chart-5: oklch(0.432 0.095 166.913);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.988 0.003 106.5);
+  --sidebar-foreground: oklch(0.153 0.006 107.1);
+  --sidebar-primary: oklch(0.648 0.2 131.684);
+  --sidebar-primary-foreground: oklch(0.986 0.031 120.757);
+  --sidebar-accent: oklch(0.966 0.005 106.5);
+  --sidebar-accent-foreground: oklch(0.228 0.013 107.4);
+  --sidebar-border: oklch(0.93 0.007 106.5);
+  --sidebar-ring: oklch(0.737 0.021 106.9);
+  /* app extras derived from the preset */
+  --primary-hover: color-mix(in oklch, var(--primary) 88%, black);
+  --primary-soft: oklch(0.841 0.238 128.85 / 0.12);
+  --primary-soft-2: oklch(0.841 0.238 128.85 / 0.2);
+  --brand: var(--primary);
+  --brand-soft: var(--primary-soft);
+  --card-2: var(--muted);
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+html[data-theme="efchat"][data-mode="dark"] {
+  --background: oklch(0.153 0.006 107.1);
+  --foreground: oklch(0.988 0.003 106.5);
+  --card: oklch(0.228 0.013 107.4);
+  --card-foreground: oklch(0.988 0.003 106.5);
+  --popover: oklch(0.228 0.013 107.4);
+  --popover-foreground: oklch(0.988 0.003 106.5);
+  --primary: oklch(0.768 0.233 130.85);
+  --primary-foreground: oklch(0.405 0.101 131.063);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.286 0.016 107.4);
+  --muted-foreground: oklch(0.737 0.021 106.9);
+  --accent: oklch(0.286 0.016 107.4);
+  --accent-foreground: oklch(0.988 0.003 106.5);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.58 0.031 107.3);
+  --chart-1: oklch(0.845 0.143 164.978);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.596 0.145 163.225);
+  --chart-4: oklch(0.508 0.118 165.612);
+  --chart-5: oklch(0.432 0.095 166.913);
+  --sidebar: oklch(0.228 0.013 107.4);
+  --sidebar-foreground: oklch(0.988 0.003 106.5);
+  --sidebar-primary: oklch(0.768 0.233 130.85);
+  --sidebar-primary-foreground: oklch(0.274 0.072 132.109);
+  --sidebar-accent: oklch(0.286 0.016 107.4);
+  --sidebar-accent-foreground: oklch(0.988 0.003 106.5);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.58 0.031 107.3);
+  --primary-hover: color-mix(in oklch, var(--primary) 88%, white);
+  --primary-soft: oklch(0.768 0.233 130.85 / 0.16);
+  --primary-soft-2: oklch(0.768 0.233 130.85 / 0.24);
+  --brand: var(--primary);
+  --brand-soft: var(--primary-soft);
+  --card-2: var(--muted);
+  --elev-card: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+
+

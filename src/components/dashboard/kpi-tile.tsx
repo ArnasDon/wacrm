@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Info, Minus } from 'lucide-react'
+import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, InfoIcon as Info, MinusIcon as Minus } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl'
 
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'

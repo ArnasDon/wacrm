@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { PlusIcon as Plus, TrashIcon as Trash2 } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";

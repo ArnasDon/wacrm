@@ -16,7 +16,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { MoreHorizontalIcon, FolderIcon, ShareIcon, Trash2Icon } from "lucide-react"
+import { DotsThreeIcon as MoreHorizontalIcon, FolderIcon, ShareIcon, TrashIcon as Trash2Icon } from "@phosphor-icons/react";
 
 export function NavDocuments({
   items,

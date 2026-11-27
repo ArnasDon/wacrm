@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, MessageSquare, Zap } from "lucide-react";
+import { CircleNotchIcon as Loader2, ChatIcon as MessageSquare, LightningIcon as Zap } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl";
 
 import {

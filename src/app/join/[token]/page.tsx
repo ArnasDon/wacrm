@@ -27,14 +27,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import {
-  AlertTriangle,
-  CheckCircle,
-  Loader2,
-  MailX,
-  ShieldCheck,
-  UsersRound,
-} from 'lucide-react';
+import { WarningIcon as AlertTriangle, CheckCircleIcon as CheckCircle, CircleNotchIcon as Loader2, EnvelopeSimpleIcon as MailX, ShieldCheckIcon as ShieldCheck, UsersIcon as UsersRound } from "@phosphor-icons/react";
 
 import { Button } from '@/components/ui/button';
 import {

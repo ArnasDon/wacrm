@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
+import { CaretRightIcon as ChevronRight, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 import { createClient } from '@/lib/supabase/client';

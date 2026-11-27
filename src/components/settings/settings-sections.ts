@@ -1,18 +1,5 @@
-import {
-  Coins,
-  FileText,
-  Inbox,
-  KeyRound,
-  LayoutGrid,
-  Palette,
-  PlugZap,
-  Shield,
-  Tags,
-  User,
-  UsersRound,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { CoinsIcon as Coins, FileTextIcon as FileText, TrayIcon as Inbox, KeyIcon as KeyRound, GridFourIcon as LayoutGrid, PaletteIcon as Palette, PlugIcon as PlugZap, ShieldIcon as Shield, TagIcon as Tags, UserIcon as User, UsersIcon as UsersRound, LightningIcon as Zap } from "@phosphor-icons/react/ssr";
 
 /**
  * Settings information architecture for the redesigned page.
@@ -45,7 +32,7 @@ export const DEFAULT_SECTION: SettingsSection = 'overview';
 export interface SectionMeta {
   id: SettingsSection;
   label: string;
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   group: 'top' | 'account' | 'workspace';
 }
 

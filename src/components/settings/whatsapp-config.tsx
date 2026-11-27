@@ -2,18 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { toast } from 'sonner';
-import {
-  Eye,
-  EyeOff,
-  Copy,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  ExternalLink,
-  Zap,
-  AlertTriangle,
-  RotateCcw,
-} from 'lucide-react';
+import { EyeIcon as Eye, EyeSlashIcon as EyeOff, CopyIcon as Copy, CheckCircleIcon as CheckCircle2, XCircleIcon as XCircle, CircleNotchIcon as Loader2, ArrowSquareOutIcon as ExternalLink, LightningIcon as Zap, WarningIcon as AlertTriangle, ArrowCounterClockwiseIcon as RotateCcw } from "@phosphor-icons/react";
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';

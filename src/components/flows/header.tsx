@@ -24,17 +24,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  ArrowLeft,
-  CircleDot,
-  History,
-  Loader2,
-  PauseCircle,
-  PlayCircle,
-  Save,
-  Trash2,
-  Workflow,
-} from "lucide-react";
+import { ArrowLeftIcon as ArrowLeft, RadioButtonIcon as CircleDot, ClockCounterClockwiseIcon as History, CircleNotchIcon as Loader2, PauseCircleIcon as PauseCircle, PlayCircleIcon as PlayCircle, FloppyDiskIcon as Save, TrashIcon as Trash2, FlowArrowIcon as Workflow } from "@phosphor-icons/react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
-import { Loader2, FileText, ArrowRight } from 'lucide-react';
+import { CircleNotchIcon as Loader2, FileTextIcon as FileText, ArrowRightIcon as ArrowRight } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 const categoryColors: Record<string, string> = {

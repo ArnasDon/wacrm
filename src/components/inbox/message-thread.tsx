@@ -1,6 +1,6 @@
 "use client";
 
-import { fallbackTint } from "@/components/ui/avatar";
+import { fallbackTint } from "@/lib/avatar-tint";
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -18,21 +18,7 @@ import type {
   Profile,
   InteractiveMessagePayload,
 } from "@/types";
-import {
-  MessageSquare,
-  ChevronDown,
-  UserPlus,
-  Check,
-  Clock,
-  ArrowLeft,
-  RefreshCw,
-  PanelRightOpen,
-  PanelRightClose,
-  CircleCheck,
-  RotateCcw,
-  MoreHorizontal,
-  CircleDashed,
-} from "lucide-react";
+import { ChatIcon as MessageSquare, CaretDownIcon as ChevronDown, UserPlusIcon as UserPlus, CheckIcon as Check, ClockIcon as Clock, ArrowLeftIcon as ArrowLeft, ArrowsClockwiseIcon as RefreshCw, SidebarSimpleIcon as PanelRightOpen, SidebarSimpleIcon as PanelRightClose, CheckCircleIcon as CircleCheck, ArrowCounterClockwiseIcon as RotateCcw, DotsThreeIcon as MoreHorizontal, CircleDashedIcon as CircleDashed } from "@phosphor-icons/react";
 import { format, isToday, isYesterday, differenceInHours } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import {

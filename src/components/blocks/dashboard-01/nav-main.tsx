@@ -8,7 +8,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { CirclePlusIcon, MailIcon } from "lucide-react"
+import { PlusCircleIcon as CirclePlusIcon, EnvelopeIcon as MailIcon } from "@phosphor-icons/react";
 
 export function NavMain({
   items,

@@ -95,7 +95,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
-import { GripVerticalIcon, CircleCheckIcon, LoaderIcon, EllipsisVerticalIcon, Columns3Icon, ChevronDownIcon, PlusIcon, ChevronsLeftIcon, ChevronLeftIcon, ChevronRightIcon, ChevronsRightIcon, TrendingUpIcon } from "lucide-react"
+import { DotsSixVerticalIcon as GripVerticalIcon, CheckCircleIcon as CircleCheckIcon, SpinnerGapIcon as LoaderIcon, DotsThreeVerticalIcon as EllipsisVerticalIcon, ColumnsIcon as Columns3Icon, CaretDownIcon as ChevronDownIcon, PlusIcon, CaretDoubleLeftIcon as ChevronsLeftIcon, CaretLeftIcon as ChevronLeftIcon, CaretRightIcon as ChevronRightIcon, CaretDoubleRightIcon as ChevronsRightIcon, TrendUpIcon as TrendingUpIcon } from "@phosphor-icons/react";
 
 // New in v9: declare the features this table uses — anything you don't
 // register is tree-shaken out of the bundle.

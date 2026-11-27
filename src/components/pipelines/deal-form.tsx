@@ -28,13 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Check,
-  X,
-  Trash2,
-  MessageSquare,
-  Loader2,
-} from "lucide-react";
+import { CheckIcon as Check, XIcon as X, TrashIcon as Trash2, ChatIcon as MessageSquare, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 

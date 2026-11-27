@@ -1,4 +1,4 @@
-import { BarChart3 } from 'lucide-react'
+import { ChartBarIcon as BarChart3 } from "@phosphor-icons/react/ssr";
 import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 

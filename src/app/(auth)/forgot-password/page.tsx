@@ -14,7 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { MessageSquare, CheckCircle, ArrowLeft } from "lucide-react";
+import { ChatIcon as MessageSquare, CheckCircleIcon as CheckCircle, ArrowLeftIcon as ArrowLeft } from "@phosphor-icons/react";
 
 export default function ForgotPasswordPage() {
   const t = useTranslations("ForgotPasswordPage");

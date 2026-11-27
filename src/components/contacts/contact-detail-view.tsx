@@ -26,20 +26,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import {
-  Phone,
-  Mail,
-  Building2,
-  Copy,
-  Check,
-  Loader2,
-  Plus,
-  Trash2,
-  Save,
-  X,
-  DollarSign,
-  LayoutTemplate,
-} from 'lucide-react';
+import { PhoneIcon as Phone, EnvelopeIcon as Mail, BuildingsIcon as Building2, CopyIcon as Copy, CheckIcon as Check, CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2, FloppyDiskIcon as Save, XIcon as X, CurrencyDollarIcon as DollarSign, LayoutIcon as LayoutTemplate } from "@phosphor-icons/react";
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';

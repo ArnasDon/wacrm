@@ -1,20 +1,12 @@
 "use client";
 
-import { fallbackTint } from "@/components/ui/avatar";
+import { fallbackTint } from "@/lib/avatar-tint";
 import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import type { Contact, Deal, ContactNote, Tag } from "@/types";
-import {
-  Phone,
-  Mail,
-  Copy,
-  Check,
-  Plus,
-  X,
-  ChevronRight,
-} from "lucide-react";
+import { PhoneIcon as Phone, EnvelopeIcon as Mail, CopyIcon as Copy, CheckIcon as Check, PlusIcon as Plus, XIcon as X, CaretRightIcon as ChevronRight } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {

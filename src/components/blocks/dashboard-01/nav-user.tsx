@@ -20,7 +20,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { EllipsisVerticalIcon, CircleUserRoundIcon, CreditCardIcon, BellIcon, LogOutIcon } from "lucide-react"
+import { DotsThreeVerticalIcon as EllipsisVerticalIcon, UserCircleIcon as CircleUserRoundIcon, CreditCardIcon, BellIcon, SignOutIcon as LogOutIcon } from "@phosphor-icons/react";
 
 export function NavUser({
   user,

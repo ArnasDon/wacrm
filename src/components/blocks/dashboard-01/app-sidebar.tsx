@@ -15,7 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { LayoutDashboardIcon, ListIcon, ChartBarIcon, FolderIcon, UsersIcon, CameraIcon, FileTextIcon, Settings2Icon, CircleHelpIcon, SearchIcon, DatabaseIcon, FileChartColumnIcon, FileIcon, CommandIcon } from "lucide-react"
+import { SquaresFourIcon as LayoutDashboardIcon, ListIcon, ChartBarIcon, FolderIcon, UsersIcon, CameraIcon, FileTextIcon, SlidersHorizontalIcon as Settings2Icon, QuestionIcon as CircleHelpIcon, MagnifyingGlassIcon as SearchIcon, DatabaseIcon, ChartBarIcon as FileChartColumnIcon, FileIcon, CommandIcon } from "@phosphor-icons/react";
 
 const data = {
   user: {

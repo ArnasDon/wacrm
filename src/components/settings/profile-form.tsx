@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
+import { CircleNotchIcon as Loader2, UploadIcon as Upload, TrashIcon as Trash2, EnvelopeIcon as Mail, WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';

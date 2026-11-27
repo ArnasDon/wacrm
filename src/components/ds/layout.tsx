@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -63,7 +63,7 @@ export function Panel({
   children,
 }: {
   title?: React.ReactNode;
-  icon?: LucideIcon;
+  icon?: PhosphorIcon;
   count?: number;
   description?: React.ReactNode;
   actions?: React.ReactNode;
@@ -103,7 +103,7 @@ export function EmptyState({
   action,
   className,
 }: {
-  icon?: LucideIcon;
+  icon?: PhosphorIcon;
   title: string;
   hint?: string;
   action?: React.ReactNode;

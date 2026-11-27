@@ -29,7 +29,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+import { CheckCircleIcon as CheckCircle, KeyIcon as KeyRound, CircleNotchIcon as Loader2, EnvelopeSimpleIcon as MailX } from "@phosphor-icons/react";
 
 type Status = "checking" | "ready" | "expired" | "done";
 

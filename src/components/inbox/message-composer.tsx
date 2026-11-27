@@ -7,22 +7,7 @@ import {
   useEffect,
   KeyboardEvent,
 } from "react";
-import {
-  Send,
-  LayoutTemplate,
-  Paperclip,
-  Image as ImageIcon,
-  Video,
-  FileText,
-  Mic,
-  Square,
-  X,
-  Loader2,
-  Sparkles,
-  Plus,
-  MessageSquareDashed,
-  Zap,
-} from "lucide-react";
+import { PaperPlaneTiltIcon as Send, LayoutIcon as LayoutTemplate, PaperclipIcon as Paperclip, ImageIcon, VideoIcon as Video, FileTextIcon as FileText, MicrophoneIcon as Mic, SquareIcon as Square, XIcon as X, CircleNotchIcon as Loader2, SparkleIcon as Sparkles, PlusIcon as Plus, ChatDotsIcon as MessageSquareDashed, LightningIcon as Zap } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
 import {

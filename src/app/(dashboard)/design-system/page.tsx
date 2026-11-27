@@ -1,37 +1,12 @@
 "use client";
 
-import {
-  ArrowDownUp,
-  Bot,
-  CheckCheck,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Filter,
-  Inbox,
-  LayoutList,
-  Mail,
-  Megaphone,
-  MessageCircle,
-  MoreHorizontal,
-  Phone,
-  Plus,
-  Search,
-  Send,
-  Tag,
-  Trash2,
-  UserRound,
-  Users,
-  Workflow,
-  X,
-} from "lucide-react";
+import { ArrowsDownUpIcon as ArrowDownUp, RobotIcon as Bot, ChecksIcon as CheckCheck, CaretDownIcon as ChevronDown, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, DownloadIcon as Download, FunnelIcon as Filter, TrayIcon as Inbox, ListBulletsIcon as LayoutList, EnvelopeIcon as Mail, MegaphoneIcon as Megaphone, ChatCircleIcon as MessageCircle, DotsThreeIcon as MoreHorizontal, PhoneIcon as Phone, PlusIcon as Plus, MagnifyingGlassIcon as Search, PaperPlaneTiltIcon as Send, TagIcon as Tag, TrashIcon as Trash2, UserIcon as UserRound, UsersIcon as Users, FlowArrowIcon as Workflow, XIcon as X } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { fallbackTint } from "@/components/ui/avatar";
+import { fallbackTint } from "@/lib/avatar-tint";
 import { EmptyState, PageHeader, Panel, Toolbar } from "@/components/ds/layout";
 import { Delta, IconChip, KeyValues, Pill, StatCard, Timeline, type Tone } from "@/components/ds/data";
 import { cn } from "@/lib/utils";

@@ -4,22 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  BellIcon,
-  BotIcon,
-  ContactRoundIcon,
-  EllipsisVerticalIcon,
-  HouseIcon,
-  InboxIcon,
-  KanbanIcon,
-  LogOutIcon,
-  SendIcon,
-  SettingsIcon,
-  UserIcon,
-  WorkflowIcon,
-  ZapIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { BellIcon, RobotIcon as BotIcon, AddressBookIcon as ContactRoundIcon, DotsThreeVerticalIcon as EllipsisVerticalIcon, HouseIcon, TrayIcon as InboxIcon, KanbanIcon, SignOutIcon as LogOutIcon, PaperPlaneTiltIcon as SendIcon, GearIcon as SettingsIcon, UserIcon, FlowArrowIcon as WorkflowIcon, LightningIcon as ZapIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
@@ -48,7 +33,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; badge?: number; beta?: boolean };
+type NavItem = { href: string; label: string; icon: PhosphorIcon; badge?: number; beta?: boolean };
 
 function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");

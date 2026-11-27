@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { CircleNotchIcon as Loader2, PlusIcon as Plus, TrashIcon as Trash2 } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl';
 
 interface CustomFieldsManagerProps {

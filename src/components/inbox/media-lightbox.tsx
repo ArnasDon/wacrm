@@ -2,17 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  ImageOff,
-  Loader2,
-  ZoomIn,
-  ZoomOut,
-  type LucideIcon,
-} from "lucide-react";
+import { CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, DownloadIcon as Download, ArrowSquareOutIcon as ExternalLink, ImageBrokenIcon as ImageOff, CircleNotchIcon as Loader2, MagnifyingGlassPlusIcon as ZoomIn, MagnifyingGlassMinusIcon as ZoomOut, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
@@ -281,7 +271,7 @@ function ToolbarButton({
   onClick,
   busy = false,
 }: {
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   label: string;
   onClick: () => void;
   busy?: boolean;
@@ -312,7 +302,7 @@ function NavButton({
   onClick,
 }: {
   side: "left" | "right";
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   label: string;
   disabled: boolean;
   onClick: () => void;

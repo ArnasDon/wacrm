@@ -1,6 +1,6 @@
 'use client';
 
-import { fallbackTint } from '@/components/ui/avatar';
+import { fallbackTint } from '@/lib/avatar-tint';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -36,21 +36,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
-import {
-  Search,
-  Plus,
-  Upload,
-  MoreHorizontal,
-  Pencil,
-  Trash2,
-  Loader2,
-  Users,
-  ChevronLeft,
-  ChevronRight,
-  SlidersHorizontal,
-  Filter,
-  X,
-} from 'lucide-react';
+import { MagnifyingGlassIcon as Search, PlusIcon as Plus, UploadIcon as Upload, DotsThreeIcon as MoreHorizontal, PencilIcon as Pencil, TrashIcon as Trash2, CircleNotchIcon as Loader2, UsersIcon as Users, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, SlidersHorizontalIcon as SlidersHorizontal, FunnelIcon as Filter, XIcon as X } from "@phosphor-icons/react";
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';

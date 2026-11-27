@@ -3,20 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import {
-  Zap,
-  Plus,
-  MoreVertical,
-  Copy,
-  Pencil,
-  Trash2,
-  FileText,
-  MessageCircle,
-  Clock,
-  Users,
-  PhoneCall,
-  Loader2,
-} from "lucide-react"
+import { LightningIcon as Zap, PlusIcon as Plus, DotsThreeVerticalIcon as MoreVertical, CopyIcon as Copy, PencilIcon as Pencil, TrashIcon as Trash2, FileTextIcon as FileText, ChatCircleIcon as MessageCircle, ClockIcon as Clock, UsersIcon as Users, PhoneCallIcon as PhoneCall, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 
 import { createClient } from "@/lib/supabase/client"
 import { useCan } from "@/hooks/use-can"

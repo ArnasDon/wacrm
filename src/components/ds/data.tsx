@@ -1,5 +1,5 @@
-import type { LucideIcon } from "lucide-react";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ArrowDownRightIcon as ArrowDownRight, ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react/ssr";
 import { TONE } from "@/lib/status-tones";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +64,7 @@ export function IconChip({
   size = "md",
   className,
 }: {
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   tone?: Tone;
   size?: "sm" | "md" | "lg";
   className?: string;
@@ -114,7 +114,7 @@ export function StatCard({
   hint,
   className,
 }: {
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   tone?: Tone;
   label: string;
   value: React.ReactNode;
@@ -143,7 +143,7 @@ export function KeyValues({
   items,
   className,
 }: {
-  items: { label: string; value: React.ReactNode; icon?: LucideIcon }[];
+  items: { label: string; value: React.ReactNode; icon?: PhosphorIcon }[];
   className?: string;
 }) {
   return (
@@ -163,7 +163,7 @@ export function KeyValues({
 
 export type TimelineItem = {
   id: string;
-  icon: LucideIcon;
+  icon: PhosphorIcon;
   tone?: Tone;
   title: React.ReactNode;
   time: string;

@@ -3,24 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  Bell,
-  Bot,
-  FileText,
-  GitBranch,
-  KeyRound,
-  LayoutDashboard,
-  MessageSquare,
-  Plus,
-  Radio,
-  Search,
-  Settings,
-  Smartphone,
-  Users,
-  UsersRound,
-  Workflow,
-  Zap,
-} from "lucide-react";
+import { BellIcon as Bell, RobotIcon as Bot, FileTextIcon as FileText, GitBranchIcon as GitBranch, KeyIcon as KeyRound, SquaresFourIcon as LayoutDashboard, ChatIcon as MessageSquare, PlusIcon as Plus, RadioIcon as Radio, MagnifyingGlassIcon as Search, GearIcon as Settings, DeviceMobileIcon as Smartphone, UsersIcon as Users, UsersIcon as UsersRound, FlowArrowIcon as Workflow, LightningIcon as Zap } from "@phosphor-icons/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
@@ -34,8 +17,22 @@ export function CommandMenu() {
   const t = useTranslations("Command");
   const nav = useTranslations("Sidebar");
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [open, setOpenRaw] = useState(false);
+  const [query, setQueryRaw] = useState("");
+  // Reset selection and query in the handlers, not in effects
+  // (react-hooks/set-state-in-effect).
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
+    setOpenRaw((o) => {
+      const v = typeof next === "function" ? next(o) : next;
+      if (!v) setQueryRaw("");
+      return v;
+    });
+    setActive(0);
+  };
+  const setQuery = (q: string) => {
+    setQueryRaw(q);
+    setActive(0);
+  };
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -77,10 +74,6 @@ export function CommandMenu() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => setActive(0), [query, open]);
-  useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);

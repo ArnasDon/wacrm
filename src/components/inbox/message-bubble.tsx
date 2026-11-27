@@ -7,21 +7,7 @@ import type {
   MessageTemplate,
   TemplateButton,
 } from "@/types";
-import {
-  Clock,
-  Check,
-  CheckCheck,
-  XCircle,
-  MapPin,
-  LayoutTemplate,
-  CornerDownLeft,
-  Sparkles,
-  Reply,
-  ExternalLink,
-  Phone,
-  Copy,
-  type LucideIcon,
-} from "lucide-react";
+import { ClockIcon as Clock, CheckIcon as Check, ChecksIcon as CheckCheck, XCircleIcon as XCircle, MapPinIcon as MapPin, LayoutIcon as LayoutTemplate, ArrowElbowDownLeftIcon as CornerDownLeft, SparkleIcon as Sparkles, ArrowBendUpLeftIcon as Reply, ArrowSquareOutIcon as ExternalLink, PhoneIcon as Phone, CopyIcon as Copy, type Icon as PhosphorIcon } from "@phosphor-icons/react";
 import { format } from "date-fns";
 import { ReplyQuote } from "./reply-quote";
 import { MessageReactions } from "./message-reactions";
@@ -79,7 +65,7 @@ function LocalizedInteractivePreview({
   );
 }
 
-const TEMPLATE_BUTTON_ICONS: Record<TemplateButton["type"], LucideIcon> = {
+const TEMPLATE_BUTTON_ICONS: Record<TemplateButton["type"], PhosphorIcon> = {
   QUICK_REPLY: Reply,
   URL: ExternalLink,
   PHONE_NUMBER: Phone,

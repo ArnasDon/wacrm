@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState, type ComponentType, type ReactNode } from 'react'
-import { AlertTriangle, ChevronRight, Clock, MessageSquare, UserPlus } from 'lucide-react'
+import { WarningIcon as AlertTriangle, CaretRightIcon as ChevronRight, ClockIcon as Clock, ChatIcon as MessageSquare, UserPlusIcon as UserPlus } from "@phosphor-icons/react";
 import { useTranslations } from 'next-intl'
 
 import type { DashboardOverview } from '@/lib/dashboard/overview'

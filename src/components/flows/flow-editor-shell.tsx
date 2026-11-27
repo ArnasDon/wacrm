@@ -25,7 +25,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { GitFork, List } from "lucide-react";
+import { GitForkIcon as GitFork, ListIcon as List } from "@phosphor-icons/react";
 
 import { FlowBuilder } from "./flow-builder";
 import { FlowCanvas } from "./flow-canvas";

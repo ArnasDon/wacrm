@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react'
+import { WarningIcon as AlertTriangle, CheckCircleIcon as CheckCircle2, XCircleIcon as XCircle } from "@phosphor-icons/react";
 import { useFormatter, useTranslations } from 'next-intl'
 
 import { buttonVariants } from '@/components/ui/button'

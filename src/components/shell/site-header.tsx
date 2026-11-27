@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { BellIcon } from "lucide-react";
+import { BellIcon } from "@phosphor-icons/react";
 import {
   Breadcrumb,
   BreadcrumbItem,

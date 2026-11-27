@@ -15,12 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import {
-  ArrowLeft,
-  ChevronRight,
-  LayoutTemplate,
-  Loader2,
-} from "lucide-react";
+import { ArrowLeftIcon as ArrowLeft, CaretRightIcon as ChevronRight, LayoutIcon as LayoutTemplate, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 import {
   extractTemplateVariables,
   extractVariableIndices,

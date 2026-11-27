@@ -1672,7 +1672,9 @@
       "moreSteps": "편집기에 {count}개 더",
       "openEditor": "편집기 열기",
       "draftTitle": "아직 활성화 안 됨",
-      "draftHint": "단계를 확인한 뒤 편집기에서 활성화하세요."
+      "draftHint": "단계를 확인한 뒤 편집기에서 활성화하세요.",
+      "stepsLabel": "단계",
+      "moreActions": "더 보기"
     },
     "edit": {
       "notFound": "플로우를 찾을 수 없습니다.",

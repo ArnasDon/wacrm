@@ -18,10 +18,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Callout, Chip, KeyValues, PageHeader as EfPageHeader, Panel, SearchPill, Segmented, Toolbar, type Tone } from "@/components/ef";
+import { Callout, Chip, PageHeader as EfPageHeader, SearchPill, Segmented, Toolbar, type Tone } from "@/components/ef";
 import { NodeIconChip, nodeColors, type NodeType } from "@/components/flows/shared";
 import { formatDistanceToNowStrict } from "date-fns";
-import { ArrowRightIcon, LightningIcon, PlayIcon, ClockIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, LightningIcon, DotsThreeIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 /**
@@ -248,10 +249,10 @@ export default function FlowsPage() {
                       on ? "ring-2 ring-foreground" : "ring-line hover:shadow-md",
                     )}
                   >
-                    <MiniMap steps={flow.steps ?? []} />
+                    <MiniMap steps={flow.steps ?? []} label={(type) => tb(`nodes.${type}.label`)} title={`${flow.name} · ${describeTrigger(flow, t)}`} />
                     <div className="flex items-start justify-between gap-3 p-4">
                       <div className="min-w-0">
-                        <p className="truncate text-base font-medium">{flow.name}</p>
+                        <p className="truncate text-lg font-medium tracking-tight">{flow.name}</p>
                         <p className="mt-0.5 truncate text-sm text-muted-foreground">
                           {describeTrigger(flow, t)} · {formatDistanceToNowStrict(new Date(flow.updated_at), { addSuffix: true })}
                         </p>
@@ -267,47 +268,71 @@ export default function FlowsPage() {
             {/* Inspector */}
             {selected && (
               <div className="space-y-6 xl:sticky xl:top-0">
-                <Panel
-                  icon={Workflow}
-                  title={selected.name}
-                  action={<Chip tone={FLOW_TONE[selected.status]} dot>{STATUS_LABELS(t)[selected.status]}</Chip>}
-                >
-                  {selected.description && <p className="mb-4 text-sm text-muted-foreground">{selected.description}</p>}
-                  <KeyValues
-                    items={[
-                      { icon: LightningIcon, label: t("colTrigger"), value: describeTrigger(selected, t) },
-                      { icon: PlayIcon, label: t("colRuns"), value: selected.execution_count.toLocaleString() },
-                      { icon: ClockIcon, label: t("colUpdated"), value: formatDistanceToNowStrict(new Date(selected.updated_at), { addSuffix: true }) },
-                    ]}
-                  />
-                  <div className="mt-5 border-t border-line pt-4">
-                    <p className="mb-3 text-sm font-medium">{t("stepsTitle", { count: selected.steps?.length ?? 0 })}</p>
-                    <ol className="relative space-y-2">
-                      {(selected.steps ?? []).slice(0, 8).map((st, i, arr) => (
-                        <li key={st.key} className="relative flex items-center gap-3">
-                          {i < arr.length - 1 && <span aria-hidden className="absolute top-8 left-4 h-2 w-px bg-line" />}
-                          <NodeIconChip type={st.type as NodeType} size={32} iconSize={16} className="rounded-md" />
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium">{tb(`nodes.${st.type}.label`)}</p>
-                            <p className="truncate font-mono text-xs text-muted-foreground">{st.key}</p>
-                          </div>
-                        </li>
+                <section className="overflow-hidden rounded-lg bg-card ring-1 ring-line">
+                  <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+                    <div className="min-w-0 flex-1">
+                      <Chip tone={FLOW_TONE[selected.status]} dot>{STATUS_LABELS(t)[selected.status]}</Chip>
+                      <h2 className="mt-2 truncate text-xl font-normal tracking-tight">{selected.name}</h2>
+                      {selected.description && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{selected.description}</p>}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button size="sm" onClick={() => router.push(`/flows/${selected.id}`)}>
+                        {t("openEditor")}
+                        <ArrowUpRightIcon />
+                      </Button>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button variant="outline" size="icon-sm" aria-label={t("moreActions")} />}>
+                          <DotsThreeIcon />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem variant="destructive" onClick={() => handleDelete(selected)}>
+                            <Trash2 />
+                            {t("delete")}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </header>
+
+                  <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
+                    {[
+                      { k: t("colRuns"), v: selected.execution_count.toLocaleString() },
+                      { k: t("stepsLabel"), v: String(selected.steps?.length ?? 0) },
+                      { k: t("colUpdated"), v: formatDistanceToNowStrict(new Date(selected.updated_at)) },
+                    ].map((x) => (
+                      <div key={x.k} className="px-4 py-3.5">
+                        <p className="text-xs text-muted-foreground">{x.k}</p>
+                        <p className="mt-0.5 text-lg tabular-nums">{x.v}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-5 p-5">
+                    <div className="flex items-start gap-3 rounded-md bg-inset p-3 ring-1 ring-line">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent-blue text-white">
+                        <LightningIcon className="size-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs text-muted-foreground">{t("colTrigger")}</p>
+                        <p className="text-sm font-medium">{describeTrigger(selected, t)}</p>
+                      </div>
+                    </div>
+
+                    {/* Compact path: consecutive steps of one type merge ("Collect input ×3"). */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {compactSteps(selected.steps ?? []).map((g, i, arr) => (
+                        <span key={`${g.type}-${i}`} className="flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-md bg-inset py-1 pr-2 pl-1 text-xs font-medium ring-1 ring-line">
+                            <NodeIconChip type={g.type as NodeType} size={20} iconSize={12} className="rounded" />
+                            {tb(`nodes.${g.type}.label`)}
+                            {g.count > 1 && <span className="text-muted-foreground tabular-nums">×{g.count}</span>}
+                          </span>
+                          {i < arr.length - 1 && <CaretRightIcon className="size-3 text-muted-foreground" />}
+                        </span>
                       ))}
-                    </ol>
-                    {(selected.steps?.length ?? 0) > 8 && (
-                      <p className="mt-2 text-xs text-muted-foreground">{t("moreSteps", { count: (selected.steps?.length ?? 0) - 8 })}</p>
-                    )}
+                    </div>
                   </div>
-                  <div className="mt-5 flex gap-2">
-                    <Button className="flex-1" onClick={() => router.push(`/flows/${selected.id}`)}>
-                      {t("openEditor")}
-                      <ArrowRightIcon />
-                    </Button>
-                    <Button variant="outline" size="icon" onClick={() => handleDelete(selected)} aria-label={t("delete")} className="text-destructive">
-                      <Trash2 />
-                    </Button>
-                  </div>
-                </Panel>
+                </section>
                 {selected.status === "draft" && (
                   <Callout tone="blue" icon={Workflow} title={t("draftTitle")} action={{ label: t("openEditor"), href: `/flows/${selected.id}` }}>
                     {t("draftHint")}
@@ -401,28 +426,53 @@ export default function FlowsPage() {
 
 const FLOW_TONE: Record<FlowRow["status"], Tone> = { active: "good", draft: "neutral", archived: "neutral" };
 
-/** Board thumbnail: the flow's steps as coloured blocks on a dotted canvas. */
-function MiniMap({ steps }: { steps: { type: string; key: string }[] }) {
-  const shown = steps.slice(0, 7);
+/**
+ * Board thumbnail (Whiteboards ref): the flow's steps as solid pastel
+ * stickies inside a soft group with a tiny title, on a dotted canvas.
+ * No accent borders: colour is the fill.
+ */
+function MiniMap({ steps, label, title }: { steps: { type: string; key: string }[]; label: (type: string) => string; title: string }) {
+  const shown = steps.slice(0, 8);
   return (
-    <div className="flex h-36 items-center gap-1.5 overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1px,transparent_1px)] px-5 [background-size:12px_12px]">
+    <div className="relative flex h-56 items-center justify-center overflow-hidden border-b border-line bg-inset bg-[radial-gradient(var(--line)_1px,transparent_1px)] px-6 [background-size:14px_14px]">
       {shown.length === 0 ? (
         <span className="text-xs text-muted-foreground">—</span>
       ) : (
-        shown.map((st, i) => (
-          <span key={st.key} className="flex items-center gap-1.5">
-            <span
-              className="flex h-10 w-12 items-center justify-center rounded-md shadow-sm ring-1 ring-line"
-              style={{ background: nodeColors(st.type as NodeType).soft }}
-            >
-              <NodeIconChip type={st.type as NodeType} size={22} iconSize={12} className="rounded" />
-            </span>
-            {i < shown.length - 1 && <span className="h-px w-2 bg-muted-foreground/40" />}
-          </span>
-        ))
+        <div className="w-full max-w-[22rem]">
+          <p className="mb-1.5 truncate text-[10px] font-medium text-muted-foreground">{title}</p>
+          <div className="grid grid-cols-4 gap-1.5 rounded-md bg-card/70 p-2 ring-1 ring-line">
+            {shown.map((st) => {
+              const solid = nodeColors(st.type as NodeType).solid;
+              return (
+                <span
+                  key={st.key}
+                  className="flex h-12 flex-col justify-between rounded-[4px] p-1.5"
+                  style={{ background: `color-mix(in oklch, ${solid} 38%, white)` }}
+                >
+                  <span className="line-clamp-2 text-[9px] leading-tight font-medium text-foreground/80">{label(st.type)}</span>
+                  <span className="truncate font-mono text-[8px] text-foreground/50">{st.key}</span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {steps.length > 8 && (
+        <span className="absolute right-3 bottom-3 rounded-md bg-card px-1.5 py-0.5 text-[11px] text-muted-foreground ring-1 ring-line">+{steps.length - 8}</span>
       )}
     </div>
   );
+}
+
+/** Merge runs of the same step type for the compact path. */
+function compactSteps(steps: { type: string }[]): { type: string; count: number }[] {
+  const out: { type: string; count: number }[] = [];
+  for (const st of steps) {
+    const last = out[out.length - 1];
+    if (last && last.type === st.type) last.count += 1;
+    else out.push({ type: st.type, count: 1 });
+  }
+  return out;
 }
 
 function EmptyState({

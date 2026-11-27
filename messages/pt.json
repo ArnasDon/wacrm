@@ -1672,7 +1672,9 @@
       "moreSteps": "+{count} no editor",
       "openEditor": "Abrir editor",
       "draftTitle": "Ainda não está ativo",
-      "draftHint": "Revise as etapas e ative pelo editor."
+      "draftHint": "Revise as etapas e ative pelo editor.",
+      "stepsLabel": "Etapas",
+      "moreActions": "Mais ações"
     },
     "edit": {
       "notFound": "Fluxo não encontrado.",

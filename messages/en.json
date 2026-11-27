@@ -1672,7 +1672,9 @@
       "moreSteps": "+{count} more in the editor",
       "openEditor": "Open editor",
       "draftTitle": "Not live yet",
-      "draftHint": "Check the steps, then activate it from the editor."
+      "draftHint": "Check the steps, then activate it from the editor.",
+      "stepsLabel": "Steps",
+      "moreActions": "More actions"
     },
     "edit": {
       "notFound": "Flow not found.",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SelectMenu } from "@/components/page/select-menu"
 import { toast } from "sonner";
 import { CoinsIcon as Coins, CircleNotchIcon as Loader2 } from "@phosphor-icons/react";
 
@@ -88,7 +89,7 @@ export function DealsSettings() {
         <CardContent className="space-y-4">
           <div className="grid gap-2 sm:max-w-xs">
             <Label className="text-muted-foreground">{t("currencyLabel")}</Label>
-            <select
+            <SelectMenu
               value={selected}
               onChange={(e) => setSelected(e.target.value)}
               disabled={!canEditSettings || profileLoading}
@@ -99,7 +100,7 @@ export function DealsSettings() {
                   {c.code} — {c.label}
                 </option>
               ))}
-            </select>
+            </SelectMenu>
             {!canEditSettings && (
               <p className="text-xs text-muted-foreground">
                 {t("adminOnlyHint")}

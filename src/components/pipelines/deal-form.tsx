@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { SelectMenu } from "@/components/page/select-menu"
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -301,7 +302,7 @@ export function DealForm({
                 placeholder={t("searchContacts")}
                 className="border-border bg-muted text-foreground"
               />
-              <select
+              <SelectMenu
                 value={contactId}
                 onChange={(e) => {
                   setContactId(e.target.value);
@@ -317,7 +318,7 @@ export function DealForm({
                     {c.name || c.phone}
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
 
               {linkedConversation && (
                 <Link
@@ -344,7 +345,7 @@ export function DealForm({
               </div>
               <div className="grid gap-2">
                 <Label className="text-muted-foreground">{t("currency")}</Label>
-                <select
+                <SelectMenu
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
                   className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
@@ -354,7 +355,7 @@ export function DealForm({
                       {c.code}
                     </option>
                   ))}
-                </select>
+                </SelectMenu>
               </div>
             </div>
 
@@ -370,7 +371,7 @@ export function DealForm({
 
             <div className="grid gap-2">
               <Label className="text-muted-foreground">{t("stage")}</Label>
-              <select
+              <SelectMenu
                 value={stageId}
                 onChange={(e) => setStageId(e.target.value)}
                 className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
@@ -380,12 +381,12 @@ export function DealForm({
                     {s.name}
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
             </div>
 
             <div className="grid gap-2">
               <Label className="text-muted-foreground">{t("assignedTo")}</Label>
-              <select
+              <SelectMenu
                 value={assignedTo}
                 onChange={(e) => setAssignedTo(e.target.value)}
                 className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
@@ -396,7 +397,7 @@ export function DealForm({
                     {p.full_name || p.email}
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
             </div>
 
             <div className="grid gap-2">

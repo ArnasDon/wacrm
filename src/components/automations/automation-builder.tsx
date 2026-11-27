@@ -1,5 +1,6 @@
 "use client"
 
+import { SelectMenu } from "@/components/page/select-menu"
 import {
   createContext,
   useContext,
@@ -344,7 +345,7 @@ function TagSelect({
         style={{ backgroundColor: selected?.color ?? "transparent" }}
         aria-hidden
       />
-      <select
+      <SelectMenu
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={SELECT_CLASS}
@@ -360,7 +361,7 @@ function TagSelect({
         {value && !selected && (
           <option value={value}>{t("tags.unknown", { id: value })}</option>
         )}
-      </select>
+      </SelectMenu>
     </div>
   )
 }
@@ -383,7 +384,7 @@ function ContactFieldSelect({
   const knownCustom =
     customValue && customFields.some((f) => `custom:${f.id}` === customValue)
   return (
-    <select
+    <SelectMenu
       value={value || "name"}
       onChange={(e) => onChange(e.target.value)}
       className={SELECT_CLASS}
@@ -403,7 +404,7 @@ function ContactFieldSelect({
       {customValue && !knownCustom && (
         <option value={customValue}>{t("fields.unknown", { id: customValue })}</option>
       )}
-    </select>
+    </SelectMenu>
   )
 }
 
@@ -431,7 +432,7 @@ function AgentSelect({
   }
   const selected = members.find((m) => m.user_id === value)
   return (
-    <select
+    <SelectMenu
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={SELECT_CLASS}
@@ -445,7 +446,7 @@ function AgentSelect({
       {value && !selected && (
         <option value={value}>{t("agents.unknown", { id: value })}</option>
       )}
-    </select>
+    </SelectMenu>
   )
 }
 
@@ -496,7 +497,7 @@ function DealPipelineFields({
   return (
     <>
       <FieldBlock label={t("pipelines.pipelineLabel")}>
-        <select
+        <SelectMenu
           value={pipelineId}
           onChange={(e) => {
             const nextPipelineId = e.target.value
@@ -519,10 +520,10 @@ function DealPipelineFields({
           {pipelineId && !selectedPipeline && (
             <option value={pipelineId}>{t("pipelines.unknownPipeline", { id: pipelineId })}</option>
           )}
-        </select>
+        </SelectMenu>
       </FieldBlock>
       <FieldBlock label={t("pipelines.stageLabel")}>
-        <select
+        <SelectMenu
           value={stageId}
           onChange={(e) =>
             onChange({ pipeline_id: pipelineId, stage_id: e.target.value })
@@ -541,7 +542,7 @@ function DealPipelineFields({
           {stageId && pipelineId && !selectedStage && (
             <option value={stageId}>{t("pipelines.unknownStage", { id: stageId })}</option>
           )}
-        </select>
+        </SelectMenu>
       </FieldBlock>
     </>
   )
@@ -598,7 +599,7 @@ function SendTemplateFields({
 
   return (
     <FieldBlock label={t("templates.templateLabel")}>
-      <select
+      <SelectMenu
         value={current}
         onChange={(e) => {
           const [name, lang] = e.target.value.split("::")
@@ -620,7 +621,7 @@ function SendTemplateFields({
             {t("templates.unknown", { name: templateName, lang: language || t("templates.unknownLang") })}
           </option>
         )}
-      </select>
+      </SelectMenu>
     </FieldBlock>
   )
 }
@@ -883,7 +884,7 @@ function TriggerCard({
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 {t("triggerType")}
               </label>
-              <select
+              <SelectMenu
                 value={type}
                 onChange={(e) => onTypeChange(e.target.value as AutomationTriggerType)}
                 className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
@@ -893,7 +894,7 @@ function TriggerCard({
                     {t(`triggers.${o.value}.label`)}
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {t(`triggers.${type}.hint`)}
               </p>
@@ -1008,7 +1009,7 @@ function KeywordMatchConfig({
         <label className="mb-1 block text-xs font-medium text-muted-foreground">
           {t("config.matchType")}
         </label>
-        <select
+        <SelectMenu
           value={config?.match_type ?? "contains"}
           onChange={(e) =>
             onChange({
@@ -1021,7 +1022,7 @@ function KeywordMatchConfig({
           <option value="contains">{t("config.matchContains")}</option>
           <option value="word">{t("config.matchWord")}</option>
           <option value="exact">{t("config.matchExact")}</option>
-        </select>
+        </SelectMenu>
         {/* Only worth explaining for `word` — "contains" and "exact" read
             for themselves, and this is the one that changes which messages
             fire an automation in a way that isn't obvious. */}
@@ -1168,8 +1169,8 @@ function StepRenderer({
       <div className={cn("z-10 flex min-w-0 flex-col", width)}>
         <div
           className={cn(
-            "rounded-lg border border-border border-l-4 bg-card shadow-lg",
-            meta.border,
+            "rounded-xl bg-card ring-1 ring-foreground/10 shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition-shadow hover:shadow-md",
+            expanded && "ring-2 ring-foreground",
           )}
         >
           <button
@@ -1177,16 +1178,23 @@ function StepRenderer({
             onClick={() => props.setExpandedId(expanded ? null : step.cid)}
             className="flex w-full items-center gap-3 px-4 py-3 text-left"
           >
-            <GripVertical className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden />
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
-              <Icon className="h-4 w-4" />
+            <GripVertical className="size-4 flex-shrink-0 text-muted-foreground/60" aria-hidden />
+            <div
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-lg text-white",
+                isCondition ? "bg-orange-400" : step.step_type === "wait" ? "bg-zinc-400" : "bg-sky-600",
+              )}
+            >
+              <Icon className="size-[18px]" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                {isCondition ? t("kindCondition") : step.step_type === "wait" ? t("kindWait") : t("kindAction")}
+              <div className="flex items-center gap-2">
+                <span className="truncate text-sm font-medium text-foreground">{t(`steps.${meta.label}`)}</span>
+                <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                  {isCondition ? t("kindCondition") : step.step_type === "wait" ? t("kindWait") : t("kindAction")}
+                </span>
               </div>
-              <div className="truncate text-sm font-medium text-foreground">{t(`steps.${meta.label}`)}</div>
-              <div className="truncate text-[11px] text-muted-foreground">{previewFor(step, t)}</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">{previewFor(step, t)}</div>
             </div>
             <ChevronDown
               className={cn("h-4 w-4 text-muted-foreground transition-transform", expanded && "rotate-180")}
@@ -1357,7 +1365,7 @@ function ConditionEditor({
   return (
     <>
       <FieldBlock label={t("config.subjectLabel")}>
-        <select
+        <SelectMenu
           value={subject}
           onChange={(e) => set({ subject: e.target.value })}
           className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
@@ -1366,7 +1374,7 @@ function ConditionEditor({
           <option value="contact_field">{t("config.subjects.contact_field")}</option>
           <option value="message_content">{t("config.subjects.message_content")}</option>
           <option value="time_of_day">{t("config.subjects.time_of_day")}</option>
-        </select>
+        </SelectMenu>
       </FieldBlock>
       {subject !== "message_content" && (
         <FieldBlock label={t("config.operandLabel")}>
@@ -1501,14 +1509,14 @@ function StepEditor({
       return (
         <>
           <FieldBlock label={t("config.modeLabel")}>
-            <select
+            <SelectMenu
               value={(cfg.mode as string) ?? "round_robin"}
               onChange={(e) => set({ mode: e.target.value })}
               className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
             >
               <option value="round_robin">{t("config.modes.round_robin")}</option>
               <option value="specific">{t("config.modes.specific")}</option>
-            </select>
+            </SelectMenu>
           </FieldBlock>
           {cfg.mode === "specific" && (
             <FieldBlock label={t("config.agentLabel")}>
@@ -1580,7 +1588,7 @@ function StepEditor({
             />
           </FieldBlock>
           <FieldBlock label={t("config.unitLabel")}>
-            <select
+            <SelectMenu
               value={(cfg.unit as string) ?? "hours"}
               onChange={(e) => set({ unit: e.target.value })}
               className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground"
@@ -1588,7 +1596,7 @@ function StepEditor({
               <option value="minutes">{t("config.units.minutes")}</option>
               <option value="hours">{t("config.units.hours")}</option>
               <option value="days">{t("config.units.days")}</option>
-            </select>
+            </SelectMenu>
           </FieldBlock>
         </div>
       )

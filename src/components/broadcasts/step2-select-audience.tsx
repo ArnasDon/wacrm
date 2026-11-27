@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { SelectMenu } from "@/components/page/select-menu"
 import { createClient } from '@/lib/supabase/client';
 import { countAudience } from '@/lib/broadcast-audience';
 import { parseBroadcastCsv } from '@/lib/broadcast-csv';
@@ -336,7 +337,7 @@ export function Step2SelectAudience({ embedded,
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_minmax(0,1fr)]">
-              <select
+              <SelectMenu
                 value={audience.customField?.fieldId ?? ''}
                 onChange={(e) => updateCustomField({ fieldId: e.target.value })}
                 className="h-9 rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
@@ -347,8 +348,8 @@ export function Step2SelectAudience({ embedded,
                     {f.field_name}
                   </option>
                 ))}
-              </select>
-              <select
+              </SelectMenu>
+              <SelectMenu
                 value={audience.customField?.operator ?? 'is'}
                 onChange={(e) =>
                   updateCustomField({
@@ -362,7 +363,7 @@ export function Step2SelectAudience({ embedded,
                     {op.label}
                   </option>
                 ))}
-              </select>
+              </SelectMenu>
               <input
                 type="text"
                 value={audience.customField?.value ?? ''}

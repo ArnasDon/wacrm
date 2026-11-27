@@ -17,7 +17,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { GitBranchIcon as GitBranch, PlusIcon as Plus, GearIcon as Settings, KanbanIcon } from "@phosphor-icons/react";
+import { GitBranchIcon as GitBranch, PlusIcon as Plus, GearIcon as Settings, KanbanIcon, TableIcon } from "@phosphor-icons/react";
+import { DealsTable } from "@/components/pipelines/deals-table";
 import { PageHeader, ViewTabs } from "@/components/page/parts";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
@@ -60,6 +61,7 @@ export default function PipelinesPage() {
   const [newPipelineName, setNewPipelineName] = useState("");
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [layout, setLayout] = useState<"board" | "table">("board");
 
   // Deal form state is lifted here so both the top-bar "Add Deal" and
   // the per-column "+" trigger the same Sheet.
@@ -378,13 +380,25 @@ export default function PipelinesPage() {
       ) : (
         <>
           <PipelineAnalytics stages={stages} deals={deals} />
-          <PipelineBoard
-            stages={stages}
-            deals={deals}
-            onDealMoved={handleDealMoved}
-            onAddDeal={handleAddDeal}
-            onEditDeal={handleEditDeal}
+          <ViewTabs
+            value={layout}
+            onChange={setLayout}
+            items={[
+              { value: "board", label: t("viewBoard"), icon: KanbanIcon },
+              { value: "table", label: t("viewTable"), icon: TableIcon, count: deals.length },
+            ]}
           />
+          {layout === "board" ? (
+            <PipelineBoard
+              stages={stages}
+              deals={deals}
+              onDealMoved={handleDealMoved}
+              onAddDeal={handleAddDeal}
+              onEditDeal={handleEditDeal}
+            />
+          ) : (
+            <DealsTable stages={stages} deals={deals} onEditDeal={handleEditDeal} />
+          )}
         </>
       )}
 

@@ -2,16 +2,11 @@
 
 import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
-import { CurrencyDollarIcon as DollarSign, TrendUpIcon as TrendingUp, TargetIcon as Target, ChartBarIcon as BarChart3, TrophyIcon as Trophy, XCircleIcon as XCircle, InfoIcon as Info } from "@phosphor-icons/react";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { CurrencyDollarIcon as DollarSign, TrendUpIcon as TrendingUp, TargetIcon as Target, TrophyIcon as Trophy, InfoIcon as Info } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
 import { useTranslations } from "next-intl";
+import { StatStrip } from "@/components/page/parts";
 
 interface PipelineAnalyticsProps {
   stages: PipelineStage[];
@@ -85,93 +80,15 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
     };
   }, [deals, sortedStages]);
 
+  // Fixora KPI row: four numbers on the canvas; the rest stay in tooltips' place as pills.
   return (
-    <TooltipProvider>
-      <div className="grid grid-cols-2 overflow-hidden rounded-xl bg-card ring-1 ring-border sm:grid-cols-3 xl:grid-cols-6 [&>*]:border-border [&>*:not(:last-child)]:border-r [&>*]:border-b xl:[&>*]:border-b-0">
-        <Metric
-          icon={<BarChart3 className="h-3.5 w-3.5" />}
-          label={t("totalDeals")}
-          value={String(stats.totalCount)}
-          tooltip={t("totalDealsTooltip")}
-          t={t}
-        />
-        <Metric
-          icon={<DollarSign className="h-3.5 w-3.5" />}
-          label={t("pipelineValue")}
-          value={formatCurrency(stats.totalValue, defaultCurrency)}
-          tooltip={t("pipelineValueTooltip")}
-          t={t}
-        />
-        <Metric
-          icon={<Target className="h-3.5 w-3.5" />}
-          label={t("avgDealSize")}
-          value={formatCurrency(stats.avgValue, defaultCurrency)}
-          tooltip={t("avgDealSizeTooltip")}
-          t={t}
-        />
-        <Metric
-          icon={<TrendingUp className="h-3.5 w-3.5" />}
-          label={t("weightedValue")}
-          value={formatCurrency(stats.weightedValue, defaultCurrency)}
-          tooltip={t("weightedValueTooltip")}
-          t={t}
-        />
-        <Metric
-          icon={<Trophy className="h-3.5 w-3.5" />}
-          label={t("wonThisMonth")}
-          value={String(stats.wonThisMonth)}
-          tooltip={t("wonThisMonthTooltip")}
-          t={t}
-        />
-        <Metric
-          icon={<XCircle className="h-3.5 w-3.5" />}
-          label={t("lostThisMonth")}
-          value={String(stats.lostThisMonth)}
-          tooltip={t("lostThisMonthTooltip")}
-          t={t}
-        />
-      </div>
-    </TooltipProvider>
-  );
-}
-
-function Metric({
-  icon,
-  label,
-  value,
-  tooltip,
-  t,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  tooltip: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  t: any;
-}) {
-  return (
-    <div className="px-4 py-3.5">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        {icon}
-        <span>{label}</span>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                aria-label={t("howCalculated", { label })}
-                className="ml-auto text-muted-foreground hover:text-foreground focus:outline-none"
-              />
-            }
-          >
-            <Info className="h-3 w-3" />
-          </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-left">
-            {tooltip}
-          </TooltipContent>
-        </Tooltip>
-      </div>
-      <p className="mt-1.5 text-xl font-semibold tracking-tight text-foreground tabular-nums">{value}</p>
-    </div>
+    <StatStrip
+      items={[
+        { icon: DollarSign, label: t("pipelineValue"), value: formatCurrency(stats.totalValue, defaultCurrency), aside: t("dealsCount", { count: stats.totalCount }) },
+        { icon: TrendingUp, label: t("weightedValue"), value: formatCurrency(stats.weightedValue, defaultCurrency), aside: t("byStageOdds") },
+        { icon: Target, label: t("avgDealSize"), value: formatCurrency(stats.avgValue, defaultCurrency) },
+        { icon: Trophy, label: t("wonThisMonth"), value: stats.wonThisMonth, aside: t("lostCount", { count: stats.lostThisMonth }) },
+      ]}
+    />
   );
 }

@@ -897,7 +897,9 @@
         "won": "Ganho"
       },
       "title": "Negócios",
-      "metaDeals": "{count, plural, =1 {1 negócio} other {# negócios}} · {stages} etapas"
+      "metaDeals": "{count, plural, =1 {1 negócio} other {# negócios}} · {stages} etapas",
+      "viewBoard": "Quadro",
+      "viewTable": "Tabela"
     },
     "board": {
       "dropDealHere": "Solte um negócio aqui",
@@ -906,7 +908,9 @@
     "card": {
       "noContact": "Sem contato",
       "won": "Ganho",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "due": "Vence {date}",
+      "unassigned": "Sem responsável"
     },
     "form": {
       "editDeal": "Editar negócio",
@@ -989,7 +993,20 @@
       "wonThisMonthTooltip": "Negócios marcados como ganhos desde o primeiro dia do mês atual.",
       "lostThisMonth": "Perdidos neste mês",
       "lostThisMonthTooltip": "Negócios marcados como perdidos desde o primeiro dia do mês atual.",
-      "howCalculated": "Como {label} é calculado"
+      "howCalculated": "Como {label} é calculado",
+      "dealsCount": "{count, plural, =1 {1 negócio} other {# negócios}}",
+      "byStageOdds": "Pela etapa",
+      "lostCount": "{count} perdidos"
+    },
+    "table": {
+      "deal": "Negócio",
+      "stage": "Etapa",
+      "value": "Valor",
+      "closeDate": "Fechamento",
+      "owner": "Responsável",
+      "status": "Status",
+      "open": "Aberto",
+      "empty": "Ainda não há negócios neste funil."
     }
   },
   "Broadcasts": {

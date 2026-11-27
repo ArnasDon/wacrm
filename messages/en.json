@@ -897,7 +897,9 @@
         "won": "Won"
       },
       "title": "Deals",
-      "metaDeals": "{count, plural, =1 {1 deal} other {# deals}} · {stages} stages"
+      "metaDeals": "{count, plural, =1 {1 deal} other {# deals}} · {stages} stages",
+      "viewBoard": "Board",
+      "viewTable": "Table"
     },
     "board": {
       "dropDealHere": "Drop a deal here",
@@ -906,7 +908,9 @@
     "card": {
       "noContact": "No contact",
       "won": "Won",
-      "lost": "Lost"
+      "lost": "Lost",
+      "due": "Due {date}",
+      "unassigned": "No owner"
     },
     "form": {
       "editDeal": "Edit Deal",
@@ -989,7 +993,20 @@
       "wonThisMonthTooltip": "Deals marked as Won since the first day of the current month.",
       "lostThisMonth": "Lost This Month",
       "lostThisMonthTooltip": "Deals marked as Lost since the first day of the current month.",
-      "howCalculated": "How {label} is calculated"
+      "howCalculated": "How {label} is calculated",
+      "dealsCount": "{count, plural, =1 {1 deal} other {# deals}}",
+      "byStageOdds": "By stage odds",
+      "lostCount": "{count} lost"
+    },
+    "table": {
+      "deal": "Deal",
+      "stage": "Stage",
+      "value": "Value",
+      "closeDate": "Close date",
+      "owner": "Owner",
+      "status": "Status",
+      "open": "Open",
+      "empty": "No deals in this pipeline yet."
     }
   },
   "Broadcasts": {

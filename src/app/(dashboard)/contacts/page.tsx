@@ -39,8 +39,8 @@ import {
 import { MagnifyingGlassIcon as Search, PlusIcon as Plus, UploadIcon as Upload, DotsThreeIcon as MoreHorizontal, PencilIcon as Pencil, TrashIcon as Trash2, CircleNotchIcon as Loader2, UsersIcon as Users, CaretLeftIcon as ChevronLeft, CaretRightIcon as ChevronRight, SlidersHorizontalIcon as SlidersHorizontal, FunnelIcon as Filter, XIcon as X } from "@phosphor-icons/react";
 import { ContactForm } from '@/components/contacts/contact-form';
 import { Card } from '@/components/ui/card';
-import { PageHeader, StatStrip, ViewTabs } from '@/components/page/parts';
-import { AddressBookIcon, UserPlusIcon, TagIcon, PhoneIcon, EnvelopeIcon, BuildingsIcon, CalendarBlankIcon, UserIcon } from '@phosphor-icons/react';
+import { PageHeader, Segmented, StatRow, SHEET } from '@/components/ef';
+import { TagIcon, PhoneIcon, EnvelopeIcon, BuildingsIcon, CalendarBlankIcon, UserIcon } from '@phosphor-icons/react';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
@@ -393,9 +393,8 @@ export default function ContactsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={AddressBookIcon}
         title={t('title')}
-        meta={stats ? t('subtitle', { count: stats.total }) : undefined}
+        context={stats ? t('subtitle', { count: stats.total }) : undefined}
         actions={
           <>
           {canEditSettings && (
@@ -431,15 +430,16 @@ export default function ContactsPage() {
         }
       />
 
-      <StatStrip
+      <StatRow
         items={[
-          { icon: AddressBookIcon, tone: 'blue', label: t('statTotal'), value: stats?.total ?? '—' },
-          { icon: UserPlusIcon, tone: 'green', label: t('statRecent'), value: stats?.recent ?? '—', aside: t('statRecentHint') },
-          { icon: TagIcon, tone: 'violet', label: t('statTags'), value: allTags.length, aside: t('statTagsHint') },
+          { label: t('statTotal'), value: stats?.total ?? '—' },
+          { label: t('statRecent'), value: stats?.recent ?? '—', pill: t('statRecentHint') },
+          { label: t('statTags'), value: allTags.length, pill: t('statTagsHint') },
         ]}
       />
 
-      <ViewTabs
+      <Segmented
+        label={t('title')}
         value={selectedTagIds.length === 1 ? selectedTagIds[0] : 'all'}
         onChange={(v) => { setSelectedTagIds(v === 'all' ? [] : [v]); setPage(0); }}
         items={[
@@ -596,10 +596,10 @@ export default function ContactsPage() {
       )}
 
       {/* Table */}
-      <Card className="gap-0 overflow-hidden rounded-md py-0">
-        <Table>
+      <Card className="gap-0 overflow-hidden rounded-lg py-0 ring-line">
+        <Table className={SHEET.table}>
           <TableHeader>
-            <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
+            <TableRow className={SHEET.headRow}>
               <TableHead className="w-10">
                 <Checkbox
                   checked={allOnPageSelected}
@@ -659,7 +659,7 @@ export default function ContactsPage() {
               contacts.map((contact, i) => (
                 <TableRow
                   key={contact.id}
-                  className="border-border hover:bg-muted/50 cursor-pointer"
+                  className={`${SHEET.row} cursor-pointer`}
                   onClick={() => openDetail(contact.id)}
                 >
                   <TableCell onClick={(e) => e.stopPropagation()}>

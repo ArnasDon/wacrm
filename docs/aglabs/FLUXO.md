@@ -30,7 +30,15 @@ Remotos: `origin` = este fork; `upstream` = `https://github.com/ArnasDon/wacrm.g
 
 ## Sincronização com o upstream
 
-O upstream anda rápido (vários PRs por semana). Atualizamos **toda semana**, pouco de cada vez:
+O upstream anda rápido (vários PRs por semana). Atualizamos **toda semana**, pouco de cada vez.
+
+A rotina **Sincronizar wacrm com upstream**, no Rakazo (bot Chief), roda toda segunda às 08:00 (Brasília) e segue os passos abaixo:
+
+- sem novidade no upstream ou com um PR `upstream` ainda aberto: não faz nada;
+- merge limpo: abre o PR `sync/upstream-AAAA-MM-DD` com a label `upstream`; o CI roda normalmente e, verde, o PR é mesclado com **merge commit**;
+- conflito: resolve preservando as mudanças marcadas `AG LABS:` e as do upstream; se a resolução mudar comportamento visível, deixa o PR aberto e avisa o dono.
+
+Passos:
 
 ```bash
 git fetch upstream

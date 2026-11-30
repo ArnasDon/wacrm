@@ -14,6 +14,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { readCappedBody } from '@/lib/whatsapp/webhook-body';
 import { parseAppSecrets } from '@/lib/whatsapp/webhook-signature';
 import { EVOLUTION_WEBHOOK_SECRET_HEADER } from '@/lib/whatsapp/evolution/client';
+import { applyEvolutionConnectionState } from '@/lib/whatsapp/evolution/connection';
 import {
   evolutionPhoneNumberId,
   isValidEvolutionInstanceName,
@@ -138,11 +139,15 @@ export async function POST(
       break;
     }
     case 'connection.update': {
-      // Connection state is read on demand by the connection screen (#7);
-      // log transitions so operators can see an instance dropping.
       const update = evolutionConnectionUpdate(payload.data);
       if (update) {
         console.info(`[evolution-webhook] ${instance} is ${update.state}`);
+        await applyEvolutionConnectionState(
+          supabaseAdmin(),
+          instance,
+          update.state
+        );
+        return NextResponse.json({ status: 'received' }, { status: 200 });
       }
       break;
     }

@@ -46,6 +46,13 @@ export interface EvolutionCreatedInstance {
   qr: EvolutionQrCode | null;
 }
 
+export interface EvolutionInstanceInfo {
+  state: EvolutionConnectionState;
+  /** Linked phone number, digits only. */
+  phoneNumber: string | null;
+  profileName: string | null;
+}
+
 export interface EvolutionSendResult {
   messageId: string;
   remoteJid: string | null;
@@ -294,6 +301,41 @@ export class EvolutionClient {
       auth: { kind: 'instance', token },
     })) as { instance?: { state?: string } };
     return parseState(res?.instance?.state);
+  }
+
+  /**
+   * Instance details (state, linked number, profile name), read with the
+   * global key. Returns null when the instance does not exist.
+   */
+  async fetchInstance(instance: string): Promise<EvolutionInstanceInfo | null> {
+    let res: unknown;
+    try {
+      res = await this.request({
+        method: 'GET',
+        path: `/instance/fetchInstances?instanceName=${this.name(instance)}`,
+        auth: { kind: 'global' },
+      });
+    } catch (err) {
+      if (err instanceof EvolutionApiError && err.status === 404) return null;
+      throw err;
+    }
+    const rows = Array.isArray(res) ? res : [res];
+    const row = rows
+      .map((r) =>
+        r && typeof r === 'object' ? (r as Record<string, unknown>) : null
+      )
+      .find((r) => r?.name === instance);
+    if (!row) return null;
+    const ownerJid = typeof row.ownerJid === 'string' ? row.ownerJid : '';
+    const digits = ownerJid.split('@')[0].split(':')[0].replace(/\D/g, '');
+    return {
+      state: parseState(row.connectionStatus),
+      phoneNumber: digits || null,
+      profileName:
+        typeof row.profileName === 'string' && row.profileName
+          ? row.profileName
+          : null,
+    };
   }
 
   /** Unlinks the phone; the instance stays and can pair again. */

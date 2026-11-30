@@ -185,6 +185,34 @@ describe('instances', () => {
     expect(await client.connectionState(INSTANCE, TOKEN)).toBe('close');
   });
 
+  it('fetches instance details with the global key', async () => {
+    const { client, call } = setup(
+      jsonResponse([
+        {
+          name: INSTANCE,
+          connectionStatus: 'open',
+          ownerJid: '5511999990000@s.whatsapp.net',
+          profileName: 'Loja',
+          token: 'SHOULD-NOT-SURFACE',
+        },
+      ]),
+      jsonResponse([]),
+      jsonResponse({ response: { message: ['not found'] } }, 404)
+    );
+    const info = await client.fetchInstance(INSTANCE);
+    expect(info).toEqual({
+      state: 'open',
+      phoneNumber: '5511999990000',
+      profileName: 'Loja',
+    });
+    expect(call().url).toBe(
+      `https://evo.example.com/instance/fetchInstances?instanceName=${INSTANCE}`
+    );
+    expect(call().apikey).toBe(GLOBAL_KEY);
+    expect(await client.fetchInstance(INSTANCE)).toBeNull();
+    expect(await client.fetchInstance(INSTANCE)).toBeNull();
+  });
+
   it('logs out with the instance key', async () => {
     const { client, call } = setup(jsonResponse({ status: 'SUCCESS' }));
     await client.logout(INSTANCE, TOKEN);

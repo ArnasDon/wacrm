@@ -11,6 +11,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 
 let configRow: Record<string, unknown> | null = null;
 const filters: Array<[string, unknown]> = [];
+const updates: Array<Record<string, unknown>> = [];
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({
     from: () => {
@@ -21,6 +22,12 @@ vi.mock('@supabase/supabase-js', () => ({
           return q;
         },
         maybeSingle: async () => ({ data: configRow, error: null }),
+        update: (patch: Record<string, unknown>) => {
+          updates.push(patch);
+          return q;
+        },
+        then: (resolve: (v: { error: null }) => void) =>
+          resolve({ error: null }),
       };
       return q;
     },
@@ -69,6 +76,7 @@ beforeEach(() => {
     evolution_webhook_secret: `enc:${SECRET}`,
   };
   filters.length = 0;
+  updates.length = 0;
   metaPost.mockReset();
   metaPost.mockResolvedValue(new Response('{}', { status: 200 }));
   process.env.META_APP_SECRET = 'app-secret';
@@ -150,6 +158,22 @@ describe('POST /api/evolution/webhook/[instance]', () => {
       id: 'OUT1',
       status: 'read',
     });
+  });
+
+  it('keeps the connection status in step with connection.update', async () => {
+    const res = await call({
+      event: 'connection.update',
+      instance: INSTANCE,
+      data: {
+        instance: INSTANCE,
+        state: 'open',
+        wuid: '5511999990000@s.whatsapp.net',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toMatchObject({ status: 'connected' });
+    expect(filters).toContainEqual(['evolution_instance', INSTANCE]);
+    expect(metaPost).not.toHaveBeenCalled();
   });
 
   it('refuses to process without META_APP_SECRET', async () => {

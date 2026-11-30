@@ -14,6 +14,8 @@ import { getT } from '@/lib/i18n/translate'
 // AG LABS: Evolution API media (see docs/aglabs/adr/0001).
 import { isEvolutionMediaId } from './evolution/webhook'
 import { decodeEvolutionDataUrl, getEvolutionMediaUrl } from './evolution/media'
+import { isEvolutionPhoneNumberId } from './evolution/provider'
+import { evolutionPhoneInfo } from './evolution/phone'
 
 const ti = getT('Validation.interactive')
 
@@ -136,6 +138,7 @@ export async function verifyPhoneNumber(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
   const { phoneNumberId, accessToken } = args
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolutionPhoneInfo(args) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -150,6 +153,7 @@ export async function getPhoneNumberHealth(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneHealth> {
   const { phoneNumberId, accessToken } = args
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolutionPhoneInfo(args) // AG LABS
   const headers = { Authorization: `Bearer ${accessToken}` }
   const [response, limitResponse] = await Promise.all([
     fetch(`${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,quality_rating`, { headers }),

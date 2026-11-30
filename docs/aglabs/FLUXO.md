@@ -26,7 +26,7 @@ Remotos: `origin` = este fork; `upstream` = `https://github.com/ArnasDon/wacrm.g
 - Merge **squash**; a branch é apagada automaticamente. Exceção: PRs `sync/upstream-…` usam **merge commit**, senão o Git perde a referência do que já veio do upstream e os conflitos se repetem.
 - Antes de pedir merge: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - A `main` exige o check **Lint, typecheck, test, build** (workflow `CI`) verde para aceitar o merge.
-- Mudança de banco = migração nova em `supabase/migrations/` com prefixo `1xx_aglabs_…`, para não colidir com a numeração do upstream.
+- Mudança de banco = migração nova em `supabase/migrations/` com prefixo `9xxx_aglabs_…` (ex.: `9001_aglabs_whatsapp_provider.sql`), longe da numeração de três dígitos do upstream, para nunca colidir.
 
 ## Sincronização com o upstream
 
@@ -50,4 +50,4 @@ git push -u origin HEAD && gh pr create --label upstream
 
 Conflitos aparecem só onde os dois lados mexeram na mesma linha. Por isso as mudanças em arquivos do upstream são mínimas e marcadas com `// AG LABS:`, fáceis de achar e reaplicar.
 
-Migrações do upstream entram normalmente; as nossas usam a faixa `1xx_aglabs_` e nunca editam migrações existentes.
+Migrações do upstream entram normalmente; as nossas usam a faixa `9xxx_aglabs_` e nunca editam migrações existentes. Como as nossas ficam sempre depois, uma migração nova do upstream chega "antes" da última aplicada: no banco existente, aplique com `supabase db push --include-all`.

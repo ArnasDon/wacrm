@@ -25,6 +25,7 @@ Remotos: `origin` = este fork; `upstream` = `https://github.com/ArnasDon/wacrm.g
 - Título no padrão Conventional Commits, em português: `feat(evolution): recebe mensagens pelo webhook`.
 - Merge **squash**; a branch é apagada automaticamente. Exceção: PRs `sync/upstream-…` usam **merge commit**, senão o Git perde a referência do que já veio do upstream e os conflitos se repetem.
 - Antes de pedir merge: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+- A `main` exige o check **Lint, typecheck, test, build** (workflow `CI`) verde para aceitar o merge.
 - Mudança de banco = migração nova em `supabase/migrations/` com prefixo `1xx_aglabs_…`, para não colidir com a numeração do upstream.
 
 ## Sincronização com o upstream

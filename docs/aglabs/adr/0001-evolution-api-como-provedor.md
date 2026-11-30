@@ -1,0 +1,28 @@
+# ADR 0001 — Evolution API como segundo provedor de WhatsApp
+
+- **Status:** aceito
+- **Data:** 2026-11-30
+
+## Contexto
+
+O wacrm fala só com a WhatsApp Cloud API oficial da Meta. A maioria das pequenas empresas brasileiras não tem conta verificada na Meta e não quer pagar por conversa; usa o WhatsApp comum pelo celular. A Evolution API conecta um número por QR Code e já roda na nossa infraestrutura.
+
+Hoje, cada conta do wacrm tem uma linha em `whatsapp_config` (`phone_number_id`, `access_token` criptografado etc.). O webhook da Meta (`src/app/api/whatsapp/webhook/route.ts`) normaliza o evento e chama `processWebhook`, que faz todo o resto: contato, conversa, mensagem, mídia, automações e IA. O envio passa pelas funções de `src/lib/whatsapp/meta-api.ts`.
+
+## Decisão
+
+Adicionar a Evolution como **provedor por conta**, reaproveitando todo o processamento existente e tocando o mínimo possível no código do upstream.
+
+1. **Uma instância da Evolution por conta.** O nome da instância é derivado do id da conta. Cada instância tem token próprio, guardado criptografado como o `access_token` atual.
+2. **Esquema:** migração `1xx_aglabs_` adiciona `provider` (`meta` | `evolution`, padrão `meta`) e os campos da instância em `whatsapp_config`. Em contas Evolution, `phone_number_id` recebe `evo:<instância>`, mantendo a unicidade e o roteamento já existentes.
+3. **Entrada:** nova rota `src/app/api/evolution/webhook/[instance]/route.ts`. Ela valida um segredo por instância, converte o evento da Evolution para o formato do webhook da Meta e chama o mesmo `processWebhook`. No upstream, a única mudança é exportar essa função.
+4. **Saída:** nas funções de envio de `meta-api.ts`, uma guarda de uma linha desvia para `src/lib/whatsapp/evolution/` quando o `phoneNumberId` começa com `evo:`. Todos os pontos que já enviam mensagem (inbox, automações, fluxos, IA, disparos) passam a funcionar sem alteração.
+5. **Recursos sem equivalente** na Evolution (templates aprovados, botões interativos oficiais, saúde do número na Meta) ficam ocultos ou com alternativa para contas Evolution: disparo com texto livre, intervalo e limite diário.
+6. **Configuração da implantação:** `EVOLUTION_API_URL` e `EVOLUTION_API_KEY` (chave global, usada só no servidor para criar e gerenciar instâncias).
+
+## Consequências
+
+- **Diferença do upstream:** alguns `export` e guardas de uma linha, todas marcadas com `// AG LABS:`. A sincronização semanal continua simples.
+- O processamento de mensagens continua sendo um só, e as melhorias do upstream valem automaticamente para as contas Evolution.
+- Risco: a Evolution usa o WhatsApp não oficial, então o número pode ser bloqueado por uso abusivo. Os disparos precisam de limites, e o cliente é avisado na tela de conexão.
+- Se o formato de evento da Meta mudar no upstream, o conversor da Evolution precisa acompanhar. Os testes do conversor detectam isso.

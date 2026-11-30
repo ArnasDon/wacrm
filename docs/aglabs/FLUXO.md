@@ -1,0 +1,44 @@
+# Fluxo de trabalho
+
+## Branches
+
+| Branch | Uso |
+|---|---|
+| `main` | Produto da AG LABS. Sempre implantável; só recebe PR com CI verde. |
+| `feat/<issue>-<resumo>` | Funcionalidade nova. Ex.: `feat/12-evolution-webhook` |
+| `fix/<issue>-<resumo>` | Correção |
+| `chore/…`, `docs/…` | Manutenção e documentação |
+| `sync/upstream-AAAA-MM-DD` | Atualização vinda do ArnasDon/wacrm |
+
+Remotos: `origin` = este fork; `upstream` = `https://github.com/ArnasDon/wacrm.git`.
+
+## Issues
+
+- Toda tarefa nasce como issue, com **uma label `tipo:`**, **uma label `area:`** e o **marco** (M0–M3).
+- Trabalho grande vira **épico** (label `epico`) com uma lista das issues filhas.
+- A issue diz o *porquê* e o *critério de pronto*. O *como* fica no PR.
+- Quem pegar a issue se atribui a ela antes de começar, para dois agentes não fazerem a mesma coisa.
+
+## Pull requests
+
+- Um PR resolve uma issue (`Closes #N`). PR pequeno é melhor que PR grande.
+- Título no padrão Conventional Commits, em português: `feat(evolution): recebe mensagens pelo webhook`.
+- Merge **squash**; a branch é apagada automaticamente.
+- Antes de pedir merge: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+- Mudança de banco = migração nova em `supabase/migrations/` com prefixo `1xx_aglabs_…`, para não colidir com a numeração do upstream.
+
+## Sincronização com o upstream
+
+O upstream anda rápido (vários PRs por semana). Atualizamos **toda semana**, pouco de cada vez:
+
+```bash
+git fetch upstream
+git checkout -b sync/upstream-$(date +%F) origin/main
+git merge upstream/main          # merge, não rebase: preserva o histórico publicado
+npm ci && npm run typecheck && npm test
+git push -u origin HEAD && gh pr create --label upstream
+```
+
+Conflitos aparecem só onde os dois lados mexeram na mesma linha. Por isso as mudanças em arquivos do upstream são mínimas e marcadas com `// AG LABS:`, fáceis de achar e reaplicar.
+
+Migrações do upstream entram normalmente; as nossas usam a faixa `1xx_aglabs_` e nunca editam migrações existentes.

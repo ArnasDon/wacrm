@@ -39,6 +39,10 @@ yarn-error.log*
 # Supabase CLI linked-project cache
 /supabase/.temp/
 
+# drizzle-kit pull side output
+/src/db/meta/
+/src/db/*.sql
+
 # OpenNext / Cloudflare Workers generated and local-only files
 .open-next/
 .dev.vars*

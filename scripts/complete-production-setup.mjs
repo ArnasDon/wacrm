@@ -20,6 +20,7 @@ const PRODUCTION_ORIGIN = 'https://whatsapp.architechlabs.in';
 
 const WORKER_SECRETS = [
   'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_DB_URL',
   'ENCRYPTION_KEY',
   'META_APP_SECRET',
   'META_WEBHOOK_VERIFY_TOKEN',

@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'node:crypto'
+import { and, asc, eq, lte } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
+import { automation_pending_executions as pending } from '@/db/schema'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
+import { withDb } from '@/lib/db'
 import { resumePendingExecution } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
 
@@ -30,18 +33,26 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  const due = await withDb((db) =>
+    db
+      .select()
+      .from(pending)
+      .where(
+        and(
+          eq(pending.status, 'pending'),
+          lte(pending.run_at, new Date().toISOString())
+        )
+      )
+      .orderBy(asc(pending.run_at))
+      .limit(50)
+  ).catch((err: Error) => err)
+
+  if (due instanceof Error) {
+    return NextResponse.json({ error: due.message }, { status: 500 })
+  }
+  if (due.length === 0) return NextResponse.json({ processed: 0 })
+
   const admin = supabaseAdmin()
-  const { data: due, error } = await admin
-    .from('automation_pending_executions')
-    .select('*')
-    .eq('status', 'pending')
-    .lte('run_at', new Date().toISOString())
-    .order('run_at', { ascending: true })
-    .limit(50)
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!due || due.length === 0) return NextResponse.json({ processed: 0 })
-
   let processed = 0
   for (const row of due) {
     const { data: claim } = await admin
@@ -54,17 +65,17 @@ export async function GET(request: Request) {
     if (!claim) continue
 
     await resumePendingExecution({
-      id: row.id as string,
-      automation_id: row.automation_id as string,
+      id: row.id,
+      automation_id: row.automation_id,
       // account_id is NOT NULL on automation_pending_executions
       // post-017; the engine uses it for tenant-scoped lookups.
-      account_id: row.account_id as string,
-      user_id: row.user_id as string,
-      contact_id: (row.contact_id as string | null) ?? null,
-      log_id: (row.log_id as string | null) ?? null,
-      parent_step_id: (row.parent_step_id as string | null) ?? null,
-      branch: (row.branch as 'yes' | 'no' | null) ?? null,
-      next_step_position: row.next_step_position as number,
+      account_id: row.account_id,
+      user_id: row.user_id,
+      contact_id: row.contact_id,
+      log_id: row.log_id,
+      parent_step_id: row.parent_step_id,
+      branch: row.branch as 'yes' | 'no' | null,
+      next_step_position: row.next_step_position,
       context: (row.context as AutomationContext) ?? {},
     })
     processed++

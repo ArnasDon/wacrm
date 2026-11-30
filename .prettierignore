@@ -7,4 +7,5 @@ next-env.d.ts
 package-lock.json
 # Generated / vendored
 supabase/migrations
+src/db
 public/opus

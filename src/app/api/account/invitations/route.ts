@@ -128,10 +128,14 @@ function getBaseUrl(request: Request): string {
     );
   } else {
     console.warn(
-      "[POST /api/account/invitations] could not derive base URL from request; falling back to marketing domain",
+      "[POST /api/account/invitations] could not derive base URL from request; falling back to canonical org domain — set NEXT_PUBLIC_SITE_URL to avoid this",
     );
   }
-  return "https://wacrm.tech";
+  // Fallback is the example org domain from .env.local.example.
+  // Operators should set NEXT_PUBLIC_SITE_URL to their canonical host
+  // so this line is never hit; it exists only for bare deployments
+  // with no Host header.
+  return "https://crm.example.com";
 }
 
 const MAX_LABEL_LEN = 80;

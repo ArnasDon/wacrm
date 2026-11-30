@@ -43,6 +43,16 @@ interface AccountSummary {
   /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+  /** Branding — all nullable in the DB (migration 040). Callers must
+   *  use `??` fallback so NULL branding behaves identically to today
+   *  (see src/lib/brand.ts BRAND_FALLBACK). */
+  brand_name: string | null;
+  brand_logo_url: string | null;
+  brand_logo_dark_url: string | null;
+  brand_favicon_url: string | null;
+  brand_primary: string | null;
+  brand_theme_id: string | null;
+  brand_mode: string | null;
 }
 
 /**
@@ -239,7 +249,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .from("accounts")
             // default_currency added in migration 021; narrowed to the
             // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency")
+            // Branding columns added in 040 — nullable, narrowed to
+            // null fallback (see src/lib/brand.ts) so existing rows
+            // render identically to before.
+            .select(
+              "id, name, default_currency, brand_name, brand_logo_url, brand_logo_dark_url, brand_favicon_url, brand_primary, brand_theme_id, brand_mode",
+            )
             .eq("id", data.account_id)
             .maybeSingle();
           if (accountErr) {
@@ -254,6 +269,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: account.id,
               name: account.name,
               default_currency: account.default_currency ?? DEFAULT_CURRENCY,
+              brand_name: account.brand_name ?? null,
+              brand_logo_url: account.brand_logo_url ?? null,
+              brand_logo_dark_url: account.brand_logo_dark_url ?? null,
+              brand_favicon_url: account.brand_favicon_url ?? null,
+              brand_primary: account.brand_primary ?? null,
+              brand_theme_id: account.brand_theme_id ?? null,
+              brand_mode: account.brand_mode ?? null,
             };
           }
         }

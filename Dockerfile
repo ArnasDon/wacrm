@@ -1,4 +1,7 @@
 # syntax=docker/dockerfile:1
+LABEL org.opencontainers.image.title="Workspace" \
+      org.opencontainers.image.description="Self-hostable workspace CRM for WhatsApp — branded per account" \
+      org.opencontainers.image.vendor="Workspace"
 
 # ---------------------------------------------------------------
 # Stage 1 — install dependencies (cached until package*.json change)

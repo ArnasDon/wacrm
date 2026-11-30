@@ -1,8 +1,8 @@
-# wacrm — CRM Template for WhatsApp
+# Workspace — CRM for WhatsApp
 
-> Self-hostable CRM template for WhatsApp® — shared inbox, contacts,
-> sales pipelines, broadcasts, and no-code automations. Fork it, brand
-> it, host it.
+> Self-hostable workspace CRM for WhatsApp® — shared inbox, contacts,
+> sales pipelines, broadcasts, and no-code automations. Branded per
+> account via Settings → Branding. Fork it, brand it, host it.
 
 <p align="center">
   <a href="https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST">

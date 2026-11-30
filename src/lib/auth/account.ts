@@ -87,8 +87,21 @@ export interface AccountContext {
   accountId: string;
   /** Caller's role within their account. */
   role: AccountRole;
-  /** Lightweight account meta — id + name. */
-  account: { id: string; name: string };
+  /** Lightweight account meta — id + name + branding (040). Brand
+   *  fields are nullable in the DB; callers must use `??` fallback
+   *  (null or DEFAULT_THEME/MODE) so NULL rows behave identically
+   *  to before branding existed. */
+  account: {
+    id: string;
+    name: string;
+    brand_name: string | null;
+    brand_logo_url: string | null;
+    brand_logo_dark_url: string | null;
+    brand_favicon_url: string | null;
+    brand_primary: string | null;
+    brand_theme_id: string | null;
+    brand_mode: string | null;
+  };
 }
 
 /**
@@ -149,7 +162,11 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   // RLS, so it stays robust against cache staleness and older schemas.
   const { data: account, error: accountErr } = await supabase
     .from("accounts")
-    .select("id, name")
+    // Branding columns added in 040 — nullable, narrowed via `?? null`
+    // so older schemas / NULL rows render identically to before.
+    .select(
+      "id, name, brand_name, brand_logo_url, brand_logo_dark_url, brand_favicon_url, brand_primary, brand_theme_id, brand_mode",
+    )
     .eq("id", data.account_id)
     .maybeSingle();
 
@@ -168,7 +185,17 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     userId: user.id,
     accountId: data.account_id,
     role: data.account_role,
-    account: { id: account.id, name: account.name },
+    account: {
+      id: account.id,
+      name: account.name,
+      brand_name: (account.brand_name as string | null) ?? null,
+      brand_logo_url: (account.brand_logo_url as string | null) ?? null,
+      brand_logo_dark_url: (account.brand_logo_dark_url as string | null) ?? null,
+      brand_favicon_url: (account.brand_favicon_url as string | null) ?? null,
+      brand_primary: (account.brand_primary as string | null) ?? null,
+      brand_theme_id: (account.brand_theme_id as string | null) ?? null,
+      brand_mode: (account.brand_mode as string | null) ?? null,
+    },
   };
 }
 

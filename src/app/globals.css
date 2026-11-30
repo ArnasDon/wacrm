@@ -217,6 +217,27 @@ html[data-theme="rose"] {
   --sidebar-ring: oklch(0.645 0.22 16);
 }
 
+html[data-theme="intellvora"] {
+  /* INTELLVORA — Premium, AI-first brand theme (Option B).
+   * Primary = brand-blue #1E88E5 (AI-first, interaction, intelligence)
+   * Hover/Secondary = brand-navy #0A2342 (authority, depth — pressed/hover)
+   * Chart-2 = brand-gold #C79A2D (achievement, warmth, premium)
+   * Converts via oklch: blue 0.618/0.167/251, navy 0.256/0.066/255, gold 0.71/0.131/85.
+   * Shape mirrors violet (reference) — disjoint accent vars only, composes
+   * with either data-mode (light/dark). */
+  --primary: oklch(0.618 0.167 251);
+  --primary-foreground: oklch(0.985 0 0);
+  --primary-hover: oklch(0.256 0.066 255);
+  --primary-soft: oklch(0.618 0.167 251 / 0.12);
+  --primary-soft-2: oklch(0.618 0.167 251 / 0.22);
+  --ring: oklch(0.618 0.167 251);
+  --chart-1: oklch(0.618 0.167 251);
+  --chart-2: oklch(0.71 0.131 85);
+  --sidebar-primary: oklch(0.618 0.167 251);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-ring: oklch(0.618 0.167 251);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

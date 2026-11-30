@@ -11,7 +11,12 @@
 # duplicated into a second source of truth that would quietly drift.
 # Run `supabase init` if you ever want the CLI's full annotated
 # reference version of this file.
-project_id = "wacrm"
+#
+# For a branded deploy, set this to your org's Supabase project
+# reference (e.g. "workspace-prod"). It has no runtime effect — the
+# app reads NEXT_PUBLIC_SUPABASE_URL at build/run time — but CI
+# uses it as the local project identifier.
+project_id = "workspace"
 
 [db]
 port = 54322

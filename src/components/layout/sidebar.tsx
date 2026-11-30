@@ -117,6 +117,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
+  const brandTitle = account?.brand_name ?? account?.name ?? null;
+  const brandLogo = account?.brand_logo_url ?? null;
+  const brandLogoDark = account?.brand_logo_dark_url ?? null;
   const totalUnread = useTotalUnread();
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
@@ -188,11 +191,20 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             close button is hidden since the sidebar is always-visible. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <MessageSquare className="h-4 w-4" />
-            </div>
+            {brandLogo || brandLogoDark ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={brandLogoDark ?? brandLogo ?? ""}
+                alt={brandTitle ?? t("title")}
+                className="h-8 w-8 rounded-lg object-contain"
+              />
+            ) : (
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <MessageSquare className="h-4 w-4" />
+              </div>
+            )}
             <span className="text-sm font-semibold text-foreground">
-              {t("title")}
+              {brandTitle ?? t("title")}
             </span>
           </Link>
           <button

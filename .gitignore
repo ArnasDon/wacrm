@@ -36,6 +36,8 @@ yarn-error.log*
 !.env.local.example
 !.env.example
 
+credentials
+
 # vercel
 .vercel
 

@@ -16,6 +16,7 @@ import { isEvolutionMediaId } from './evolution/webhook'
 import { decodeEvolutionDataUrl, getEvolutionMediaUrl } from './evolution/media'
 import { isEvolutionPhoneNumberId } from './evolution/provider'
 import { evolutionPhoneInfo } from './evolution/phone'
+import * as evolution from './evolution/send'
 
 const ti = getT('Validation.interactive')
 
@@ -402,6 +403,7 @@ export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolution.evolutionSendText(args) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
@@ -460,6 +462,7 @@ export async function sendMediaMessage(
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolution.evolutionSendMedia(args) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   // Audio accepts neither caption nor filename per Meta's spec — adding
@@ -554,6 +557,7 @@ export async function sendTemplateMessage(
     messageParams,
     contextMessageId,
   } = args
+  if (isEvolutionPhoneNumberId(phoneNumberId)) throw new evolution.EvolutionTemplatesUnsupportedError() // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   const templatePayload: Record<string, unknown> = {
@@ -847,6 +851,7 @@ export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolution.evolutionSendReaction(args) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const response = await fetch(url, {
     method: 'POST',
@@ -898,6 +903,7 @@ export async function sendTypingIndicator(
   args: SendTypingIndicatorArgs
 ): Promise<void> {
   const { phoneNumberId, accessToken, messageId } = args
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolution.evolutionSendTyping() // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const response = await fetch(url, {
     method: 'POST',
@@ -1030,6 +1036,7 @@ export async function sendInteractiveButtons(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolution.evolutionSendInteractive({ ...args, options: buttons.map((b) => b.title) }) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const response = await fetch(url, {
     method: 'POST',
@@ -1161,6 +1168,7 @@ export async function sendInteractiveList(
   }
   if (contextMessageId) body.context = { message_id: contextMessageId }
 
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolution.evolutionSendInteractive({ ...args, options: sections.flatMap((s) => s.rows.map((r) => r.title)) }) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const response = await fetch(url, {
     method: 'POST',

@@ -43,6 +43,8 @@ import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
 import { checkRunTimeout, markRunTimedOut, type RunTimeoutCheck } from "./timeout";
+// AG LABS: typed answers to numbered menus (Evolution accounts).
+import { typedMenuReplyId } from "@/lib/whatsapp/evolution/menu-reply";
 import {
   type CollectInputNodeConfig,
   type ConditionNodeConfig,
@@ -1100,6 +1102,14 @@ async function handleReplyForActiveRun(
       currentNode.node_type === "send_list")
   ) {
     matched = matchReplyId(currentNode, message.reply_id);
+  } else if (
+    // AG LABS: a typed answer to a numbered text menu (Evolution accounts)
+    message.kind === "text" &&
+    (currentNode.node_type === "send_buttons" ||
+      currentNode.node_type === "send_list")
+  ) {
+    const typed = typedMenuReplyId(currentNode, message.text);
+    matched = typed ? matchReplyId(currentNode, typed) : null;
   } else if (
     message.kind === "text" &&
     currentNode.node_type === "collect_input"

@@ -11,6 +11,9 @@
 
 import { isBusinessScopedUserId } from './wa-identity'
 import { getT } from '@/lib/i18n/translate'
+// AG LABS: Evolution API media (see docs/aglabs/adr/0001).
+import { isEvolutionMediaId } from './evolution/webhook'
+import { decodeEvolutionDataUrl, getEvolutionMediaUrl } from './evolution/media'
 
 const ti = getT('Validation.interactive')
 
@@ -1218,6 +1221,7 @@ export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string; fileSize: number | null }> {
   const { mediaId, accessToken } = args
+  if (isEvolutionMediaId(mediaId)) return getEvolutionMediaUrl(args) // AG LABS
   const response = await fetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -1249,6 +1253,8 @@ export async function downloadMedia(
   args: DownloadMediaArgs
 ): Promise<{ buffer: Buffer; contentType: string }> {
   const { downloadUrl, accessToken } = args
+  const evolutionMedia = decodeEvolutionDataUrl(downloadUrl) // AG LABS
+  if (evolutionMedia) return evolutionMedia
   const response = await fetch(downloadUrl, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })

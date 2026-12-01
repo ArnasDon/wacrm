@@ -1,3 +1,5 @@
+import { brazilMobileVariant, isBrazilMobileVariant } from './br-mobile' // AG LABS
+
 /**
  * Sanitize phone number for Meta WhatsApp API.
  * Meta requires digits only — no + prefix, no spaces, no dashes.
@@ -25,6 +27,7 @@ export function phonesMatch(phone1: string, phone2: string): boolean {
   const n1 = normalizePhone(phone1)
   const n2 = normalizePhone(phone2)
   if (n1 === n2) return true
+  if (isBrazilMobileVariant(n1, n2)) return true // AG LABS: BR mobile 9th digit
   return isTrunkZeroVariant(n1, n2)
 }
 
@@ -135,6 +138,10 @@ export function phoneVariants(sanitized: string): string[] {
       push(cc + rest.slice(1))
     }
   }
+
+  // AG LABS: 4. Brazilian mobile with/without the leading 9
+  const br = brazilMobileVariant(sanitized)
+  if (br) push(br)
 
   return [...seen]
 }

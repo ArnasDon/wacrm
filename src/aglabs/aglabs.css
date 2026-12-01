@@ -1,0 +1,40 @@
+/* AG LABS: avatar motion and splash. Motion stays tiny: the eyes blink
+   every few seconds; nothing runs when reduced motion is requested. */
+.aglabs-avatar__eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aglabs-blink 5s infinite;
+}
+.aglabs-avatar--thinking .aglabs-avatar__eyes {
+  animation: aglabs-look 1.6s ease-in-out infinite;
+}
+.aglabs-avatar--working {
+  animation: aglabs-bob 1.2s ease-in-out infinite;
+}
+.aglabs-avatar:hover .aglabs-avatar__eyes {
+  animation: aglabs-blink 0.5s 1;
+}
+@keyframes aglabs-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
+}
+@keyframes aglabs-look {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-4px); }
+  70% { transform: translateX(4px); }
+}
+@keyframes aglabs-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.aglabs-splash {
+  animation: aglabs-fade 1.4s ease both;
+}
+@keyframes aglabs-fade {
+  0% { opacity: 0; }
+  20%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aglabs-avatar, .aglabs-avatar__eyes, .aglabs-splash { animation: none !important; }
+}

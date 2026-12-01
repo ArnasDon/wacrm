@@ -112,12 +112,25 @@ interface SidebarProps {
 }
 
 import { useTranslations } from "next-intl";
+// AG LABS: Modo Assistente nav + mode switch (src/aglabs).
+import { useUiMode } from "@/aglabs/ui-mode";
+import { UiModeMenuItem } from "@/aglabs/components/ui-mode-menu-item";
+import { ASSISTENTE_NAV, ASSISTENTE_BOTTOM_NAV } from "@/aglabs/nav";
 
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
+  // AG LABS: lean nav in Modo Assistente.
+  const { uiMode } = useUiMode();
+  const assistente = uiMode === "assistente";
+  const shownNav: Array<NavItem & { label?: string; also?: string[] }> = assistente
+    ? ASSISTENTE_NAV.map((i) => ({ ...i, labelKey: i.href }))
+    : navItems;
+  const shownBottomNav: Array<{ href: string; labelKey: string; icon: NavItem["icon"]; label?: string }> = assistente
+    ? ASSISTENTE_BOTTOM_NAV.map((i) => ({ ...i, labelKey: i.href }))
+    : bottomNavItems;
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them
@@ -187,7 +200,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <Link href="/dashboard" className="flex items-center gap-2">
+          <Link href={assistente ? "/inicio" : "/dashboard"} className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <MessageSquare className="h-4 w-4" />
             </div>
@@ -208,10 +221,11 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Main navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {shownNav.map((item) => {
               const isActive =
                 pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                (item.href !== "/dashboard" && pathname.startsWith(item.href)) ||
+                !!item.also?.some((p) => pathname.startsWith(p)); // AG LABS
 
               const showUnreadDot =
                 item.href === "/inbox" && totalUnread > 0 && !isActive;
@@ -236,7 +250,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{t(item.labelKey as string)}</span>
+                    <span className="flex-1">{item.label ?? t(item.labelKey as string)}</span>
                     {item.beta && (
                       <span
                         aria-label={t("beta")}
@@ -271,7 +285,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           <div className="my-4 border-t border-border" />
 
           <ul className="flex flex-col gap-1">
-            {bottomNavItems.map((item) => {
+            {shownBottomNav.map((item) => {
               const isActive = pathname.startsWith(item.href);
               return (
                 <li key={item.href}>
@@ -285,7 +299,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    {t(item.labelKey as string)}
+                    {item.label ?? t(item.labelKey as string)}
                   </Link>
                 </li>
               );
@@ -384,6 +398,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 <Settings className="size-4" />
                 {t("menuSettings")}
               </DropdownMenuItem>
+              <UiModeMenuItem />
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuItem
                 onClick={signOut}

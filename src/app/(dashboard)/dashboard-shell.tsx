@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
@@ -9,6 +9,9 @@ import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
+// AG LABS: Assistente / Avançado mode (src/aglabs).
+import { UiModeProvider } from "@/aglabs/ui-mode";
+import { AssistantDock } from "@/aglabs/components/assistant-dock";
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
@@ -69,7 +72,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <DashboardShellInner>{children}</DashboardShellInner>
+      <Suspense>
+        <UiModeProvider>
+          <DashboardShellInner>{children}</DashboardShellInner>
+          <AssistantDock />
+        </UiModeProvider>
+      </Suspense>
     </AuthProvider>
   );
 }

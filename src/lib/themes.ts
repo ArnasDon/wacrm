@@ -43,7 +43,7 @@ export const MODES = ["light", "dark"] as const;
 
 export type Mode = (typeof MODES)[number];
 
-export const DEFAULT_MODE: Mode = "dark";
+export const DEFAULT_MODE: Mode = "light"; // AG LABS: light by default
 
 export const MODE_STORAGE_KEY = "wacrm.mode";
 

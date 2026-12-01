@@ -17,6 +17,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
+// AG LABS: mode switch + titles of our pages.
+import { UiModeMenuItem } from "@/aglabs/components/ui-mode-menu-item";
+import { ASSISTENTE_TITLES } from "@/aglabs/nav";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
@@ -69,7 +72,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          {ASSISTENTE_TITLES[pathname] ?? t(titleKey as string)}
         </h1>
       </div>
 
@@ -132,6 +135,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             <SettingsIcon className="size-4" />
             {t("menuSettings")}
           </DropdownMenuItem>
+          <UiModeMenuItem />
           <DropdownMenuSeparator className="bg-border" />
           <DropdownMenuItem
             onClick={signOut}

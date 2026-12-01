@@ -12,6 +12,7 @@ O que este fork acrescenta ao original:
 
 | Documento | Conteúdo |
 |---|---|
+| [evolution.md](./evolution.md) | Como instalar e conectar o WhatsApp por QR Code (Evolution API) |
 | [ROADMAP.md](./ROADMAP.md) | Marcos, ordem de trabalho e critérios de pronto |
 | [FLUXO.md](./FLUXO.md) | Branches, PRs, issues e sincronização com o upstream |
 | [adr/](./adr/) | Decisões de arquitetura |

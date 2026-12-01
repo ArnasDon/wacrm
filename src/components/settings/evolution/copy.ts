@@ -15,6 +15,13 @@ const pt = {
     close: 'Conexão perdida',
   },
   connect: 'Conectar WhatsApp',
+  reconnect: 'Reconectar WhatsApp',
+  reconnectConfirm:
+    'Você vai precisar do celular da empresa para ler um novo QR Code. O envio e o recebimento ficam pausados até a reconexão.',
+  keepConnection: 'Voltar',
+  quiet:
+    'Houve mensagens enviadas nas últimas 6 horas e nenhuma recebida pelo CRM. Envie uma mensagem de teste de outro número. Se ela não chegar, reconecte o WhatsApp.',
+  openSettings: 'Abrir configurações do WhatsApp',
   disconnect: 'Desconectar',
   cancel: 'Cancelar conexão',
   qrAlt: 'QR Code para conectar o WhatsApp',
@@ -32,6 +39,8 @@ const pt = {
     meta_connected:
       'Esta conta já usa a API oficial da Meta. Desconecte-a antes.',
     not_configured: 'A conexão por QR Code não está disponível neste servidor.',
+    instance_missing:
+      'O servidor perdeu esta conexão. Cancele a conexão atual e gere um novo QR Code.',
     default:
       'Não foi possível falar com o servidor do WhatsApp. Tente de novo.',
   },
@@ -54,6 +63,13 @@ const en: Copy = {
     close: 'Connection lost',
   },
   connect: 'Connect WhatsApp',
+  reconnect: 'Reconnect WhatsApp',
+  reconnectConfirm:
+    'You’ll need the company phone to scan a new QR code. Sending and receiving pause until you reconnect.',
+  keepConnection: 'Go back',
+  quiet:
+    'Messages went out in the last 6 hours, but none reached the CRM. Send a test message from another number. If it doesn’t arrive, reconnect WhatsApp.',
+  openSettings: 'Open WhatsApp settings',
   disconnect: 'Disconnect',
   cancel: 'Cancel connection',
   qrAlt: 'QR code to connect WhatsApp',
@@ -71,6 +87,8 @@ const en: Copy = {
     meta_connected:
       "This account already uses Meta's official API. Disconnect it first.",
     not_configured: 'QR code connection is not available on this server.',
+    instance_missing:
+      'The server lost this connection. Cancel the current connection and generate a new QR code.',
     default: "Couldn't reach the WhatsApp server. Try again.",
   },
 };

@@ -12,6 +12,7 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 // AG LABS: Assistente / Avançado mode (src/aglabs).
 import { UiModeProvider } from "@/aglabs/ui-mode";
 import { AssistantDock } from "@/aglabs/components/assistant-dock";
+import { EvolutionConnectionHealthAlert } from "@/components/settings/evolution/connection-health-alert"; // AG LABS
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
@@ -62,6 +63,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
           <AccountAccessAlert />
+          <EvolutionConnectionHealthAlert />
           {children}
         </main>
       </div>

@@ -22,6 +22,7 @@ vi.mock('@/lib/auth/account', () => ({
 const service = {
   getEvolutionConnection: vi.fn(),
   startEvolutionConnection: vi.fn(),
+  reconnectEvolution: vi.fn(),
   disconnectEvolution: vi.fn(),
 };
 vi.mock('@/lib/whatsapp/evolution/connection', async (orig) => ({
@@ -30,6 +31,7 @@ vi.mock('@/lib/whatsapp/evolution/connection', async (orig) => ({
     service.getEvolutionConnection(...a),
   startEvolutionConnection: (...a: unknown[]) =>
     service.startEvolutionConnection(...a),
+  reconnectEvolution: (...a: unknown[]) => service.reconnectEvolution(...a),
   disconnectEvolution: (...a: unknown[]) => service.disconnectEvolution(...a),
 }));
 vi.mock('@/lib/whatsapp/evolution/client', () => ({
@@ -38,7 +40,7 @@ vi.mock('@/lib/whatsapp/evolution/client', () => ({
 
 const { EvolutionConnectionError } =
   await import('@/lib/whatsapp/evolution/connection');
-const { GET, POST, DELETE } = await import('./route');
+const { GET, POST, PATCH, DELETE } = await import('./route');
 
 beforeEach(() => {
   role = 'admin';
@@ -58,10 +60,12 @@ describe('/api/evolution/connection', () => {
     role = 'agent';
     expect((await GET()).status).toBe(403);
     expect((await post()).status).toBe(403);
+    expect((await PATCH()).status).toBe(403);
     expect((await DELETE()).status).toBe(403);
     role = null;
     expect((await GET()).status).toBe(401);
     expect(service.getEvolutionConnection).not.toHaveBeenCalled();
+    expect(service.reconnectEvolution).not.toHaveBeenCalled();
   });
 
   it("scopes every call to the caller's account", async () => {
@@ -70,6 +74,14 @@ describe('/api/evolution/connection', () => {
     expect(service.getEvolutionConnection.mock.calls[0][0]).toMatchObject({
       accountId: 'acct-1',
     });
+    const reconnectView = { available: true, state: 'connecting' };
+    service.reconnectEvolution.mockResolvedValue(reconnectView);
+    const reconnect = await PATCH();
+    expect(reconnect.headers.get('cache-control')).toBe('no-store');
+    expect(await reconnect.json()).toEqual(reconnectView);
+    expect(service.reconnectEvolution).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acct-1' })
+    );
     service.disconnectEvolution.mockResolvedValue(undefined);
     expect((await DELETE()).status).toBe(200);
     expect(service.disconnectEvolution.mock.calls[0][0]).toMatchObject({

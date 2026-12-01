@@ -4,12 +4,13 @@
 // API) or Meta's official API, which keeps the upstream <WhatsAppConfig />
 // untouched. Falls back to that panel when the server has no Evolution
 // configured or the caller is not an admin.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
   CheckCircle2,
   Loader2,
   QrCode,
+  RotateCcw,
   Smartphone,
   Unplug,
 } from 'lucide-react';
@@ -22,6 +23,16 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from '../settings-panel-head';
 import { WhatsAppConfig } from '../whatsapp-config';
@@ -46,11 +57,13 @@ const POLL_MS = 3000;
 const copy = evolutionCopy(process.env.NEXT_PUBLIC_APP_LOCALE);
 
 async function request(
-  method: 'GET' | 'POST' | 'DELETE'
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  signal?: AbortSignal
 ): Promise<View | null> {
   const res = await fetch('/api/evolution/connection', {
     method,
     cache: 'no-store',
+    signal,
   });
   if (res.status === 401 || res.status === 403) return null;
   const body = await res.json().catch(() => ({}));
@@ -128,7 +141,6 @@ function EvolutionConnection({
 }) {
   const [view, setView] = useState<EvolutionView>(initial);
   const [busy, setBusy] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const apply = useCallback(
     (next: View | null) => {
@@ -140,30 +152,38 @@ function EvolutionConnection({
 
   // Poll while pairing until the phone links.
   useEffect(() => {
-    if (view.state !== 'connecting') return;
-    timer.current = setTimeout(() => {
-      request('GET')
-        .then((next) => {
-          if (next && 'state' in next && next.state === 'open') {
-            toast.success(copy.connectedToast);
-          }
-          apply(next);
-        })
-        .catch(() => undefined);
-    }, POLL_MS);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
+    if (view.state !== 'connecting' || busy) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const next = await request('GET', controller.signal);
+        if (controller.signal.aborted) return;
+        apply(next);
+        if (next && 'state' in next && next.state === 'open') {
+          toast.success(copy.connectedToast);
+        }
+        if (!next || !('state' in next) || next.state !== 'connecting') return;
+      } catch {
+        // A temporary provider error should not stop polling for the QR code.
+      }
+      if (!controller.signal.aborted) timer = setTimeout(poll, POLL_MS);
     };
-  }, [view, apply]);
+    timer = setTimeout(poll, POLL_MS);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [view.state, busy, apply]);
 
-  const run = async (method: 'POST' | 'DELETE') => {
+  const run = async (method: 'POST' | 'PATCH' | 'DELETE') => {
     setBusy(true);
     try {
       if (method === 'DELETE') {
         await request('DELETE');
         apply(await request('GET'));
       } else {
-        apply(await request('POST'));
+        apply(await request(method));
       }
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
@@ -227,19 +247,45 @@ function EvolutionConnection({
               </div>
             )}
 
-            {view.state === 'open' && (
-              <Button
-                variant="outline"
-                onClick={() => run('DELETE')}
-                disabled={busy}
-              >
-                {busy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Unplug className="size-4" />
+            {(view.state === 'open' || view.state === 'close') && (
+              <div className="flex flex-wrap gap-2">
+                <Dialog>
+                  <DialogTrigger
+                    render={<Button variant="outline" disabled={busy} />}
+                  >
+                    <RotateCcw className="size-4" />
+                    {copy.reconnect}
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>{copy.reconnect}</DialogTitle>
+                      <DialogDescription>
+                        {copy.reconnectConfirm}
+                      </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                      <DialogClose render={<Button variant="outline" />}>
+                        {copy.keepConnection}
+                      </DialogClose>
+                      <DialogClose
+                        render={<Button onClick={() => run('PATCH')} />}
+                      >
+                        {copy.reconnect}
+                      </DialogClose>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+                {view.state === 'open' && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => run('DELETE')}
+                    disabled={busy}
+                  >
+                    <Unplug className="size-4" />
+                    {copy.disconnect}
+                  </Button>
                 )}
-                {copy.disconnect}
-              </Button>
+              </div>
             )}
 
             {(view.state === 'close' || view.state === 'connecting') && (

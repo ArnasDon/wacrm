@@ -15,7 +15,7 @@ import {
 } from './provider';
 
 export type EvolutionConnectionErrorCode =
-  'not_configured' | 'meta_connected' | 'not_evolution';
+  'not_configured' | 'meta_connected' | 'not_evolution' | 'instance_missing';
 
 export class EvolutionConnectionError extends Error {
   constructor(readonly code: EvolutionConnectionErrorCode) {
@@ -219,6 +219,40 @@ export async function disconnectEvolution(deps: Deps): Promise<void> {
     .eq('provider', 'evolution');
   if (error)
     throw new Error(`Could not remove the connection: ${error.message}`);
+}
+
+/** Start a new pairing without replacing the instance, webhook or CRM history. */
+export async function reconnectEvolution(
+  deps: Deps
+): Promise<EvolutionConnectionView> {
+  const { db, client, accountId } = deps;
+  if (!client) throw new EvolutionConnectionError('not_configured');
+  const row = await loadConfig(db, accountId);
+  if (row?.provider !== 'evolution' || !row.evolution_instance) {
+    throw new EvolutionConnectionError('not_evolution');
+  }
+
+  const instance = row.evolution_instance;
+  const info = await client.fetchInstance(instance);
+  if (!info) throw new EvolutionConnectionError('instance_missing');
+  if (info.state !== 'open') return getEvolutionConnection(deps);
+
+  const token = decrypt(row.access_token);
+  try {
+    await client.logout(instance, token);
+  } catch (err) {
+    // The provider can report an error after closing the session, or another
+    // admin may already have started pairing. Trust a fresh provider state.
+    const state = await client
+      .connectionState(instance, token)
+      .catch(() => null);
+    if (!state || state === 'open') throw err;
+  }
+  await syncStatus(db, accountId, row.status, false);
+  const result = await client.connect(instance, token);
+  if (result.state === 'open') return getEvolutionConnection(deps);
+
+  return { ...NONE, provider: 'evolution', state: 'connecting', qr: result.qr };
 }
 
 /** Keeps whatsapp_config.status in step with connection.update events. */

@@ -11,6 +11,7 @@ const {
   applyEvolutionConnectionState,
   disconnectEvolution,
   getEvolutionConnection,
+  reconnectEvolution,
   startEvolutionConnection,
 } = await import('./connection');
 const { EvolutionApiError } = await import('./client');
@@ -92,14 +93,13 @@ function fakeClient() {
       state: 'connecting',
       qr: QR,
     }),
-    fetchInstance: vi
-      .fn()
-      .mockResolvedValue({
-        state: 'connecting',
-        phoneNumber: null,
-        profileName: null,
-      }),
+    fetchInstance: vi.fn().mockResolvedValue({
+      state: 'connecting',
+      phoneNumber: null,
+      profileName: null,
+    }),
     connect: vi.fn().mockResolvedValue({ state: 'connecting', qr: QR }),
+    connectionState: vi.fn().mockResolvedValue('close'),
     logout: vi.fn().mockResolvedValue(undefined),
     deleteInstance: vi.fn().mockResolvedValue(undefined),
   };
@@ -112,6 +112,91 @@ const evoRow = (over: Row = {}): Row => ({
   access_token: 'enc:INSTANCE-KEY',
   status: 'disconnected',
   ...over,
+});
+
+describe('reconnectEvolution', () => {
+  it('logs out and pairs again without replacing the instance or its keys', async () => {
+    client.fetchInstance.mockResolvedValue({
+      state: 'open',
+      phoneNumber: '5511999990000',
+      profileName: null,
+    });
+    const config = evoRow({
+      status: 'connected',
+      connected_at: '2026-11-30T12:00:00.000Z',
+      evolution_webhook_secret: 'enc:existing-secret',
+    });
+    const db = fakeDb([config]);
+
+    expect(await reconnectEvolution(deps(db))).toMatchObject({
+      provider: 'evolution',
+      state: 'connecting',
+      qr: QR,
+    });
+    expect(client.logout).toHaveBeenCalledWith(INSTANCE, 'INSTANCE-KEY');
+    expect(client.logout).toHaveBeenCalledBefore(client.connect);
+    expect(client.connect).toHaveBeenCalledWith(INSTANCE, 'INSTANCE-KEY');
+    expect(client.deleteInstance).not.toHaveBeenCalled();
+    expect(client.createInstance).not.toHaveBeenCalled();
+    expect(db.rows).toEqual([
+      { ...config, status: 'disconnected', connected_at: null },
+    ]);
+  });
+
+  it('resumes an existing pairing without logging out again', async () => {
+    expect(await reconnectEvolution(deps(fakeDb([evoRow()])))).toMatchObject({
+      state: 'connecting',
+      qr: QR,
+    });
+    expect(client.logout).not.toHaveBeenCalled();
+  });
+
+  it('can recover if Evolution reports an error after closing the session', async () => {
+    client.fetchInstance.mockResolvedValue({ state: 'open' });
+    client.logout.mockRejectedValue(
+      new EvolutionApiError({
+        status: 500,
+        endpoint: '/instance/logout',
+        message: 'Logout failed',
+      })
+    );
+    const db = fakeDb([evoRow({ status: 'connected' })]);
+    expect(await reconnectEvolution(deps(db))).toMatchObject({ qr: QR });
+    expect(client.connectionState).toHaveBeenCalledWith(
+      INSTANCE,
+      'INSTANCE-KEY'
+    );
+    expect(db.rows[0].status).toBe('disconnected');
+  });
+
+  it('leaves a still-open connection alone if logout fails', async () => {
+    client.fetchInstance.mockResolvedValue({ state: 'open' });
+    client.connectionState.mockResolvedValue('open');
+    const error = new EvolutionApiError({
+      status: 500,
+      endpoint: '/instance/logout',
+      message: 'Logout failed',
+    });
+    client.logout.mockRejectedValue(error);
+    const db = fakeDb([evoRow({ status: 'connected' })]);
+    await expect(reconnectEvolution(deps(db))).rejects.toBe(error);
+    expect(client.connect).not.toHaveBeenCalled();
+    expect(db.rows[0].status).toBe('connected');
+  });
+
+  it('does not replace a missing Evolution instance or touch a Meta connection', async () => {
+    client.fetchInstance.mockResolvedValue(null);
+    await expect(reconnectEvolution(deps(fakeDb([evoRow()])))).rejects.toThrow(
+      'instance_missing'
+    );
+    await expect(
+      reconnectEvolution(
+        deps(fakeDb([{ account_id: ACCOUNT, provider: 'meta' }]))
+      )
+    ).rejects.toThrow('not_evolution');
+    expect(client.createInstance).not.toHaveBeenCalled();
+    expect(client.logout).not.toHaveBeenCalled();
+  });
 });
 
 let client: ReturnType<typeof fakeClient>;

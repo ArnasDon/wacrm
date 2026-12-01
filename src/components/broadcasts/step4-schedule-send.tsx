@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/dialog';
 import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider'; // AG LABS
+import { estimateQueueMinutes } from '@/lib/whatsapp/evolution/pacing'; // AG LABS
 
 interface Step4Props {
   name: string;
@@ -42,6 +44,7 @@ export function Step4ScheduleSend({
   progress,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const isEvolution = useWhatsAppProvider() === 'evolution'; // AG LABS: paced queue
   const [showConfirm, setShowConfirm] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
@@ -121,6 +124,12 @@ export function Step4ScheduleSend({
           </div>
         </div>
       </div>
+
+      {isEvolution && !loadingReach && ( // AG LABS
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground">
+          {t('scheduleSend.evolutionQueueNotice', { minutes: estimateQueueMinutes(estimatedReach) })}
+        </div>
+      )}
 
       {/* Processing overlay */}
       {isProcessing && (

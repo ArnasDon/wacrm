@@ -20,6 +20,7 @@ import {
 import { fetchAllInChunks, fetchAllPages } from '@/lib/supabase/paged-query';
 import { BroadcastRecipient, Contact, MessageTemplate } from '@/types';
 import { getT } from '@/lib/i18n/translate';
+import { whatsappProviderOf } from '@/lib/whatsapp/evolution/provider'; // AG LABS
 
 export type {
   AudienceConfig,
@@ -420,6 +421,27 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             }),
           );
         }
+      }
+
+      // AG LABS: on Evolution the paced server queue sends the campaign
+      // (issue #10); the browser only creates it.
+      const { data: waConfig } = await supabase
+        .from('whatsapp_config')
+        .select('phone_number_id, provider')
+        .eq('account_id', accountId)
+        .maybeSingle();
+      if (waConfig && whatsappProviderOf(waConfig) === 'evolution') {
+        const isMedia = ['image', 'video', 'document'].includes(payload.template.header_type ?? '');
+        await supabase
+          .from('broadcasts')
+          .update({
+            aglabs_queued: true,
+            aglabs_next_send_at: new Date().toISOString(),
+            aglabs_header_media_url: isMedia ? payload.headerMediaUrl?.trim() || null : null,
+          })
+          .eq('id', broadcast.id);
+        setProgress(100);
+        return { broadcastId: broadcast.id, interruption: null };
       }
 
       // ── Step 4: Fetch recipients back (joined contact) ────────────

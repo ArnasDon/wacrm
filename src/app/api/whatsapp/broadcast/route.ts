@@ -16,6 +16,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { isEvolutionPhoneNumberId } from '@/lib/whatsapp/evolution/provider' // AG LABS
 
 const t = getT('Api')
 
@@ -136,6 +137,15 @@ export async function POST(request: Request) {
             t('common.whatsappNotConfiguredSetup'),
         },
         { status: 400 }
+      )
+    }
+
+    // AG LABS: Evolution broadcasts are sent by the paced server queue,
+    // never as a fast batch from the browser (issue #10).
+    if (isEvolutionPhoneNumberId(config.phone_number_id)) {
+      return NextResponse.json(
+        { error: 'Broadcasts on WhatsApp connected by QR code are sent by the queue.' },
+        { status: 409 }
       )
     }
 

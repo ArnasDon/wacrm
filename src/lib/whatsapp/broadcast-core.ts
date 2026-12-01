@@ -28,6 +28,7 @@ import {
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
+import { isEvolutionPhoneNumberId } from '@/lib/whatsapp/evolution/provider'; // AG LABS
 
 /** Thrown by createBroadcast on a caller-visible failure; route maps it. */
 export class BroadcastError extends Error {
@@ -267,6 +268,11 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  // AG LABS: Evolution broadcasts go through the paced queue (issue #10).
+  if (isEvolutionPhoneNumberId(plan.phoneNumberId)) {
+    const { queueEvolutionBroadcast } = await import('./evolution/broadcast-queue');
+    return queueEvolutionBroadcast(db, plan);
+  }
   for (const recipient of plan.planned) {
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;

@@ -1087,6 +1087,7 @@
         "progressDesc": "Processing {current} of {total} recipients...",
         "toastFailedPreview": "Failed to load preview data",
         "estimatedReach": "Estimated Reach",
+        "evolutionQueueNotice": "This number is connected by QR code. To avoid a ban, messages go out one at a time with a random pause and a daily limit. Estimated time: about {minutes} min. You can close this page.",
         "language": "Language",
         "confirmTitle": "Confirm Broadcast",
         "confirmDesc": "You are about to send this broadcast to <b>{count, number}</b> {count, plural, =1 {contact} other {contacts}} using the <b>{template}</b> template. This action cannot be undone."

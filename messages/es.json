@@ -1087,6 +1087,7 @@
         "progressDesc": "Procesando {current} de {total} destinatarios...",
         "toastFailedPreview": "Error al cargar los datos de la vista previa",
         "estimatedReach": "Alcance estimado",
+        "evolutionQueueNotice": "Este número está conectado por código QR. Para evitar bloqueos, los mensajes salen de uno en uno, con una pausa aleatoria y un límite diario. Tiempo estimado: unos {minutes} min. Puedes cerrar esta página.",
         "language": "Idioma",
         "confirmTitle": "Confirmar difusión",
         "confirmDesc": "Estás a punto de enviar esta difusión a <b>{count, number}</b> {count, plural, =1 {contacto} other {contactos}} con la plantilla <b>{template}</b>. Esta acción no se puede deshacer."

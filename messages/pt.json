@@ -1087,6 +1087,7 @@
         "progressDesc": "Processando {current} de {total} destinatários...",
         "toastFailedPreview": "Falha ao carregar os dados da pré-visualização",
         "estimatedReach": "Alcance estimado",
+        "evolutionQueueNotice": "Este número está conectado por QR Code. Para evitar bloqueio, as mensagens saem uma por vez, com pausa aleatória entre elas e limite diário. Tempo estimado: cerca de {minutes} min. Você pode fechar esta página.",
         "language": "Idioma",
         "confirmTitle": "Confirmar disparo",
         "confirmDesc": "Você está prestes a enviar este disparo para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita."

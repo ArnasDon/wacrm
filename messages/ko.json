@@ -1087,6 +1087,7 @@
         "progressDesc": "수신자 {total}명 중 {current}명 처리 중...",
         "toastFailedPreview": "미리보기 데이터를 불러오지 못했습니다",
         "estimatedReach": "예상 도달 수",
+        "evolutionQueueNotice": "이 번호는 QR 코드로 연결되어 있습니다. 차단을 피하기 위해 메시지는 무작위 간격과 일일 한도를 두고 한 번에 하나씩 발송됩니다. 예상 시간: 약 {minutes}분. 이 페이지를 닫아도 됩니다.",
         "language": "언어",
         "confirmTitle": "브로드캐스트 확인",
         "confirmDesc": "<b>{template}</b> 템플릿으로 연락처 <b>{count, number}</b>명에게 이 브로드캐스트를 보내려고 합니다. 이 작업은 되돌릴 수 없습니다."

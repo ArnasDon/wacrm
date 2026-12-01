@@ -8,6 +8,7 @@ type Write = {
 
 const writes: Write[] = []
 let existingTemplate: Record<string, unknown> | null = null
+let whatsappConfig: Record<string, unknown> = { waba_id: 'waba-1', access_token: 'enc' }
 
 function makeSupabaseMock() {
   function builder(table: string) {
@@ -19,7 +20,7 @@ function makeSupabaseMock() {
         case 'accounts':
           return { data: { id: 'acct-1', name: 'Acme' }, error: null }
         case 'whatsapp_config':
-          return { data: { waba_id: 'waba-1', access_token: 'enc' }, error: null }
+          return { data: whatsappConfig, error: null }
         case 'message_templates':
           return write
             ? { data: { id: 'tpl-1', ...write.row }, error: null }
@@ -188,5 +189,21 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(writes).toHaveLength(1)
     expect(writes[0].kind).toBe('insert')
     expect(writes[0].row).toMatchObject({ status: 'DRAFT', user_id: 'user-1' })
+  })
+
+  // AG LABS: Evolution accounts have no Meta approval.
+  it('saves a template as approved on an Evolution account without calling Meta', async () => {
+    vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
+    whatsappConfig = { phone_number_id: 'evo:wacrm-abc', provider: 'evolution', access_token: 'enc' }
+    try {
+      const res = await submit()
+
+      expect(res.status).toBe(200)
+      expect(submitMessageTemplate).not.toHaveBeenCalled()
+      expect(writes[0].row).toMatchObject({ status: 'APPROVED', submission_error: null })
+      expect(String(writes[0].row.meta_template_id)).toMatch(/^evo-/)
+    } finally {
+      whatsappConfig = { waba_id: 'waba-1', access_token: 'enc' }
+    }
   })
 })

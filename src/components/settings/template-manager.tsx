@@ -24,6 +24,7 @@ import {
   type MediaHeaderKind,
 } from '@/lib/whatsapp/media-header-types';
 import { useAuth } from '@/hooks/use-auth';
+import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider'; // AG LABS
 import { fetchAccountTemplates } from '@/lib/settings/account-catalog';
 import { canEditTemplateCategory } from '@/lib/whatsapp/template-category-edit';
 import { Button } from '@/components/ui/button';
@@ -133,6 +134,7 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
 
 export function TemplateManager() {
   const t = useTranslations('Settings.templates');
+  const isEvolution = useWhatsAppProvider() === 'evolution'; // AG LABS: no Meta approval
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>
     t.has(`categoryLabels.${category}`) ? t(`categoryLabels.${category}`) : category;
@@ -290,7 +292,9 @@ export function TemplateManager() {
       // immediately should not show a stale list.
       if (accountId) await fetchTemplates(accountId);
       toast.success(
-        data.dry_run
+        isEvolution
+          ? t('evolutionSaved')
+          : data.dry_run
           ? isEdit
             ? t('toastSaveEditDry')
             : t('toastSaveNewDry')
@@ -526,6 +530,7 @@ export function TemplateManager() {
         description={t('description')}
         action={
           <div className="flex items-center gap-2">
+            {!isEvolution && ( // AG LABS
             <Button
               variant="outline"
               onClick={handleSyncFromMeta}
@@ -535,6 +540,7 @@ export function TemplateManager() {
               <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} />
               {syncing ? t('syncing') : t('syncFromMeta')}
             </Button>
+            )}
             <Button onClick={openCreate}>
               <Plus className="size-4" />
               {t('newTemplate')}
@@ -1115,6 +1121,8 @@ export function TemplateManager() {
                   <Loader2 className="size-4 animate-spin" />
                   {editingId ? t('saving') : t('submitting')}
                 </>
+              ) : isEvolution ? (
+                t('evolutionSave') // AG LABS
               ) : editingId ? (
                 t('saveResubmit')
               ) : (

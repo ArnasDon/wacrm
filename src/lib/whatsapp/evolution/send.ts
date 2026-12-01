@@ -147,12 +147,3 @@ export async function evolutionSendInteractive(
     client
   );
 }
-
-export class EvolutionTemplatesUnsupportedError extends Error {
-  constructor() {
-    super(
-      'Message templates are not available on WhatsApp connected by QR code. Send a regular message instead.'
-    );
-    this.name = 'EvolutionTemplatesUnsupportedError';
-  }
-}

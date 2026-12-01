@@ -1735,6 +1735,8 @@
       "title": "Plantillas de mensaje",
       "description": "Crea plantillas y envíalas a Meta para su aprobación. Usa \"Sincronizar desde Meta\" para traer plantillas aprobadas en otro lugar.",
       "syncFromMeta": "Sincronizar desde Meta",
+      "evolutionSave": "Guardar plantilla",
+      "evolutionSaved": "Plantilla guardada y lista para usar.",
       "qualityScoreTitle": "Puntuación de calidad de Meta",
       "headerTextLabel": "Texto del encabezado",
       "editFailedHttp": "Error al editar (HTTP {status})",

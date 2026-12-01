@@ -19,6 +19,7 @@ import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
 import { canEditTemplateCategory } from '@/lib/whatsapp/template-category-edit'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { isLocalTemplateId } from '@/lib/whatsapp/evolution/template' // AG LABS
 
 const t = getT('Api')
 
@@ -144,7 +145,8 @@ export async function PATCH(
       )
     }
 
-    if (!isDryRun()) {
+    const local = isLocalTemplateId(existing.meta_template_id) // AG LABS: Evolution template
+    if (!isDryRun() && !local) {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')
@@ -205,7 +207,7 @@ export async function PATCH(
         footer_text: payload.footer_text ?? null,
         buttons: payload.buttons ?? null,
         sample_values: payload.sample_values ?? null,
-        status: 'PENDING',
+        status: local ? 'APPROVED' : 'PENDING', // AG LABS
         submission_error: null,
         rejection_reason: null,
         last_submitted_at: new Date().toISOString(),
@@ -273,7 +275,7 @@ export async function DELETE(
       return NextResponse.json({ error: t('templates.notFound') }, { status: 404 })
     }
 
-    if (existing.meta_template_id && !isDryRun()) {
+    if (existing.meta_template_id && !isDryRun() && !isLocalTemplateId(existing.meta_template_id)) { // AG LABS
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
         .select('*')

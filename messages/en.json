@@ -1735,6 +1735,8 @@
       "title": "Message templates",
       "description": "Create templates and submit them to Meta for approval. Use \"Sync from Meta\" to pull templates approved elsewhere.",
       "syncFromMeta": "Sync from Meta",
+      "evolutionSave": "Save template",
+      "evolutionSaved": "Template saved and ready to use.",
       "qualityScoreTitle": "Meta quality score",
       "headerTextLabel": "Header text",
       "editFailedHttp": "Edit failed (HTTP {status})",

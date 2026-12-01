@@ -118,14 +118,51 @@ describe('meta-api senders on Evolution accounts', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('refuses templates with a clear error', async () => {
+  it('sends a template as a regular message with its variables filled', async () => {
+    await sendTemplateMessage({
+      ...EVO,
+      to: '5511999990000',
+      templateName: 'boas_vindas',
+      params: ['Ana'],
+      template: {
+        id: 't1',
+        user_id: 'u1',
+        name: 'boas_vindas',
+        category: 'Utility',
+        body_text: 'Oi {{1}}, tudo bem?',
+        created_at: '',
+      },
+    });
+    const call = lastCall();
+    expect(call.url).toContain('/message/sendText/');
+    expect(call.body.text).toBe('Oi Ana, tudo bem?');
+  });
+
+  it('sends a template with a media header as media with caption', async () => {
+    await sendTemplateMessage({
+      ...EVO,
+      to: '5511999990000',
+      templateName: 'promo',
+      template: {
+        id: 't2',
+        user_id: 'u1',
+        name: 'promo',
+        category: 'Marketing',
+        header_type: 'image',
+        header_media_url: 'https://cdn.example.com/p.jpg',
+        body_text: 'Promoção da semana',
+        created_at: '',
+      },
+    });
+    const call = lastCall();
+    expect(call.url).toContain('/message/sendMedia/');
+    expect(call.body.caption).toBe('Promoção da semana');
+  });
+
+  it('refuses a template it cannot find, before calling Evolution', async () => {
     await expect(
-      sendTemplateMessage({
-        ...EVO,
-        to: '5511999990000',
-        templateName: 'hello',
-      })
-    ).rejects.toThrow(/not available on WhatsApp connected by QR code/);
+      sendTemplateMessage({ ...EVO, to: '5511999990000', templateName: 'hello' })
+    ).rejects.toThrow(/not found/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

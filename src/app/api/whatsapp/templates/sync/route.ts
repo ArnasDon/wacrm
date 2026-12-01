@@ -10,6 +10,7 @@ import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { whatsappProviderOf } from '@/lib/whatsapp/evolution/provider' // AG LABS
 
 const t = getT('Api')
 
@@ -156,6 +157,11 @@ export async function POST() {
         },
         { status: 400 },
       )
+    }
+
+    // AG LABS: Evolution accounts have no templates on Meta to sync.
+    if (whatsappProviderOf(config) === 'evolution') {
+      return NextResponse.json({ success: true, total: 0, inserted: 0, updated: 0, errors: [], truncated: false })
     }
 
     if (!config.waba_id) {

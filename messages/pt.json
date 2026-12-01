@@ -1735,6 +1735,8 @@
       "title": "Modelos de mensagem",
       "description": "Crie modelos e envie-os à Meta para aprovação. Use \"Sincronizar da Meta\" para importar modelos aprovados em outro lugar.",
       "syncFromMeta": "Sincronizar da Meta",
+      "evolutionSave": "Salvar modelo",
+      "evolutionSaved": "Modelo salvo e pronto para usar.",
       "qualityScoreTitle": "Pontuação de qualidade da Meta",
       "headerTextLabel": "Texto do cabeçalho",
       "editFailedHttp": "Falha na edição (HTTP {status})",

@@ -17,6 +17,7 @@ import { decodeEvolutionDataUrl, getEvolutionMediaUrl } from './evolution/media'
 import { isEvolutionPhoneNumberId } from './evolution/provider'
 import { evolutionPhoneInfo } from './evolution/phone'
 import * as evolution from './evolution/send'
+import { evolutionSendTemplate } from './evolution/template'
 
 const ti = getT('Validation.interactive')
 
@@ -557,7 +558,7 @@ export async function sendTemplateMessage(
     messageParams,
     contextMessageId,
   } = args
-  if (isEvolutionPhoneNumberId(phoneNumberId)) throw new evolution.EvolutionTemplatesUnsupportedError() // AG LABS
+  if (isEvolutionPhoneNumberId(phoneNumberId)) return evolutionSendTemplate(args) // AG LABS
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   const templatePayload: Record<string, unknown> = {

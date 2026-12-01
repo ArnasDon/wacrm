@@ -17,6 +17,8 @@ import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
+import { localTemplateId } from '@/lib/whatsapp/evolution/template' // AG LABS
+import { whatsappProviderOf } from '@/lib/whatsapp/evolution/provider' // AG LABS
 
 const t = getT('Api')
 
@@ -187,6 +189,10 @@ export async function POST(request: Request) {
     if (dryRun) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
       metaStatus = 'PENDING'
+    } else if (await isEvolutionAccount(supabase, accountId)) {
+      // AG LABS: no Meta approval on Evolution; a saved template is ready.
+      metaTemplateId = localTemplateId()
+      metaStatus = 'APPROVED'
     } else {
       const { data: config, error: configError } = await supabase
         .from('whatsapp_config')
@@ -312,4 +318,17 @@ export async function POST(request: Request) {
       { status: 500 },
     )
   }
+}
+
+// AG LABS: true when the account's WhatsApp is connected through Evolution.
+async function isEvolutionAccount(
+  supabase: Awaited<ReturnType<typeof requireRole>>['supabase'],
+  accountId: string,
+): Promise<boolean> {
+  const { data } = await supabase
+    .from('whatsapp_config')
+    .select('phone_number_id, provider')
+    .eq('account_id', accountId)
+    .maybeSingle()
+  return !!data && whatsappProviderOf(data) === 'evolution'
 }

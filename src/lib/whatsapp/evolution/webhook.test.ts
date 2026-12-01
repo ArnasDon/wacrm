@@ -255,9 +255,41 @@ describe('evolutionUpsertToMeta', () => {
     });
   });
 
-  it('skips our own, group, status, protocol and LID-only messages', () => {
+  it('turns our own messages into coexistence echoes', () => {
+    const [body] = evolutionUpsertToMeta(
+      upsert({ conversation: 'enviado do celular' }, { fromMe: true }),
+      INSTANCE,
+      PNID
+    );
+    const change = body.entry[0].changes[0];
+    expect(change.field).toBe('smb_message_echoes');
+    expect(change.value.messages).toBeUndefined();
+    expect(change.value.contacts).toBeUndefined();
+    const [echo] = change.value.message_echoes ?? [];
+    expect(echo).toMatchObject({
+      id: '3EB0AAA',
+      from: '',
+      type: 'text',
+      text: { body: 'enviado do celular' },
+    });
+    expect(echo.to).toMatch(/^\d+$/);
+  });
+
+  it('skips reactions we sent', () => {
+    expect(
+      evolutionUpsertToMeta(
+        upsert(
+          { reactionMessage: { key: { id: 'X' }, text: '👍' } },
+          { fromMe: true }
+        ),
+        INSTANCE,
+        PNID
+      )
+    ).toEqual([]);
+  });
+
+  it('skips group, status, protocol and LID-only messages', () => {
     const skipped = [
-      upsert({ conversation: 'x' }, { fromMe: true }),
       upsert({ conversation: 'x' }, { remoteJid: '1203630@g.us' }),
       upsert({ conversation: 'x' }, { remoteJid: 'status@broadcast' }),
       upsert({ conversation: 'x' }, { remoteJid: '99@lid' }),

@@ -106,17 +106,27 @@ export interface MetaStatus {
   recipient_id: string;
 }
 
+/**
+ * A message the business sent from the WhatsApp app on its own phone, in
+ * the shape of Meta's coexistence `smb_message_echoes` webhook: `to` is
+ * the customer.
+ */
+export interface MetaEchoMessage extends MetaInboundMessage {
+  to: string;
+}
+
 export interface MetaWebhookBody {
   object: 'whatsapp_business_account';
   entry: Array<{
     id: string;
     changes: Array<{
-      field: 'messages';
+      field: 'messages' | 'smb_message_echoes';
       value: {
         messaging_product: 'whatsapp';
         metadata: { display_phone_number: string; phone_number_id: string };
         contacts?: Array<{ profile: { name?: string }; wa_id: string }>;
         messages?: MetaInboundMessage[];
+        message_echoes?: MetaEchoMessage[];
         statuses?: MetaStatus[];
       };
     }>;
@@ -128,7 +138,8 @@ function wrap(
   value: Omit<
     MetaWebhookBody['entry'][number]['changes'][number]['value'],
     'messaging_product' | 'metadata'
-  >
+  >,
+  field: 'messages' | 'smb_message_echoes' = 'messages'
 ): MetaWebhookBody {
   return {
     object: 'whatsapp_business_account',
@@ -137,7 +148,7 @@ function wrap(
         id: phoneNumberId,
         changes: [
           {
-            field: 'messages',
+            field,
             value: {
               messaging_product: 'whatsapp',
               metadata: {
@@ -384,9 +395,13 @@ function convertContent(
 }
 
 /**
- * One Meta webhook body per inbound one-to-one message. Our own messages
- * (`fromMe`), groups, broadcasts, status updates and protocol messages are
- * skipped.
+ * One Meta webhook body per one-to-one message. A customer's message
+ * becomes a regular inbound `messages` body. Our own (`fromMe`) message
+ * becomes an `smb_message_echoes` body, like Meta's coexistence echo, so
+ * what the business typed on its phone shows up in the thread; messages
+ * the CRM itself sent are already stored and get deduplicated by id.
+ * Groups, broadcasts, status updates, protocol messages and reactions we
+ * sent are skipped.
  */
 export function evolutionUpsertToMeta(
   data: unknown,
@@ -398,7 +413,8 @@ export function evolutionUpsertToMeta(
   for (const item of list(obj(data)?.messages ?? data)) {
     const key = obj(item.key);
     const id = str(key?.id);
-    if (!key || !id || key.fromMe === true) continue;
+    if (!key || !id) continue;
+    const fromMe = key.fromMe === true;
     const from = phoneFromJid(key.remoteJid, key.remoteJidAlt ?? key.senderPn);
     if (!from) continue;
 
@@ -424,6 +440,20 @@ export function evolutionUpsertToMeta(
         ? { context: { id: contextId } }
         : {}),
     } as MetaInboundMessage;
+
+    if (fromMe) {
+      if (message.type === 'reaction') continue;
+      const { from: _business, ...rest } = message;
+      void _business;
+      bodies.push(
+        wrap(
+          phoneNumberId,
+          { message_echoes: [{ ...rest, from: '', to: from }] },
+          'smb_message_echoes'
+        )
+      );
+      continue;
+    }
 
     const name = str(item.pushName);
     bodies.push(

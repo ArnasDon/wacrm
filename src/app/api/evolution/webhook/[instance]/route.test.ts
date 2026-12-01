@@ -131,6 +131,10 @@ describe('POST /api/evolution/webhook/[instance]', () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: 'ignored' });
+    expect(metaPost).not.toHaveBeenCalled();
+  });
+
+  it('forwards messages sent from the phone as coexistence echoes', async () => {
     const own = await call({
       ...TEXT_EVENT,
       data: {
@@ -138,8 +142,8 @@ describe('POST /api/evolution/webhook/[instance]', () => {
         key: { ...TEXT_EVENT.data.key, fromMe: true },
       },
     });
-    expect(await own.json()).toEqual({ status: 'ignored' });
-    expect(metaPost).not.toHaveBeenCalled();
+    expect(await own.json()).toEqual({ status: 'received' });
+    expect(metaPost).toHaveBeenCalledTimes(1);
   });
 
   it('forwards delivery receipts', async () => {

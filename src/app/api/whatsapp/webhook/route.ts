@@ -139,6 +139,8 @@ interface WhatsAppWebhookEntry {
         parent_user_id?: string
       }>
       messages?: WhatsAppMessage[]
+      // AG LABS: coexistence echoes (see processMessageEchoes).
+      message_echoes?: Array<WhatsAppMessage & { to?: string }>
       statuses?: Array<{
         id: string
         status: string
@@ -352,6 +354,16 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         for (const status of value.statuses) {
           await handleStatusUpdate(status, statusAccountId)
         }
+      }
+
+      // AG LABS: messages the business sent from the WhatsApp app on its
+      // phone (Meta coexistence `smb_message_echoes`, Evolution `fromMe`).
+      if (value.message_echoes?.length) {
+        await processMessageEchoes(
+          value.metadata?.phone_number_id,
+          value.message_echoes
+        )
+        continue
       }
 
       // Handle incoming messages
@@ -586,6 +598,128 @@ async function handleReaction(
     )
   if (upsertError) {
     console.error('[webhook] reaction upsert failed:', upsertError.message)
+  }
+}
+
+// ── AG LABS: messages sent from the phone ──────────────────────────
+//
+// With Meta coexistence or an Evolution (QR code) connection, the business
+// can still answer from the WhatsApp app on its phone. Those messages come
+// in as echoes and are stored in the thread as agent messages with no
+// sender, so the history matches the phone. They never trigger flows,
+// automations, the AI reply or public webhooks. Like a reply typed in the
+// inbox, an echo pauses the contact's active flow run: a human took over.
+
+/** Evolution may echo a message the CRM sent before the send path stores
+ * it; waiting lets that row land first so the echo dedupes against it. */
+const EVOLUTION_ECHO_DELAY_MS = 4000
+
+async function processMessageEchoes(
+  phoneNumberId: string | undefined,
+  echoes: Array<WhatsAppMessage & { to?: string }>
+) {
+  if (!phoneNumberId) return
+  const { data: config, error } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('account_id, user_id, access_token, mirror_inbound_media')
+    .eq('phone_number_id', phoneNumberId)
+    .maybeSingle()
+  if (error || !config) {
+    console.error('[webhook] echo: no single config for', phoneNumberId)
+    return
+  }
+  if (phoneNumberId.startsWith('evo:')) {
+    await new Promise((r) => setTimeout(r, EVOLUTION_ECHO_DELAY_MS))
+  }
+  const accessToken = decrypt(config.access_token)
+
+  for (const echo of echoes) {
+    if (!echo.id || echo.type === 'reaction') continue
+    const identity = resolveInboundIdentity({ ...echo, from: echo.to }, undefined)
+    if (!hasUsableIdentity(identity)) continue
+
+    const contactOutcome = await findOrCreateContact(
+      config.account_id,
+      config.user_id,
+      identity
+    )
+    if (!contactOutcome) continue
+    const convResult = await findOrCreateConversation(
+      config.account_id,
+      config.user_id,
+      contactOutcome.contact.id
+    )
+    if (!convResult) continue
+    const conversationId = convResult.conversation.id
+
+    const { data: existing } = await supabaseAdmin()
+      .from('messages')
+      .select('id')
+      .eq('conversation_id', conversationId)
+      .eq('message_id', echo.id)
+      .limit(1)
+    if (existing?.length) continue
+
+    const { contentText, mediaUrl, mediaType } = await parseMessageContent(
+      echo,
+      accessToken,
+      config.mirror_inbound_media !== false
+        ? { accountId: config.account_id }
+        : null
+    )
+    const contentType = ['text', 'image', 'document', 'audio', 'video', 'location'].includes(echo.type)
+      ? echo.type
+      : echo.type === 'sticker'
+        ? 'image'
+        : 'text'
+    const sentAt = new Date(parseInt(echo.timestamp) * 1000).toISOString()
+
+    const { data: inserted, error: insertError } = await supabaseAdmin()
+      .from('messages')
+      .upsert(
+        {
+          conversation_id: conversationId,
+          sender_type: 'agent',
+          sender_id: null,
+          content_type: contentType,
+          content_text: contentText,
+          media_url: mediaUrl,
+          media_type: mediaType,
+          message_id: echo.id,
+          status: 'sent',
+          created_at: sentAt,
+        },
+        { onConflict: 'conversation_id,message_id', ignoreDuplicates: true }
+      )
+      .select('id')
+    if (insertError) {
+      console.error('[webhook] echo insert failed:', insertError.message)
+      continue
+    }
+    if (!inserted?.length) continue
+
+    await supabaseAdmin()
+      .from('conversations')
+      .update({
+        last_message_text: contentText || `[${echo.type}]`,
+        last_message_at: sentAt,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', conversationId)
+
+    const { error: pauseErr } = await supabaseAdmin()
+      .from('flow_runs')
+      .update({
+        status: 'paused_by_agent',
+        ended_at: new Date().toISOString(),
+        end_reason: 'agent_replied',
+      })
+      .eq('account_id', config.account_id)
+      .eq('contact_id', contactOutcome.contact.id)
+      .eq('status', 'active')
+    if (pauseErr) {
+      console.error('[flows] pause-on-phone-echo failed:', pauseErr.message)
+    }
   }
 }
 

@@ -3,7 +3,7 @@
 // AG LABS: immersive onboarding (#36). Full screen, one question at a
 // time, asked by the assistant itself. Five steps, each one skippable
 // except the first; everything else becomes a card on Início.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
@@ -18,6 +18,7 @@ import { useAssistant } from "@/aglabs/assistant/context";
 import { normalizeLook, type AssistantLook } from "@/aglabs/assistant/look";
 import { AssistantAvatar, type AvatarState } from "./assistant-avatar";
 import { AssistantStudio } from "./assistant-studio";
+import { useOnboardingStatus } from "./onboarding-gate";
 import { WhatsAppProviderPanel } from "@/components/settings/evolution/whatsapp-provider-panel";
 
 export const GOALS: { id: string; label: string; hint: string }[] = [
@@ -35,6 +36,12 @@ export function Onboarding() {
   const router = useRouter();
   const { account, accountId, refreshProfile } = useAuth();
   const { profile, save } = useAssistant();
+  const { loaded, pending, later } = useOnboardingStatus();
+
+  // Direct visits: only admins of accounts with the onboarding pending.
+  useEffect(() => {
+    if (loaded && !pending) router.replace("/inicio");
+  }, [loaded, pending, router]);
 
   const [step, setStep] = useState<Step>("empresa");
   const [company, setCompany] = useState<string | null>(null);
@@ -94,11 +101,23 @@ export function Onboarding() {
     }
   };
 
+  const skipAll = () => {
+    later();
+    router.replace("/inicio");
+  };
+
+  if (!loaded || !pending) return null;
+
   const avatarState: AvatarState = busy ? "working" : step === "pronto" ? "done" : "idle";
 
   return (
-    <div className="fixed inset-0 z-[90] flex flex-col overflow-y-auto bg-background">
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-6 py-10">
+    <div className="flex min-h-screen flex-col bg-background">
+      <div className="flex justify-end px-6 pt-4">
+        <Button variant="ghost" size="sm" onClick={skipAll} disabled={busy}>
+          Fazer depois
+        </Button>
+      </div>
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-6 pb-10">
         <div className="mb-10 flex items-center justify-center gap-2" aria-label={`Passo ${index + 1} de ${STEPS.length}`}>
           {STEPS.map((s, i) => (
             <span

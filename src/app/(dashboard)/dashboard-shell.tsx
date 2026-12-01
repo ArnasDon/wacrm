@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -13,7 +13,7 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 import { UiModeProvider } from "@/aglabs/ui-mode";
 import { AssistantDock } from "@/aglabs/components/assistant-dock";
 import { AssistantProvider } from "@/aglabs/assistant/context";
-import { OnboardingGate } from "@/aglabs/components/onboarding-gate";
+import { OnboardingGate, ONBOARDING_PATH } from "@/aglabs/components/onboarding-gate";
 import { EvolutionConnectionHealthAlert } from "@/components/settings/evolution/connection-health-alert"; // AG LABS
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
@@ -23,6 +23,7 @@ import { EvolutionConnectionHealthAlert } from "@/components/settings/evolution/
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname(); // AG LABS
   const t = useTranslations("DashboardShell");
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
@@ -48,6 +49,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) return null;
+
+  // AG LABS: the onboarding is full screen, without sidebar or header.
+  if (pathname === ONBOARDING_PATH) {
+    return <main className="min-h-screen overflow-y-auto bg-background">{children}</main>;
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">

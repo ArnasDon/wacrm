@@ -17,6 +17,7 @@ import {
 import { AssistantAvatar } from "./assistant-avatar";
 import { useAssistant } from "@/aglabs/assistant/context";
 import { TASKS } from "@/aglabs/tasks";
+import { ONBOARDING_PATH, useOnboardingStatus } from "./onboarding-gate";
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -29,6 +30,7 @@ export function AssistenteHome() {
   const { account, profile } = useAuth();
   const { profile: assistant } = useAssistant();
   const [request, setRequest] = useState("");
+  const onboarding = useOnboardingStatus();
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
 
   useEffect(() => {
@@ -93,6 +95,22 @@ export function AssistenteHome() {
             {waiting === 1
               ? "1 conversa aguardando resposta"
               : `${waiting} conversas aguardando resposta`}
+          </Link>
+        )}
+
+        {onboarding.pending && (
+          <Link
+            href={ONBOARDING_PATH}
+            className="flex w-full items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 hover:bg-primary/10"
+          >
+            <AssistantAvatar size={32} decorative />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-foreground">Terminar a configuração</p>
+              <p className="text-xs text-muted-foreground">
+                Conte sobre a empresa e personalize seu assistente. Leva 2 minutos.
+              </p>
+            </div>
+            <ChevronRight className="size-4 text-muted-foreground" />
           </Link>
         )}
 

@@ -127,7 +127,7 @@ export function Step4ScheduleSend({
 
       {isEvolution && !loadingReach && ( // AG LABS
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground">
-          {t('scheduleSend.evolutionQueueNotice', { minutes: estimateQueueMinutes(estimatedReach) })}
+          {t('scheduleSend.evolutionQueueNotice', { minutes: Math.max(1, estimateQueueMinutes(estimatedReach)) })}
         </div>
       )}
 

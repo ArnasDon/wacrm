@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useEvolutionCopy } from '@/hooks/use-evolution-copy'; // AG LABS
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
 
 type VariableType = 'static' | 'field' | 'custom_field';
@@ -77,7 +78,7 @@ export function Step3Personalize({
   onNext,
   onBack,
 }: Step3Props) {
-  const t = useTranslations('Broadcasts.wizard');
+  const t = useEvolutionCopy(useTranslations('Broadcasts.wizard'), 'Broadcasts.wizard'); // AG LABS
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
   const [firstContact, setFirstContact] = useState<Contact | null>(null);

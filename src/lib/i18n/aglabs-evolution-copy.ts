@@ -36,6 +36,10 @@ const pt: Record<string, Tree> = {
   },
   'Broadcasts.wizard': {
     chooseTemplate: { subtitle: 'Selecione o modelo de mensagem do seu disparo.' },
+    personalize: {
+      unmappedWarning:
+        'Associe todas as variáveis antes de continuar — ainda faltam <mono>{keys}</mono>. Caso contrário, elas sairão em branco na mensagem.',
+    },
   },
   'Dashboard.overview.setup': {
     steps: {
@@ -80,6 +84,10 @@ const en: Record<string, Tree> = {
   },
   'Broadcasts.wizard': {
     chooseTemplate: { subtitle: 'Select the message template for your broadcast.' },
+    personalize: {
+      unmappedWarning:
+        'Map every placeholder before continuing — still missing <mono>{keys}</mono>. Otherwise they will be blank in the message.',
+    },
   },
   'Dashboard.overview.setup': {
     steps: {

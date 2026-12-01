@@ -26,6 +26,7 @@ import {
   extractVariableIndices,
 } from "@/lib/whatsapp/template-validators";
 import { useTranslations } from "next-intl";
+import { useEvolutionCopy } from "@/hooks/use-evolution-copy"; // AG LABS
 
 export interface TemplateSendValues {
   body: string[];
@@ -85,7 +86,7 @@ export function TemplatePicker({
   onOpenChange,
   onSelect,
 }: TemplatePickerProps) {
-  const t = useTranslations("Inbox.templatePicker");
+  const t = useEvolutionCopy(useTranslations("Inbox.templatePicker"), "Inbox.templatePicker"); // AG LABS
 
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [loading, setLoading] = useState(true);

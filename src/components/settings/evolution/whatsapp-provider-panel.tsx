@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from '../settings-panel-head';
 import { WhatsAppConfig } from '../whatsapp-config';
 import { evolutionCopy } from './copy';
+import { BroadcastPacing } from './broadcast-pacing';
 
 type Qr = { base64: string | null; code: string | null } | null;
 type View =
@@ -269,6 +270,7 @@ function EvolutionConnection({
               </AlertDescription>
             </Alert>
           )}
+          {view.state === 'open' && <BroadcastPacing />}
         </div>
       </div>
     </section>

@@ -18,6 +18,7 @@ import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
+import { useEvolutionCopy } from '@/hooks/use-evolution-copy' // AG LABS
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -59,7 +60,7 @@ function RateCell({
 
 export default function BroadcastsPage() {
   const router = useRouter();
-  const t = useTranslations('Broadcasts.page');
+  const t = useEvolutionCopy(useTranslations('Broadcasts.page'), 'Broadcasts.page'); // AG LABS
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
   const canCreate = useCan('send-messages');

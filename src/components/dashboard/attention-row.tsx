@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl'
 import type { DashboardOverview } from '@/lib/dashboard/overview'
 import { minutesBetween } from '@/lib/dashboard/overview'
 import { cn } from '@/lib/utils'
+import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider' // AG LABS
 import { FailedMessagesDialog } from './failed-messages-dialog'
 import { Skeleton } from './skeleton'
 import { useFormatDuration } from './use-format-duration'
@@ -66,6 +67,8 @@ export function AttentionRow({
   const t = useTranslations('Dashboard.overview.attention')
   const formatDuration = useFormatDuration()
   const [failedOpen, setFailedOpen] = useState(false)
+  // AG LABS: no 24h reply window on WhatsApp connected by QR code.
+  const noServiceWindow = useWhatsAppProvider() === 'evolution'
 
   if (!data) {
     return (
@@ -81,7 +84,7 @@ export function AttentionRow({
   const oldest = a.oldestWaitingSince ? formatDuration(minutesBetween(a.oldestWaitingSince, now)) : null
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2', noServiceWindow ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
       <Link href="/inbox?filter=waiting" className={TILE_CLASS}>
         <TileBody
           icon={MessageSquare}
@@ -104,6 +107,7 @@ export function AttentionRow({
           meta={t('onlineNow', { count: onlineCount })}
         />
       </Link>
+      {!noServiceWindow && ( // AG LABS
       <Link href="/inbox?filter=expiring" className={TILE_CLASS}>
         <TileBody
           icon={Clock}
@@ -113,6 +117,7 @@ export function AttentionRow({
           meta={t('closingMeta')}
         />
       </Link>
+      )}
       <button type="button" className={TILE_CLASS} onClick={() => setFailedOpen(true)}>
         <TileBody
           icon={AlertTriangle}

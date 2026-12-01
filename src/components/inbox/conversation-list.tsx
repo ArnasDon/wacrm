@@ -13,6 +13,7 @@ import type { Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
+import { useWhatsAppProvider } from "@/hooks/use-whatsapp-provider"; // AG LABS
 import { getDateLocale } from "@/i18n/date-locale";
 import { Input } from "@/components/ui/input";
 import {
@@ -55,8 +56,9 @@ export function ConversationList({
   initialFilter = "all",
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
+  const noServiceWindow = useWhatsAppProvider() === "evolution"; // AG LABS: no 24h window
   
-  const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => [
+  const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(() => ([
     { label: t("filterAll"), value: "all" },
     { label: t("filterUnread"), value: "unread" },
     { label: t("filterWaiting"), value: "waiting" },
@@ -65,7 +67,7 @@ export function ConversationList({
     { label: t("filterOpen"), value: "open" },
     { label: t("filterPending"), value: "pending" },
     { label: t("filterClosed"), value: "closed" },
-  ], [t]);
+  ] as { label: string; value: InboxFilter }[]).filter((o) => !(noServiceWindow && o.value === "expiring")), [t, noServiceWindow]); // AG LABS
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);

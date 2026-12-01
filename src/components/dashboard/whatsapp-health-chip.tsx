@@ -6,6 +6,8 @@ import { useFormatter, useTranslations } from 'next-intl'
 
 import type { PhoneHealth } from '@/lib/whatsapp/phone-health'
 import { cn } from '@/lib/utils'
+import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider' // AG LABS
+import { useEvolutionCopy } from '@/hooks/use-evolution-copy' // AG LABS
 
 const DOT_CLASS = {
   GREEN: 'bg-status-good',
@@ -15,7 +17,9 @@ const DOT_CLASS = {
 } as const
 
 export function WhatsAppHealthChip() {
-  const t = useTranslations('Dashboard.overview.health')
+  const t = useEvolutionCopy(useTranslations('Dashboard.overview.health'), 'Dashboard.overview.health') // AG LABS
+  // AG LABS: QR-code numbers have no Meta quality rating or messaging tier.
+  const isEvolution = useWhatsAppProvider() === 'evolution'
   const format = useFormatter()
   const [health, setHealth] = useState<PhoneHealth | null>(null)
 
@@ -46,10 +50,12 @@ export function WhatsAppHealthChip() {
       ? t('disconnected')
       : health.state === 'unavailable'
         ? t('unavailable')
-        : [health.displayPhoneNumber, t(`quality.${health.quality}`), limit].filter(Boolean).join(' · ')
+        : isEvolution
+          ? [health.displayPhoneNumber, t('qrConnected')].filter(Boolean).join(' · ')
+          : [health.displayPhoneNumber, t(`quality.${health.quality}`), limit].filter(Boolean).join(' · ')
 
   const dot =
-    health.state === 'connected' ? DOT_CLASS[health.quality] : health.state === 'disconnected' ? DOT_CLASS.RED : DOT_CLASS.UNKNOWN
+    health.state === 'connected' ? (isEvolution ? DOT_CLASS.GREEN : DOT_CLASS[health.quality]) : health.state === 'disconnected' ? DOT_CLASS.RED : DOT_CLASS.UNKNOWN
 
   return (
     <Link

@@ -25,6 +25,7 @@ import { EmptyState } from './empty-state'
 import { initialsOf } from './initials'
 import { Skeleton } from './skeleton'
 import { useFormatDuration } from './use-format-duration'
+import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider' // AG LABS
 
 const WAIT_CLASS = {
   critical: 'text-status-critical',
@@ -36,6 +37,7 @@ const WINDOW_WARNING_MINUTES = 120
 
 export function ReplyQueueCard({ data, now }: { data: DashboardOverview | null; now: number }) {
   const t = useTranslations('Dashboard.overview.queue')
+  const noServiceWindow = useWhatsAppProvider() === 'evolution' // AG LABS: no 24h window
   const formatDuration = useFormatDuration()
   const names = new Map((data?.replies.team ?? []).map((m) => [m.userId, m.name]))
 
@@ -79,7 +81,7 @@ export function ReplyQueueCard({ data, now }: { data: DashboardOverview | null; 
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-foreground">{name}</p>
                       <p className="truncate text-xs text-muted-foreground">{q.preview || t('noPreview')}</p>
-                      {windowLeft > 0 && windowLeft <= WINDOW_WARNING_MINUTES ? (
+                      {!noServiceWindow && windowLeft > 0 && windowLeft <= WINDOW_WARNING_MINUTES ? (
                         <Badge variant="outline" className="mt-1 border-status-serious/40 text-status-serious">
                           {t('windowLeft', { time: formatDuration(windowLeft) })}
                         </Badge>

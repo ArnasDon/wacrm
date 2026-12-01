@@ -25,6 +25,7 @@ import {
 } from '@/lib/whatsapp/media-header-types';
 import { useAuth } from '@/hooks/use-auth';
 import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider'; // AG LABS
+import { useEvolutionCopy } from '@/hooks/use-evolution-copy'; // AG LABS
 import { fetchAccountTemplates } from '@/lib/settings/account-catalog';
 import { canEditTemplateCategory } from '@/lib/whatsapp/template-category-edit';
 import { Button } from '@/components/ui/button';
@@ -133,7 +134,7 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
 }
 
 export function TemplateManager() {
-  const t = useTranslations('Settings.templates');
+  const t = useEvolutionCopy(useTranslations('Settings.templates'), 'Settings.templates'); // AG LABS
   const isEvolution = useWhatsAppProvider() === 'evolution'; // AG LABS: no Meta approval
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>

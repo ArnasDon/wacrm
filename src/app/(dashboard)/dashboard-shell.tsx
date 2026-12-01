@@ -12,6 +12,8 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 // AG LABS: Assistente / Avançado mode (src/aglabs).
 import { UiModeProvider } from "@/aglabs/ui-mode";
 import { AssistantDock } from "@/aglabs/components/assistant-dock";
+import { AssistantProvider } from "@/aglabs/assistant/context";
+import { OnboardingGate } from "@/aglabs/components/onboarding-gate";
 import { EvolutionConnectionHealthAlert } from "@/components/settings/evolution/connection-health-alert"; // AG LABS
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
@@ -75,10 +77,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
       <Suspense>
+        <AssistantProvider>
         <UiModeProvider>
           <DashboardShellInner>{children}</DashboardShellInner>
           <AssistantDock />
+          <OnboardingGate />
         </UiModeProvider>
+        </AssistantProvider>
       </Suspense>
     </AuthProvider>
   );

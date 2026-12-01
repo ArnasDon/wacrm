@@ -14,6 +14,8 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
+  // AG LABS: assistant look and onboarding answers; cascades with the account.
+  "aglabs_assistant",
 ]);
 
 function accountScopedTables(): Set<string> {

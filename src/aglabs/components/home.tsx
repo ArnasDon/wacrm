@@ -14,7 +14,8 @@ import {
   loadOverview,
   type DashboardOverview,
 } from "@/lib/dashboard/overview";
-import { AssistantAvatar, ASSISTANT_DEFAULTS } from "./assistant-avatar";
+import { AssistantAvatar } from "./assistant-avatar";
+import { useAssistant } from "@/aglabs/assistant/context";
 import { TASKS } from "@/aglabs/tasks";
 
 function greeting(): string {
@@ -26,6 +27,7 @@ function greeting(): string {
 
 export function AssistenteHome() {
   const { account, profile } = useAuth();
+  const { profile: assistant } = useAssistant();
   const [request, setRequest] = useState("");
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
 
@@ -41,7 +43,7 @@ export function AssistenteHome() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!request.trim()) return;
-    toast(`${ASSISTANT_DEFAULTS.name} ainda está aprendendo a atender pedidos por aqui.`, {
+    toast(`${assistant.name} ainda está aprendendo a atender pedidos por aqui.`, {
       description: "Enquanto isso, use os atalhos abaixo.",
     });
   };
@@ -68,7 +70,7 @@ export function AssistenteHome() {
               if (e.key === "Enter" && !e.shiftKey) submit(e);
             }}
             rows={2}
-            placeholder={`Peça ao ${ASSISTANT_DEFAULTS.name}: "crie uma mensagem de boas-vindas"`}
+            placeholder={`O que você precisa? Ex.: "crie uma mensagem de boas-vindas"`}
             className="w-full resize-none bg-transparent px-1 text-base text-foreground outline-none placeholder:text-muted-foreground"
           />
           <div className="flex justify-end">

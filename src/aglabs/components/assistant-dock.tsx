@@ -6,16 +6,23 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { useAssistant } from "@/aglabs/assistant/context";
+import { AssistantStudioDialog } from "./assistant-studio";
+import { ONBOARDING_PATH } from "./onboarding-gate";
 import { useUiMode } from "@/aglabs/ui-mode";
-import { AssistantAvatar, ASSISTANT_DEFAULTS } from "./assistant-avatar";
+import { AssistantAvatar } from "./assistant-avatar";
 import { TASKS } from "@/aglabs/tasks";
 
 export function AssistantDock() {
   const { uiMode } = useUiMode();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  if (uiMode !== "assistente" || pathname === "/inicio") return null;
+  const [studio, setStudio] = useState(false);
+  const { canManageMembers } = useAuth();
+  const { profile } = useAssistant();
+  if (uiMode !== "assistente" || pathname === "/inicio" || pathname === ONBOARDING_PATH) return null;
 
   return (
     <>
@@ -24,9 +31,20 @@ export function AssistantDock() {
           <div className="flex items-center gap-3">
             <AssistantAvatar size={36} />
             <div className="flex-1">
-              <p className="text-sm font-semibold text-foreground">{ASSISTANT_DEFAULTS.name}</p>
+              <p className="text-sm font-semibold text-foreground">{profile.name}</p>
               <p className="text-xs text-muted-foreground">Seu assistente no CRM</p>
             </div>
+            {canManageMembers && (
+              <button
+                type="button"
+                aria-label="Personalizar assistente"
+                title="Personalizar"
+                onClick={() => setStudio(true)}
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Pencil className="size-4" />
+              </button>
+            )}
             <button
               type="button"
               aria-label="Fechar"
@@ -58,11 +76,12 @@ export function AssistantDock() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label={`Falar com ${ASSISTANT_DEFAULTS.name}`}
+        aria-label={`Falar com ${profile.name}`}
         className="fixed right-5 bottom-5 z-50 rounded-[28px] shadow-lg transition-transform hover:scale-105"
       >
         <AssistantAvatar size={56} state={open ? "thinking" : "idle"} />
       </button>
+      <AssistantStudioDialog open={studio} onOpenChange={setStudio} />
     </>
   );
 }

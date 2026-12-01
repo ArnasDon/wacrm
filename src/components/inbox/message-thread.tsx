@@ -4,6 +4,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } fr
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
+import { useWhatsAppProvider } from "@/hooks/use-whatsapp-provider"; // AG LABS
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
 import { cn } from "@/lib/utils";
@@ -291,8 +292,12 @@ export function MessageThread({
     };
   }, [profilesVersion]);
 
+  // AG LABS: Evolution accounts have no 24h service window.
+  const noServiceWindow = useWhatsAppProvider() === "evolution";
+
   // 24-hour session timer
   const sessionInfo = useMemo(() => {
+    if (noServiceWindow) return { expired: false, remaining: "" }; // AG LABS
     if (!messages.length) return { expired: false, remaining: "" };
 
     // Find last customer message
@@ -316,7 +321,7 @@ export function MessageThread({
         : tTimer("xmRemaining", { minutes: Math.floor(hoursLeft * 60) });
 
     return { expired, remaining };
-  }, [messages, tTimer]);
+  }, [messages, tTimer, noServiceWindow]);
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -1038,6 +1043,7 @@ export function MessageThread({
           </div>
           {/* Session timer badge — hidden on the narrowest phones so
               the name + back arrow keep their room. */}
+          {sessionInfo.remaining ? ( // AG LABS: no badge without a window
           <Badge
             variant="outline"
             className={cn(
@@ -1048,6 +1054,7 @@ export function MessageThread({
             <Clock className="h-3 w-3" />
             {sessionInfo.remaining}
           </Badge>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">

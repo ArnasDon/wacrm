@@ -90,4 +90,10 @@ describe("connection cards", () => {
   it("does not change an ordinary link to Atendimento in a successful answer", () => {
     expect(restoreMessages([{ ...oldCard, error: false }])[0].actions?.[0].action).toMatchObject({ href: "/agente" });
   });
+
+  it("keeps the briefing conversation of a request, for Tentar de novo", () => {
+    const [turn] = restoreMessages([{ id: "u1", role: "user", content: "Resuma", focus: { conversationId: "c1" } }]);
+    expect(turn.focus).toEqual({ conversationId: "c1" });
+    expect(restoreMessages([{ id: "u2", role: "user", content: "Oi", focus: { conversationId: 3 } }])[0].focus).toBeUndefined();
+  });
 });

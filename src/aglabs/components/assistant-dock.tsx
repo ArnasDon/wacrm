@@ -14,7 +14,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { useCan } from "@/hooks/use-can";
 import { AssistantAvatar } from "./assistant-avatar";
 import { AssistantChat } from "./assistant-chat";
-import { AssistantStudioDialog } from "./assistant-studio";
+import { TOM_SETTINGS_PATH } from "./assistant-screen";
 import { ONBOARDING_PATH } from "./onboarding-gate";
 
 export function AssistantDock() {
@@ -30,7 +30,6 @@ export function AssistantDock() {
 
 function AssistantPanel() {
   const [open, setOpen] = useState(false);
-  const [studioOpen, setStudioOpen] = useState(false);
   const { profile: { name } } = useAssistant();
   const { busy } = useAssistantChat();
   const canSend = useCan("send-messages");
@@ -57,15 +56,15 @@ function AssistantPanel() {
             <SheetDescription>Seu assistente no CRM</SheetDescription>
           </div>
           {canEditSettings && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Personalizar assistente"
-              className="ml-auto"
-              onClick={() => setStudioOpen(true)}
+            <Link
+              href={TOM_SETTINGS_PATH}
+              onClick={() => setOpen(false)}
+              aria-label={`Configurações de ${name}`}
+              title="Configurações"
+              className="ml-auto rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              <Pencil aria-hidden="true" />
-            </Button>
+              <Pencil className="size-4" aria-hidden="true" />
+            </Link>
           )}
         </SheetHeader>
         <nav aria-label="Atalhos do CRM" className="border-b px-4 py-2">
@@ -82,7 +81,6 @@ function AssistantPanel() {
         <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
           <AssistantChat onNavigate={() => setOpen(false)} />
         </div>
-        {canEditSettings && <AssistantStudioDialog open={studioOpen} onOpenChange={setStudioOpen} />}
       </SheetContent>
     </Sheet>
   );

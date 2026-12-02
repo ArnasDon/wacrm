@@ -1,12 +1,33 @@
 "use client";
 
-// AG LABS: the assistant conversation panel (#38): messages, draft
-// cards with Confirmar / Descartar, and the request box.
-import { useEffect, useRef, useState } from "react";
+// AG LABS: the assistant conversation panel (#38): messages, compact
+// action cards (confirm, dismiss, undo, review) and the request box.
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
-import { ArrowRightLeft, ArrowUp, Check, ExternalLink, FileText, Loader2, MessageCircle, MessageSquareText, NotebookPen, Plus, GitBranch, Undo2, Workflow, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowRightLeft,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Copy,
+  ExternalLink,
+  FileText,
+  GitBranch,
+  Loader2,
+  MessageCircle,
+  MessageSquareText,
+  NotebookPen,
+  Plus,
+  RotateCcw,
+  Square,
+  Undo2,
+  Workflow,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAssistant } from "@/aglabs/assistant/context";
@@ -18,6 +39,8 @@ import { TOM_IDEAS } from "@/aglabs/tom-ideas";
 
 // The first three of Tom's ideas, as chips.
 const SUGGESTIONS = TOM_IDEAS.slice(0, 3);
+/** Within this distance of the bottom the list follows new messages. */
+const STICK_PX = 120;
 
 export function AssistantChat({
   onNavigate,
@@ -28,95 +51,141 @@ export function AssistantChat({
   variant?: "panel" | "page";
 }) {
   const { profile } = useAssistant();
-  const { messages, busy, send, reset } = useAssistantChat();
+  const { messages, ready, busy, send, stop, retry, reset } = useAssistantChat();
   const [text, setText] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const stickRef = useRef(true);
+  const [away, setAway] = useState(false);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, busy]);
+  const toBottom = (smooth: boolean) => {
+    const el = listRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  };
+
+  // Follow new content only when the person is already at the bottom, or
+  // just sent something; reading older messages is never interrupted.
+  const last = messages[messages.length - 1];
+  useLayoutEffect(() => {
+    if (stickRef.current || last?.role === "user") toBottom(false);
+  }, [messages, busy, last?.role]);
+
+  // The box grows with the text, up to a limit.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [text]);
 
   const submit = () => {
     const value = text.trim();
     if (!value || busy) return;
     setText("");
+    stickRef.current = true;
     void send(value);
   };
 
+  const ask = (prompt: string) => {
+    stickRef.current = true;
+    void send(prompt);
+  };
+
+  const chips = (
+    <div className={cn("flex flex-wrap gap-2", variant === "page" && "justify-center")}>
+      {SUGGESTIONS.map(({ title, prompt, icon: Icon }) => (
+        <button
+          key={title}
+          type="button"
+          onClick={() => ask(prompt)}
+          className="flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
+        >
+          <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          {title}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-2 aglabs-scroll">
-        {messages.length === 0 && variant === "page" && (
-          <div className="flex flex-col items-center gap-3 pt-[8vh] text-center">
-            <AssistantAvatar size={AVATAR_HERO_SIZE} decorative />
-            <div className="space-y-0.5">
-              <p className="text-lg font-semibold text-foreground">Oi, eu sou {profile.name}.</p>
-              <p className="text-sm text-muted-foreground">
-                Tiro dúvidas do CRM, olho seus números e preparo respostas, modelos e automações.
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={listRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const near = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
+            stickRef.current = near;
+            setAway(!near);
+          }}
+          className="aglabs-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-3"
+          aria-live="polite"
+          aria-busy={busy}
+        >
+          {ready && messages.length === 0 && variant === "page" && (
+            <div className="flex flex-col items-center gap-3 pt-[8vh] text-center">
+              <AssistantAvatar size={AVATAR_HERO_SIZE} decorative />
+              <div className="space-y-0.5">
+                <p className="text-lg font-semibold text-foreground">Oi, eu sou {profile.name}.</p>
+                <p className="text-sm text-muted-foreground">
+                  Tiro dúvidas do CRM, olho seus números e preparo respostas, menus e automações.
+                </p>
+              </div>
+              {chips}
+              <SalesBriefing className="mt-3 w-full" />
+            </div>
+          )}
+          {ready && messages.length === 0 && variant === "panel" && (
+            <div className="flex flex-col gap-3 py-4 text-sm text-muted-foreground">
+              <p>
+                Oi! Posso tirar dúvidas do CRM, olhar seus números e preparar respostas, menus e automações. Mensagens e
+                automações só valem depois do seu clique.
               </p>
+              {chips}
             </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map(({ title, prompt }) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => void send(prompt)}
-                  className="rounded-full border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
-                >
-                  {title}
-                </button>
-              ))}
-            </div>
-            <SalesBriefing className="mt-3 w-full" />
-          </div>
+          )}
+          {messages.map((m, i) => (
+            <Message
+              key={m.id}
+              message={m}
+              onNavigate={onNavigate}
+              onRetry={i === messages.length - 1 && m.error && !busy ? retry : undefined}
+            />
+          ))}
+          {busy && <Thinking name={profile.name} />}
+        </div>
+        {away && messages.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              stickRef.current = true;
+              setAway(false);
+              toBottom(true);
+            }}
+            aria-label="Ir para o fim da conversa"
+            className="absolute bottom-2 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:text-foreground"
+          >
+            <ArrowDown className="size-4" />
+          </button>
         )}
-        {messages.length === 0 && variant === "panel" && (
-          <div className="flex flex-col gap-3 py-4 text-sm text-muted-foreground">
-            <p>
-              Oi! Posso tirar dúvidas sobre o CRM, olhar seus números e preparar respostas rápidas, modelos e
-              automações. Nada é salvo sem você clicar.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map(({ title, prompt }) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => void send(prompt)}
-                  className="rounded-full border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
-                >
-                  {title}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {messages.map((m) => (
-          <Message key={m.id} message={m} onNavigate={onNavigate} />
-        ))}
-        {busy && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <AssistantAvatar size={22} state="thinking" decorative />
-            {profile.name} está pensando…
-          </div>
-        )}
-        <div ref={endRef} />
       </div>
 
-      <div className="mt-2 rounded-2xl border border-border bg-background p-2 focus-within:ring-2 focus-within:ring-ring/30">
+      <div className="mt-2 rounded-2xl border border-border bg-background p-2 shadow-xs transition-shadow focus-within:ring-2 focus-within:ring-ring/30">
         <textarea
+          ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               submit();
             }
           }}
-          rows={2}
+          rows={1}
           maxLength={4000}
           placeholder={`Peça para ${profile.name}…`}
           aria-label={`Mensagem para ${profile.name}`}
-          className="w-full resize-none bg-transparent px-2 py-1 text-sm outline-none placeholder:text-muted-foreground"
+          className="block max-h-[180px] min-h-10 w-full resize-none bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground"
         />
         <div className="flex items-center justify-between">
           <button
@@ -127,72 +196,186 @@ export function AssistantChat({
           >
             <Plus className="size-3.5" /> Nova conversa
           </button>
-          <Button size="icon" className="size-8 rounded-full" onClick={submit} disabled={busy || !text.trim()} aria-label="Enviar">
-            <ArrowUp className="size-4" />
-          </Button>
+          {busy ? (
+            <Button size="icon" variant="secondary" className="size-8 rounded-full" onClick={stop} aria-label="Parar">
+              <Square className="size-3 fill-current" />
+            </Button>
+          ) : (
+            <Button size="icon" className="size-8 rounded-full" onClick={submit} disabled={!text.trim()} aria-label="Enviar">
+              <ArrowUp className="size-4" />
+            </Button>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function Message({ message, onNavigate }: { message: ChatMessage; onNavigate?: () => void }) {
+function Thinking({ name }: { name: string }) {
+  return (
+    <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+      <AssistantAvatar size={22} state="thinking" decorative />
+      <span>{name} está pensando</span>
+      <span className="flex gap-0.5" aria-hidden="true">
+        {[0, 150, 300].map((d) => (
+          <span
+            key={d}
+            className="size-1 animate-bounce rounded-full bg-muted-foreground/70 motion-reduce:animate-none"
+            style={{ animationDelay: `${d}ms` }}
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function Message({
+  message,
+  onNavigate,
+  onRetry,
+}: {
+  message: ChatMessage;
+  onNavigate?: () => void;
+  onRetry?: () => void;
+}) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm text-primary-foreground">
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
           {message.content}
         </p>
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-2">
-      <Rich text={message.content} muted={message.error} />
+    <div className="group/msg flex flex-col gap-2">
+      {message.content && <Rich text={message.content} muted={message.error} />}
       {message.actions?.map((a, i) => (
-        <ActionCard key={i} messageId={message.id} index={i} item={a} onNavigate={onNavigate} />
+        <ActionCard key={a.id ?? i} messageId={message.id} index={i} item={a} onNavigate={onNavigate} />
       ))}
+      <div className="flex h-6 items-center gap-1">
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <RotateCcw className="size-3" /> Tentar de novo
+          </button>
+        ) : (
+          !message.error && message.content && <CopyButton text={message.content} />
+        )}
+      </div>
     </div>
   );
 }
 
-/** Plain text with "- " bullet lines and **bold**. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text.replace(/\*\*/g, ""));
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          toast.error("Não consegui copiar.");
+        }
+      }}
+      aria-label="Copiar resposta"
+      className="rounded-md p-1 text-muted-foreground opacity-0 transition-opacity group-hover/msg:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+    </button>
+  );
+}
+
+/** Plain text with bullet and numbered lists, **bold**, `code` and links
+ *  inside the app ([texto](/caminho)). */
 function Rich({ text, muted }: { text: string; muted?: boolean }) {
-  const blocks: { list: boolean; lines: string[] }[] = [];
-  for (const line of text.split("\n")) {
-    const isItem = /^\s*[-•*]\s+/.test(line);
-    const last = blocks[blocks.length - 1];
+  type Block = { kind: "p" | "ul" | "ol" | "h"; lines: string[] };
+  const blocks: Block[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
     if (!line.trim()) {
-      blocks.push({ list: false, lines: [] });
+      blocks.push({ kind: "p", lines: [] });
       continue;
     }
-    const clean = isItem ? line.replace(/^\s*[-•*]\s+/, "") : line;
-    if (last && last.list === isItem && last.lines.length) last.lines.push(clean);
-    else blocks.push({ list: isItem, lines: [clean] });
+    let kind: Block["kind"] = "p";
+    let clean = line;
+    if (/^\s*[-•*]\s+/.test(line)) {
+      kind = "ul";
+      clean = line.replace(/^\s*[-•*]\s+/, "");
+    } else if (/^\s*\d+[.)]\s+/.test(line)) {
+      kind = "ol";
+      clean = line.replace(/^\s*\d+[.)]\s+/, "");
+    } else if (/^#{1,4}\s+/.test(line)) {
+      kind = "h";
+      clean = line.replace(/^#{1,4}\s+/, "");
+    }
+    const prev = blocks[blocks.length - 1];
+    if (prev && prev.kind === kind && kind !== "h" && prev.lines.length) prev.lines.push(clean);
+    else blocks.push({ kind, lines: [clean] });
   }
-  const bold = (s: string) =>
-    s.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
-      part.startsWith("**") && part.endsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : part
-    );
   return (
-    <div className={cn("space-y-2 text-sm", muted ? "text-muted-foreground" : "text-foreground")}>
+    <div className={cn("space-y-2 text-sm leading-relaxed", muted ? "text-muted-foreground" : "text-foreground")}>
       {blocks
         .filter((b) => b.lines.length)
-        .map((b, i) =>
-          b.list ? (
-            <ul key={i} className="list-disc space-y-1 pl-5">
-              {b.lines.map((l, j) => (
-                <li key={j}>{bold(l)}</li>
-              ))}
-            </ul>
-          ) : (
+        .map((b, i) => {
+          if (b.kind === "ul" || b.kind === "ol") {
+            const List = b.kind === "ul" ? "ul" : "ol";
+            return (
+              <List key={i} className={cn("space-y-1 pl-5", b.kind === "ul" ? "list-disc" : "list-decimal")}>
+                {b.lines.map((l, j) => (
+                  <li key={j} className="pl-0.5 marker:text-muted-foreground">
+                    <Inline text={l} />
+                  </li>
+                ))}
+              </List>
+            );
+          }
+          if (b.kind === "h") {
+            return (
+              <p key={i} className="pt-1 font-semibold">
+                <Inline text={b.lines[0]} />
+              </p>
+            );
+          }
+          return (
             <p key={i} className="whitespace-pre-wrap">
-              {bold(b.lines.join("\n"))}
+              {b.lines.map((l, j) => (
+                <Fragment key={j}>
+                  {j > 0 && "\n"}
+                  <Inline text={l} />
+                </Fragment>
+              ))}
             </p>
-          )
-        )}
+          );
+        })}
     </div>
   );
+}
+
+function Inline({ text }: { text: string }): ReactNode {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(\/[^)\s]*\))/g).map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2)
+      return (
+        <code key={i} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">
+          {part.slice(1, -1)}
+        </code>
+      );
+    const link = /^\[([^\]]+)\]\((\/[^)\s]*)\)$/.exec(part);
+    if (link && !link[2].startsWith("//"))
+      return (
+        <Link key={i} href={link[2]} className="font-medium text-primary hover:underline">
+          {link[1]}
+        </Link>
+      );
+    return part;
+  });
 }
 
 const TRIGGER_LABEL: Record<AutomationTrigger["type"], string> = {
@@ -215,23 +398,44 @@ function stepLabel(s: AutomationStep): string {
   }
 }
 
-const CARD_TEXT: Record<Exclude<AssistantAction["kind"], "open">, { label: string; note: string; doneLabel: string }> = {
-  quick_reply: { label: "Salvar resposta rápida", note: "Fica disponível para toda a equipe.", doneLabel: "Salvo" },
-  automation: { label: "Criar desligada", note: "Não roda até você ativar no editor.", doneLabel: "Criada" },
-  template: {
-    label: "Copiar e abrir Modelos",
-    note: "Modelos são salvos no editor. Copio o texto; lá você clica em Novo modelo, cola e confere nome, categoria e exemplos.",
-    doneLabel: "Salvo",
-  },
-  message_draft: {
-    label: "Copiar e abrir conversa",
-    note: "Eu não envio nada. Você cola na conversa, ajusta se quiser e envia.",
-    doneLabel: "Copiado",
-  },
-  note: { label: "Salvar na ficha", note: "Fica na ficha do contato, visível para a equipe.", doneLabel: "Salvo" },
-  flow: { label: "Salvar rascunho", note: "Fica desligado até você revisar e ativar no editor.", doneLabel: "Salvo" },
-  stage: { label: "Mover negócio", note: "Muda só a etapa no funil. Dá para desfazer.", doneLabel: "Movido" },
+type CardKind = Exclude<AssistantAction["kind"], "open">;
+
+const CARD_TEXT: Record<CardKind, { kind: string; label: string; note: string; doneLabel: string; review: string }> = {
+  quick_reply: { kind: "Resposta rápida", label: "Salvar", note: "Para toda a equipe", doneLabel: "Salva", review: "Ver respostas" },
+  automation: { kind: "Automação", label: "Criar desligada", note: "Só roda depois que você ativar", doneLabel: "Criada desligada", review: "Revisar" },
+  template: { kind: "Modelo", label: "Copiar e abrir Modelos", note: "Cole em Novo modelo e confira", doneLabel: "Copiado", review: "Abrir" },
+  message_draft: { kind: "Mensagem", label: "Copiar e abrir conversa", note: "Eu não envio: você revisa e envia", doneLabel: "Copiada", review: "Abrir conversa" },
+  note: { kind: "Nota", label: "Salvar na ficha", note: "Visível para a equipe", doneLabel: "Salva", review: "Ver" },
+  flow: { kind: "Fluxo", label: "Salvar rascunho", note: "Fica desligado até você ativar", doneLabel: "Rascunho salvo", review: "Revisar" },
+  stage: { kind: "Funil", label: "Mover", note: "Dá para desfazer", doneLabel: "Movido", review: "Ver funil" },
 };
+
+const CARD_ICON: Record<CardKind, typeof Workflow> = {
+  quick_reply: MessageSquareText,
+  automation: Workflow,
+  template: FileText,
+  message_draft: MessageCircle,
+  note: NotebookPen,
+  flow: GitBranch,
+  stage: ArrowRightLeft,
+};
+
+function cardTitle(action: Exclude<AssistantAction, { kind: "open" }>): string {
+  switch (action.kind) {
+    case "quick_reply":
+      return action.title;
+    case "template":
+      return action.name;
+    case "message_draft":
+    case "note":
+      return action.contactName;
+    case "stage":
+      return action.dealTitle;
+    case "flow":
+    case "automation":
+      return action.name;
+  }
+}
 
 function ActionCard({
   messageId,
@@ -247,6 +451,7 @@ function ActionCard({
   const { confirm, dismiss, undo } = useAssistantChat();
   const { profile } = useAssistant();
   const [undoing, setUndoing] = useState(false);
+  const [open, setOpen] = useState(false);
   const router = useRouter();
   const { action, status } = item;
 
@@ -255,9 +460,9 @@ function ActionCard({
       <Link
         href={action.href}
         onClick={onNavigate}
-        className="flex w-fit items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm text-foreground hover:bg-muted"
+        className="flex w-fit items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
       >
-        <ExternalLink className="size-3.5" /> {action.label}
+        {action.label} <ArrowRight className="size-3.5 text-muted-foreground" />
       </Link>
     );
   }
@@ -265,8 +470,14 @@ function ActionCard({
   // Templates are saved only in the existing editor, which says when the
   // template goes to Meta for approval. The chat never does that.
   const viaEditor = action.kind === "template";
-  const { label, note, doneLabel } = CARD_TEXT[action.kind];
+  const text = CARD_TEXT[action.kind];
+  const Icon = CARD_ICON[action.kind];
   const undoable = action.kind === "note" || action.kind === "stage";
+  const settled = status === "done" || status === "dismissed" || status === "undone";
+  // Settled cards fold to one line; the content opens on demand.
+  const showBody = !settled || open;
+  const kindLabel =
+    action.kind === "template" ? `${text.kind} · ${action.category === "Marketing" ? "Marketing" : "Utilidade"}` : text.kind;
 
   const run = async () => {
     if (viaEditor) return openEditor();
@@ -290,160 +501,211 @@ function ActionCard({
     router.push("/settings?tab=templates");
   };
 
+  const footer = (
+    <>
+      {status === "done" ? (
+        <>
+          <span className="flex items-center gap-1 px-1 text-xs font-medium text-status-good">
+            <Check className="size-3.5" /> {item.auto ? `${text.doneLabel} por ${profile.name}` : text.doneLabel}
+          </span>
+          {undoable && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={undoing}
+              onClick={() => {
+                setUndoing(true);
+                void undo(messageId, index).finally(() => setUndoing(false));
+              }}
+            >
+              {undoing ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5" />} Desfazer
+            </Button>
+          )}
+          {item.href && (
+            <Link
+              href={item.href}
+              onClick={onNavigate}
+              className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/5"
+            >
+              {text.review} <ArrowRight className="size-3.5" />
+            </Link>
+          )}
+        </>
+      ) : status === "dismissed" ? (
+        <span className="px-1 text-xs text-muted-foreground">Descartado</span>
+      ) : status === "undone" ? (
+        <span className="px-1 text-xs text-muted-foreground">Desfeito</span>
+      ) : status === "running" && item.auto ? (
+        <span className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" /> Aplicando…
+        </span>
+      ) : (
+        <>
+          <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => void run()} disabled={status === "running"}>
+            {status === "running" ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : viaEditor ? (
+              <ExternalLink className="size-3.5" />
+            ) : (
+              <Check className="size-3.5" />
+            )}
+            {text.label}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs text-muted-foreground"
+            onClick={() => dismiss(messageId, index)}
+            disabled={status === "running"}
+          >
+            <X className="size-3.5" /> Descartar
+          </Button>
+          <span className="ml-auto truncate px-1 text-[11px] text-muted-foreground">{text.note}</span>
+        </>
+      )}
+    </>
+  );
+
   return (
     <div
       className={cn(
-        "rounded-xl border p-3 text-sm",
-        status === "dismissed" || status === "undone" ? "border-dashed border-border opacity-60" : "border-border bg-muted/40"
+        "overflow-hidden rounded-xl border text-sm transition-colors",
+        status === "dismissed" || status === "undone" ? "border-dashed border-border bg-transparent" : "border-border bg-card"
       )}
     >
-      <CardBody action={action} />
-      {status === "pending" && <p className="mt-2 text-xs text-muted-foreground">{note}</p>}
-      <div className="mt-3 flex items-center gap-2">
-        {status === "done" ? (
-          <>
-            <span className="flex items-center gap-1 text-xs font-medium text-status-good">
-              <Check className="size-3.5" /> {item.auto ? `${doneLabel} por ${profile.name}` : doneLabel}
-            </span>
-            {undoable && (
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={undoing}
-                onClick={() => {
-                  setUndoing(true);
-                  void undo(messageId, index).finally(() => setUndoing(false));
-                }}
-              >
-                {undoing ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5" />} Desfazer
-              </Button>
-            )}
-            {item.href && (
-              <Link href={item.href} onClick={onNavigate} className="ml-auto text-xs font-medium text-primary hover:underline">
-                {action.kind === "message_draft" ? "Abrir conversa" : action.kind === "stage" ? "Ver funil" : "Revisar"}
-              </Link>
-            )}
-          </>
-        ) : status === "dismissed" ? (
-          <span className="text-xs text-muted-foreground">Descartado</span>
-        ) : status === "undone" ? (
-          <span className="text-xs text-muted-foreground">Desfeito</span>
-        ) : status === "running" && item.auto ? (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" /> Aplicando…
-          </span>
-        ) : (
-          <>
-            <Button
-              size="sm"
-              onClick={() => void run()}
-              disabled={status === "running"}
-            >
-              {status === "running" ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : viaEditor ? (
-                <ExternalLink className="size-3.5" />
-              ) : (
-                <Check className="size-3.5" />
-              )}
-              {label}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => dismiss(messageId, index)} disabled={status === "running"}>
-              <X className="size-3.5" /> Descartar
-            </Button>
-          </>
+      <button
+        type="button"
+        onClick={() => settled && setOpen((v) => !v)}
+        aria-expanded={settled ? open : undefined}
+        className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left", settled ? "cursor-pointer hover:bg-muted/40" : "cursor-default")}
+        tabIndex={settled ? 0 : -1}
+      >
+        <span
+          className={cn(
+            "flex size-6 shrink-0 items-center justify-center rounded-md",
+            status === "dismissed" || status === "undone" ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
+          )}
+        >
+          <Icon className="size-3.5" />
+        </span>
+        <span className={cn("min-w-0 flex-1 truncate font-medium", (status === "dismissed" || status === "undone") && "text-muted-foreground line-through decoration-muted-foreground/40")}>
+          {cardTitle(action)}
+        </span>
+        <span className={cn("shrink-0 text-[11px] text-muted-foreground", settled && !open && "hidden sm:inline")}>
+          {kindLabel}
+        </span>
+        {settled && (
+          <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
         )}
-      </div>
+      </button>
+
+      {settled && !open && (
+        <div className="-mt-1 flex flex-wrap items-center gap-1.5 pr-2 pb-1.5 pl-10">{footer}</div>
+      )}
+
+      {showBody && (
+        <div className="px-3 pb-2.5">
+          <CardBody action={action} />
+        </div>
+      )}
+
+      {!settled || open ? (
+        <div className={cn("flex min-h-9 flex-wrap items-center gap-1.5 border-t border-border/70 px-2 py-1.5", !settled && "bg-muted/30")}>
+          {footer}
+        </div>
+      ) : null}
     </div>
   );
+}
+
+/** Long texts start folded at four lines. */
+function Clamp({ text, className }: { text: string; className?: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > 240 || text.split("\n").length > 4;
+  return (
+    <div className={className}>
+      <p className={cn("whitespace-pre-wrap", long && !all && "line-clamp-4")}>{text}</p>
+      {long && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-0.5 text-xs font-medium text-primary hover:underline">
+          {all ? "Ver menos" : "Ver tudo"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What the customer would see, as a chat bubble. */
+function Bubble({ children }: { children: ReactNode }) {
+  return <div className="w-fit max-w-full rounded-xl rounded-tl-sm bg-muted px-3 py-2 text-[13px] text-foreground">{children}</div>;
 }
 
 function CardBody({ action }: { action: Exclude<AssistantAction, { kind: "open" }> }) {
   switch (action.kind) {
     case "quick_reply":
+    case "message_draft":
       return (
-        <>
-          <Head icon={MessageSquareText} kind="Resposta rápida" title={action.title} />
-          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.text}</p>
-        </>
+        <Bubble>
+          <Clamp text={action.text} />
+        </Bubble>
       );
     case "template":
       return (
-        <>
-          <Head icon={FileText} kind={`Modelo de mensagem · ${action.category === "Marketing" ? "Marketing" : "Utilidade"}`} title={action.name} />
-          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.body}</p>
-          {action.samples.length > 0 && (
-            <p className="mt-1 text-xs text-muted-foreground">Exemplo: {action.samples.join(", ")}</p>
-          )}
-        </>
-      );
-    case "message_draft":
-      return (
-        <>
-          <Head icon={MessageCircle} kind="Mensagem para o cliente" title={action.contactName} />
-          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.text}</p>
-        </>
+        <div className="space-y-1">
+          <Bubble>
+            <Clamp text={action.body} />
+          </Bubble>
+          {action.samples.length > 0 && <p className="text-xs text-muted-foreground">Exemplo: {action.samples.join(", ")}</p>}
+        </div>
       );
     case "note":
-      return (
-        <>
-          <Head icon={NotebookPen} kind="Nota na ficha do contato" title={action.contactName} />
-          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.text}</p>
-        </>
-      );
+      return <Clamp text={action.text} className="text-[13px] text-muted-foreground" />;
     case "stage":
       return (
-        <>
-          <Head icon={ArrowRightLeft} kind="Negócio no funil" title={action.dealTitle} />
-          <p className="mt-2 text-muted-foreground">
-            Mover para a etapa <span className="font-medium text-foreground">{action.stageName}</span>
-          </p>
-        </>
+        <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <ArrowRight className="size-3.5" /> Para a etapa <span className="font-medium text-foreground">{action.stageName}</span>
+        </p>
       );
     case "flow":
       return (
-        <>
-          <Head icon={GitBranch} kind="Fluxo · rascunho desligado" title={action.name} />
-          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.greeting}</p>
-          <ul className="mt-2 space-y-1 text-muted-foreground">
-            {action.options.map((o) => (
-              <li key={o.label}>
-                <span className="mr-1.5 inline-block rounded-md border border-border bg-background px-1.5 py-0.5 text-xs font-medium text-foreground">
+        <div className="space-y-2">
+          <Bubble>
+            <Clamp text={action.greeting} />
+            <div className="mt-2 flex flex-wrap gap-1">
+              {action.options.map((o) => (
+                <span key={o.label} className="rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium text-primary">
                   {o.label}
                 </span>
-                {o.reply}
-                <span className="text-xs"> · {o.destination === "handoff" ? "passa para a equipe" : "encerra"}</span>
+              ))}
+            </div>
+          </Bubble>
+          <ul className="space-y-1 text-xs text-muted-foreground">
+            {action.options.map((o) => (
+              <li key={o.label} className="flex gap-1.5">
+                <span className="shrink-0 font-medium text-foreground">{o.label}</span>
+                <span className="min-w-0 flex-1 truncate" title={o.reply}>
+                  {o.reply}
+                </span>
+                <span className="shrink-0">{o.destination === "handoff" ? "→ equipe" : "→ encerra"}</span>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       );
     case "automation":
       return (
-        <>
-          <Head icon={Workflow} kind="Automação · fica desligada até você ativar" title={action.name} />
-          {action.description && <p className="mt-1 text-muted-foreground">{action.description}</p>}
-          <ol className="mt-2 space-y-1 text-muted-foreground">
+        <div className="space-y-1.5 text-[13px] text-muted-foreground">
+          {action.description && <p>{action.description}</p>}
+          <ol className="space-y-1 border-l border-border pl-3">
             <li>
               <span className="font-medium text-foreground">{TRIGGER_LABEL[action.trigger.type]}</span>
               {action.trigger.type === "keyword_match" && `: ${action.trigger.keywords.join(", ")}`}
             </li>
             {action.steps.map((s, i) => (
-              <li key={i}>
-                {i + 1}. {stepLabel(s)}
-              </li>
+              <li key={i}>{stepLabel(s)}</li>
             ))}
           </ol>
-        </>
+        </div>
       );
   }
-}
-
-function Head({ icon: Icon, kind, title }: { icon: typeof Workflow; kind: string; title: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <Icon className="mt-0.5 size-4 shrink-0 text-primary" />
-      <div>
-        <p className="text-xs text-muted-foreground">{kind}</p>
-        <p className="font-medium text-foreground">{title}</p>
-      </div>
-    </div>
-  );
 }

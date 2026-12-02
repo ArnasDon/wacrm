@@ -4,8 +4,8 @@
 // on top (the pencil opens the studio) and rows grouped by what the agent
 // thinks with, what it knows and what it does. Simple choices change in
 // place; the others open in the same panel.
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, ChevronRight, Cpu, FileText, Hand, Pencil, Repeat, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpen, Cpu, FileText, Hand, Pencil, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +19,7 @@ import { AssistantStudioPanel } from "./assistant-studio";
 import { AiConnect } from "./ai-connect";
 import { HandoffSelect, ReplyLimitSelect } from "./agent-controls";
 import { KNOWLEDGE_LEAN } from "./agent-setup";
+import { Group, PanelHeader, Row } from "./settings-rows";
 
 type View = "main" | "look" | "ia" | "instrucoes" | "conhecimento";
 
@@ -73,31 +74,7 @@ export function AgentSettings({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-2">
-        {view === "main" ? (
-          <p className="flex-1 px-2 text-sm font-semibold text-foreground">Configurações</p>
-        ) : (
-          <>
-            <button
-              type="button"
-              aria-label="Voltar"
-              onClick={back}
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" />
-            </button>
-            <p className="flex-1 text-sm font-semibold text-foreground">{TITLES[view]}</p>
-          </>
-        )}
-        <button
-          type="button"
-          aria-label="Fechar"
-          onClick={onClose}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <X className="size-4" />
-        </button>
-      </div>
+      <PanelHeader title={view === "main" ? "Configurações" : TITLES[view]} onBack={view === "main" ? undefined : back} onClose={onClose} />
 
       {view === "main" && (
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 aglabs-scroll">
@@ -159,7 +136,7 @@ export function AgentSettings({
 
       {view === "ia" && (
         <div className="min-h-0 flex-1 overflow-y-auto p-4 aglabs-scroll">
-          <AiConnect compact onConnected={reload} />
+          <AiConnect compact onConnected={reload} onDone={back} />
         </div>
       )}
 
@@ -203,49 +180,5 @@ export function AgentSettings({
         </div>
       )}
     </div>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="mt-3 flex flex-col gap-1.5">
-      <h3 className="px-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Row({
-  icon: Icon,
-  label,
-  value,
-  onClick,
-  children,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  label: string;
-  value?: string;
-  onClick?: () => void;
-  children?: ReactNode;
-}) {
-  const body = (
-    <>
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span>
-      {children ?? (
-        <>
-          {value && <span className="max-w-32 truncate text-xs text-muted-foreground">{value}</span>}
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-        </>
-      )}
-    </>
-  );
-  const cls = "flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-1.5 text-left";
-  return onClick ? (
-    <button type="button" onClick={onClick} className={cn(cls, "transition-colors hover:bg-muted/60")}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
   );
 }

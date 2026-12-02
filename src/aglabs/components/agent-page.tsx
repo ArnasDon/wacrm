@@ -20,6 +20,7 @@ import { firstMissing, isConnected, useAgent, type AgentStep } from "@/aglabs/ag
 import { AgentAvatar } from "./assistant-avatar";
 import { AgentSetup } from "./agent-setup";
 import { AgentSettings } from "./agent-settings";
+import { SidePanel } from "./side-panel";
 import { AgentTestChat, type TestTurn } from "./agent-test-chat";
 
 export function AgentPage() {
@@ -157,11 +158,9 @@ export function AgentPage() {
         </div>
       </div>
 
-      {panel && (
-        <aside className="absolute inset-0 z-10 flex min-h-0 flex-col bg-background sm:static sm:z-auto sm:w-[320px] sm:shrink-0 sm:border-l sm:border-border">
-          <AgentSettings agent={agent} accountId={accountId} onClose={() => setPanel(false)} />
-        </aside>
-      )}
+      <SidePanel open={panel} onClose={() => setPanel(false)} title={`Configurações de ${name}`}>
+        <AgentSettings agent={agent} accountId={accountId} onClose={() => setPanel(false)} />
+      </SidePanel>
     </div>
   );
 }

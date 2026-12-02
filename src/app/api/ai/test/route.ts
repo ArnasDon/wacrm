@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     }
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible' && provider !== 'chatgpt' /* AG LABS */) {
       return NextResponse.json(
         { error: t('ai.providerInvalid') },
         { status: 400 },
@@ -46,7 +46,8 @@ export async function POST(request: Request) {
     const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
     let existing: { api_key: string; provider: AiProvider; base_url: string | null } | null = null
 
-    const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
+    // AG LABS: a ChatGPT subscription is tested with its stored credential only.
+    const rawKey = provider === 'chatgpt' ? '' : typeof body.api_key === 'string' ? body.api_key.trim() : ''
     let apiKeyPlain = rawKey
     if (!apiKeyPlain || provider === 'openai_compatible') {
       const { data } = await supabase

@@ -15,7 +15,7 @@ export function UiModeMenuItem() {
       className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
     >
       <Icon className="size-4" />
-      {toAdvanced ? "Mudar para Modo Avançado" : "Mudar para Modo Assistente"}
+      {toAdvanced ? "Modo avançado" : "Modo assistente"}
     </DropdownMenuItem>
   );
 }

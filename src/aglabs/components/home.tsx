@@ -1,164 +1,297 @@
-"use client";
+'use client';
 
-// AG LABS: Início of Modo Assistente (#37). Greeting, a Claude-style
-// request box, task cards and, near the fold, a few indicators with a
-// link to the full overview (the upstream dashboard).
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowUp, ChevronRight } from "lucide-react";
-import { toast } from "sonner";
-import { useAuth } from "@/hooks/use-auth";
-import { createClient } from "@/lib/supabase/client";
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  ArrowUp,
+  Bot,
+  ContactRound,
+  MessageSquareText,
+  Radio,
+  Smartphone,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react';
+import { useAssistant } from '@/aglabs/assistant/context';
+import { useAssistantChat } from '@/aglabs/assistant/chat';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { createClient } from '@/lib/supabase/client';
 import {
   browserTimeZone,
   loadOverview,
   type DashboardOverview,
-} from "@/lib/dashboard/overview";
-import { AssistantAvatar } from "./assistant-avatar";
-import { useAssistant } from "@/aglabs/assistant/context";
-import { TASKS } from "@/aglabs/tasks";
-import { ONBOARDING_PATH, useOnboardingStatus } from "./onboarding-gate";
+} from '@/lib/dashboard/overview';
+import { AssistantAvatar } from './assistant-avatar';
+import { useOnboardingStatus } from './onboarding-gate';
+import { TomSpeech } from './sales-briefing';
 
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 12) return "Bom dia";
-  if (h < 18) return "Boa tarde";
-  return "Boa noite";
-}
+type OverviewState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; data: DashboardOverview };
+
+type Shortcut = {
+  href: string;
+  title: string;
+  detail: string;
+  icon: LucideIcon;
+};
+
+const number = new Intl.NumberFormat('pt-BR');
+
+const MISSING_LABEL = {
+  empresa: 'contar sobre a empresa',
+  whatsapp: 'conectar o WhatsApp',
+  ia: 'conectar a IA',
+} as const;
 
 export function AssistenteHome() {
-  const { account, profile } = useAuth();
+  const { account, accountId, profile } = useAuth();
   const { profile: assistant } = useAssistant();
-  const [request, setRequest] = useState("");
+  const chat = useAssistantChat();
+  const router = useRouter();
   const onboarding = useOnboardingStatus();
-  const [overview, setOverview] = useState<DashboardOverview | null>(null);
+  const [request, setRequest] = useState('');
+  const name = account?.name.trim() || profile?.full_name?.trim().split(/\s+/)[0];
+  const missing = onboarding.progress.missing.map((step) => MISSING_LABEL[step]);
+  const setup = onboarding.pending && missing.length
+    ? { text: `Falta ${new Intl.ListFormat('pt-BR').format(missing)}.`, href: onboarding.progress.href }
+    : null;
 
-  useEffect(() => {
-    loadOverview(createClient(), 7, browserTimeZone())
-      .then(setOverview)
-      .catch(() => setOverview(null));
-  }, []);
-
-  const company = account?.name || profile?.full_name?.split(" ")[0] || "";
-  const waiting = overview?.attention.waiting ?? 0;
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!request.trim()) return;
-    toast(`${assistant.name} ainda está aprendendo a atender pedidos por aqui.`, {
-      description: "Enquanto isso, use os atalhos abaixo.",
-    });
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!request.trim() || chat.busy) return;
+    void chat.send(request);
+    router.push('/assistente');
+    setRequest('');
   };
 
   return (
-    <div className="mx-auto flex min-h-full max-w-3xl flex-col">
-      <section className="flex flex-col items-center gap-6 pt-[12vh] pb-10">
-        <div className="flex items-center gap-3">
-          <AssistantAvatar size={44} />
-          <h2 className="text-center text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            {greeting()}
-            {company ? `, ${company}` : ""}. O que temos para hoje?
+    <div className="mx-auto max-w-3xl space-y-7 pb-8 sm:space-y-9">
+      <section className="pt-24 sm:pt-20" aria-labelledby="home-greeting">
+        <div className="relative flex items-center gap-3 sm:gap-4">
+          <AssistantAvatar size={54} decorative />
+          <h2
+            id="home-greeting"
+            className="text-foreground min-w-0 break-words text-2xl font-semibold tracking-tight sm:text-4xl"
+          >
+            {name ? `O que temos para hoje, ${name}?` : 'O que temos para hoje?'}
           </h2>
+          <TomSpeech setup={setup} className="absolute bottom-full left-0 mb-3" />
         </div>
 
         <form
           onSubmit={submit}
-          className="w-full rounded-2xl border border-border bg-card p-3 shadow-sm focus-within:ring-2 focus-within:ring-primary/30"
+          className="bg-card mt-5 rounded-2xl border p-3 focus-within:ring-2 focus-within:ring-primary/30 sm:mt-6 sm:p-4"
         >
           <textarea
+            aria-label={`Pedido ao assistente ${assistant.name}`}
             value={request}
-            onChange={(e) => setRequest(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) submit(e);
+            onChange={(event) => setRequest(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
             }}
             rows={2}
-            placeholder={`O que você precisa? Ex.: "crie uma mensagem de boas-vindas"`}
-            className="w-full resize-none bg-transparent px-1 text-base text-foreground outline-none placeholder:text-muted-foreground"
+            maxLength={4000}
+            placeholder="Ex.: crie uma mensagem de boas-vindas"
+            className="placeholder:text-muted-foreground w-full resize-none bg-transparent px-1 text-base outline-none"
           />
           <div className="flex justify-end">
-            <button
-              type="submit"
-              aria-label="Enviar pedido"
-              disabled={!request.trim()}
-              className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity disabled:opacity-40"
-            >
-              <ArrowUp className="size-4" />
-            </button>
+            <Button type="submit" size="icon-lg" aria-label="Enviar pedido" disabled={!request.trim() || chat.busy}>
+              <ArrowUp aria-hidden="true" />
+            </Button>
           </div>
         </form>
-
-        {waiting > 0 && (
-          <Link
-            href="/inbox"
-            className="rounded-full bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary hover:bg-primary/15"
-          >
-            {waiting === 1
-              ? "1 conversa aguardando resposta"
-              : `${waiting} conversas aguardando resposta`}
-          </Link>
-        )}
-
-        {onboarding.pending && (
-          <Link
-            href={ONBOARDING_PATH}
-            className="flex w-full items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 hover:bg-primary/10"
-          >
-            <AssistantAvatar size={32} decorative />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-foreground">Terminar a configuração</p>
-              <p className="text-xs text-muted-foreground">
-                Conte sobre a empresa e personalize seu assistente. Leva 2 minutos.
-              </p>
-            </div>
-            <ChevronRight className="size-4 text-muted-foreground" />
-          </Link>
-        )}
-
-        <div className="grid w-full gap-3 sm:grid-cols-2">
-          {TASKS.map((task) => (
-            <Link
-              key={task.href}
-              href={task.href}
-              className="group flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-muted/40"
-            >
-              <task.icon className="mt-0.5 size-5 text-primary" />
-              <div className="flex-1">
-                <p className="text-sm font-medium text-foreground">{task.title}</p>
-                <p className="text-xs text-muted-foreground">{task.description}</p>
-              </div>
-            </Link>
-          ))}
-        </div>
       </section>
 
-      {overview && (
-        <section className="mt-auto border-t border-border pt-6 pb-4">
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm font-medium text-muted-foreground">Últimos 7 dias</p>
-            <Link
-              href="/dashboard?visao=geral"
-              className="flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-            >
-              Visão geral <ChevronRight className="size-4" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Metric label="Novas conversas" value={overview.kpis.newConversations} />
-            <Metric label="Resolvidas" value={overview.kpis.resolved} />
-            <Metric label="Negócios ganhos" value={overview.kpis.dealsWon} />
-            <Metric label="Aguardando" value={overview.attention.waiting} />
-          </div>
-        </section>
-      )}
+      <HomeActivity key={accountId} accountId={accountId} onboardingPending={onboarding.pending} />
     </div>
+  );
+}
+
+function HomeActivity({ accountId, onboardingPending }: { accountId: string | null; onboardingPending: boolean }) {
+  const canSend = useCan('send-messages');
+  const canConnect = useCan('edit-settings');
+  const [overview, setOverview] = useState<OverviewState>({
+    status: 'loading',
+  });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!accountId) return;
+    let current = true;
+
+    loadOverview(createClient(), 7, browserTimeZone())
+      .then((data) => {
+        if (current)
+          setOverview(data ? { status: 'ready', data } : { status: 'error' });
+      })
+      .catch(() => {
+        if (current) setOverview({ status: 'error' });
+      });
+
+    return () => {
+      current = false;
+    };
+  }, [accountId, attempt]);
+
+  const data = overview.status === 'ready' ? overview.data : null;
+  const waiting = data?.attention.waiting ?? 0;
+  const shortcuts: Shortcut[] = [
+    {
+      href: waiting > 0 ? '/inbox?filter=waiting' : '/inbox',
+      title: 'Ver conversas',
+      detail:
+        waiting === 1
+          ? '1 conversa aguarda resposta'
+          : waiting > 1
+            ? `${number.format(waiting)} conversas aguardam resposta`
+            : 'Abra a caixa de entrada da equipe',
+      icon: MessageSquareText,
+    },
+  ];
+
+  if (!onboardingPending && data && !data.setup.whatsappConnected && canConnect) {
+    shortcuts.unshift({
+      href: '/settings?tab=whatsapp',
+      title: 'Conectar WhatsApp',
+      detail: 'Receba mensagens na caixa de entrada',
+      icon: Smartphone,
+    });
+  } else if (
+    data?.setup.whatsappConnected &&
+    !data.setup.hasContacts &&
+    canSend
+  ) {
+    shortcuts.push({
+      href: '/contacts',
+      title: 'Adicionar contatos',
+      detail: 'Cadastre ou importe os contatos da empresa',
+      icon: ContactRound,
+    });
+  }
+
+  if (canSend) {
+    shortcuts.push({
+      href: '/flows',
+      title: 'Criar um fluxo',
+      detail: 'Monte um roteiro para o atendimento',
+      icon: Workflow,
+    });
+  }
+
+  if (canSend && data?.setup.whatsappConnected) {
+    shortcuts.push({
+      href: '/broadcasts/new',
+      title: 'Criar campanha',
+      detail: 'Prepare uma mensagem para vários contatos',
+      icon: Radio,
+    });
+  }
+
+  if (canConnect) {
+    shortcuts.push({
+      href: '/agente',
+      title: 'Treinar o agente de atendimento',
+      detail: 'Escolha como a IA responde no WhatsApp',
+      icon: Bot,
+    });
+  }
+
+  return (
+    <>
+      <section aria-labelledby="home-shortcuts">
+        <h2 id="home-shortcuts" className="mb-3 text-base font-semibold">
+          Próximas ações
+        </h2>
+        <ul className="grid gap-2.5 sm:grid-cols-2">
+          {shortcuts.map(({ href, title, detail, icon: Icon }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                prefetch={false}
+                className="group bg-card hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-ring flex h-full items-center gap-3 rounded-xl border px-3.5 py-3.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{title}</span>
+                  <span className="text-muted-foreground block text-sm">
+                    {detail}
+                  </span>
+                </span>
+                <ArrowRight
+                  className="text-muted-foreground group-hover:text-primary size-4 shrink-0"
+                  aria-hidden="true"
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="border-t pt-5" aria-labelledby="home-indicators">
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="home-indicators" className="text-base font-semibold">
+            Últimos 7 dias
+          </h2>
+          <Link
+            href="/dashboard?visao=geral"
+            className="text-primary focus-visible:outline-ring inline-flex items-center gap-1.5 rounded-sm text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            Visão geral <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
+        {data ? (
+          <dl className="bg-card grid grid-cols-1 divide-y overflow-hidden rounded-xl border min-[360px]:grid-cols-3 min-[360px]:divide-x min-[360px]:divide-y-0">
+            <Metric
+              label="Novas conversas"
+              value={data.kpis.newConversations}
+            />
+            <Metric label="Conversas resolvidas" value={data.kpis.resolved} />
+            <Metric label="Negócios ganhos" value={data.kpis.dealsWon} />
+          </dl>
+        ) : overview.status === 'error' ? (
+          <div className="flex flex-wrap items-center gap-x-2 rounded-xl border px-3.5 py-2 text-sm">
+            <p role="status" className="text-muted-foreground">
+              Não foi possível carregar os indicadores.
+            </p>
+            <Button
+              type="button"
+              variant="link"
+              onClick={() => {
+                setOverview({ status: 'loading' });
+                setAttempt((previous) => previous + 1);
+              }}
+            >
+              Tentar de novo
+            </Button>
+          </div>
+        ) : accountId ? (
+          <p
+            role="status"
+            className="text-muted-foreground min-h-14 rounded-xl border px-3.5 py-4 text-sm"
+          >
+            Carregando indicadores…
+          </p>
+        ) : null}
+      </section>
+    </>
   );
 }
 
 function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <p className="text-2xl font-semibold text-foreground">{value}</p>
-      <p className="text-xs text-muted-foreground">{label}</p>
+    <div className="flex flex-col-reverse gap-0.5 px-3.5 py-3 min-[360px]:min-h-20">
+      <dt className="text-muted-foreground text-xs sm:text-sm">{label}</dt>
+      <dd className="text-2xl font-semibold tabular-nums">
+        {number.format(value)}
+      </dd>
     </div>
   );
 }

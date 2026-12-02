@@ -14,8 +14,11 @@ const tablesWithoutDomainData = new Set([
   "account_invitations",
   "member_presence",
   "pending_message_statuses",
-  // AG LABS: assistant look and onboarding answers; cascades with the account.
-  "aglabs_assistant",
+  // AG LABS: log of actions applied from the assistant chat (migration
+  // 9005) and the per-account lock of the ChatGPT token refresh (9011).
+  // aglabs_assistant is checked by redeem_invitation (9011).
+  "aglabs_assistant_actions",
+  "aglabs_ai_oauth_leases",
 ]);
 
 function accountScopedTables(): Set<string> {

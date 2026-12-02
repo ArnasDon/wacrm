@@ -1,6 +1,6 @@
-# wacrm — edição AG LABS
+# Tom CRM — wacrm edição AG LABS
 
-Fork do [ArnasDon/wacrm](https://github.com/ArnasDon/wacrm) mantido pela AG LABS. O objetivo é um CRM de WhatsApp para pequenas e médias empresas que ainda não têm um: caixa de entrada compartilhada, contatos, funil de vendas, disparos, automações e um bot de IA.
+Fork do [ArnasDon/wacrm](https://github.com/ArnasDon/wacrm) mantido pela AG LABS, com o nome **Tom CRM**. O objetivo é um CRM de WhatsApp para pequenas e médias empresas que ainda não têm um: caixa de entrada compartilhada, contatos, funil de vendas, disparos, automações e um bot de IA.
 
 O que este fork acrescenta ao original:
 
@@ -13,6 +13,7 @@ O que este fork acrescenta ao original:
 | Documento | Conteúdo |
 |---|---|
 | [evolution.md](./evolution.md) | Como instalar e conectar o WhatsApp por QR Code (Evolution API) |
+| [avatar.md](./avatar.md) | Avatares do Tom e do agente de atendimento, e a marca |
 | [ROADMAP.md](./ROADMAP.md) | Marcos, ordem de trabalho e critérios de pronto |
 | [FLUXO.md](./FLUXO.md) | Branches, PRs, issues e sincronização com o upstream |
 | [adr/](./adr/) | Decisões de arquitetura |

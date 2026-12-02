@@ -6,7 +6,8 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
+// AG LABS: 'chatgpt' is a ChatGPT subscription signed in by device code (src/aglabs/ai/chatgpt.ts).
+export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible' | 'chatgpt'
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by

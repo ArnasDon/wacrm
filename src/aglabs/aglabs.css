@@ -1,31 +1,48 @@
-/* AG LABS: avatar motion and splash. Motion stays tiny: the eyes blink
-   every few seconds; nothing runs when reduced motion is requested. */
-.aglabs-avatar__eyes {
+/* AG LABS: avatar motion and splash. Avatars are still by default. On
+   hover, after a beat, the eyes ease into the face's hover pose, or blink
+   once when the face has none; they look around while thinking and blink
+   now and then while working. Nothing moves under reduced motion. */
+.aglabs-avatar__pose {
+  transform: var(--rest);
+  transition: transform 0.35s ease;
+}
+:is(.aglabs-avatar, .aglabs-avatar-host):hover .aglabs-avatar__pose {
+  transform: var(--hover, var(--rest));
+  transition-delay: 1s;
+}
+.aglabs-avatar__eye {
   transform-box: fill-box;
   transform-origin: center;
-  animation: aglabs-blink 5s infinite;
 }
-.aglabs-avatar--thinking .aglabs-avatar__eyes {
-  animation: aglabs-look 1.6s ease-in-out infinite;
+:is(.aglabs-avatar, .aglabs-avatar-host):hover .aglabs-avatar:not(.aglabs-avatar--pose) .aglabs-avatar__eye,
+.aglabs-avatar:not(.aglabs-avatar--pose):hover .aglabs-avatar__eye {
+  animation: aglabs-blink 0.45s ease-in-out 1s 1;
+}
+.aglabs-avatar--thinking .aglabs-avatar__eye {
+  animation: aglabs-look 1.8s ease-in-out infinite;
+}
+.aglabs-avatar--working .aglabs-avatar__eye {
+  animation: aglabs-blink-often 3.2s ease-in-out infinite;
 }
 .aglabs-avatar--working {
-  animation: aglabs-bob 1.2s ease-in-out infinite;
-}
-.aglabs-avatar:hover .aglabs-avatar__eyes {
-  animation: aglabs-blink 0.5s 1;
+  animation: aglabs-bob 1.4s ease-in-out infinite;
 }
 @keyframes aglabs-blink {
-  0%, 94%, 100% { transform: scaleY(1); }
-  97% { transform: scaleY(0.1); }
+  0%, 100% { transform: scaleY(1); }
+  45%, 55% { transform: scaleY(0.12); }
+}
+@keyframes aglabs-blink-often {
+  0%, 88%, 100% { transform: scaleY(1); }
+  93% { transform: scaleY(0.12); }
 }
 @keyframes aglabs-look {
-  0%, 100% { transform: translateX(0); }
-  30% { transform: translateX(-4px); }
-  70% { transform: translateX(4px); }
+  0%, 100% { transform: translate(0, 0); }
+  30% { transform: translate(-10px, -6px); }
+  70% { transform: translate(10px, -6px); }
 }
 @keyframes aglabs-bob {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+  50% { transform: translateY(-3px); }
 }
 .aglabs-splash {
   animation: aglabs-fade 1.4s ease both;
@@ -36,5 +53,6 @@
   100% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .aglabs-avatar, .aglabs-avatar__eyes, .aglabs-splash { animation: none !important; }
+  .aglabs-avatar, .aglabs-avatar__eye, .aglabs-splash { animation: none !important; }
+  .aglabs-avatar__pose { transition: none; }
 }

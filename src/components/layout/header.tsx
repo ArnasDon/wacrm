@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import { Bell, LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -19,7 +19,9 @@ import {
 import { ModeToggle } from "@/components/layout/mode-toggle";
 // AG LABS: mode switch + titles of our pages.
 import { UiModeMenuItem } from "@/aglabs/components/ui-mode-menu-item";
-import { ASSISTENTE_TITLES } from "@/aglabs/nav";
+import { assistenteTitle } from "@/aglabs/nav";
+import { useUiMode } from "@/aglabs/ui-mode";
+import { AssistantDock } from "@/aglabs/components/assistant-dock";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "dashboard",
@@ -44,15 +46,19 @@ interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
    *  hamburger button is hidden on lg+. */
   onOpenSidebar?: () => void;
+  sidebarOpen?: boolean;
 }
 
 import { useTranslations } from "next-intl";
 
-export function Header({ onOpenSidebar }: HeaderProps) {
+export function Header({ onOpenSidebar, sidebarOpen = false }: HeaderProps) {
   const t = useTranslations("Header");
+  const tSidebar = useTranslations("Sidebar");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const titleKey = getPageTitleKey(pathname);
+  const { uiMode } = useUiMode(); // AG LABS
+  const title = uiMode === "assistente" ? assistenteTitle(pathname) : undefined;
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -64,19 +70,23 @@ export function Header({ onOpenSidebar }: HeaderProps) {
       <div className="flex min-w-0 items-center gap-2">
         {/* Hamburger — mobile only. 44×44 hit target per Apple HIG. */}
         <button
+          id="wacrm-menu-trigger"
           type="button"
           onClick={onOpenSidebar}
           aria-label={t("openMenu")}
+          aria-expanded={sidebarOpen}
+          aria-controls="wacrm-sidebar"
           className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {ASSISTENTE_TITLES[pathname] ?? t(titleKey as string)}
+          {title ?? t(titleKey as string)}
         </h1>
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
+        <AssistantDock />
         <ModeToggle />
 
         <DropdownMenu>
@@ -136,6 +146,12 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             {t("menuSettings")}
           </DropdownMenuItem>
           <UiModeMenuItem />
+          {uiMode === "assistente" && (
+            <DropdownMenuItem render={<Link href="/notifications" />}>
+              <Bell className="size-4" />
+              {tSidebar("notifications")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator className="bg-border" />
           <DropdownMenuItem
             onClick={signOut}

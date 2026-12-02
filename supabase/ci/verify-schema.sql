@@ -163,6 +163,16 @@ BEGIN
     RAISE EXCEPTION 'anon can execute dashboard_overview — migration 059 grants are wrong';
   END IF;
 
+  -- AG LABS: the aggregate runs under the caller's row policies. The
+  -- refresh update is callable only by the server.
+  IF has_function_privilege('anon', 'public.aglabs_sales_metrics(uuid,timestamptz,timestamptz)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.aglabs_sales_metrics(uuid,timestamptz,timestamptz)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.aglabs_save_chatgpt_refresh(uuid,text,text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.aglabs_save_chatgpt_refresh(uuid,text,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.aglabs_save_chatgpt_refresh(uuid,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'unexpected AG LABS reporting or refresh function grants';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

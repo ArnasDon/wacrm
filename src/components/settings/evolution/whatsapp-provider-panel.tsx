@@ -14,7 +14,6 @@ import {
   Smartphone,
   Unplug,
 } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -302,20 +301,18 @@ function EvolutionConnection({
         </Card>
 
         <div className="space-y-4">
-          <Alert>
-            <Smartphone className="size-4" />
-            <AlertDescription className="text-sm">
+          <div className="text-muted-foreground space-y-2 rounded-xl border px-4 py-3 text-sm">
+            <p className="flex gap-2">
+              <Smartphone className="mt-0.5 size-4 shrink-0" />
               {copy.notice}
-            </AlertDescription>
-          </Alert>
-          {view.state === 'open' && (
-            <Alert>
-              <CheckCircle2 className="size-4" />
-              <AlertDescription className="text-sm">
+            </p>
+            {view.state === 'open' && (
+              <p className="flex gap-2">
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
                 {copy.openHint}
-              </AlertDescription>
-            </Alert>
-          )}
+              </p>
+            )}
+          </div>
           {view.state === 'open' && <BroadcastPacing />}
         </div>
       </div>

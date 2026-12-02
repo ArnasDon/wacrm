@@ -42,12 +42,14 @@ const HANDOFF_QUEUE = '__queue__';
 const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
+  chatgpt: 'ChatGPT (assinatura)', // AG LABS: connected in Modo assistente → Agente
 };
 
 const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   openai_compatible: 'your-api-key',
+  chatgpt: '', // AG LABS: signed in, no key
 };
 
 export function AiConfig() {
@@ -301,6 +303,9 @@ export function AiConfig() {
                     <SelectItem value="openai_compatible">
                       {t('providerOpenAiCompatible')}
                     </SelectItem>
+                    {provider === 'chatgpt' && ( // AG LABS: shown only when connected
+                      <SelectItem value="chatgpt">{PROVIDER_LABEL.chatgpt}</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>

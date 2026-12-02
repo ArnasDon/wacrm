@@ -52,8 +52,14 @@ export async function GET() {
     // The keys are selected only to derive the has_* flags; neither is
     // returned to the client.
     const { api_key, embeddings_api_key, ...safe } = data
+    // AG LABS: report whether the saved key can be opened, not its value.
+    let keyUnreadable = false
+    if (api_key) {
+      try { decrypt(api_key) } catch { keyUnreadable = true }
+    }
     return NextResponse.json({
       configured: true,
+      key_unreadable: keyUnreadable,
       has_key: !!api_key,
       has_embeddings_key: !!embeddings_api_key,
       ...safe,
@@ -83,7 +89,7 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible' && provider !== 'chatgpt' /* AG LABS */) {
       return bad(t('ai.providerInvalid'))
     }
     const model = typeof body.model === 'string' ? body.model.trim() : ''
@@ -139,6 +145,12 @@ export async function POST(request: Request) {
       .select('id, provider, model, base_url, api_key')
       .eq('account_id', accountId)
       .maybeSingle()
+
+    // AG LABS: a ChatGPT subscription is connected by signing in, never by a typed key;
+    // here it can only keep its stored credential (model, prompt, switches).
+    if (provider === 'chatgpt' && (rawKey || existing?.provider !== 'chatgpt')) {
+      return bad('Conecte o ChatGPT pelo botão Entrar com ChatGPT, no Modo assistente → Agente.')
+    }
 
     let apiKeyPlain: string
     let baseUrl: string | null = null

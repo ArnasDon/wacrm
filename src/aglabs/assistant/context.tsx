@@ -1,8 +1,9 @@
 "use client";
 
-// AG LABS: the account's assistant (look + onboarding answers), read once
-// per session from aglabs_assistant (migration 9003). Every screen that
-// shows the assistant reads it from here.
+// AG LABS: the account's assistant (look + onboarding answers) and the
+// customer-service agent's look, read once per session from
+// aglabs_assistant (migrations 9003, 9012). Every screen that shows either
+// character reads it from here.
 import {
   createContext,
   useCallback,
@@ -14,12 +15,18 @@ import {
 } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
-import { DEFAULT_LOOK, normalizeLook, type AssistantLook } from "./look";
+import { DEFAULT_AGENT_LOOK, DEFAULT_LOOK, normalizeLook, type AssistantLook } from "./look";
+
+/** Onboarding steps the admin went through (migration 9010). */
+export type OnboardingStep = "empresa" | "whatsapp" | "ia";
 
 export interface AssistantProfile extends AssistantLook {
+  /** The customer-service agent's name and avatar (team-facing only). */
+  agent: AssistantLook;
   businessSummary: string;
   goals: string[];
   onboardingCompletedAt: string | null;
+  onboardingDone: OnboardingStep[];
 }
 
 interface AssistantContextValue {
@@ -34,9 +41,11 @@ interface AssistantContextValue {
 
 const DEFAULT_PROFILE: AssistantProfile = {
   ...DEFAULT_LOOK,
+  agent: DEFAULT_AGENT_LOOK,
   businessSummary: "",
   goals: [],
   onboardingCompletedAt: null,
+  onboardingDone: [],
 };
 
 const AssistantContext = createContext<AssistantContextValue>({
@@ -51,17 +60,34 @@ interface Row {
   shape: string;
   eyes: string;
   color: string;
+  finish: string | null;
+  agent_name: string | null;
+  agent_shape: string | null;
+  agent_eyes: string | null;
+  agent_color: string | null;
+  agent_finish: string | null;
   business_summary: string | null;
   goals: string[] | null;
   onboarding_completed_at: string | null;
+  onboarding_done: string[] | null;
 }
+
+const STEPS: readonly string[] = ["empresa", "whatsapp", "ia"];
+// One literal, so supabase-js can type the selected row.
+const COLUMNS =
+  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done";
 
 function fromRow(row: Row): AssistantProfile {
   return {
     ...normalizeLook(row),
+    agent: normalizeLook(
+      { name: row.agent_name, shape: row.agent_shape, eyes: row.agent_eyes, color: row.agent_color, finish: row.agent_finish },
+      DEFAULT_AGENT_LOOK
+    ),
     businessSummary: row.business_summary ?? "",
     goals: row.goals ?? [],
     onboardingCompletedAt: row.onboarding_completed_at,
+    onboardingDone: (row.onboarding_done ?? []).filter((s): s is OnboardingStep => STEPS.includes(s)),
   };
 }
 
@@ -71,9 +97,18 @@ function toRow(patch: Partial<AssistantProfile>): Record<string, unknown> {
   if (patch.shape !== undefined) row.shape = patch.shape;
   if (patch.eyes !== undefined) row.eyes = patch.eyes;
   if (patch.color !== undefined) row.color = patch.color;
+  if (patch.finish !== undefined) row.finish = patch.finish;
+  if (patch.agent !== undefined) {
+    row.agent_name = patch.agent.name;
+    row.agent_shape = patch.agent.shape;
+    row.agent_eyes = patch.agent.eyes;
+    row.agent_color = patch.agent.color;
+    row.agent_finish = patch.agent.finish;
+  }
   if (patch.businessSummary !== undefined) row.business_summary = patch.businessSummary || null;
   if (patch.goals !== undefined) row.goals = patch.goals;
   if (patch.onboardingCompletedAt !== undefined) row.onboarding_completed_at = patch.onboardingCompletedAt;
+  if (patch.onboardingDone !== undefined) row.onboarding_done = patch.onboardingDone;
   return row;
 }
 
@@ -91,7 +126,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     void (async () => {
       const { data, error } = await createClient()
         .from("aglabs_assistant")
-        .select("name, shape, eyes, color, business_summary, goals, onboarding_completed_at")
+        .select(COLUMNS)
         .eq("account_id", accountId)
         .maybeSingle();
       if (cancelled) return;
@@ -123,7 +158,7 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       const { data, error } = await createClient()
         .from("aglabs_assistant")
         .upsert({ account_id: accountId, ...toRow(patch) }, { onConflict: "account_id" })
-        .select("name, shape, eyes, color, business_summary, goals, onboarding_completed_at")
+        .select(COLUMNS)
         .single();
       if (error) throw error;
       setState({ accountId, profile: fromRow(data as Row), exists: true });

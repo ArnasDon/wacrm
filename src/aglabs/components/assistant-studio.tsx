@@ -1,18 +1,18 @@
 "use client";
 
-// AG LABS: the assistant studio (#35). Name, shape, eyes and color, with a
-// live preview. Used in the onboarding and in a dialog from the dock.
-import { useState } from "react";
+// AG LABS: the avatar studio (#35). Name, finish (Pelúcia/Plano), shape,
+// eyes and color, in the spirit of the OpenBot and Rakazo avatar pickers:
+// a narrow column of four-tile rows, with Salvar pinned to the foot so it
+// stays in view. Edits the assistant or the customer-service agent; used
+// in their pages' side panels and in a dialog.
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Check } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -20,102 +20,143 @@ import { cn } from "@/lib/utils";
 import { useAssistant } from "@/aglabs/assistant/context";
 import {
   COLORS,
+  DEFAULT_AGENT_LOOK,
   DEFAULT_LOOK,
   EYES,
+  FINISHES,
   NAME_MAX,
   SHAPES,
   normalizeLook,
   type AssistantLook,
 } from "@/aglabs/assistant/look";
+import { PLUSH_FILES } from "@/aglabs/assistant/avatar-data";
+import { loadPlush } from "@/aglabs/assistant/plush";
 import { AssistantAvatar } from "./assistant-avatar";
+
+/** Whose look the studio edits. */
+export type StudioTarget = "assistant" | "agent";
 
 interface StudioProps {
   value: AssistantLook;
   onChange: (look: AssistantLook) => void;
-  /** Hide the big preview when the screen already shows one. */
-  hidePreview?: boolean;
+  /** What Redefinir goes back to. */
+  defaults?: AssistantLook;
+  /** Accessible name of the name field. */
+  nameLabel?: string;
 }
 
-export function AssistantStudio({ value, onChange, hidePreview }: StudioProps) {
+export function AssistantStudio({ value, onChange, defaults = DEFAULT_LOOK, nameLabel = "Nome do assistente" }: StudioProps) {
   const set = (patch: Partial<AssistantLook>) => onChange({ ...value, ...patch });
-  return (
-    <div className="flex flex-col gap-5">
-      {!hidePreview && (
-        <div className="flex justify-center py-2">
-          <AssistantAvatar size={96} look={value} />
-        </div>
-      )}
 
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="aglabs-assistant-name">Nome</Label>
+  // Every shape tile shows at once instead of one by one.
+  useEffect(() => {
+    for (const s of SHAPES) loadPlush(PLUSH_FILES[s.id]).catch(() => undefined);
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-4 text-left">
+      <div className="flex items-center gap-2.5">
+        <AssistantAvatar size={40} look={value} />
         <Input
           id="aglabs-assistant-name"
+          aria-label={nameLabel}
           value={value.name}
           maxLength={NAME_MAX}
           onChange={(e) => set({ name: e.target.value })}
-          placeholder={DEFAULT_LOOK.name}
+          placeholder={defaults.name}
         />
       </div>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Formato</legend>
-        <div className="grid grid-cols-6 gap-2">
+      <Section
+        title="Forma"
+        aside={
+          <div className="flex items-center gap-1">
+            <div role="radiogroup" aria-label="Acabamento" className="flex rounded-lg bg-muted p-0.5">
+              {FINISHES.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={value.finish === f.id}
+                  onClick={() => set({ finish: f.id })}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition",
+                    value.finish === f.id
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              title="Redefinir"
+              aria-label="Redefinir aparência"
+              onClick={() => onChange({ ...defaults, name: value.name })}
+              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-4 gap-1.5">
           {SHAPES.map((s) => (
-            <Choice
-              key={s.id}
-              label={s.label}
-              selected={value.shape === s.id}
-              onClick={() => set({ shape: s.id })}
-            >
-              <AssistantAvatar size={36} decorative look={{ ...value, shape: s.id }} />
-            </Choice>
+            <Tile key={s.id} label={s.label} selected={value.shape === s.id} onClick={() => set({ shape: s.id })}>
+              <AssistantAvatar size={56} fill decorative look={{ ...value, shape: s.id }} />
+            </Tile>
           ))}
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Olhos</legend>
-        <div className="grid grid-cols-5 gap-2">
+      <Section title="Olhos">
+        <div className="grid grid-cols-4 gap-1.5">
           {EYES.map((e) => (
-            <Choice
-              key={e.id}
-              label={e.label}
-              selected={value.eyes === e.id}
-              onClick={() => set({ eyes: e.id })}
-            >
-              <AssistantAvatar size={36} decorative look={{ ...value, eyes: e.id }} />
-            </Choice>
+            <Tile key={e.id} label={e.label} selected={value.eyes === e.id} onClick={() => set({ eyes: e.id })}>
+              <AssistantAvatar size={56} fill decorative look={{ ...value, eyes: e.id }} />
+            </Tile>
           ))}
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Cor</legend>
-        <div className="flex flex-wrap gap-2">
+      <Section title="Cor">
+        <div className="grid grid-cols-8 justify-items-center gap-y-2">
           {COLORS.map((c) => (
             <button
               key={c.value}
               type="button"
               title={c.label}
               aria-label={c.label}
-              aria-pressed={value.color === c.value}
+              aria-pressed={value.color.toLowerCase() === c.value.toLowerCase()}
               onClick={() => set({ color: c.value })}
               className={cn(
-                "flex size-8 items-center justify-center rounded-full ring-offset-2 ring-offset-background transition",
-                value.color === c.value ? "ring-2 ring-foreground" : "hover:scale-110"
+                "size-6 rounded-full ring-offset-2 ring-offset-background transition",
+                value.color.toLowerCase() === c.value.toLowerCase() ? "ring-2 ring-foreground" : "hover:scale-110"
               )}
               style={{ backgroundColor: c.value }}
-            >
-              {value.color === c.value && <Check className="size-4 text-white" />}
-            </button>
+            />
           ))}
         </div>
-      </fieldset>
+      </Section>
     </div>
   );
 }
 
-function Choice({
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <div className="flex h-7 items-center justify-between">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Tile({
   label,
   selected,
   onClick,
@@ -124,7 +165,7 @@ function Choice({
   label: string;
   selected: boolean;
   onClick: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <button
@@ -134,12 +175,63 @@ function Choice({
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "flex aspect-square items-center justify-center rounded-xl border transition",
-        selected ? "border-foreground bg-muted" : "border-transparent hover:bg-muted"
+        "aglabs-avatar-host flex aspect-square items-center justify-center rounded-xl border p-0.5 transition",
+        selected ? "border-foreground/30 bg-muted" : "border-transparent hover:bg-muted/60"
       )}
     >
       {children}
     </button>
+  );
+}
+
+/** Studio with a draft and Salvar pinned at the foot, for the side panel
+ *  and the dialog. Fills its parent: only the tiles scroll when the screen
+ *  is short. */
+export function AssistantStudioPanel({ onDone, target = "assistant" }: { onDone?: () => void; target?: StudioTarget }) {
+  const { profile, save } = useAssistant();
+  const [draft, setDraft] = useState<AssistantLook | null>(null);
+  const [saving, setSaving] = useState(false);
+  const agent = target === "agent";
+  const defaults = agent ? DEFAULT_AGENT_LOOK : DEFAULT_LOOK;
+  const look = draft ?? (agent ? profile.agent : normalizeLook(profile));
+
+  const submit = async () => {
+    setSaving(true);
+    try {
+      const next = normalizeLook(look, defaults);
+      await save(agent ? { agent: next } : next);
+      toast.success(agent ? "Agente atualizado" : "Assistente atualizado");
+      setDraft(null);
+      onDone?.();
+    } catch (err) {
+      console.error("[aglabs/assistant] save failed", err);
+      toast.error("Não foi possível salvar. Tente de novo.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <AssistantStudio
+          value={look}
+          onChange={setDraft}
+          defaults={defaults}
+          nameLabel={agent ? "Nome do agente" : "Nome do assistente"}
+        />
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3">
+        {draft && (
+          <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+            Desfazer
+          </Button>
+        )}
+        <Button size="sm" onClick={submit} disabled={saving || !draft}>
+          {saving ? "Salvando…" : "Salvar"}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -150,46 +242,13 @@ export function AssistantStudioDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { profile, save } = useAssistant();
-  const [draft, setDraft] = useState<AssistantLook | null>(null);
-  const [saving, setSaving] = useState(false);
-  const look = draft ?? normalizeLook(profile);
-
-  const close = (next: boolean) => {
-    if (!next) setDraft(null);
-    onOpenChange(next);
-  };
-
-  const submit = async () => {
-    setSaving(true);
-    try {
-      await save(normalizeLook(look));
-      toast.success("Assistente atualizado");
-      close(false);
-    } catch (err) {
-      console.error("[aglabs/assistant] save failed", err);
-      toast.error("Não foi possível salvar. Tente de novo.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Personalizar assistente</DialogTitle>
-          <DialogDescription>Vale para toda a equipe da empresa.</DialogDescription>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[92vh] flex-col gap-0 p-0 sm:max-w-[320px]">
+        <DialogHeader className="border-b border-border px-4 py-3">
+          <DialogTitle className="text-sm">Personalizar</DialogTitle>
         </DialogHeader>
-        <AssistantStudio value={look} onChange={setDraft} />
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => close(false)}>
-            Cancelar
-          </Button>
-          <Button onClick={submit} disabled={saving}>
-            {saving ? "Salvando…" : "Salvar"}
-          </Button>
-        </DialogFooter>
+        {open && <AssistantStudioPanel onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );

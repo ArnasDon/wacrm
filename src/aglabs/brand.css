@@ -1,0 +1,23 @@
+/* AG LABS: the Tom CRM brand, loaded for every page (src/app/layout.tsx).
+   The "indigo" accent theme is the default (src/lib/themes.ts); it follows
+   the shape of upstream's theme blocks in globals.css. */
+html[data-theme="indigo"] {
+  --primary: oklch(0.53 0.25 274);
+  --primary-foreground: oklch(0.985 0 0);
+  --primary-hover: oklch(0.6 0.22 274);
+  --primary-soft: oklch(0.53 0.25 274 / 0.12);
+  --primary-soft-2: oklch(0.53 0.25 274 / 0.2);
+  --ring: oklch(0.53 0.25 274);
+  --chart-1: oklch(0.53 0.25 274);
+  --sidebar-primary: oklch(0.53 0.25 274);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-ring: oklch(0.53 0.25 274);
+}
+
+/* The logo's speech bubble (src/aglabs/brand.ts LOGO_ACCENT). */
+:root {
+  --aglabs-logo-accent: #3018dd;
+}
+html[data-mode="dark"] {
+  --aglabs-logo-accent: #5b4dff;
+}

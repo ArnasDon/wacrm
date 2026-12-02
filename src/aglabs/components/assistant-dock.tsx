@@ -1,87 +1,89 @@
 "use client";
 
-// AG LABS: the assistant follows the user across screens as a floating
-// button that opens a side panel. The conversation itself lands in #38;
-// for now the panel offers shortcuts to the most common tasks.
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Pencil, X } from "lucide-react";
-import { useAuth } from "@/hooks/use-auth";
+import { Pencil } from "lucide-react";
 import { useAssistant } from "@/aglabs/assistant/context";
+import { useAssistantChat } from "@/aglabs/assistant/chat";
+import { isRouteWithin } from "@/aglabs/nav";
+import { TASKS } from "@/aglabs/tasks";
+import { useUiMode } from "@/aglabs/ui-mode";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useCan } from "@/hooks/use-can";
+import { AssistantAvatar } from "./assistant-avatar";
+import { AssistantChat } from "./assistant-chat";
 import { AssistantStudioDialog } from "./assistant-studio";
 import { ONBOARDING_PATH } from "./onboarding-gate";
-import { useUiMode } from "@/aglabs/ui-mode";
-import { AssistantAvatar } from "./assistant-avatar";
-import { TASKS } from "@/aglabs/tasks";
 
 export function AssistantDock() {
   const { uiMode } = useUiMode();
   const pathname = usePathname();
+  if (uiMode !== "assistente" || pathname === "/inicio" || pathname === ONBOARDING_PATH ||
+      isRouteWithin(pathname, "/assistente") || isRouteWithin(pathname, "/agente")) {
+    return null;
+  }
+
+  return <AssistantPanel key={pathname} />;
+}
+
+function AssistantPanel() {
   const [open, setOpen] = useState(false);
-  const [studio, setStudio] = useState(false);
-  const { canManageMembers } = useAuth();
-  const { profile } = useAssistant();
-  if (uiMode !== "assistente" || pathname === "/inicio" || pathname === ONBOARDING_PATH) return null;
+  const [studioOpen, setStudioOpen] = useState(false);
+  const { profile: { name } } = useAssistant();
+  const { busy } = useAssistantChat();
+  const canSend = useCan("send-messages");
+  const canEditSettings = useCan("edit-settings");
+  const tasks = TASKS.filter(({ permission }) => {
+    if (permission === "send-messages") return canSend;
+    if (permission === "edit-settings") return canEditSettings;
+    return true;
+  });
 
   return (
-    <>
-      {open && (
-        <aside className="fixed right-4 bottom-24 z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 rounded-2xl border border-border bg-popover p-4 shadow-xl">
-          <div className="flex items-center gap-3">
-            <AssistantAvatar size={36} />
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-foreground">{profile.name}</p>
-              <p className="text-xs text-muted-foreground">Seu assistente no CRM</p>
-            </div>
-            {canManageMembers && (
-              <button
-                type="button"
-                aria-label="Personalizar assistente"
-                title="Personalizar"
-                onClick={() => setStudio(true)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Pencil className="size-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              aria-label="Fechar"
-              onClick={() => setOpen(false)}
-              className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger
+        render={<Button variant="ghost" className="size-10 rounded-lg p-0" />}
+        aria-label={`Abrir painel de ${name}`}
+      >
+        <AssistantAvatar size={32} state={busy ? "thinking" : "idle"} decorative />
+      </SheetTrigger>
+      <SheetContent className="h-dvh gap-0 data-[side=right]:w-full motion-reduce:transition-none sm:data-[side=right]:max-w-md">
+        <SheetHeader className="flex-row items-center gap-3 border-b pr-14">
+          <AssistantAvatar size={40} decorative />
+          <div className="min-w-0">
+            <SheetTitle className="break-words">{name}</SheetTitle>
+            <SheetDescription>Seu assistente no CRM</SheetDescription>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Em breve você vai poder me pedir tudo aqui. Por enquanto, atalhos rápidos:
-          </p>
-          <ul className="flex flex-col gap-1">
-            {TASKS.map((task) => (
-              <li key={task.href}>
-                <Link
-                  href={task.href}
-                  onClick={() => setOpen(false)}
-                  className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-foreground hover:bg-muted"
-                >
-                  <task.icon className="size-4 text-primary" />
-                  {task.title}
+          {canEditSettings && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Personalizar assistente"
+              className="ml-auto"
+              onClick={() => setStudioOpen(true)}
+            >
+              <Pencil aria-hidden="true" />
+            </Button>
+          )}
+        </SheetHeader>
+        <nav aria-label="Atalhos do CRM" className="border-b px-4 py-2">
+          <ul className="flex flex-wrap gap-2">
+            {tasks.map(({ href, title }) => (
+              <li key={href}>
+                <Link href={href} onClick={() => setOpen(false)} prefetch={false} className="block rounded-md px-2 py-1 text-xs text-primary hover:underline focus-visible:outline-2">
+                  {title}
                 </Link>
               </li>
             ))}
           </ul>
-        </aside>
-      )}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={`Falar com ${profile.name}`}
-        className="fixed right-5 bottom-5 z-50 rounded-[28px] shadow-lg transition-transform hover:scale-105"
-      >
-        <AssistantAvatar size={56} state={open ? "thinking" : "idle"} />
-      </button>
-      <AssistantStudioDialog open={studio} onOpenChange={setStudio} />
-    </>
+        </nav>
+        <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
+          <AssistantChat onNavigate={() => setOpen(false)} />
+        </div>
+        {canEditSettings && <AssistantStudioDialog open={studioOpen} onOpenChange={setStudioOpen} />}
+      </SheetContent>
+    </Sheet>
   );
 }

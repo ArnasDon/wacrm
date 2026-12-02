@@ -1,0 +1,268 @@
+// AG LABS: what the assistant may propose (#38). The model answers in
+// JSON; anything it proposes is only a draft card until a person clicks
+// Confirmar, and then it goes through the app's own API routes, with
+// their own permission checks. Nothing here sends to customers or
+// deletes anything.
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export type AutomationTrigger =
+  | { type: "keyword_match"; keywords: string[] }
+  | { type: "first_inbound_message" }
+  | { type: "new_message_received" }
+  | { type: "new_contact_created" };
+
+export type AutomationStep =
+  | { type: "send_message"; text: string }
+  | { type: "wait"; amount: number; unit: "minutes" | "hours" | "days" }
+  | { type: "close_conversation" };
+
+export type AssistantAction =
+  | { kind: "quick_reply"; title: string; text: string }
+  | {
+      kind: "template";
+      name: string;
+      category: "Marketing" | "Utility";
+      body: string;
+      samples: string[];
+    }
+  | {
+      kind: "automation";
+      name: string;
+      description: string;
+      trigger: AutomationTrigger;
+      steps: AutomationStep[];
+    }
+  | { kind: "open"; href: string; label: string }
+  /** A message for a customer: copied and opened in Conversas, never sent by the assistant. */
+  | { kind: "message_draft"; conversationId: string; contactName: string; text: string }
+  /** Commercial memory: a note saved on the contact. */
+  | { kind: "note"; contactId: string; contactName: string; text: string };
+
+export interface AssistantAnswer {
+  reply: string;
+  actions: AssistantAction[];
+}
+
+/** Screens the assistant may link to. */
+export const OPEN_PATHS = [
+  "/inicio",
+  "/inbox",
+  "/contacts",
+  "/pipelines",
+  "/automacoes",
+  "/automations",
+  "/flows",
+  "/agents",
+  "/agente",
+  "/broadcasts",
+  "/settings",
+  "/dashboard",
+];
+
+export const MAX_ACTIONS = 3;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_TEXT = 1024;
+
+export const PROTOCOL_PROMPT = `
+## Formato da resposta
+Responda SEMPRE com um único objeto JSON, sem texto fora dele:
+{"reply": "texto para a pessoa", "actions": [ ... ]}
+- "reply": português do Brasil, curto, claro e sem jargão técnico. Pode usar listas com "- ". Não use tabelas.
+- "actions": zero a ${MAX_ACTIONS} propostas. Cada uma vira um cartão que a pessoa confirma antes de valer. Nunca diga que já criou algo: diga que preparou um rascunho para ela confirmar.
+
+Tipos de ação:
+1. Resposta rápida: {"kind":"quick_reply","title":"Boas-vindas","text":"Olá! ..."}
+2. Modelo de mensagem: {"kind":"template","name":"boas_vindas","category":"Utility" ou "Marketing","body":"Olá {{1}}, ...","samples":["Maria"]}
+   - name: só letras minúsculas, números e _. Um exemplo em "samples" para cada variável {{n}} do corpo, na ordem.
+3. Automação (fica desligada até a pessoa revisar e ativar):
+   {"kind":"automation","name":"...","description":"...","trigger":{...},"steps":[...]}
+   - trigger: {"type":"keyword_match","keywords":["preço","valor"]} | {"type":"first_inbound_message"} | {"type":"new_message_received"} | {"type":"new_contact_created"}
+   - steps (1 a 5): {"type":"send_message","text":"..."} | {"type":"wait","amount":10,"unit":"minutes"|"hours"|"days"} | {"type":"close_conversation"}
+4. Abrir uma tela: {"kind":"open","href":"/automations","label":"Abrir automações"}
+   - href deve começar por: ${OPEN_PATHS.join(", ")}. Para abrir uma conversa: /inbox?c=<id da conversa>.
+5. Mensagem para um cliente (a pessoa revisa e envia ela mesma em Conversas):
+   {"kind":"message_draft","conversationId":"<id da conversa>","contactName":"Ana","text":"Oi Ana, ..."}
+   - Só para conversas que aparecem nos dados abaixo, com o id exato. Escreva como a empresa escreveria no WhatsApp: curto, pessoal, com uma pergunta clara no fim. Use o histórico quando houver.
+6. Nota na ficha do contato (memória comercial: preferências, objeções, propostas, combinados):
+   {"kind":"note","contactId":"<id do contato>","contactName":"Ana","text":"Prefere pagar no Pix; pediu proposta até sexta."}
+   - Só para contatos que aparecem nos dados abaixo, com o id exato. Fatos, não opiniões.
+
+## Regras
+- Você ajuda a equipe por dentro do CRM. Você não conversa com os clientes da empresa e não envia mensagens a eles: prepara rascunhos que a pessoa revisa e envia.
+- Para vendas: aponte o próximo passo de cada negócio, sugira argumentos e respostas para objeções com base no histórico, e explique o porquê com os dados (dias parado, valor, o que o cliente disse).
+- Não apague nada, não faça disparos, não mexa na conexão do WhatsApp, em cobrança ou na equipe. Para essas coisas, explique o caminho e ofereça abrir a tela.
+- Fluxos visuais com menus ainda não são criados por você: proponha uma automação equivalente ou explique como montar o fluxo em /flows.
+- Se faltar informação importante (por exemplo, o horário de funcionamento), pergunte antes de propor.
+- Use os dados da empresa abaixo. Não invente números; se não souber, diga.
+`.trim();
+
+function str(v: unknown, max = MAX_TEXT): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+function parseTrigger(raw: unknown): AutomationTrigger | null {
+  const t = raw as { type?: unknown; keywords?: unknown };
+  switch (t?.type) {
+    case "keyword_match": {
+      const keywords = Array.isArray(t.keywords)
+        ? t.keywords.map((k) => str(k, 60)).filter(Boolean).slice(0, 20)
+        : [];
+      return keywords.length ? { type: "keyword_match", keywords } : null;
+    }
+    case "first_inbound_message":
+    case "new_message_received":
+    case "new_contact_created":
+      return { type: t.type };
+    default:
+      return null;
+  }
+}
+
+function parseStep(raw: unknown): AutomationStep | null {
+  const s = raw as { type?: unknown; text?: unknown; amount?: unknown; unit?: unknown };
+  switch (s?.type) {
+    case "send_message": {
+      const text = str(s.text);
+      return text ? { type: "send_message", text } : null;
+    }
+    case "wait": {
+      const amount = typeof s.amount === "number" ? Math.round(s.amount) : NaN;
+      const unit = s.unit;
+      if (!(amount > 0 && amount <= 365)) return null;
+      if (unit !== "minutes" && unit !== "hours" && unit !== "days") return null;
+      return { type: "wait", amount, unit };
+    }
+    case "close_conversation":
+      return { type: "close_conversation" };
+    default:
+      return null;
+  }
+}
+
+/** One proposed action, or null when it is malformed or not allowed. */
+export function parseAction(raw: unknown): AssistantAction | null {
+  const a = raw as Record<string, unknown> | null;
+  if (!a || typeof a !== "object") return null;
+  switch (a.kind) {
+    case "quick_reply": {
+      const title = str(a.title, 80);
+      const text = str(a.text);
+      return title && text ? { kind: "quick_reply", title, text } : null;
+    }
+    case "template": {
+      const name = str(a.name, 60).toLowerCase();
+      const body = str(a.body);
+      if (!/^[a-z0-9_]{1,60}$/.test(name) || !body) return null;
+      const vars = new Set(Array.from(body.matchAll(/\{\{\s*(\d+)\s*\}\}/g), (m) => m[1])).size;
+      const samples = Array.isArray(a.samples) ? a.samples.map((x) => str(x, 60)).filter(Boolean) : [];
+      if (samples.length < vars) return null;
+      return {
+        kind: "template",
+        name,
+        category: a.category === "Marketing" ? "Marketing" : "Utility",
+        body,
+        samples: samples.slice(0, vars),
+      };
+    }
+    case "automation": {
+      const name = str(a.name, 80);
+      const trigger = parseTrigger(a.trigger);
+      const steps = Array.isArray(a.steps)
+        ? a.steps.slice(0, 5).map(parseStep)
+        : [];
+      if (!name || !trigger || steps.length === 0 || steps.some((s) => !s)) return null;
+      return {
+        kind: "automation",
+        name,
+        description: str(a.description, 200),
+        trigger,
+        steps: steps as AutomationStep[],
+      };
+    }
+    case "open": {
+      const href = str(a.href, 120);
+      const ok = href.startsWith("/") && OPEN_PATHS.some((p) => href === p || href.startsWith(`${p}?`) || href.startsWith(`${p}/`));
+      return ok ? { kind: "open", href, label: str(a.label, 40) || "Abrir" } : null;
+    }
+    case "message_draft": {
+      const conversationId = str(a.conversationId, 36);
+      const text = str(a.text, 2000);
+      return UUID.test(conversationId) && text
+        ? { kind: "message_draft", conversationId, contactName: str(a.contactName, 80) || "Cliente", text }
+        : null;
+    }
+    case "note": {
+      const contactId = str(a.contactId, 36);
+      const text = str(a.text, 1000);
+      return UUID.test(contactId) && text
+        ? { kind: "note", contactId, contactName: str(a.contactName, 80) || "Contato", text }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** The model's output, tolerant of code fences or text around the JSON. */
+export function parseAnswer(text: string): AssistantAnswer {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    try {
+      const obj = JSON.parse(text.slice(start, end + 1)) as { reply?: unknown; actions?: unknown };
+      const reply = typeof obj.reply === "string" ? obj.reply.trim() : "";
+      const actions = Array.isArray(obj.actions)
+        ? obj.actions.map(parseAction).filter((x): x is AssistantAction => x !== null).slice(0, MAX_ACTIONS)
+        : [];
+      if (reply || actions.length) return { reply, actions };
+    } catch {
+      // fall through: plain text answer
+    }
+  }
+  return { reply: text.trim(), actions: [] };
+}
+
+/** Request body for POST /api/automations. */
+export function automationRequest(a: Extract<AssistantAction, { kind: "automation" }>) {
+  const trigger_config =
+    a.trigger.type === "keyword_match"
+      ? { keywords: a.trigger.keywords, match_type: "word", case_sensitive: false }
+      : {};
+  return {
+    name: a.name,
+    description: a.description || null,
+    trigger_type: a.trigger.type,
+    trigger_config,
+    is_active: false,
+    steps: a.steps.map((s) => {
+      switch (s.type) {
+        case "send_message":
+          return { step_type: "send_message", step_config: { text: s.text } };
+        case "wait":
+          return { step_type: "wait", step_config: { amount: s.amount, unit: s.unit } };
+        case "close_conversation":
+          return { step_type: "close_conversation", step_config: {} };
+      }
+    }),
+  };
+}
+
+/** Request body for POST /api/whatsapp/templates/submit. */
+export function templateRequest(a: Extract<AssistantAction, { kind: "template" }>) {
+  return {
+    name: a.name,
+    category: a.category,
+    language: "pt_BR",
+    body_text: a.body,
+    ...(a.samples.length ? { sample_values: { body: a.samples } } : {}),
+  };
+}
+
+/** Request body for POST /api/quick-replies. */
+export function quickReplyRequest(a: Extract<AssistantAction, { kind: "quick_reply" }>) {
+  return { title: a.title, kind: "text", content_text: a.text };
+}

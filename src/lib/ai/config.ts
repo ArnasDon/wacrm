@@ -2,8 +2,16 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import type { AiConfig } from './types'
 
+/** AG LABS: distinguish a stored-key failure from a database outage. */
+export class AiKeyUnreadableError extends Error {
+  constructor(cause: unknown) {
+    super('Stored AI key is unreadable', { cause })
+    this.name = 'AiKeyUnreadableError'
+  }
+}
+
 interface AiConfigRow {
-  provider: 'openai' | 'anthropic' | 'openai_compatible'
+  provider: 'openai' | 'anthropic' | 'openai_compatible' | 'chatgpt' // AG LABS
   model: string
   base_url: string | null
   api_key: string
@@ -53,6 +61,13 @@ export async function loadAiConfig(
   // rather than letting decrypt() throw on null.
   if (!row.api_key) return null
 
+  let apiKey: string
+  try {
+    apiKey = decrypt(row.api_key)
+  } catch (err) {
+    throw new AiKeyUnreadableError(err)
+  }
+
   // The embeddings key is optional and independent of the chat key —
   // a corrupt/undecryptable one should downgrade to lexical KB, not
   // take down draft/auto-reply, so decrypt failures are swallowed here.
@@ -74,7 +89,7 @@ export async function loadAiConfig(
     provider: row.provider,
     model: row.model,
     baseUrl: row.base_url,
-    apiKey: decrypt(row.api_key),
+    apiKey,
     systemPrompt: row.system_prompt,
     isActive: row.is_active,
     autoReplyEnabled: row.auto_reply_enabled,

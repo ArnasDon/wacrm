@@ -23,10 +23,10 @@ import { useAuth } from '@/hooks/use-auth';
 const pt = {
   title: 'Ritmo dos disparos',
   description:
-    'Os disparos saem uma mensagem por vez, com uma pausa aleatória entre elas e um limite por dia. Ir devagar protege o número contra bloqueio.',
-  minDelay: 'Pausa mínima (segundos)',
-  maxDelay: 'Pausa máxima (segundos)',
-  dailyLimit: 'Limite por dia',
+    'Uma mensagem por vez, com pausa aleatória e limite diário. Devagar protege o número.',
+  minDelay: 'Pausa mín. (s)',
+  maxDelay: 'Pausa máx. (s)',
+  dailyLimit: 'Limite/dia',
   estimate: (perHour: number) => `Cerca de ${perHour} mensagens por hora.`,
   save: 'Salvar',
   saved: 'Ritmo dos disparos salvo',
@@ -37,9 +37,9 @@ const pt = {
 const en: typeof pt = {
   title: 'Broadcast pace',
   description:
-    'Broadcasts go out one message at a time, with a random pause between them and a daily cap. Going slowly protects the number from being blocked.',
-  minDelay: 'Minimum pause (seconds)',
-  maxDelay: 'Maximum pause (seconds)',
+    'One message at a time, with a random pause and a daily cap. Going slowly protects the number.',
+  minDelay: 'Min pause (s)',
+  maxDelay: 'Max pause (s)',
   dailyLimit: 'Daily limit',
   estimate: (perHour: number) => `About ${perHour} messages per hour.`,
   save: 'Save',
@@ -125,8 +125,10 @@ export function BroadcastPacing() {
   }
 
   const field = (key: keyof Pacing, label: string, max: number) => (
-    <div className="space-y-1.5">
-      <Label htmlFor={`pacing-${key}`}>{label}</Label>
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={`pacing-${key}`} className="whitespace-nowrap text-xs">
+        {label}
+      </Label>
       <Input
         id={`pacing-${key}`}
         type="number"
@@ -148,19 +150,21 @@ export function BroadcastPacing() {
         </CardTitle>
         <CardDescription>{copy.description}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+      <CardContent className="space-y-3">
+        <div className="grid grid-cols-3 gap-2">
           {field('min', copy.minDelay, 600)}
           {field('max', copy.maxDelay, 600)}
           {field('daily', copy.dailyLimit, 5000)}
         </div>
-        <p className={valid ? 'text-muted-foreground text-xs' : 'text-destructive text-xs'}>
-          {valid && perHour ? copy.estimate(perHour) : copy.invalid}
-        </p>
-        <Button onClick={save} disabled={saving || !valid} size="sm">
-          {saving && <Loader2 className="size-4 animate-spin" />}
-          {copy.save}
-        </Button>
+        <div className="flex items-center justify-between gap-3">
+          <p className={valid ? 'text-muted-foreground text-xs' : 'text-destructive text-xs'}>
+            {valid && perHour ? copy.estimate(perHour) : copy.invalid}
+          </p>
+          <Button onClick={save} disabled={saving || !valid} size="sm">
+            {saving && <Loader2 className="size-4 animate-spin" />}
+            {copy.save}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

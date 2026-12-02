@@ -8,6 +8,7 @@ export interface Task {
   description: string;
   href: string;
   icon: LucideIcon;
+  permission?: "send-messages" | "edit-settings";
 }
 
 export const TASKS: Task[] = [
@@ -22,17 +23,20 @@ export const TASKS: Task[] = [
     description: "Um fluxo que recebe quem chega",
     href: "/flows",
     icon: Workflow,
+    permission: "send-messages",
   },
   {
     title: "Fazer uma campanha",
     description: "Envie uma mensagem para uma lista",
-    href: "/broadcasts",
+    href: "/broadcasts/new",
     icon: Radio,
+    permission: "send-messages",
   },
   {
-    title: "Montar um agente de atendimento",
+    title: "Treinar o agente de atendimento",
     description: "Responde seus clientes com IA",
-    href: "/agents",
+    href: "/agente",
     icon: Bot,
+    permission: "edit-settings",
   },
 ];

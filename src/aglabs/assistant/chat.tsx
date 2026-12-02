@@ -1,0 +1,342 @@
+"use client";
+
+// AG LABS: the assistant conversation (#38). One conversation per person
+// and account, kept in this browser; "Nova conversa" starts over. Only
+// the last turns go to the model. Proposed actions run only when the
+// person confirms them, through the app's own API routes.
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/use-auth";
+import { TOM_AI_PATH } from "@/aglabs/ai/setup-paths";
+import { parseAction, type AssistantAction, type ChatTurn } from "./protocol";
+
+export type ActionStatus = "pending" | "running" | "done" | "dismissed";
+
+export interface ChatAction {
+  /** Stable id: applying the same card twice creates the item once. */
+  id: string;
+  action: AssistantAction;
+  status: ActionStatus;
+  /** When the card was proposed; repeats only look for items after it. */
+  proposedAt: string;
+  /** Where the created item can be reviewed. */
+  href?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  actions?: ChatAction[];
+  error?: boolean;
+}
+
+interface ChatContextValue {
+  messages: ChatMessage[];
+  busy: boolean;
+  /** `focus`: a conversation the assistant should read before answering. */
+  send: (text: string, opts?: { focus?: { conversationId: string } }) => Promise<void>;
+  /** Resolves true when the card was applied. */
+  confirm: (messageId: string, index: number) => Promise<boolean>;
+  dismiss: (messageId: string, index: number) => void;
+  reset: () => void;
+}
+
+const ChatContext = createContext<ChatContextValue | null>(null);
+
+const MAX_STORED = 60;
+const TURNS_SENT = 16;
+
+function newId(): string {
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/** What the model sees of its own earlier answer, cards included. */
+function turnText(m: ChatMessage): string {
+  if (m.role === "user" || !m.actions?.length) return m.content;
+  const notes = m.actions.map(({ action, status }) => {
+    const what =
+      action.kind === "automation"
+        ? `automação "${action.name}"`
+        : action.kind === "template"
+          ? `modelo "${action.name}"`
+          : action.kind === "quick_reply"
+            ? `resposta rápida "${action.title}"`
+            : action.kind === "message_draft"
+              ? `mensagem para ${action.contactName}`
+              : action.kind === "note"
+                ? `nota na ficha de ${action.contactName}`
+                : `link ${action.href}`;
+    const state = status === "done" ? "confirmado" : status === "dismissed" ? "descartado" : "aguardando confirmação";
+    return `[${what}: ${state}]`;
+  });
+  return `${m.content}\n${notes.join("\n")}`;
+}
+
+const CONNECT_LABEL = "Conectar a IA";
+const CONNECT_HELP = "Para eu funcionar, um administrador precisa conectar a IA da empresa.";
+const RECONNECT_HELP = "Não consegui ler a credencial salva. Um administrador precisa conectar a IA de novo.";
+const TOM_CONNECT_ACTION = { kind: "open", href: TOM_AI_PATH, label: CONNECT_LABEL } as const;
+
+const STATUSES = new Set<ActionStatus>(["pending", "running", "done", "dismissed"]);
+
+function newActionId(): string {
+  return crypto.randomUUID();
+}
+
+/** New cards from an answer of the assistant. */
+export function newActions(actions: AssistantAction[]): ChatAction[] {
+  const now = new Date().toISOString();
+  return actions.map((action) => ({ id: newActionId(), action, status: "pending", proposedAt: now }));
+}
+
+/**
+ * The conversation saved in this browser, validated with the same rules
+ * as a fresh answer. Anything malformed is dropped instead of breaking
+ * the panel. A card left "running" by a closed tab goes back to pending;
+ * applying it again returns the item if it was already created.
+ */
+export function restoreMessages(raw: unknown, canConnect = true): ChatMessage[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChatMessage[] = [];
+  for (const m of raw) {
+    if (!m || typeof m !== "object") continue;
+    const r = m as Record<string, unknown>;
+    if (typeof r.id !== "string" || typeof r.content !== "string") continue;
+    if (r.role !== "user" && r.role !== "assistant") continue;
+    let connecting = false;
+    const actions = Array.isArray(r.actions)
+      ? (r.actions as unknown[]).flatMap((a): ChatAction[] => {
+          const x = a as Record<string, unknown> | null;
+          const prior = x?.action as { kind?: unknown; href?: unknown; label?: unknown } | undefined;
+          const needsConnection = r.error === true && r.role === "assistant" && prior?.kind === "open" &&
+            prior.label === CONNECT_LABEL && (prior.href === "/agente" || prior.href === TOM_AI_PATH);
+          if (needsConnection) connecting = true;
+          if (needsConnection && !canConnect) return [];
+          const action = needsConnection ? TOM_CONNECT_ACTION : parseAction(x?.action);
+          if (!x || !action) return [];
+          const status = STATUSES.has(x.status as ActionStatus) ? (x.status as ActionStatus) : "pending";
+          const href = typeof x.href === "string" && x.href.startsWith("/") && !x.href.startsWith("//") ? x.href : undefined;
+          return [
+            {
+              id: typeof x.id === "string" && x.id ? x.id : newActionId(),
+              action,
+              status: status === "running" ? "pending" : status,
+              proposedAt: typeof x.proposedAt === "string" ? x.proposedAt : new Date(0).toISOString(),
+              href,
+            },
+          ];
+        })
+      : undefined;
+    out.push({ id: r.id, role: r.role, content: connecting && r.content !== RECONNECT_HELP ? CONNECT_HELP : r.content, actions, error: r.error === true });
+  }
+  return out;
+}
+
+class ApplyError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean
+  ) {
+    super(message);
+  }
+}
+
+/** Creates the item of a card through the server, once per card id. */
+async function applyAction(item: ChatAction): Promise<string | undefined> {
+  if (item.action.kind === "open") return item.action.href;
+  if (item.action.kind === "message_draft") {
+    // Never sent from here: the person reviews and sends it in Conversas.
+    try {
+      await navigator.clipboard.writeText(item.action.text);
+    } catch {
+      throw new ApplyError("Não consegui copiar o texto. Selecione e copie manualmente.", true);
+    }
+    return `/inbox?c=${item.action.conversationId}`;
+  }
+  let res: Response;
+  try {
+    res = await fetch("/api/aglabs/assistant/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id, action: item.action }),
+    });
+  } catch {
+    throw new ApplyError("Sem conexão. Tente de novo.", true);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 409) throw new ApplyError("Ainda estou criando isso. Tente de novo em instantes.", true);
+  if (!res.ok) throw new ApplyError(typeof data?.error === "string" ? data.error : "Falhou", true);
+  return typeof data?.href === "string" ? data.href : undefined;
+}
+
+const DONE_TOAST: Record<AssistantAction["kind"], string | null> = {
+  quick_reply: "Resposta rápida salva para a equipe.",
+  template: null,
+  automation: "Automação criada desligada. Revise e ative no editor.",
+  open: null,
+  message_draft: "Mensagem copiada. Cole na conversa, revise e envie.",
+  note: "Nota salva na ficha do contato.",
+};
+
+export function AssistantChatProvider({ children }: { children: ReactNode }) {
+  const { accountId, user, canEditSettings } = useAuth();
+  const key = accountId && user?.id ? `aglabs-assistant-chat:${accountId}:${user.id}` : null;
+  const [store, setStore] = useState<{ key: string | null; messages: ChatMessage[] }>({
+    key: null,
+    messages: [],
+  });
+  const [busy, setBusy] = useState(false);
+  const messagesRef = useRef<ChatMessage[]>([]);
+
+  // Load this person's conversation once the account is known.
+  useEffect(() => {
+    if (!key) return;
+    let saved: ChatMessage[] = [];
+    try {
+      saved = restoreMessages(JSON.parse(localStorage.getItem(key) ?? "[]"), canEditSettings);
+    } catch {
+      saved = [];
+    }
+    setStore({ key, messages: saved });
+  }, [key, canEditSettings]);
+
+  const messages = useMemo(() => (store.key === key ? store.messages : []), [store, key]);
+  messagesRef.current = messages;
+
+  const update = useCallback(
+    (fn: (prev: ChatMessage[]) => ChatMessage[]) => {
+      setStore((prev) => {
+        const next = fn(prev.key === key ? prev.messages : []).slice(-MAX_STORED);
+        if (key) {
+          try {
+            localStorage.setItem(key, JSON.stringify(next));
+          } catch {
+            // storage full or blocked: keep it in memory
+          }
+        }
+        return { key, messages: next };
+      });
+    },
+    [key]
+  );
+
+  const send = useCallback(
+    async (text: string, opts?: { focus?: { conversationId: string } }) => {
+      const content = text.trim();
+      if (!content || busy) return;
+      const userMsg: ChatMessage = { id: newId(), role: "user", content };
+      const history = [...messagesRef.current.filter((m) => !m.error), userMsg];
+      update((prev) => [...prev, userMsg]);
+      setBusy(true);
+      try {
+        const turns: ChatTurn[] = history.slice(-TURNS_SENT).map((m) => ({ role: m.role, content: turnText(m) }));
+        const res = await fetch("/api/aglabs/assistant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: turns, focus: opts?.focus }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && (data?.error === "ai_not_configured" || data?.error === "ai_key_unreadable")) {
+          update((prev) => [
+            ...prev,
+            {
+              id: newId(),
+              role: "assistant",
+              error: true,
+              content: data.error === "ai_key_unreadable" ? RECONNECT_HELP : CONNECT_HELP,
+              actions: canEditSettings ? newActions([TOM_CONNECT_ACTION]) : [],
+            },
+          ]);
+          return;
+        }
+        if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+        update((prev) => [
+          ...prev,
+          {
+            id: newId(),
+            role: "assistant",
+            content: String(data.reply ?? ""),
+            actions: Array.isArray(data.actions)
+              ? newActions(data.actions as AssistantAction[])
+              : [],
+          },
+        ]);
+      } catch (err) {
+        console.error("[aglabs/assistant] request failed", err);
+        update((prev) => [
+          ...prev,
+          {
+            id: newId(),
+            role: "assistant",
+            error: true,
+            content: "Não consegui responder agora. Tente de novo em instantes.",
+          },
+        ]);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, update, canEditSettings]
+  );
+
+  const setActionStatus = useCallback(
+    (messageId: string, index: number, patch: Partial<ChatAction>) =>
+      update((prev) =>
+        prev.map((m) =>
+          m.id === messageId && m.actions
+            ? { ...m, actions: m.actions.map((a, i) => (i === index ? { ...a, ...patch } : a)) }
+            : m
+        )
+      ),
+    [update]
+  );
+
+  const confirm = useCallback(
+    async (messageId: string, index: number) => {
+      const item = messagesRef.current.find((m) => m.id === messageId)?.actions?.[index];
+      if (!item || item.status !== "pending") return false;
+      setActionStatus(messageId, index, { status: "running" });
+      try {
+        const href = await applyAction(item);
+        setActionStatus(messageId, index, { status: "done", href });
+        const msg = DONE_TOAST[item.action.kind];
+        if (msg) toast.success(msg);
+        return true;
+      } catch (err) {
+        setActionStatus(messageId, index, { status: "pending" });
+        toast.error(`Não deu certo: ${err instanceof Error ? err.message : "erro desconhecido"}`);
+        return false;
+      }
+    },
+    [setActionStatus]
+  );
+
+  const dismiss = useCallback(
+    (messageId: string, index: number) => setActionStatus(messageId, index, { status: "dismissed" }),
+    [setActionStatus]
+  );
+
+  const reset = useCallback(() => update(() => []), [update]);
+
+  const value = useMemo<ChatContextValue>(
+    () => ({ messages, busy, send, confirm, dismiss, reset }),
+    [messages, busy, send, confirm, dismiss, reset]
+  );
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+}
+
+export function useAssistantChat(): ChatContextValue {
+  const ctx = useContext(ChatContext);
+  if (!ctx) throw new Error("useAssistantChat outside AssistantChatProvider");
+  return ctx;
+}

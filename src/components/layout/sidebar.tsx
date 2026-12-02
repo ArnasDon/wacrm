@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
@@ -112,25 +111,19 @@ interface SidebarProps {
 }
 
 import { useTranslations } from "next-intl";
-// AG LABS: Modo Assistente nav + mode switch (src/aglabs).
-import { useUiMode } from "@/aglabs/ui-mode";
+// AG LABS: branding (logo) and the switch to Modo Assistente (src/aglabs).
 import { UiModeMenuItem } from "@/aglabs/components/ui-mode-menu-item";
-import { ASSISTENTE_NAV, ASSISTENTE_BOTTOM_NAV } from "@/aglabs/nav";
+import { Wordmark } from "@/aglabs/components/wordmark";
+import { BRAND_NAME } from "@/aglabs/brand";
+import { isRouteWithin } from "@/aglabs/nav";
+import { useMobileSidebar } from "@/hooks/use-mobile-sidebar";
 
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
+  const closeButton = useMobileSidebar(open, onClose);
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
-  // AG LABS: lean nav in Modo Assistente.
-  const { uiMode } = useUiMode();
-  const assistente = uiMode === "assistente";
-  const shownNav: Array<NavItem & { label?: string; also?: string[] }> = assistente
-    ? ASSISTENTE_NAV.map((i) => ({ ...i, labelKey: i.href }))
-    : navItems;
-  const shownBottomNav: Array<{ href: string; labelKey: string; icon: NavItem["icon"]; label?: string }> = assistente
-    ? ASSISTENTE_BOTTOM_NAV.map((i) => ({ ...i, labelKey: i.href }))
-    : bottomNavItems;
   const unreadNotifications = useUnreadNotifications();
   // Only surface the account-name strip when it actually carries
   // information. A solo user's personal account is named after them
@@ -145,30 +138,6 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     !!account?.name &&
     account.name !== profile?.full_name;
 
-  // Close the drawer when route changes — users opened it to navigate,
-  // so once they pick a destination the drawer should get out of the way.
-  useEffect(() => {
-    onClose?.();
-    // Only pathname drives this — onClose identity doesn't need to re-run it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
-
-  // Lock body scroll and allow Escape to close while the drawer is open on
-  // mobile. No-ops on desktop because the sidebar isn't positioned there.
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-
   return (
     <>
       {/* Backdrop — only exists on mobile and only when open. Clicking
@@ -176,7 +145,8 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           part of the main flex row there. */}
       <button
         type="button"
-        aria-label={t("closeMenu")}
+        aria-hidden="true"
+        tabIndex={-1}
         onClick={onClose}
         className={cn(
           "fixed inset-0 z-30 bg-background/70 backdrop-blur-sm transition-opacity lg:hidden",
@@ -187,11 +157,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       />
 
       <aside
+        id="wacrm-sidebar"
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
           "fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r border-border bg-card",
-          "transition-transform duration-200 ease-out will-change-transform",
-          open ? "translate-x-0" : "-translate-x-full",
+          "transition-transform duration-200 ease-out will-change-transform motion-reduce:transition-none",
+          open ? "translate-x-0" : "invisible -translate-x-full lg:visible",
           // Desktop: static, always visible — reset all the mobile framing.
           "lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
         )}
@@ -200,15 +171,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <Link href={assistente ? "/inicio" : "/dashboard"} className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <MessageSquare className="h-4 w-4" />
-            </div>
-            <span className="text-sm font-semibold text-foreground">
-              {t("title")}
-            </span>
+          <Link href="/dashboard" className="flex items-center gap-2 px-1" aria-label={BRAND_NAME}>
+            {/* AG LABS: the brand logo */}
+            <Wordmark height={26} />
           </Link>
           <button
+            ref={closeButton}
             type="button"
             onClick={onClose}
             aria-label={t("closeMenu")}
@@ -221,11 +189,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Main navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="flex flex-col gap-1">
-            {shownNav.map((item) => {
+            {navItems.map((item) => {
               const isActive =
-                pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href)) ||
-                !!item.also?.some((p) => pathname.startsWith(p)); // AG LABS
+                isRouteWithin(pathname, item.href);
 
               const showUnreadDot =
                 item.href === "/inbox" && totalUnread > 0 && !isActive;
@@ -241,6 +207,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    aria-current={pathname === item.href ? "page" : isActive ? "location" : undefined}
                     className={cn(
                       // Taller on mobile so fingers can hit the row reliably (≥44px).
                       "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
@@ -250,7 +217,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{item.label ?? t(item.labelKey as string)}</span>
+                    <span className="flex-1">{t(item.labelKey as string)}</span>
                     {item.beta && (
                       <span
                         aria-label={t("beta")}
@@ -285,12 +252,13 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           <div className="my-4 border-t border-border" />
 
           <ul className="flex flex-col gap-1">
-            {shownBottomNav.map((item) => {
-              const isActive = pathname.startsWith(item.href);
+            {bottomNavItems.map((item) => {
+              const isActive = isRouteWithin(pathname, item.href);
               return (
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    aria-current={pathname === item.href ? "page" : isActive ? "location" : undefined}
                     className={cn(
                       "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
                       isActive
@@ -299,7 +267,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    {item.label ?? t(item.labelKey as string)}
+                    {t(item.labelKey as string)}
                   </Link>
                 </li>
               );
@@ -398,6 +366,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 <Settings className="size-4" />
                 {t("menuSettings")}
               </DropdownMenuItem>
+              {/* AG LABS */}
               <UiModeMenuItem />
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuItem

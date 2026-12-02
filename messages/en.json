@@ -786,6 +786,16 @@
         "won": "Won"
       }
     },
+    "idleDeals": {
+      "title": "Deals without updates",
+      "description": "Open deals in this pipeline that have had no updates for more than {days} days.",
+      "loading": "Loading deals…",
+      "error": "Couldn’t load the deals.",
+      "retry": "Try again",
+      "empty": "No open deals went without an update for that long.",
+      "updated": "Updated {date}",
+      "limit": "Showing the {count} deals that have gone longest without an update."
+    },
     "board": {
       "dropDealHere": "Drop a deal here",
       "addDeal": "Add Deal"
@@ -2052,9 +2062,13 @@
         "dark": "dark"
       },
       "themes": {
+        "indigo": {
+          "name": "Indigo",
+          "tagline": "The Tom CRM default — steady, modern and easy to read."
+        },
         "violet": {
           "name": "Violet",
-          "tagline": "The default — confident, slightly playful."
+          "tagline": "Confident, slightly playful."
         },
         "emerald": {
           "name": "Emerald",

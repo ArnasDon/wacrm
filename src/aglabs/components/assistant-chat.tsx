@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
-import { ArrowUp, Check, ExternalLink, FileText, Loader2, MessageCircle, MessageSquareText, NotebookPen, Plus, Workflow, X } from "lucide-react";
+import { ArrowUp, Check, ExternalLink, FileText, Loader2, MessageCircle, MessageSquareText, NotebookPen, Plus, GitBranch, Workflow, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAssistant } from "@/aglabs/assistant/context";
@@ -231,6 +231,7 @@ const CARD_TEXT: Record<Exclude<AssistantAction["kind"], "open">, { label: strin
     doneLabel: "Copiado",
   },
   note: { label: "Salvar na ficha", note: "Fica na ficha do contato, visível para a equipe.", doneLabel: "Salvo" },
+  flow: { label: "Salvar rascunho", note: "Fica desligado até você revisar e ativar no editor.", doneLabel: "Salvo" },
 };
 
 function ActionCard({
@@ -367,6 +368,24 @@ function CardBody({ action }: { action: Exclude<AssistantAction, { kind: "open" 
         <>
           <Head icon={NotebookPen} kind="Nota na ficha do contato" title={action.contactName} />
           <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.text}</p>
+        </>
+      );
+    case "flow":
+      return (
+        <>
+          <Head icon={GitBranch} kind="Fluxo · rascunho desligado" title={action.name} />
+          <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.greeting}</p>
+          <ul className="mt-2 space-y-1 text-muted-foreground">
+            {action.options.map((o) => (
+              <li key={o.label}>
+                <span className="mr-1.5 inline-block rounded-md border border-border bg-background px-1.5 py-0.5 text-xs font-medium text-foreground">
+                  {o.label}
+                </span>
+                {o.reply}
+                <span className="text-xs"> · {o.destination === "handoff" ? "passa para a equipe" : "encerra"}</span>
+              </li>
+            ))}
+          </ul>
         </>
       );
     case "automation":

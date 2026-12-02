@@ -1,4 +1,4 @@
-// AG LABS: applies one card the assistant proposed (#38), exactly once.
+// AG LABS: applies one card the assistant proposed (#38, flows #57), exactly once.
 // Validation runs here; the database function aglabs_apply_assistant_action
 // (migration 9006) then creates the item and records the card in one
 // transaction, so a failure saves nothing and a repeat returns the first
@@ -14,6 +14,7 @@ import {
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { flattenSteps } from '@/lib/automations/steps-tree'
 import type { BuilderStepInput } from '@/lib/automations/steps-tree'
+import { buildFlowDraft } from '@/aglabs/assistant/flow-draft'
 import {
   automationRequest,
   parseAction,
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as { id?: unknown; action?: unknown } | null
     const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null
     const action = parseAction(body?.action)
-    if (!id || !action || (action.kind !== 'quick_reply' && action.kind !== 'automation' && action.kind !== 'note')) {
+    if (!id || !action || (action.kind !== 'quick_reply' && action.kind !== 'automation' && action.kind !== 'note' && action.kind !== 'flow')) {
       return invalid()
     }
 
@@ -42,6 +43,12 @@ export async function POST(request: Request) {
     if (action.kind === 'note') {
       // The function checks the contact belongs to the account.
       item = { contact_id: action.contactId, note_text: action.text }
+    } else if (action.kind === 'flow') {
+      // Rebuilt and validated here; the model never supplies the graph.
+      const draft = buildFlowDraft(action)
+      if (!draft) return invalid()
+      item = { name: draft.flow.name, entry_node_id: draft.flow.entry_node_id }
+      steps = draft.nodes
     } else if (action.kind === 'quick_reply') {
       const req = quickReplyRequest(action)
       if (!req.title.trim() || !req.content_text.trim()) return invalid()

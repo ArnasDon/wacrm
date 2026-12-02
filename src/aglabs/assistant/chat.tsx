@@ -75,6 +75,8 @@ function turnText(m: ChatMessage): string {
               ? `mensagem para ${action.contactName}`
               : action.kind === "note"
                 ? `nota na ficha de ${action.contactName}`
+                : action.kind === "flow"
+                  ? `fluxo "${action.name}"`
                 : `link ${action.href}`;
     const state = status === "done" ? "confirmado" : status === "dismissed" ? "descartado" : "aguardando confirmação";
     return `[${what}: ${state}]`;
@@ -186,6 +188,7 @@ const DONE_TOAST: Record<AssistantAction["kind"], string | null> = {
   open: null,
   message_draft: "Mensagem copiada. Cole na conversa, revise e envie.",
   note: "Nota salva na ficha do contato.",
+  flow: "Fluxo salvo como rascunho. Revise e ative no editor.",
 };
 
 export function AssistantChatProvider({ children }: { children: ReactNode }) {

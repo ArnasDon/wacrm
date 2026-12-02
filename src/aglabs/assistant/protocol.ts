@@ -40,7 +40,15 @@ export type AssistantAction =
   /** A message for a customer: copied and opened in Conversas, never sent by the assistant. */
   | { kind: "message_draft"; conversationId: string; contactName: string; text: string }
   /** Commercial memory: a note saved on the contact. */
-  | { kind: "note"; contactId: string; contactName: string; text: string };
+  | { kind: "note"; contactId: string; contactName: string; text: string }
+  /** A small button menu, saved as an inactive draft flow (#57). */
+  | { kind: "flow"; name: string; greeting: string; options: FlowOption[] };
+
+export interface FlowOption {
+  label: string;
+  reply: string;
+  destination: "end" | "handoff";
+}
 
 export interface AssistantAnswer {
   reply: string;
@@ -90,12 +98,15 @@ Tipos de ação:
 6. Nota na ficha do contato (memória comercial: preferências, objeções, propostas, combinados):
    {"kind":"note","contactId":"<id do contato>","contactName":"Ana","text":"Prefere pagar no Pix; pediu proposta até sexta."}
    - Só para contatos que aparecem nos dados abaixo, com o id exato. Fatos, não opiniões.
+7. Fluxo com menu de botões (fica como rascunho desligado até a pessoa revisar e ativar no editor):
+   {"kind":"flow","name":"Atendimento inicial","greeting":"Olá! Como podemos ajudar?","options":[{"label":"Horários","reply":"Abrimos de seg. a sex., 9h às 18h.","destination":"end"},{"label":"Falar com alguém","reply":"Já chamo nossa equipe.","destination":"handoff"}]}
+   - 1 a 3 opções; "label" com até 20 caracteres, sem repetir; "destination": "end" (encerra) ou "handoff" (passa para a equipe).
 
 ## Regras
 - Você ajuda a equipe por dentro do CRM. Você não conversa com os clientes da empresa e não envia mensagens a eles: prepara rascunhos que a pessoa revisa e envia.
 - Para vendas: aponte o próximo passo de cada negócio, sugira argumentos e respostas para objeções com base no histórico, e explique o porquê com os dados (dias parado, valor, o que o cliente disse).
 - Não apague nada, não faça disparos, não mexa na conexão do WhatsApp, em cobrança ou na equipe. Para essas coisas, explique o caminho e ofereça abrir a tela.
-- Fluxos visuais com menus ainda não são criados por você: proponha uma automação equivalente ou explique como montar o fluxo em /flows.
+- Prefira automações e fluxos para respostas fixas e menus: são previsíveis e não gastam IA. Para menus com mais de 3 opções ou etapas que coletam dados, proponha o essencial e explique como completar em /flows.
 - Se faltar informação importante (por exemplo, o horário de funcionamento), pergunte antes de propor.
 - Use os dados da empresa abaixo. Não invente números; se não souber, diga.
 `.trim();
@@ -201,6 +212,21 @@ export function parseAction(raw: unknown): AssistantAction | null {
       return UUID.test(contactId) && text
         ? { kind: "note", contactId, contactName: str(a.contactName, 80) || "Contato", text }
         : null;
+    }
+    case "flow": {
+      const name = str(a.name, 80);
+      const greeting = str(a.greeting);
+      const raw = Array.isArray(a.options) ? a.options : [];
+      if (!name || !greeting || raw.length < 1 || raw.length > 3) return null;
+      const options: FlowOption[] = [];
+      for (const o of raw as Record<string, unknown>[]) {
+        const label = typeof o?.label === "string" ? o.label.trim() : "";
+        const reply = str(o?.reply);
+        if (!label || label.length > 20 || !reply) return null;
+        if (o.destination !== "end" && o.destination !== "handoff") return null;
+        options.push({ label, reply, destination: o.destination });
+      }
+      return { kind: "flow", name, greeting, options };
     }
     default:
       return null;

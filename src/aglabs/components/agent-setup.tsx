@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AiKnowledgeCard } from "@/components/settings/ai-knowledge";
 import { cn } from "@/lib/utils";
 import { AGENT_STEPS, isConnected, type AgentState, type AgentStep } from "@/aglabs/agent/use-agent";
+import type { AiConfigState } from "@/aglabs/agent/ai-config-client";
 import { AgentAvatar, AVATAR_HERO_SIZE } from "./assistant-avatar";
 import { AiConnect } from "./ai-connect";
 import { HandoffSelect } from "./agent-controls";
@@ -39,6 +40,7 @@ export function AgentSetup({
   step,
   onStep,
   onDone,
+  onConnectedOk,
   about,
   accountId,
 }: {
@@ -46,6 +48,8 @@ export function AgentSetup({
   step: AgentStep;
   onStep: (step: AgentStep) => void;
   onDone: () => void;
+  /** OK after connecting: the agent's screen with its settings open, or the next step if one is missing. */
+  onConnectedOk: (config: AiConfigState) => void;
   /** The company and what it does (onboarding), the instructions' start. */
   about: string;
   accountId: string | null;
@@ -95,6 +99,7 @@ export function AgentSetup({
         {step === "ia" && (
           <AiConnect
             about={about || null}
+            onDone={onConnectedOk}
             onConnected={() => {
               onStep("ia"); // stay here to see it connected
               void reload();

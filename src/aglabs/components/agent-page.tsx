@@ -9,7 +9,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, Pencil } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
@@ -57,6 +57,16 @@ export function AgentPage() {
           setChosen("done");
           toast.success("Pronto! Agora teste o seu atendimento.");
         }}
+        onConnectedOk={(loaded) => {
+          // Only the AI was missing: back to the agent with its settings open.
+          // Uses the configuration AiConnect reloaded, not this page's copy,
+          // whose reload may still be on its way.
+          agent.adopt(loaded);
+          const next = firstMissing(loaded);
+          if (next && next !== "ia") return setChosen(next);
+          setChosen("done");
+          setPanel(true);
+        }}
         about={summary ? `${account?.name ?? "A empresa"}: ${summary}` : ""}
         accountId={accountId}
       />
@@ -97,6 +107,7 @@ export function AgentPage() {
           >
             <AgentAvatar size={30} state={busy ? "thinking" : "idle"} decorative />
             <span className="truncate text-sm font-semibold text-foreground">{name}</span>
+            {canEdit && <Pencil className="size-3 shrink-0 text-muted-foreground/70" aria-hidden="true" />}
           </button>
           <label
             className={cn(

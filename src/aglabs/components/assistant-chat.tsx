@@ -14,12 +14,10 @@ import { useAssistantChat, type ChatAction, type ChatMessage } from "@/aglabs/as
 import type { AssistantAction, AutomationStep, AutomationTrigger } from "@/aglabs/assistant/protocol";
 import { AssistantAvatar, AVATAR_HERO_SIZE } from "./assistant-avatar";
 import { SalesBriefing } from "./sales-briefing";
+import { TOM_IDEAS } from "@/aglabs/tom-ideas";
 
-const SUGGESTIONS = [
-  "Crie uma mensagem de boas-vindas",
-  "Responder fora do horário",
-  "Como faço uma campanha?",
-];
+// The first three of Tom's ideas, as chips.
+const SUGGESTIONS = TOM_IDEAS.slice(0, 3);
 
 export function AssistantChat({
   onNavigate,
@@ -58,14 +56,14 @@ export function AssistantChat({
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
+              {SUGGESTIONS.map(({ title, prompt }) => (
                 <button
-                  key={s}
+                  key={title}
                   type="button"
-                  onClick={() => void send(s)}
+                  onClick={() => void send(prompt)}
                   className="rounded-full border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
                 >
-                  {s}
+                  {title}
                 </button>
               ))}
             </div>
@@ -79,14 +77,14 @@ export function AssistantChat({
               automações. Nada é salvo sem você clicar.
             </p>
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+              {SUGGESTIONS.map(({ title, prompt }) => (
                 <button
-                  key={s}
+                  key={title}
                   type="button"
-                  onClick={() => void send(s)}
+                  onClick={() => void send(prompt)}
                   className="rounded-full border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted"
                 >
-                  {s}
+                  {title}
                 </button>
               ))}
             </div>

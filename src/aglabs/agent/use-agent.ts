@@ -81,7 +81,11 @@ export function useAgent(accountId: string | null) {
     [config, accountId, reload]
   );
 
-  return { config, members, responders, saving, reload, save };
+  // A configuration another component already loaded (AiConnect after
+  // connecting), so the page doesn't wait on its own reload.
+  const adopt = useCallback((next: AiConfigState) => setConfig(next), []);
+
+  return { config, members, responders, saving, reload, adopt, save };
 }
 
 export type AgentState = ReturnType<typeof useAgent>;

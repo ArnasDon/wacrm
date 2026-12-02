@@ -1,7 +1,7 @@
 // AG LABS: common tasks offered on Início and in the assistant panel.
 // Each links to the screen that does it today; #38 turns them into
 // assistant requests.
-import { MessageSquareText, Radio, Workflow, Bot, type LucideIcon } from "lucide-react";
+import { MessageSquareText, Radio, Workflow, type LucideIcon } from "lucide-react";
 
 export interface Task {
   title: string;
@@ -31,12 +31,5 @@ export const TASKS: Task[] = [
     href: "/broadcasts/new",
     icon: Radio,
     permission: "send-messages",
-  },
-  {
-    title: "Treinar o agente de atendimento",
-    description: "Responde seus clientes com IA",
-    href: "/agente",
-    icon: Bot,
-    permission: "edit-settings",
   },
 ];

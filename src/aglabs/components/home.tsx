@@ -9,17 +9,19 @@ import {
   Bot,
   ContactRound,
   MessageSquareText,
-  Radio,
   Smartphone,
-  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { useAssistant } from '@/aglabs/assistant/context';
 import { useAssistantChat } from '@/aglabs/assistant/chat';
+import { firstMissing } from '@/aglabs/agent/use-agent';
+import { loadAiConfigState } from '@/aglabs/agent/ai-config-client';
+import { TOM_IDEAS } from '@/aglabs/tom-ideas';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
 import { createClient } from '@/lib/supabase/client';
+import { cn } from '@/lib/utils';
 import {
   browserTimeZone,
   loadOverview,
@@ -34,14 +36,19 @@ type OverviewState =
   | { status: 'error' }
   | { status: 'ready'; data: DashboardOverview };
 
+// A screen to open, or a request for Tom.
 type Shortcut = {
-  href: string;
   title: string;
   detail: string;
   icon: LucideIcon;
-};
+} & ({ href: string } | { prompt: string });
+
+const MAX_SHORTCUTS = 4;
 
 const number = new Intl.NumberFormat('pt-BR');
+
+const CARD =
+  'group bg-card hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-ring flex h-full items-center gap-3 rounded-xl border px-3.5 py-3.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2';
 
 const MISSING_LABEL = {
   empresa: 'contar sobre a empresa',
@@ -62,11 +69,16 @@ export function AssistenteHome() {
     ? { text: `Falta ${new Intl.ListFormat('pt-BR').format(missing)}.`, href: onboarding.progress.href }
     : null;
 
+  const ask = (text: string) => {
+    if (!text.trim() || chat.busy) return;
+    void chat.send(text);
+    router.push('/assistente');
+  };
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!request.trim() || chat.busy) return;
-    void chat.send(request);
-    router.push('/assistente');
+    ask(request);
     setRequest('');
   };
 
@@ -108,18 +120,49 @@ export function AssistenteHome() {
         </form>
       </section>
 
-      <HomeActivity key={accountId} accountId={accountId} onboardingPending={onboarding.pending} />
+      <HomeActivity
+        key={accountId}
+        accountId={accountId}
+        onboardingPending={onboarding.pending}
+        agentName={assistant.agent.name}
+        ask={ask}
+      />
     </div>
   );
 }
 
-function HomeActivity({ accountId, onboardingPending }: { accountId: string | null; onboardingPending: boolean }) {
+function HomeActivity({
+  accountId,
+  onboardingPending,
+  agentName,
+  ask,
+}: {
+  accountId: string | null;
+  onboardingPending: boolean;
+  agentName: string;
+  ask: (prompt: string) => void;
+}) {
   const canSend = useCan('send-messages');
   const canConnect = useCan('edit-settings');
   const [overview, setOverview] = useState<OverviewState>({
     status: 'loading',
   });
   const [attempt, setAttempt] = useState(0);
+  // Atendimento with the AI connected but no instructions yet.
+  const [agentNeedsInstructions, setAgentNeedsInstructions] = useState(false);
+
+  useEffect(() => {
+    if (!accountId || !canConnect) return;
+    let current = true;
+    loadAiConfigState()
+      .then((config) => {
+        if (current) setAgentNeedsInstructions(firstMissing(config) === 'comportamento');
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [accountId, canConnect]);
 
   useEffect(() => {
     if (!accountId) return;
@@ -141,32 +184,36 @@ function HomeActivity({ accountId, onboardingPending }: { accountId: string | nu
 
   const data = overview.status === 'ready' ? overview.data : null;
   const waiting = data?.attention.waiting ?? 0;
-  const shortcuts: Shortcut[] = [
-    {
-      href: waiting > 0 ? '/inbox?filter=waiting' : '/inbox',
-      title: 'Ver conversas',
-      detail:
-        waiting === 1
-          ? '1 conversa aguarda resposta'
-          : waiting > 1
-            ? `${number.format(waiting)} conversas aguardam resposta`
-            : 'Abra a caixa de entrada da equipe',
-      icon: MessageSquareText,
-    },
-  ];
-
+  // What needs attention first, then what Tom can do, up to four cards.
+  const shortcuts: Shortcut[] = [];
   if (!onboardingPending && data && !data.setup.whatsappConnected && canConnect) {
-    shortcuts.unshift({
+    shortcuts.push({
       href: '/settings?tab=whatsapp',
       title: 'Conectar WhatsApp',
       detail: 'Receba mensagens na caixa de entrada',
       icon: Smartphone,
     });
-  } else if (
-    data?.setup.whatsappConnected &&
-    !data.setup.hasContacts &&
-    canSend
-  ) {
+  }
+  if (agentNeedsInstructions) {
+    shortcuts.push({
+      href: '/agente',
+      title: `Terminar o ${agentName}`,
+      detail: 'Falta dizer como ele deve atender',
+      icon: Bot,
+    });
+  }
+  if (waiting > 0) {
+    shortcuts.push({
+      href: '/inbox?filter=waiting',
+      title: 'Ver conversas',
+      detail:
+        waiting === 1
+          ? '1 conversa aguarda resposta'
+          : `${number.format(waiting)} conversas aguardam resposta`,
+      icon: MessageSquareText,
+    });
+  }
+  if (data?.setup.whatsappConnected && !data.setup.hasContacts && canSend) {
     shortcuts.push({
       href: '/contacts',
       title: 'Adicionar contatos',
@@ -174,32 +221,9 @@ function HomeActivity({ accountId, onboardingPending }: { accountId: string | nu
       icon: ContactRound,
     });
   }
-
-  if (canSend) {
-    shortcuts.push({
-      href: '/flows',
-      title: 'Criar um fluxo',
-      detail: 'Monte um roteiro para o atendimento',
-      icon: Workflow,
-    });
-  }
-
-  if (canSend && data?.setup.whatsappConnected) {
-    shortcuts.push({
-      href: '/broadcasts/new',
-      title: 'Criar campanha',
-      detail: 'Prepare uma mensagem para vários contatos',
-      icon: Radio,
-    });
-  }
-
-  if (canConnect) {
-    shortcuts.push({
-      href: '/agente',
-      title: 'Treinar o agente de atendimento',
-      detail: 'Escolha como a IA responde no WhatsApp',
-      icon: Bot,
-    });
+  for (const idea of TOM_IDEAS) {
+    if (shortcuts.length >= MAX_SHORTCUTS) break;
+    shortcuts.push(idea);
   }
 
   return (
@@ -209,29 +233,37 @@ function HomeActivity({ accountId, onboardingPending }: { accountId: string | nu
           Próximas ações
         </h2>
         <ul className="grid gap-2.5 sm:grid-cols-2">
-          {shortcuts.map(({ href, title, detail, icon: Icon }) => (
-            <li key={href}>
-              <Link
-                href={href}
-                prefetch={false}
-                className="group bg-card hover:border-primary/40 hover:bg-muted/30 focus-visible:outline-ring flex h-full items-center gap-3 rounded-xl border px-3.5 py-3.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
+          {shortcuts.map((shortcut) => {
+            const { title, detail, icon: Icon } = shortcut;
+            const body = (
+              <>
                 <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
                   <Icon className="size-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{title}</span>
-                  <span className="text-muted-foreground block text-sm">
-                    {detail}
-                  </span>
+                  <span className="text-muted-foreground block text-sm">{detail}</span>
                 </span>
                 <ArrowRight
                   className="text-muted-foreground group-hover:text-primary size-4 shrink-0"
                   aria-hidden="true"
                 />
-              </Link>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={title}>
+                {'href' in shortcut ? (
+                  <Link href={shortcut.href} prefetch={false} className={CARD}>
+                    {body}
+                  </Link>
+                ) : (
+                  <button type="button" onClick={() => ask(shortcut.prompt)} className={cn(CARD, 'w-full text-left')}>
+                    {body}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </section>
 

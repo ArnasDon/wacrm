@@ -59,10 +59,14 @@ export function AiConnect({
   onConnected,
   about,
   compact = false,
+  onDone,
 }: {
   onConnected?: () => void;
   about?: string | null;
   compact?: boolean;
+  /** Shows a compact OK once connected, to leave the screen. Gets the
+   * configuration this component already reloaded after connecting. */
+  onDone?: (config: AiConfigState) => void;
 }) {
   const { accountId } = useAuth();
   const [loadFailed, setLoadFailed] = useState(false);
@@ -263,6 +267,11 @@ export function AiConnect({
         <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
           Trocar
         </Button>
+        {onDone && (
+          <Button size="sm" onClick={() => onDone(config)} disabled={saving}>
+            OK
+          </Button>
+        )}
       </div>
     );
   }

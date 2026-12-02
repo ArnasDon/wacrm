@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useAssistant } from "@/aglabs/assistant/context";
 import { useAssistantChat } from "@/aglabs/assistant/chat";
@@ -30,6 +31,7 @@ export function AssistantScreen() {
               aria-label={`Personalizar ${profile.name}`}
             >
               {identity}
+              <Pencil className="size-3 shrink-0 text-muted-foreground/70" aria-hidden="true" />
             </SheetTrigger>
             <SheetContent
               aria-describedby={undefined}

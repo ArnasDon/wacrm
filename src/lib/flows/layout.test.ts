@@ -125,4 +125,119 @@ describe("autoLayout", () => {
     // (rank gap is fixed) but they DO offset x to keep nodes centered.
     expect(narrow.get("a")!.y).toBe(wide.get("a")!.y);
   });
+
+  it("lays a menu's branches left to right in button order", () => {
+    // The shape the assistant drafts: a menu with three options, each a
+    // reply followed by its own ending.
+    const ids = ["start", "menu", "o1", "o2", "o3", "e1", "e2", "e3"];
+    const positions = autoLayout(
+      ids.map((id) => ({ id })),
+      [
+        { source: "start", target: "menu" },
+        { source: "menu", target: "o1" },
+        { source: "menu", target: "o2" },
+        { source: "menu", target: "o3" },
+        { source: "o1", target: "e1" },
+        { source: "o2", target: "e2" },
+        { source: "o3", target: "e3" },
+      ],
+    );
+    const x = (id: string) => positions.get(id)!.x;
+    expect(x("o1")).toBeLessThan(x("o2"));
+    expect(x("o2")).toBeLessThan(x("o3"));
+    // Each ending stays under its own reply.
+    expect(x("e1")).toBe(x("o1"));
+    expect(x("e3")).toBe(x("o3"));
+    // No overlap: a full node width plus a gap between neighbours.
+    expect(x("o2") - x("o1")).toBeGreaterThanOrEqual(240);
+  });
+
+  it("keeps dagre's placement when branches meet again", () => {
+    const positions = autoLayout(
+      ["menu", "a", "b", "end"].map((id) => ({ id })),
+      [
+        { source: "menu", target: "a" },
+        { source: "menu", target: "b" },
+        { source: "a", target: "end" },
+        { source: "b", target: "end" },
+      ],
+    );
+    expect(positions.size).toBe(4);
+  });
+
+  it("keeps dagre's placement when a branch is joined from outside the menu", () => {
+    // Tor's case: start → menu and other; menu → end and reply (in that
+    // order); reply and other → final. The reply branch is fed from
+    // outside, so reordering would push "end" onto "other".
+    const nodes = ["start", "menu", "other", "end", "reply", "final"].map((id) => ({ id }));
+    const edges = [
+      { source: "start", target: "menu" },
+      { source: "start", target: "other" },
+      { source: "menu", target: "end" },
+      { source: "menu", target: "reply" },
+      { source: "reply", target: "final" },
+      { source: "other", target: "final" },
+    ];
+    const positions = autoLayout(nodes, edges);
+    const boxes = [...positions].map(([id, p]) => ({ id, ...p }));
+    for (const a of boxes) {
+      for (const b of boxes) {
+        if (a.id >= b.id) continue;
+        const apart = Math.abs(a.x - b.x) >= 240 || Math.abs(a.y - b.y) >= 80;
+        expect(apart, `${a.id} overlaps ${b.id}`).toBe(true);
+      }
+    }
+  });
+
+  it("orders branches whose roots have different heights", () => {
+    // A taller submenu between two short replies: dagre aligns centers,
+    // so the tops differ but they are still one row.
+    const positions = autoLayout(
+      [
+        { id: "menu", width: 240, height: 90 },
+        { id: "o1", width: 240, height: 90 },
+        { id: "o2", width: 240, height: 157 },
+        { id: "o3", width: 240, height: 90 },
+      ],
+      [
+        { source: "menu", target: "o1" },
+        { source: "menu", target: "o2" },
+        { source: "menu", target: "o3" },
+      ],
+    );
+    const x = (id: string) => positions.get(id)!.x;
+    expect(x("o1")).toBeLessThan(x("o2"));
+    expect(x("o2")).toBeLessThan(x("o3"));
+  });
+
+  it("orders a menu whose replies end in one shared node", () => {
+    // The FAQ template: a list of four topics, three replies that all go
+    // to one "Fim", and a handoff. Dagre puts them right to left.
+    const ids = ["start", "list", "hours", "pricing", "refunds", "human", "end"];
+    const positions = autoLayout(
+      ids.map((id) => ({ id })),
+      [
+        { source: "start", target: "list" },
+        { source: "list", target: "hours" },
+        { source: "list", target: "pricing" },
+        { source: "list", target: "refunds" },
+        { source: "list", target: "human" },
+        { source: "hours", target: "end" },
+        { source: "pricing", target: "end" },
+        { source: "refunds", target: "end" },
+      ],
+    );
+    const x = (id: string) => positions.get(id)!.x;
+    expect(x("hours")).toBeLessThan(x("pricing"));
+    expect(x("pricing")).toBeLessThan(x("refunds"));
+    expect(x("refunds")).toBeLessThan(x("human"));
+    const boxes = [...positions].map(([id, p]) => ({ id, ...p }));
+    for (const a of boxes) {
+      for (const b of boxes) {
+        if (a.id >= b.id) continue;
+        const apart = Math.abs(a.x - b.x) >= 240 || Math.abs(a.y - b.y) >= 80;
+        expect(apart, `${a.id} overlaps ${b.id}`).toBe(true);
+      }
+    }
+  });
 });

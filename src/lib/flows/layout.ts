@@ -127,5 +127,130 @@ export function autoLayout(
       y: laid.y - (n.height ?? opts.defaultHeight) / 2,
     });
   }
+  if (opts.direction === "TB") {
+    orderBranches(nodes, edges, positions, opts.defaultWidth, opts.defaultHeight);
+  }
   return positions;
+}
+
+/**
+ * AG LABS: dagre only minimises crossings, so a menu's branches can come
+ * out right-to-left (option 3, 2, 1) under buttons listed 1, 2, 3. For
+ * each node with several outgoing edges (given in slot order), when every
+ * target sits on the same row, has this node as its only parent and owns
+ * a subtree nothing else reaches (no node in it has a parent outside it;
+ * a node several branches lead to, like a shared "Fim", stays in place),
+ * the subtrees are laid side by side in slot order within the span dagre
+ * gave them. Shared or looping branches keep dagre's placement, and so
+ * does any reorder that would land on a node outside the menu.
+ */
+function orderBranches(
+  nodes: LayoutNode[],
+  edges: LayoutEdge[],
+  positions: Map<string, LayoutPosition>,
+  defaultWidth: number,
+  defaultHeight: number,
+): void {
+  const width = new Map(nodes.map((n) => [n.id, n.width ?? defaultWidth]));
+  const height = new Map(nodes.map((n) => [n.id, n.height ?? defaultHeight]));
+  // Nodes of different heights on one dagre rank share a center, not a top.
+  const centerY = (id: string) => positions.get(id)!.y + height.get(id)! / 2;
+  const children = new Map<string, string[]>();
+  const parents = new Map<string, Set<string>>();
+  for (const e of edges) {
+    if (!positions.has(e.source) || !positions.has(e.target) || e.source === e.target) continue;
+    const kids = children.get(e.source) ?? [];
+    if (!kids.includes(e.target)) kids.push(e.target);
+    children.set(e.source, kids);
+    const ps = parents.get(e.target) ?? new Set<string>();
+    ps.add(e.source);
+    parents.set(e.target, ps);
+  }
+
+  const subtree = (root: string): Set<string> => {
+    const seen = new Set<string>();
+    const stack = [root];
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const next of children.get(id) ?? []) stack.push(next);
+    }
+    return seen;
+  };
+
+  // Top to bottom, so a reordered branch carries its own sub-branches,
+  // which are then ordered in turn.
+  const sources = [...children.keys()]
+    .filter((id) => (children.get(id)?.length ?? 0) > 1)
+    .sort((a, b) => positions.get(a)!.y - positions.get(b)!.y);
+
+  for (const source of sources) {
+    const kids = children.get(source)!;
+    const row = centerY(kids[0]);
+    if (kids.some((k) => Math.abs(centerY(k) - row) > 1 || parents.get(k)?.size !== 1)) continue;
+    // A node reached from more than one branch (the usual shared "Fim")
+    // belongs to none of them and stays where dagre put it; the rest of
+    // each branch moves as a block.
+    const reach = kids.map(subtree);
+    const count = new Map<string, number>();
+    for (const tree of reach) for (const id of tree) count.set(id, (count.get(id) ?? 0) + 1);
+    if (reach.some((tree) => tree.has(source))) continue;
+    const trees = reach.map((tree) => new Set([...tree].filter((id) => count.get(id) === 1)));
+    if (trees.some((tree, i) => !tree.has(kids[i]))) continue;
+    const all = new Set<string>(trees.flatMap((tree) => [...tree]));
+    // Each branch must be fed only from inside itself (its root from the
+    // menu): a node joined by an outside node is shared after all.
+    const selfContained = trees.every((tree, i) =>
+      [...tree].every((id) =>
+        [...(parents.get(id) ?? [])].every((p) => tree.has(p) || (id === kids[i] && p === source)),
+      ),
+    );
+    if (!selfContained) continue;
+
+    const extent = trees.map((tree) => {
+      let min = Infinity;
+      let max = -Infinity;
+      for (const id of tree) {
+        const x = positions.get(id)!.x;
+        min = Math.min(min, x);
+        max = Math.max(max, x + width.get(id)!);
+      }
+      return { min, max };
+    });
+    const current = kids.map((_, i) => i).sort((a, b) => extent[a].min - extent[b].min);
+    if (current.every((k, i) => k === i)) continue;
+
+    // Same overall span and the same average gap dagre left between them.
+    const start = extent[current[0]].min;
+    const used = extent.reduce((sum, e) => sum + (e.max - e.min), 0);
+    const span = Math.max(...extent.map((e) => e.max)) - start;
+    const gap = kids.length > 1 ? Math.max(0, (span - used) / (kids.length - 1)) : 0;
+    const moved = new Map<string, LayoutPosition>();
+    let cursor = start;
+    trees.forEach((tree, i) => {
+      const dx = cursor - extent[i].min;
+      for (const id of tree) {
+        const p = positions.get(id)!;
+        moved.set(id, { x: p.x + dx, y: p.y });
+      }
+      cursor += extent[i].max - extent[i].min + gap;
+    });
+
+    // Dagre may have placed an unrelated node inside the menu's span; if
+    // the new order would land on one, keep dagre's layout.
+    const overlaps = [...moved].some(([id, p]) =>
+      [...positions].some(([other, q]) => {
+        if (all.has(other)) return false;
+        return (
+          p.x < q.x + width.get(other)! &&
+          q.x < p.x + width.get(id)! &&
+          p.y < q.y + height.get(other)! &&
+          q.y < p.y + height.get(id)!
+        );
+      }),
+    );
+    if (overlaps) continue;
+    for (const [id, p] of moved) positions.set(id, p);
+  }
 }

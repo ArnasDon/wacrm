@@ -80,6 +80,9 @@ const nextConfig: NextConfig = {
   experimental: {
     turbopackPluginRuntimeStrategy: "workerThreads",
     cpus: 4,
+    // AG LABS: keep `next dev` from rewriting the versioned AGENTS.md with
+    // upgrade reminders; dependency updates go through the weekly sync.
+    agentUpgrade: false,
   },
   // Stop `next dev` from overwriting the repo's hand-written AGENTS.md.
   agentRules: false,

@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useAuth } from "@/hooks/use-auth";
 import {
   Dialog,
   DialogContent,
@@ -220,6 +222,7 @@ export function AssistantStudioPanel({ onDone, target = "assistant" }: { onDone?
           defaults={defaults}
           nameLabel={agent ? "Nome do agente" : "Nome do assistente"}
         />
+        {!agent && <AutonomySetting />}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3">
         {draft && (
@@ -231,6 +234,47 @@ export function AssistantStudioPanel({ onDone, target = "assistant" }: { onDone?
           {saving ? "Salvando…" : "Salvar"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Level 3 of autonomy (#47): saved on its own, right away. */
+function AutonomySetting() {
+  const { profile, save } = useAssistant();
+  const { canEditSettings } = useAuth();
+  const [saving, setSaving] = useState(false);
+  const on = profile.autonomy === "internal";
+
+  const toggle = async (next: boolean) => {
+    setSaving(true);
+    try {
+      await save({ autonomy: next ? "internal" : "ask" });
+    } catch (err) {
+      console.error("[aglabs/assistant] autonomy save failed", err);
+      toast.error("Não foi possível salvar. Tente de novo.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-5">
+      <Section title="Autonomia">
+        <label className="flex items-start justify-between gap-3 rounded-xl border border-border p-3">
+          <span className="text-sm">
+            <span className="block font-medium">Fazer sozinho o que é interno</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              Notas na ficha e etapa no funil, com opção de desfazer. Mensagens, fluxos e automações sempre esperam você.
+            </span>
+          </span>
+          <Switch
+            checked={on}
+            onCheckedChange={(v) => void toggle(v)}
+            disabled={saving || !canEditSettings}
+            aria-label="Fazer sozinho o que é interno"
+          />
+        </label>
+      </Section>
     </div>
   );
 }

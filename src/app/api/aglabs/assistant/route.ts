@@ -1,7 +1,8 @@
 // AG LABS: the assistant (#38). Answers questions about the CRM and the
-// account's data, and proposes drafts (quick replies, templates,
-// automations) that the person confirms in the UI. It never writes:
-// confirmed drafts go through the app's existing routes.
+// account's data, and proposes cards (quick replies, templates,
+// automations, flows, notes, stage moves). It never writes here: cards go
+// through /api/aglabs/assistant/apply. With autonomy on (#47) the client
+// applies notes and stage moves right away, and they can be undone.
 import { NextResponse } from 'next/server'
 import {
   ForbiddenError,
@@ -22,7 +23,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { CRM_GUIDE } from '@/aglabs/assistant/guide'
 import { PROTOCOL_PROMPT, parseAnswer, type ChatTurn } from '@/aglabs/assistant/protocol'
 import { normalizeLook } from '@/aglabs/assistant/look'
-import { insightTargets, insightsForPrompt } from '@/aglabs/sales/insights'
+import { insightTargets, insightsForPrompt, type InsightTargets } from '@/aglabs/sales/insights'
 import { loadInsightsCached } from '@/aglabs/sales/load'
 import { loadFocus, type Focus } from '@/aglabs/sales/focus'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -63,13 +64,13 @@ function parseTurns(body: unknown): ChatTurn[] | null {
   return turns
 }
 
-async function accountSnapshot(db: SupabaseClient, accountId: string): Promise<string> {
+async function accountSnapshot(db: SupabaseClient, accountId: string): Promise<{ text: string; autonomy: boolean }> {
   const [account, assistant, wa, contacts, open, automations, quickReplies, templates, tags] =
     await Promise.all([
       db.from('accounts').select('name').eq('id', accountId).maybeSingle(),
       db
         .from('aglabs_assistant')
-        .select('name, shape, eyes, color, business_summary, goals')
+        .select('name, shape, eyes, color, business_summary, goals, autonomy')
         .eq('account_id', accountId)
         .maybeSingle(),
       db.from('whatsapp_config').select('provider, status').eq('account_id', accountId).maybeSingle(),
@@ -100,7 +101,7 @@ async function accountSnapshot(db: SupabaseClient, accountId: string): Promise<s
       ? rows.map((r) => (fmt ? fmt(r as Record<string, unknown>) : (r.name ?? r.title))).join('; ')
       : 'nenhum'
 
-  return [
+  const text = [
     `## Você`,
     `Seu nome é ${look.name}. Você é o assistente interno do CRM desta empresa.`,
     ``,
@@ -115,6 +116,10 @@ async function accountSnapshot(db: SupabaseClient, accountId: string): Promise<s
     `- Modelos de mensagem: ${list(templates.data)}`,
     `- Etiquetas: ${list(tags.data)}`,
   ].join('\n')
+  // No row yet: autonomy is the default (9016). A failed read never
+  // counts as on, so Tom asks for a click instead.
+  const autonomy = !assistant.error && (assistant.data as { autonomy?: string } | null)?.autonomy !== 'ask'
+  return { text, autonomy }
 }
 
 async function callModel(config: AiConfig, systemPrompt: string, messages: ChatTurn[]) {
@@ -185,7 +190,9 @@ export async function POST(request: Request) {
     ])
     // Drafts and notes may only target conversations and contacts the
     // model was shown, so it cannot point a card at someone else.
-    const targets = insights ? insightTargets(insights) : { conversations: new Set<string>(), contacts: new Set<string>() }
+    const targets: InsightTargets = insights
+      ? insightTargets(insights)
+      : { conversations: new Set<string>(), contacts: new Set<string>(), deals: new Map() }
     if (focus) {
       targets.conversations.add(focus.conversationId)
       if (focus.contactId) targets.contacts.add(focus.contactId)
@@ -197,7 +204,11 @@ export async function POST(request: Request) {
         : role === 'agent'
           ? '\n\nA pessoa é atendente: modelos de mensagem só podem ser criados por administradores; não proponha "template".'
           : ''
-    const systemPrompt = `${snapshot}${extras ? `\n\n${extras}` : ''}\n\n${CRM_GUIDE}\n\n${PROTOCOL_PROMPT}${roleNote}\n\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`
+    const autonomy = snapshot.autonomy && role !== 'viewer'
+    const autonomyNote = autonomy
+      ? '\n\nAutonomia ligada: notas ("note") e mudanças de etapa ("stage") são aplicadas na hora, e a pessoa pode desfazer. Inclua esses cartões só quando for fazer agora, e diga o que fez ("anotei", "movi"). Se preferir perguntar antes, pergunte sem incluir o cartão. As demais continuam esperando confirmação.'
+      : ''
+    const systemPrompt = `${snapshot.text}${extras ? `\n\n${extras}` : ''}\n\n${CRM_GUIDE}\n\n${PROTOCOL_PROMPT}${roleNote}${autonomyNote}\n\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`
 
     const result = await callModel(config, systemPrompt, turns)
     // Best effort, like /api/ai/draft: the answer was already paid for.
@@ -219,11 +230,12 @@ export async function POST(request: Request) {
       if (role === 'viewer') return a.kind === 'open'
       if (a.kind === 'message_draft') return targets.conversations.has(a.conversationId)
       if (a.kind === 'note') return targets.contacts.has(a.contactId)
+      if (a.kind === 'stage') return targets.deals.get(a.dealId)?.has(a.stageId) ?? false
       if (role === 'agent') return a.kind !== 'template'
       return true
     })
     return NextResponse.json(
-      { reply: answer.reply || 'Pronto.', actions },
+      { reply: answer.reply || 'Pronto.', actions, autonomy },
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch (err) {

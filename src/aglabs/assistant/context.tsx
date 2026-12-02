@@ -27,6 +27,8 @@ export interface AssistantProfile extends AssistantLook {
   goals: string[];
   onboardingCompletedAt: string | null;
   onboardingDone: OnboardingStep[];
+  /** "internal": Tom applies notes and stage moves himself (#47, migration 9016). */
+  autonomy: "ask" | "internal";
 }
 
 interface AssistantContextValue {
@@ -46,6 +48,7 @@ const DEFAULT_PROFILE: AssistantProfile = {
   goals: [],
   onboardingCompletedAt: null,
   onboardingDone: [],
+  autonomy: "internal",
 };
 
 const AssistantContext = createContext<AssistantContextValue>({
@@ -70,12 +73,13 @@ interface Row {
   goals: string[] | null;
   onboarding_completed_at: string | null;
   onboarding_done: string[] | null;
+  autonomy: string | null;
 }
 
 const STEPS: readonly string[] = ["empresa", "whatsapp", "ia"];
 // One literal, so supabase-js can type the selected row.
 const COLUMNS =
-  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done";
+  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done, autonomy";
 
 function fromRow(row: Row): AssistantProfile {
   return {
@@ -88,6 +92,7 @@ function fromRow(row: Row): AssistantProfile {
     goals: row.goals ?? [],
     onboardingCompletedAt: row.onboarding_completed_at,
     onboardingDone: (row.onboarding_done ?? []).filter((s): s is OnboardingStep => STEPS.includes(s)),
+    autonomy: row.autonomy === "ask" ? "ask" : "internal",
   };
 }
 
@@ -109,6 +114,7 @@ function toRow(patch: Partial<AssistantProfile>): Record<string, unknown> {
   if (patch.goals !== undefined) row.goals = patch.goals;
   if (patch.onboardingCompletedAt !== undefined) row.onboarding_completed_at = patch.onboardingCompletedAt;
   if (patch.onboardingDone !== undefined) row.onboarding_done = patch.onboardingDone;
+  if (patch.autonomy !== undefined) row.autonomy = patch.autonomy;
   return row;
 }
 

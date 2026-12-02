@@ -2,7 +2,7 @@
 // (RLS keeps it inside the account; the account filter is explicit too).
 // Bounded queries: the briefing must stay fast on big accounts.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { INTENT_WORDS, WINDOW_DAYS, STALLED_DAYS, INSIGHT_LIST_SIZE, computeInsights, type ConversationRow, type DealRow, type Insights, type SalesStats } from "./insights";
+import { INTENT_WORDS, WINDOW_DAYS, STALLED_DAYS, INSIGHT_LIST_SIZE, computeInsights, OPEN_DEALS_LISTED, type ConversationRow, type DealRow, type Insights, type OpenDeal, type PipelineStages, type SalesStats } from "./insights";
 
 const DAY = 86_400_000;
 const MAX_DEALS = 1000;
@@ -48,7 +48,7 @@ export async function loadInsights(db: SupabaseClient, accountId: string, now = 
       .or(`status.eq.open,updated_at.gte.${windowStart}`)
       .order("updated_at", { ascending: false })
       .limit(MAX_DEALS),
-    db.from("pipeline_stages").select("id, name, position, pipeline_id, pipeline:pipelines!inner(account_id)").eq("pipeline.account_id", accountId),
+    db.from("pipeline_stages").select("id, name, position, pipeline_id, pipeline:pipelines!inner(account_id, name)").eq("pipeline.account_id", accountId),
     db
       .from("conversations")
       .select("id, status, last_message_text, last_message_at, last_inbound_at, last_reply_at, contact:contacts(id, name, phone)")
@@ -71,7 +71,10 @@ export async function loadInsights(db: SupabaseClient, accountId: string, now = 
   const exact = metrics.data as SalesMetrics;
 
   const byPipeline = new Map<string, { id: string; name: string; position: number }[]>();
+  const pipelineNames = new Map<string, string>();
   for (const s of stages.data ?? []) {
+    const pipeline = one(s.pipeline as { name: string } | { name: string }[] | null);
+    if (pipeline?.name) pipelineNames.set(s.pipeline_id, pipeline.name);
     const list = byPipeline.get(s.pipeline_id) ?? [];
     list.push({ id: s.id, name: s.name, position: s.position });
     byPipeline.set(s.pipeline_id, list);
@@ -113,7 +116,27 @@ export async function loadInsights(db: SupabaseClient, accountId: string, now = 
     conversations: convRows,
     intentConversationIds: [...new Set((intent.data ?? []).map((m) => m.conversation_id as string))],
   });
-  return { ...insights, ...exact, stats: { ...exact.stats, windowDays: WINDOW_DAYS } };
+  // Stalled deals first (Tom talks about them), then the most recently touched.
+  const openRows = [...(stalled.data ?? []), ...(deals.data ?? []).filter((d) => d.status === "open")];
+  const seen = new Set<string>();
+  const openDeals: OpenDeal[] = [];
+  for (const d of openRows) {
+    if (seen.has(d.id) || openDeals.length >= OPEN_DEALS_LISTED) continue;
+    seen.add(d.id);
+    const contact = one(d.contact as Contact | Contact[]);
+    openDeals.push({
+      dealId: d.id,
+      title: d.title,
+      contactName: contact?.name?.trim() || contact?.phone || "Contato sem nome",
+      pipelineId: d.pipeline_id,
+      stage: stageInfo.get(d.stage_id)?.name ?? null,
+    });
+  }
+  const listed = new Set(openDeals.map((d) => d.pipelineId));
+  const pipelines: PipelineStages[] = [...byPipeline.entries()]
+    .filter(([id]) => listed.has(id))
+    .map(([id, list]) => ({ id, name: pipelineNames.get(id) ?? "Funil", stages: list.map(({ id, name }) => ({ id, name })) }));
+  return { ...insights, ...exact, stats: { ...exact.stats, windowDays: WINDOW_DAYS }, openDeals, pipelines };
 }
 
 // Each assistant message reads the facts again; a short cache per account

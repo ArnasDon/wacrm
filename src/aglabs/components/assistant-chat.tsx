@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
-import { ArrowUp, Check, ExternalLink, FileText, Loader2, MessageCircle, MessageSquareText, NotebookPen, Plus, GitBranch, Workflow, X } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Check, ExternalLink, FileText, Loader2, MessageCircle, MessageSquareText, NotebookPen, Plus, GitBranch, Undo2, Workflow, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAssistant } from "@/aglabs/assistant/context";
@@ -230,6 +230,7 @@ const CARD_TEXT: Record<Exclude<AssistantAction["kind"], "open">, { label: strin
   },
   note: { label: "Salvar na ficha", note: "Fica na ficha do contato, visível para a equipe.", doneLabel: "Salvo" },
   flow: { label: "Salvar rascunho", note: "Fica desligado até você revisar e ativar no editor.", doneLabel: "Salvo" },
+  stage: { label: "Mover negócio", note: "Muda só a etapa no funil. Dá para desfazer.", doneLabel: "Movido" },
 };
 
 function ActionCard({
@@ -243,7 +244,9 @@ function ActionCard({
   item: ChatAction;
   onNavigate?: () => void;
 }) {
-  const { confirm, dismiss } = useAssistantChat();
+  const { confirm, dismiss, undo } = useAssistantChat();
+  const { profile } = useAssistant();
+  const [undoing, setUndoing] = useState(false);
   const router = useRouter();
   const { action, status } = item;
 
@@ -263,6 +266,7 @@ function ActionCard({
   // template goes to Meta for approval. The chat never does that.
   const viaEditor = action.kind === "template";
   const { label, note, doneLabel } = CARD_TEXT[action.kind];
+  const undoable = action.kind === "note" || action.kind === "stage";
 
   const run = async () => {
     if (viaEditor) return openEditor();
@@ -290,7 +294,7 @@ function ActionCard({
     <div
       className={cn(
         "rounded-xl border p-3 text-sm",
-        status === "dismissed" ? "border-dashed border-border opacity-60" : "border-border bg-muted/40"
+        status === "dismissed" || status === "undone" ? "border-dashed border-border opacity-60" : "border-border bg-muted/40"
       )}
     >
       <CardBody action={action} />
@@ -299,16 +303,32 @@ function ActionCard({
         {status === "done" ? (
           <>
             <span className="flex items-center gap-1 text-xs font-medium text-status-good">
-              <Check className="size-3.5" /> {doneLabel}
+              <Check className="size-3.5" /> {item.auto ? `${doneLabel} por ${profile.name}` : doneLabel}
             </span>
+            {undoable && (
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={undoing}
+                onClick={() => {
+                  setUndoing(true);
+                  void undo(messageId, index).finally(() => setUndoing(false));
+                }}
+              >
+                {undoing ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5" />} Desfazer
+              </Button>
+            )}
             {item.href && (
               <Link href={item.href} onClick={onNavigate} className="ml-auto text-xs font-medium text-primary hover:underline">
-                {action.kind === "message_draft" ? "Abrir conversa" : "Revisar"}
+                {action.kind === "message_draft" ? "Abrir conversa" : action.kind === "stage" ? "Ver funil" : "Revisar"}
               </Link>
             )}
           </>
         ) : status === "dismissed" ? (
           <span className="text-xs text-muted-foreground">Descartado</span>
+        ) : status === "undone" ? (
+          <span className="text-xs text-muted-foreground">Desfeito</span>
+        ) : status === "running" && item.auto ? (
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" /> Aplicando…
+          </span>
         ) : (
           <>
             <Button
@@ -366,6 +386,15 @@ function CardBody({ action }: { action: Exclude<AssistantAction, { kind: "open" 
         <>
           <Head icon={NotebookPen} kind="Nota na ficha do contato" title={action.contactName} />
           <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{action.text}</p>
+        </>
+      );
+    case "stage":
+      return (
+        <>
+          <Head icon={ArrowRightLeft} kind="Negócio no funil" title={action.dealTitle} />
+          <p className="mt-2 text-muted-foreground">
+            Mover para a etapa <span className="font-medium text-foreground">{action.stageName}</span>
+          </p>
         </>
       );
     case "flow":

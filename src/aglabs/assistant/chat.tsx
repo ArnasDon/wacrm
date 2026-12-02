@@ -3,7 +3,8 @@
 // AG LABS: the assistant conversation (#38). One conversation per person
 // and account, kept in this browser; "Nova conversa" starts over. Only
 // the last turns go to the model. Proposed actions run only when the
-// person confirms them, through the app's own API routes.
+// person confirms them, through the app's own API routes; with autonomy
+// on (#47), notes and stage moves run right away and can be undone.
 import {
   createContext,
   useCallback,
@@ -17,9 +18,9 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { TOM_AI_PATH } from "@/aglabs/ai/setup-paths";
-import { parseAction, type AssistantAction, type ChatTurn } from "./protocol";
+import { AUTONOMOUS_KINDS, parseAction, type AssistantAction, type ChatTurn } from "./protocol";
 
-export type ActionStatus = "pending" | "running" | "done" | "dismissed";
+export type ActionStatus = "pending" | "running" | "done" | "dismissed" | "undone";
 
 export interface ChatAction {
   /** Stable id: applying the same card twice creates the item once. */
@@ -30,6 +31,8 @@ export interface ChatAction {
   proposedAt: string;
   /** Where the created item can be reviewed. */
   href?: string;
+  /** Applied by the assistant itself (autonomy), not by a click. */
+  auto?: boolean;
 }
 
 export interface ChatMessage {
@@ -47,6 +50,8 @@ interface ChatContextValue {
   send: (text: string, opts?: { focus?: { conversationId: string } }) => Promise<void>;
   /** Resolves true when the card was applied. */
   confirm: (messageId: string, index: number) => Promise<boolean>;
+  /** Reverts an applied note or stage move. */
+  undo: (messageId: string, index: number) => Promise<void>;
   dismiss: (messageId: string, index: number) => void;
   reset: () => void;
 }
@@ -77,8 +82,17 @@ function turnText(m: ChatMessage): string {
                 ? `nota na ficha de ${action.contactName}`
                 : action.kind === "flow"
                   ? `fluxo "${action.name}"`
-                : `link ${action.href}`;
-    const state = status === "done" ? "confirmado" : status === "dismissed" ? "descartado" : "aguardando confirmação";
+                  : action.kind === "stage"
+                    ? `negócio "${action.dealTitle}" para a etapa "${action.stageName}"`
+                    : `link ${action.href}`;
+    const state =
+      status === "done"
+        ? "feito"
+        : status === "undone"
+          ? "desfeito pela pessoa"
+          : status === "dismissed"
+            ? "descartado"
+            : "aguardando confirmação";
     return `[${what}: ${state}]`;
   });
   return `${m.content}\n${notes.join("\n")}`;
@@ -89,7 +103,7 @@ const CONNECT_HELP = "Para eu funcionar, um administrador precisa conectar a IA 
 const RECONNECT_HELP = "Não consegui ler a credencial salva. Um administrador precisa conectar a IA de novo.";
 const TOM_CONNECT_ACTION = { kind: "open", href: TOM_AI_PATH, label: CONNECT_LABEL } as const;
 
-const STATUSES = new Set<ActionStatus>(["pending", "running", "done", "dismissed"]);
+const STATUSES = new Set<ActionStatus>(["pending", "running", "done", "dismissed", "undone"]);
 
 function newActionId(): string {
   return crypto.randomUUID();
@@ -135,6 +149,7 @@ export function restoreMessages(raw: unknown, canConnect = true): ChatMessage[] 
               status: status === "running" ? "pending" : status,
               proposedAt: typeof x.proposedAt === "string" ? x.proposedAt : new Date(0).toISOString(),
               href,
+              ...(x.auto === true && { auto: true }),
             },
           ];
         })
@@ -154,8 +169,8 @@ class ApplyError extends Error {
 }
 
 /** Creates the item of a card through the server, once per card id. */
-async function applyAction(item: ChatAction): Promise<string | undefined> {
-  if (item.action.kind === "open") return item.action.href;
+async function applyAction(item: ChatAction): Promise<{ href?: string; undone?: boolean }> {
+  if (item.action.kind === "open") return { href: item.action.href };
   if (item.action.kind === "message_draft") {
     // Never sent from here: the person reviews and sends it in Conversas.
     try {
@@ -163,7 +178,7 @@ async function applyAction(item: ChatAction): Promise<string | undefined> {
     } catch {
       throw new ApplyError("Não consegui copiar o texto. Selecione e copie manualmente.", true);
     }
-    return `/inbox?c=${item.action.conversationId}`;
+    return { href: `/inbox?c=${item.action.conversationId}` };
   }
   let res: Response;
   try {
@@ -178,7 +193,8 @@ async function applyAction(item: ChatAction): Promise<string | undefined> {
   const data = await res.json().catch(() => ({}));
   if (res.status === 409) throw new ApplyError("Ainda estou criando isso. Tente de novo em instantes.", true);
   if (!res.ok) throw new ApplyError(typeof data?.error === "string" ? data.error : "Falhou", true);
-  return typeof data?.href === "string" ? data.href : undefined;
+  // A repeat of a card that was undone in the meantime stays undone.
+  return { href: typeof data?.href === "string" ? data.href : undefined, undone: data?.undone === true };
 }
 
 const DONE_TOAST: Record<AssistantAction["kind"], string | null> = {
@@ -189,7 +205,24 @@ const DONE_TOAST: Record<AssistantAction["kind"], string | null> = {
   message_draft: "Mensagem copiada. Cole na conversa, revise e envie.",
   note: "Nota salva na ficha do contato.",
   flow: "Fluxo salvo como rascunho. Revise e ative no editor.",
+  stage: "Negócio movido no funil.",
 };
+
+/** Reverts an applied note or stage move through the server. */
+async function undoAction(item: ChatAction): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch("/api/aglabs/assistant/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: item.id }),
+    });
+  } catch {
+    throw new Error("Sem conexão. Tente de novo.");
+  }
+  if (res.status === 409) throw new Error("o negócio já mudou de etapa depois disso.");
+  if (!res.ok) throw new Error("não foi possível desfazer.");
+}
 
 export function AssistantChatProvider({ children }: { children: ReactNode }) {
   const { accountId, user, canEditSettings } = useAuth();
@@ -263,17 +296,32 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-        update((prev) => [
-          ...prev,
-          {
-            id: newId(),
-            role: "assistant",
-            content: String(data.reply ?? ""),
-            actions: Array.isArray(data.actions)
-              ? newActions(data.actions as AssistantAction[])
-              : [],
-          },
-        ]);
+        // With autonomy on, notes and stage moves apply right away (#47).
+        const actions = (Array.isArray(data.actions) ? newActions(data.actions as AssistantAction[]) : []).map(
+          (a): ChatAction =>
+            data.autonomy === true && AUTONOMOUS_KINDS.has(a.action.kind) ? { ...a, status: "running", auto: true } : a
+        );
+        const messageId = newId();
+        update((prev) => [...prev, { id: messageId, role: "assistant", content: String(data.reply ?? ""), actions }]);
+        const patch = (index: number, change: Partial<ChatAction>) =>
+          update((prev) =>
+            prev.map((m) =>
+              m.id === messageId && m.actions
+                ? { ...m, actions: m.actions.map((a, i) => (i === index ? { ...a, ...change } : a)) }
+                : m
+            )
+          );
+        for (const [index, item] of actions.entries()) {
+          if (!item.auto) continue;
+          try {
+            const { href, undone } = await applyAction(item);
+            patch(index, { status: undone ? "undone" : "done", href });
+          } catch (err) {
+            // Not applied: it becomes a normal card to confirm.
+            patch(index, { status: "pending", auto: false });
+            toast.error(`Não consegui aplicar sozinho: ${err instanceof Error ? err.message : "erro desconhecido"}`);
+          }
+        }
       } catch (err) {
         console.error("[aglabs/assistant] request failed", err);
         update((prev) => [
@@ -310,9 +358,9 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
       if (!item || item.status !== "pending") return false;
       setActionStatus(messageId, index, { status: "running" });
       try {
-        const href = await applyAction(item);
-        setActionStatus(messageId, index, { status: "done", href });
-        const msg = DONE_TOAST[item.action.kind];
+        const { href, undone } = await applyAction(item);
+        setActionStatus(messageId, index, { status: undone ? "undone" : "done", href });
+        const msg = undone ? null : DONE_TOAST[item.action.kind];
         if (msg) toast.success(msg);
         return true;
       } catch (err) {
@@ -324,6 +372,20 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
     [setActionStatus]
   );
 
+  const undo = useCallback(
+    async (messageId: string, index: number) => {
+      const item = messagesRef.current.find((m) => m.id === messageId)?.actions?.[index];
+      if (!item || item.status !== "done" || !AUTONOMOUS_KINDS.has(item.action.kind)) return;
+      try {
+        await undoAction(item);
+        setActionStatus(messageId, index, { status: "undone" });
+        toast.success("Desfeito.");
+      } catch (err) {
+        toast.error(`Não deu para desfazer: ${err instanceof Error ? err.message : "erro desconhecido"}`);
+      }
+    },
+    [setActionStatus]
+  );
   const dismiss = useCallback(
     (messageId: string, index: number) => setActionStatus(messageId, index, { status: "dismissed" }),
     [setActionStatus]
@@ -332,8 +394,8 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
   const reset = useCallback(() => update(() => []), [update]);
 
   const value = useMemo<ChatContextValue>(
-    () => ({ messages, busy, send, confirm, dismiss, reset }),
-    [messages, busy, send, confirm, dismiss, reset]
+    () => ({ messages, busy, send, confirm, undo, dismiss, reset }),
+    [messages, busy, send, confirm, undo, dismiss, reset]
   );
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }

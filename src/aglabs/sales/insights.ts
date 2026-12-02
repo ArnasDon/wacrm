@@ -52,6 +52,22 @@ export interface StalledDeal {
   next: string;
 }
 
+/** An open deal Tom may move between stages of its pipeline (#47). */
+export interface OpenDeal {
+  dealId: string;
+  title: string;
+  contactName: string;
+  pipelineId: string;
+  stage: string | null;
+}
+
+export interface PipelineStages {
+  id: string;
+  name: string;
+  /** In board order. */
+  stages: { id: string; name: string }[];
+}
+
 export interface FollowUp {
   conversationId: string;
   contactId: string | null;
@@ -102,7 +118,13 @@ export interface Insights {
   leads: Lead[];
   reactivation: Reactivation[];
   stats: SalesStats;
+  /** Filled by loadInsights: the most recently touched open deals and the pipelines' stages. */
+  openDeals?: OpenDeal[];
+  pipelines?: PipelineStages[];
 }
+
+/** Open deals listed to Tom for stage moves. */
+export const OPEN_DEALS_LISTED = 15;
 
 /** Deals untouched for longer than this are stalled (Antonio's example: 3 days). */
 export const STALLED_DAYS = 3;
@@ -361,16 +383,35 @@ export function insightsForPrompt(i: Insights): string {
   list("Clientes que pararam de responder", i.followUps, (f) => `${f.contactName}${ids(f.conversationId, f.contactId)}: sem resposta há ${f.silentDays} dias${f.openValue ? `, ${money(f.openValue, c)} em aberto` : ""}. Última mensagem: "${(f.lastMessage ?? "").slice(0, 120)}"`);
   list("Leads mais quentes", i.leads, (l) => `${l.contactName}${ids(l.conversationId, l.contactId)}: ${l.heat} (${l.score}/100): ${l.reasons.join("; ")}`);
   list("Clientes antigos para reativar", i.reactivation, (r) => `${r.contactName}${ids(r.conversationId, r.contactId)}: comprou ${money(r.wonValue, c)}, sem contato há ${r.quietDays} dias`);
+  if (i.pipelines?.length && i.openDeals?.length) {
+    const names = new Map(i.pipelines.map((p) => [p.id, p.name]));
+    lines.push("- Funis e etapas, em ordem (para mudar um negócio de etapa):");
+    for (const p of i.pipelines) lines.push(`  - ${p.name}: ${p.stages.map((s) => `"${s.name}" [etapa ${s.id}]`).join(", ")}`);
+    list("Negócios abertos mais recentes", i.openDeals, (d) => `${d.contactName}: "${d.title}" [negócio ${d.dealId}], funil ${names.get(d.pipelineId) ?? "?"}, etapa ${d.stage ?? "?"}`);
+  }
   return lines.join("\n");
 }
 
-/** Conversations and contacts the facts mention: the only ones drafts may target. */
-export function insightTargets(i: Insights): { conversations: Set<string>; contacts: Set<string> } {
+export interface InsightTargets {
+  conversations: Set<string>;
+  contacts: Set<string>;
+  /** Deal id → stage ids it may move to. */
+  deals: Map<string, Set<string>>;
+}
+
+/** Conversations, contacts and deals the facts mention: the only ones cards may target. */
+export function insightTargets(i: Insights): InsightTargets {
   const conversations = new Set<string>();
   const contacts = new Set<string>();
+  const deals = new Map<string, Set<string>>();
   for (const r of [...i.stalled, ...i.followUps, ...i.leads, ...i.reactivation]) {
     if (r.conversationId) conversations.add(r.conversationId);
     if (r.contactId) contacts.add(r.contactId);
   }
-  return { conversations, contacts };
+  const stagesOf = new Map((i.pipelines ?? []).map((p) => [p.id, new Set(p.stages.map((s) => s.id))]));
+  for (const d of i.openDeals ?? []) {
+    const stages = stagesOf.get(d.pipelineId);
+    if (stages) deals.set(d.dealId, stages);
+  }
+  return { conversations, contacts, deals };
 }

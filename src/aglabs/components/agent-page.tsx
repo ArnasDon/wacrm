@@ -31,7 +31,7 @@ export function AgentPage() {
   const { config, members, responders, saving, save } = agent;
   // The setup step the admin is on; null follows what is missing.
   const [chosen, setChosen] = useState<AgentStep | "done" | null>(null);
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState<false | "main" | "instrucoes">(false);
   const [turns, setTurns] = useState<TestTurn[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -66,7 +66,7 @@ export function AgentPage() {
           const next = firstMissing(loaded);
           if (next && next !== "ia") return setChosen(next);
           setChosen("done");
-          setPanel(true);
+          setPanel("main");
         }}
         about={summary ? `${account?.name ?? "A empresa"}: ${summary}` : ""}
         accountId={accountId}
@@ -97,10 +97,10 @@ export function AgentPage() {
         <div className="flex items-center gap-3 px-4 pt-3 sm:px-6">
           <button
             type="button"
-            onClick={() => canEdit && setPanel((v) => !v)}
+            onClick={() => canEdit && setPanel((v) => (v ? false : "main"))}
             disabled={!canEdit}
             title={canEdit ? "Configurações" : undefined}
-            aria-expanded={canEdit ? panel : undefined}
+            aria-expanded={canEdit ? panel !== false : undefined}
             className={cn(
               "aglabs-avatar-host flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 text-left",
               canEdit && "hover:bg-muted"
@@ -152,14 +152,21 @@ export function AgentPage() {
               busy={busy}
               setBusy={setBusy}
               handoffLabel={handoffLabel}
+              onTeach={canEdit ? () => setPanel("instrucoes") : undefined}
               autoReply={autoReply}
             />
           </div>
         </div>
       </div>
 
-      <SidePanel open={panel} onClose={() => setPanel(false)} title={`Configurações de ${name}`}>
-        <AgentSettings agent={agent} accountId={accountId} onClose={() => setPanel(false)} />
+      <SidePanel open={panel !== false} onClose={() => setPanel(false)} title={`Configurações de ${name}`}>
+        <AgentSettings
+          key={panel || "closed"}
+          agent={agent}
+          accountId={accountId}
+          initialView={panel || "main"}
+          onClose={() => setPanel(false)}
+        />
       </SidePanel>
     </div>
   );

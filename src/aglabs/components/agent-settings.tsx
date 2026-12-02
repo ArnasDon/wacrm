@@ -34,14 +34,17 @@ export function AgentSettings({
   agent,
   accountId,
   onClose,
+  initialView = "main",
 }: {
   agent: AgentState;
   accountId: string | null;
   onClose: () => void;
+  /** Where the panel opens (the test chat's "Ensine" goes to the instructions). */
+  initialView?: "main" | "instrucoes";
 }) {
   const { profile } = useAssistant();
   const { config, members, saving, save, reload } = agent;
-  const [view, setView] = useState<View>("main");
+  const [view, setView] = useState<View>(initialView);
   const [docs, setDocs] = useState<number | null>(null);
   const [prompt, setPrompt] = useState<string | null>(null);
   const connected = isConnected(config);

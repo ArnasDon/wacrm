@@ -24,6 +24,7 @@ export function AgentTestChat({
   busy,
   setBusy,
   handoffLabel,
+  onTeach,
   autoReply,
 }: {
   turns: TestTurn[];
@@ -31,6 +32,8 @@ export function AgentTestChat({
   busy: boolean;
   setBusy: (busy: boolean) => void;
   handoffLabel: string;
+  /** Opens the instructions, so a handoff that should not happen gets taught. */
+  onTeach?: () => void;
   autoReply: boolean;
 }) {
   const [text, setText] = useState("");
@@ -117,7 +120,21 @@ export function AgentTestChat({
                 {t.content && (
                   <p className="rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap text-foreground">{t.content}</p>
                 )}
-                {t.handoff && <p className="text-xs text-muted-foreground">Aqui eu passaria a conversa para {handoffLabel}.</p>}
+                {t.handoff && (
+                  <p className="text-xs text-muted-foreground">
+                    Aqui eu passaria a conversa para {handoffLabel}
+                    {onTeach ? (
+                      <>
+                        . Deveria saber responder?{" "}
+                        <button type="button" onClick={onTeach} className="font-medium text-primary hover:underline">
+                          Ensine nas instruções
+                        </button>
+                      </>
+                    ) : (
+                      "."
+                    )}
+                  </p>
+                )}
               </div>
             </div>
           )

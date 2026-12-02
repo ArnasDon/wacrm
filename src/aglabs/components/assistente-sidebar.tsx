@@ -176,7 +176,7 @@ export function AssistenteSidebar({ open = false, onClose }: { open?: boolean; o
             </button>
           </div>
 
-          <nav className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4">
+          <nav className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 aglabs-scroll">
             <ul className="flex flex-col gap-1">{ASSISTENTE_NAV.map(navLink)}</ul>
             <ul className="mt-1 flex flex-col gap-1">{ASSISTENTE_BOTTOM_NAV.map(navLink)}</ul>
           </nav>

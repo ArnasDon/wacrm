@@ -84,6 +84,8 @@ const AvatarArt = memo(function AvatarArt({
       viewBox={`${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`}
       width={fill ? "100%" : size}
       height={fill ? "100%" : size}
+      // Inline size: buttons shrink unsized svgs to 16px via a class rule.
+      style={{ width: fill ? "100%" : size, height: fill ? "100%" : size }}
       role={decorative ? undefined : "img"}
       aria-hidden={decorative ? true : undefined}
       aria-label={decorative ? undefined : name}

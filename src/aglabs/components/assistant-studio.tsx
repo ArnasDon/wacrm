@@ -213,7 +213,7 @@ export function AssistantStudioPanel({ onDone, target = "assistant" }: { onDone?
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 aglabs-scroll">
         <AssistantStudio
           value={look}
           onChange={setDraft}

@@ -44,10 +44,10 @@ function AssistantPanel() {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
-        render={<Button variant="ghost" className="size-10 rounded-lg p-0" />}
+        render={<Button variant="ghost" className="size-9 rounded-lg p-0" />}
         aria-label={`Abrir painel de ${name}`}
       >
-        <AssistantAvatar size={32} state={busy ? "thinking" : "idle"} decorative />
+        <AssistantAvatar size={34} state={busy ? "thinking" : "idle"} decorative />
       </SheetTrigger>
       <SheetContent className="h-dvh gap-0 data-[side=right]:w-full motion-reduce:transition-none sm:data-[side=right]:max-w-md">
         <SheetHeader className="flex-row items-center gap-3 border-b pr-14">

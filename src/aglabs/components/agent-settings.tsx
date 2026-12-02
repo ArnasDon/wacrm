@@ -100,7 +100,7 @@ export function AgentSettings({
       </div>
 
       {view === "main" && (
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 aglabs-scroll">
           <div className="flex flex-col items-center gap-1 pt-5 pb-4">
             <button
               type="button"
@@ -158,7 +158,7 @@ export function AgentSettings({
       {view === "look" && <AssistantStudioPanel target="agent" onDone={back} />}
 
       {view === "ia" && (
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 aglabs-scroll">
           <AiConnect compact onConnected={reload} />
         </div>
       )}
@@ -198,7 +198,7 @@ export function AgentSettings({
       )}
 
       {view === "conhecimento" && (
-        <div className={cn("min-h-0 flex-1 overflow-y-auto p-4", KNOWLEDGE_LEAN)}>
+        <div className={cn("aglabs-scroll min-h-0 flex-1 overflow-y-auto p-4", KNOWLEDGE_LEAN)}>
           <AiKnowledgeCard accountId={accountId} canEdit hasEmbeddingsKey={config?.has_embeddings_key === true} />
         </div>
       )}

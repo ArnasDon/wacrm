@@ -56,3 +56,21 @@
   .aglabs-avatar, .aglabs-avatar__eye, .aglabs-splash { animation: none !important; }
   .aglabs-avatar__pose { transition: none; }
 }
+
+/* Thin, quiet scrollbars for the Assistente screens. Chromium and Safari
+   use ::-webkit-scrollbar (no arrows); the standard properties would
+   override it there, so they apply only where it is unsupported. */
+.aglabs-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.aglabs-scroll::-webkit-scrollbar-button { display: none; }
+.aglabs-scroll::-webkit-scrollbar-track { background: transparent; }
+.aglabs-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, currentColor 16%, transparent);
+  border-radius: 999px;
+}
+.aglabs-scroll:hover::-webkit-scrollbar-thumb { background: color-mix(in oklab, currentColor 28%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  .aglabs-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, currentColor 18%, transparent) transparent;
+  }
+}

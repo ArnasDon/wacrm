@@ -5,7 +5,10 @@
 // thinks with, what it knows and what it does. Simple choices change in
 // place; the others open in the same panel.
 import { useEffect, useState } from "react";
-import { BookOpen, Cpu, FileText, Hand, Pencil, Repeat } from "lucide-react";
+import { BookOpen, Cpu, FileText, Hand, Kanban, Pencil, Repeat, UserPen } from "lucide-react";
+import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
+import type { AgentTool } from "@/aglabs/agent/tools";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,7 +46,20 @@ export function AgentSettings({
   /** Where the panel opens (the test chat's "Ensine" goes to the instructions). */
   initialView?: "main" | "instrucoes";
 }) {
-  const { profile } = useAssistant();
+  const { profile, save: saveProfile } = useAssistant();
+  const [toolSaving, setToolSaving] = useState(false);
+  const setTool = async (tool: AgentTool, on: boolean) => {
+    const next = on ? [...new Set([...profile.agentTools, tool])] : profile.agentTools.filter((t) => t !== tool);
+    setToolSaving(true);
+    try {
+      await saveProfile({ agentTools: next });
+    } catch (err) {
+      console.error("[aglabs/agent] tools save failed", err);
+      toast.error("Não foi possível salvar. Tente de novo.");
+    } finally {
+      setToolSaving(false);
+    }
+  };
   const { config, members, saving, save, reload } = agent;
   const [view, setView] = useState<View>(initialView);
   const [docs, setDocs] = useState<number | null>(null);
@@ -116,7 +132,7 @@ export function AgentSettings({
               onClick={() => setView("conhecimento")}
             />
           </Group>
-          <Group title="Faz">
+          <Group title="Faz" caption="Depois de cada resposta, com uma nota na ficha. Fechar o negócio fica com a equipe.">
             <Row icon={Hand} label="Passar para">
               <HandoffSelect
                 compact
@@ -124,6 +140,22 @@ export function AgentSettings({
                 onChange={(id) => save({ handoff_agent_id: id || null }, "Salvo")}
                 members={members}
                 disabled={!connected || saving}
+              />
+            </Row>
+            <Row icon={Kanban} label="Abre e avança negócios">
+              <Switch
+                checked={profile.agentTools.includes("deals")}
+                disabled={toolSaving}
+                onCheckedChange={(on) => void setTool("deals", on)}
+                aria-label="Abre e avança negócios"
+              />
+            </Row>
+            <Row icon={UserPen} label="Completa a ficha">
+              <Switch
+                checked={profile.agentTools.includes("contact")}
+                disabled={toolSaving}
+                onCheckedChange={(on) => void setTool("contact", on)}
+                aria-label="Completa a ficha"
               />
             </Row>
             <Row icon={Repeat} label="Respostas por conversa">

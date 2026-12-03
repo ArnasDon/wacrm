@@ -22,6 +22,7 @@ export const CRM_GUIDE = `
   - Dúvidas abertas, variadas ou que pedem conversa: o agente de atendimento (IA), com a base de conhecimento.
   - Regras do agente com automações: se houver automação LIGADA com gatilho "mensagem recebida" ou "palavra-chave", o agente para de responder sozinho em toda a conta (para o cliente não receber duas respostas). Fluxos só assumem as mensagens que eles tratam, e o agente segue com o resto. A automação de boas-vindas ("primeira mensagem do contato") convive com o agente: o cliente recebe as duas mensagens. Por isso, com o agente ligado, para respostas por palavra-chave prefira um fluxo e avise a pessoa sobre essa regra.
   - O agente não tem saudação própria: responde ao que o cliente escreveu. Uma saudação fixa é uma automação de boas-vindas.
+  - Depois de cada resposta, o agente pode abrir um negócio no Funil quando o cliente mostra interesse, avançar a etapa e completar a ficha (nome, e-mail, tags existentes). Deixa uma nota na ficha. Nunca fecha negócio nem usa a última etapa. Liga e desliga em Atendimento → configurações → Faz.
 - Variáveis: nos modelos use {{1}}, {{2}} (preenchidos no envio, por exemplo com o nome do contato). Nas automações só existe {{message.text}} (a mensagem que o cliente mandou); não há variável de nome. Respostas rápidas não têm variáveis.
 - Tags e campos: em Configurações → Campos e tags (/settings?tab=fields).
 `.trim();

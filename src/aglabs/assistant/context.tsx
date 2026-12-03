@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_AGENT_LOOK, DEFAULT_LOOK, normalizeLook, type AssistantLook } from "./look";
+import { AGENT_TOOLS, normalizeAgentTools, type AgentTool } from "@/aglabs/agent/tools";
 
 /** Onboarding steps the admin went through (migration 9010). */
 export type OnboardingStep = "empresa" | "whatsapp" | "ia";
@@ -29,6 +30,8 @@ export interface AssistantProfile extends AssistantLook {
   onboardingDone: OnboardingStep[];
   /** "internal": Tom applies notes and stage moves himself (#47, migration 9016). */
   autonomy: "ask" | "internal";
+  /** What the customer-service agent records in the CRM after its turn (migration 9019). */
+  agentTools: AgentTool[];
 }
 
 interface AssistantContextValue {
@@ -49,6 +52,7 @@ const DEFAULT_PROFILE: AssistantProfile = {
   onboardingCompletedAt: null,
   onboardingDone: [],
   autonomy: "internal",
+  agentTools: [...AGENT_TOOLS],
 };
 
 const AssistantContext = createContext<AssistantContextValue>({
@@ -74,12 +78,13 @@ interface Row {
   onboarding_completed_at: string | null;
   onboarding_done: string[] | null;
   autonomy: string | null;
+  agent_tools: string[] | null;
 }
 
 const STEPS: readonly string[] = ["empresa", "whatsapp", "ia"];
 // One literal, so supabase-js can type the selected row.
 const COLUMNS =
-  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done, autonomy";
+  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done, autonomy, agent_tools";
 
 function fromRow(row: Row): AssistantProfile {
   return {
@@ -93,6 +98,7 @@ function fromRow(row: Row): AssistantProfile {
     onboardingCompletedAt: row.onboarding_completed_at,
     onboardingDone: (row.onboarding_done ?? []).filter((s): s is OnboardingStep => STEPS.includes(s)),
     autonomy: row.autonomy === "ask" ? "ask" : "internal",
+    agentTools: normalizeAgentTools(row.agent_tools ?? undefined),
   };
 }
 
@@ -115,6 +121,7 @@ function toRow(patch: Partial<AssistantProfile>): Record<string, unknown> {
   if (patch.onboardingCompletedAt !== undefined) row.onboarding_completed_at = patch.onboardingCompletedAt;
   if (patch.onboardingDone !== undefined) row.onboarding_done = patch.onboardingDone;
   if (patch.autonomy !== undefined) row.autonomy = patch.autonomy;
+  if (patch.agentTools !== undefined) row.agent_tools = patch.agentTools;
   return row;
 }
 

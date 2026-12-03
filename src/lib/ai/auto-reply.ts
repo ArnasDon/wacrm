@@ -5,6 +5,7 @@ import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
 import { buildSystemPrompt } from './defaults'
 import { buildHandoffSummary } from './handoff'
+import { runAgentTools } from '@/aglabs/agent/run-tools' // AG LABS
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
 import {
@@ -155,6 +156,9 @@ export async function dispatchInboundToAiReply(
       model: config.model,
       usage,
     })
+
+    // AG LABS: the agent's tools (Funil, contact card), alongside the send.
+    void runAgentTools({ db, accountId, conversationId, contactId, userId: configOwnerUserId, config, messages, reply: text })
 
     if (handoff || !text) {
       // The model can't (or shouldn't) answer — stop auto-replying on

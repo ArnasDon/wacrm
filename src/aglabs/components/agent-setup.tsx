@@ -13,6 +13,7 @@ import { AiKnowledgeCard } from "@/components/settings/ai-knowledge";
 import { cn } from "@/lib/utils";
 import { AGENT_STEPS, isConnected, type AgentState, type AgentStep } from "@/aglabs/agent/use-agent";
 import type { AiConfigState } from "@/aglabs/agent/ai-config-client";
+import { PROMPT_TEMPLATES, fillTemplate, templateBlanks } from "@/aglabs/agent/prompt-templates";
 import { AgentAvatar, AVATAR_HERO_SIZE } from "./assistant-avatar";
 import { AiConnect } from "./ai-connect";
 import { HandoffSelect } from "./agent-controls";
@@ -61,6 +62,10 @@ export function AgentSetup({
   const connected = isConnected(config);
   const promptValue = prompt ?? (config?.system_prompt || about);
   const handoffValue = handoff ?? config?.handoff_agent_id ?? "";
+  // Templates are offered until the text is the admin's own.
+  const chosenTemplate = PROMPT_TEMPLATES.find((t) => prompt === fillTemplate(t, about));
+  const offerTemplates = prompt === null ? !config?.system_prompt : !!chosenTemplate;
+  const blanks = templateBlanks(promptValue);
 
   const next = async () => {
     if (step === "ia") return onStep("comportamento");
@@ -73,7 +78,9 @@ export function AgentSetup({
   };
 
   const canContinue =
-    !saving && (step !== "ia" || connected) && (step !== "comportamento" || !!promptValue.trim());
+    !saving &&
+    (step !== "ia" || connected) &&
+    (step !== "comportamento" || (!!promptValue.trim() && blanks.length === 0));
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col py-4 sm:py-8">
@@ -111,6 +118,26 @@ export function AgentSetup({
           <div className="flex flex-col gap-5 text-left">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="aglabs-agent-prompt">Contexto do negócio e instruções</Label>
+              {offerTemplates && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Começar por um modelo">
+                  {PROMPT_TEMPLATES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={chosenTemplate?.id === t.id}
+                      onClick={() => setPrompt(fillTemplate(t, about))}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                        chosenTemplate?.id === t.id
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                      )}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <Textarea
                 id="aglabs-agent-prompt"
                 autoFocus
@@ -124,6 +151,7 @@ export function AgentSetup({
                   "Fale de um jeito simpático e direto. Para agendar, peça o dia e o horário."
                 }
               />
+              {blanks.length > 0 && <BlanksHint blanks={blanks} />}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label>Quando eu não souber responder, passo para</Label>
@@ -161,5 +189,16 @@ export function AgentSetup({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The [brackets] still to fill; the agent would repeat them to customers. */
+export function BlanksHint({ blanks }: { blanks: string[] }) {
+  const shown = blanks.slice(0, 3).join(", ");
+  return (
+    <p role="status" className="text-xs text-muted-foreground">
+      Troque os trechos entre colchetes: {shown}
+      {blanks.length > 3 ? "…" : ""}
+    </p>
   );
 }

@@ -18,7 +18,8 @@ import { AgentAvatar } from "./assistant-avatar";
 import { AssistantStudioPanel } from "./assistant-studio";
 import { AiConnect } from "./ai-connect";
 import { HandoffSelect, ReplyLimitSelect } from "./agent-controls";
-import { KNOWLEDGE_LEAN } from "./agent-setup";
+import { BlanksHint, KNOWLEDGE_LEAN } from "./agent-setup";
+import { templateBlanks } from "@/aglabs/agent/prompt-templates";
 import { Group, PanelHeader, Row } from "./settings-rows";
 
 type View = "main" | "look" | "ia" | "instrucoes" | "conhecimento";
@@ -69,6 +70,7 @@ export function AgentSettings({
   const promptSaved = config?.system_prompt ?? "";
   const promptValue = prompt ?? promptSaved;
   const promptDirty = promptValue !== promptSaved;
+  const blanks = templateBlanks(promptValue);
 
   const back = () => {
     setPrompt(null);
@@ -154,9 +156,13 @@ export function AgentSettings({
               onChange={(e) => setPrompt(e.target.value)}
               className="min-h-40 flex-1 resize-none"
             />
-            <p className="text-xs text-muted-foreground">
-              Quem é a empresa e como falar. Preços e dúvidas frequentes ficam melhor na base de conhecimento.
-            </p>
+            {blanks.length > 0 ? (
+              <BlanksHint blanks={blanks} />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Quem é a empresa e como falar. Preços e dúvidas frequentes ficam melhor na base de conhecimento.
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3">
             {promptDirty && (
@@ -166,7 +172,7 @@ export function AgentSettings({
             )}
             <Button
               size="sm"
-              disabled={!promptDirty || !promptValue.trim() || saving || !connected}
+              disabled={!promptDirty || !promptValue.trim() || blanks.length > 0 || saving || !connected}
               onClick={async () => {
                 if (await save({ system_prompt: promptValue.trim() }, "Instruções salvas")) back();
               }}

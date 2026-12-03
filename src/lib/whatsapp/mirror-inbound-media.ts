@@ -1,6 +1,7 @@
 import { downloadMedia } from "./meta-api";
 import { extensionForMime } from "@/lib/media/filename";
 import { buildMediaPath, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
+import { mirrorMediaFileId } from "@/lib/whatsapp/evolution/media-file-id"; // AG LABS
 
 /**
  * Copies inbound WhatsApp media into the `chat-media` bucket so it
@@ -116,7 +117,8 @@ export function mirrorFileName(args: {
   fileName?: string | null;
   messageTimestamp?: string | number | null;
 }): string {
-  const { mediaId, mimeType, fileName, messageTimestamp } = args;
+  const { mimeType, fileName, messageTimestamp } = args;
+  const mediaId = mirrorMediaFileId(args.mediaId); // AG LABS: Evolution ids are too long for the 40-char name
   const ext = extensionForMime(mimeType);
 
   // A document's own name is the best download name there is, so keep

@@ -416,7 +416,14 @@ export function evolutionUpsertToMeta(
     if (!key || !id) continue;
     const fromMe = key.fromMe === true;
     const from = phoneFromJid(key.remoteJid, key.remoteJidAlt ?? key.senderPn);
-    if (!from) continue;
+    if (!from) {
+      // A private chat known only by its LID can't become a contact (we key
+      // contacts by phone). Rare with current Evolution, so make it visible.
+      if (str(key.remoteJid)?.endsWith('@lid')) {
+        console.warn(`[evolution-webhook] ${instance}: skipped message ${id} from a LID without phone number`);
+      }
+      continue;
+    }
 
     const content = unwrapContent(obj(item.message));
     if (!content || content.protocolMessage || !contentKinds(content).length) {

@@ -15,7 +15,7 @@ A decisão técnica está em [adr/0001](./adr/0001-evolution-api-como-provedor.m
 
 ## 1. O que o servidor precisa
 
-- Uma **Evolution API v2** acessível pelo app (pode ser a mesma para vários clientes: cada conta cria a sua instância).
+- Uma **Evolution API v2.3.8 ou mais nova** acessível pelo app (pode ser a mesma para vários clientes: cada conta cria a sua instância). Até a v2.3.7 a conexão cai a cada ~50 min (`stream errored out`, `ack class="status"`) e a instância continua `open` e enviando, mas para de receber.
 - O app precisa ser acessível pela Evolution, para ela entregar as mensagens recebidas.
 - Um **agendador** chamando o app a cada minuto (ver passo 3). Sem ele, disparos, esperas de automação e prazos de fluxo ficam parados.
 

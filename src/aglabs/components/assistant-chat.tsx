@@ -31,7 +31,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAssistant } from "@/aglabs/assistant/context";
-import { useAssistantChat, type ChatAction, type ChatMessage } from "@/aglabs/assistant/chat";
+import { useAssistantChat, useAssistantDraft, type ChatAction, type ChatMessage } from "@/aglabs/assistant/chat";
 import type { AssistantAction, AutomationStep, AutomationTrigger } from "@/aglabs/assistant/protocol";
 import { AssistantAvatar, AVATAR_HERO_SIZE } from "./assistant-avatar";
 import { SalesBriefing } from "./sales-briefing";
@@ -41,6 +41,16 @@ import { TOM_IDEAS } from "@/aglabs/tom-ideas";
 const SUGGESTIONS = TOM_IDEAS.slice(0, 3);
 /** Within this distance of the bottom the list follows new messages. */
 const STICK_PX = 120;
+
+export function lastUserMessageId(messages: readonly { id: string; role: string }[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return messages[i].id;
+  return undefined;
+}
+
+/** Whether new content scrolls the list to the end. */
+export function followScroll(atBottom: boolean, lastUserId: string | undefined, seenUserId: string | undefined): boolean {
+  return atBottom || (lastUserId !== undefined && lastUserId !== seenUserId);
+}
 
 export function AssistantChat({
   onNavigate,
@@ -52,6 +62,7 @@ export function AssistantChat({
 }) {
   const { profile } = useAssistant();
   const { messages, ready, busy, send, stop, retry, reset } = useAssistantChat();
+  const draft = useAssistantDraft();
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -63,12 +74,18 @@ export function AssistantChat({
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   };
 
-  // Follow new content only when the person is already at the bottom, or
-  // just sent something; reading older messages is never interrupted.
-  const last = messages[messages.length - 1];
+  // Follow new content only when the person is already at the bottom. A
+  // newly sent request scrolls down once; the chunks of the answer that
+  // follow respect whoever scrolled up to read the history.
+  const lastUserId = lastUserMessageId(messages);
+  const seenUserRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    if (stickRef.current || last?.role === "user") toBottom(false);
-  }, [messages, busy, last?.role]);
+    if (followScroll(stickRef.current, lastUserId, seenUserRef.current)) {
+      stickRef.current = true;
+      toBottom(false);
+    }
+    seenUserRef.current = lastUserId;
+  }, [messages, busy, draft, lastUserId]);
 
   // The box grows with the text, up to a limit.
   useLayoutEffect(() => {
@@ -152,7 +169,14 @@ export function AssistantChat({
               onRetry={i === messages.length - 1 && m.error && !busy ? retry : undefined}
             />
           ))}
-          {busy && <Thinking name={profile.name} />}
+          {busy &&
+            (draft ? (
+              // aria-busy on the list keeps screen readers from reading
+              // every piece; the whole answer is read once it is done.
+              <Rich text={tidyDraft(draft)} />
+            ) : (
+              <Thinking name={profile.name} />
+            ))}
         </div>
         {away && messages.length > 0 && (
           <button
@@ -209,6 +233,15 @@ export function AssistantChat({
       </div>
     </div>
   );
+}
+
+/** A reply still being written: a bold opened but not yet closed would
+ *  show its asterisks until the closing pair arrives. */
+export function tidyDraft(text: string): string {
+  const marks = text.split("**").length - 1;
+  if (marks % 2 === 0) return text;
+  const cut = text.lastIndexOf("**");
+  return text.slice(0, cut) + text.slice(cut + 2);
 }
 
 function Thinking({ name }: { name: string }) {

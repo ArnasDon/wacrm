@@ -15,6 +15,8 @@ export interface ProviderArgs {
   timeoutMs: number
   /** Custom OpenAI-compatible base URL; omitted for native providers. */
   baseUrl?: string | null
+  /** AG LABS: the caller's cancellation (Tom's Parar), on top of timeoutMs. */
+  signal?: AbortSignal
 }
 
 /**

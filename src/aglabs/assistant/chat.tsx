@@ -66,6 +66,9 @@ interface ChatContextValue {
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
+/** The reply being written right now (streamed), apart from the rest so
+ *  only the message list re-renders while it grows. */
+const DraftContext = createContext<string | null>(null);
 
 const MAX_STORED = 60;
 const TURNS_SENT = 16;
@@ -176,6 +179,56 @@ export function restoreMessages(raw: unknown, canConnect = true): ChatMessage[] 
   return out;
 }
 
+/**
+ * The answer of /api/aglabs/assistant. Streamed (application/x-ndjson):
+ * reply text arrives in pieces through `onDelta`, then the checked answer.
+ * Otherwise one JSON object, as for errors (409 and friends). Returns
+ * null for a body that isn't JSON. Stopping rejects while reading.
+ */
+async function readAnswer(res: Response, onDelta: (piece: string) => void): Promise<Record<string, unknown> | null> {
+  const type = res.headers.get("content-type") ?? "";
+  if (!type.includes("application/x-ndjson") || !res.body) {
+    const raw = await res.text();
+    try {
+      return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let done: Record<string, unknown> | null = null;
+  const line = (text: string) => {
+    if (!text.trim()) return;
+    let event: Record<string, unknown>;
+    try {
+      event = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (event.t === "d" && typeof event.v === "string") onDelta(event.v);
+    else if (event.t === "error") throw new Error(typeof event.error === "string" ? event.error : "assistant_failed");
+    else if (event.t === "done") {
+      done = { ...event };
+      delete done.t;
+    }
+  };
+  for (;;) {
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut: number;
+    while ((cut = buffer.indexOf("\n")) >= 0) {
+      line(buffer.slice(0, cut));
+      buffer = buffer.slice(cut + 1);
+    }
+  }
+  line(buffer);
+  if (!done) throw new Error("incomplete answer");
+  return done;
+}
+
 class ApplyError extends Error {
   constructor(
     message: string,
@@ -249,6 +302,7 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
     messages: [],
   });
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -296,24 +350,28 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       const controller = new AbortController();
       abortRef.current = controller;
+      // Streamed text, painted at most once per frame.
+      let written = "";
+      let frame = 0;
+      const paint = () => {
+        frame = 0;
+        setDraft(written);
+      };
       try {
         const turns: ChatTurn[] = history.slice(-TURNS_SENT).map((m) => ({ role: m.role, content: turnText(m) }));
         const res = await fetch("/api/aglabs/assistant", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: turns, focus }),
+          body: JSON.stringify({ messages: turns, focus, stream: true }),
           signal: controller.signal,
         });
         // Reading the body can still be stopped: an abort here rejects and
         // goes to the catch below as "Interrompido". A body that isn't JSON
         // is a failed answer, never an empty one.
-        const raw = await res.text();
-        let data: Record<string, unknown> | null = null;
-        try {
-          data = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
-        } catch {
-          data = null;
-        }
+        const data = await readAnswer(res, (piece) => {
+          written += piece;
+          if (!frame) frame = requestAnimationFrame(paint);
+        });
         if (res.status === 409 && (data?.error === "ai_not_configured" || data?.error === "ai_key_unreadable")) {
           update((prev) => [
             ...prev,
@@ -338,6 +396,10 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
             autonomous && AUTONOMOUS_KINDS.has(a.action.kind) ? { ...a, status: "running", auto: true } : a
         );
         const messageId = newId();
+        // The final text replaces the streamed one in the same render.
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        setDraft(null);
         update((prev) => [...prev, { id: messageId, role: "assistant", content: String(data.reply ?? ""), actions }]);
         const patch = (index: number, change: Partial<ChatAction>) =>
           update((prev) =>
@@ -360,7 +422,12 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         if (controller.signal.aborted) {
-          update((prev) => [...prev, { id: newId(), role: "assistant", error: true, content: "Interrompido." }]);
+          // What was already written stays, marked as interrupted.
+          const partial = written.trim();
+          update((prev) => [
+            ...prev,
+            { id: newId(), role: "assistant", error: true, content: partial ? `${partial}\n\nInterrompido.` : "Interrompido." },
+          ]);
           return;
         }
         console.error("[aglabs/assistant] request failed", err);
@@ -374,6 +441,8 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
           },
         ]);
       } finally {
+        if (frame) cancelAnimationFrame(frame);
+        setDraft(null);
         if (abortRef.current === controller) abortRef.current = null;
         setBusy(false);
       }
@@ -452,7 +521,16 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
     () => ({ messages, ready, busy, stop, retry, send, confirm, undo, dismiss, reset }),
     [messages, ready, busy, stop, retry, send, confirm, undo, dismiss, reset]
   );
-  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+  return (
+    <ChatContext.Provider value={value}>
+      <DraftContext.Provider value={draft}>{children}</DraftContext.Provider>
+    </ChatContext.Provider>
+  );
+}
+
+/** The reply Tom is writing right now, or null. */
+export function useAssistantDraft(): string | null {
+  return useContext(DraftContext);
 }
 
 export function useAssistantChat(): ChatContextValue {

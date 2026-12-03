@@ -125,7 +125,7 @@ export async function generateOpenAiCompatible(
         messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
         max_tokens: MAX_OUTPUT_TOKENS,
       }),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: args.signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), args.signal]) : AbortSignal.timeout(timeoutMs),
     })
   } catch (err) {
     throw toNetworkError(err)

@@ -154,4 +154,31 @@ describe('generateOpenAiCompatible', () => {
 
     expect(fetchMock.mock.calls[0][1].redirect).toBe('manual')
   })
+
+  it('stops the request when the caller cancels (Tom\'s Parar)', async () => {
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const stop = new AbortController()
+
+    const pending = generateOpenAiCompatible({
+      apiKey: 'test-key',
+      model: 'llama3.2',
+      systemPrompt: 'sys',
+      messages: [{ role: 'user', content: 'Hi' }],
+      timeoutMs: 60_000,
+      baseUrl: 'https://8.8.8.8/v1',
+      signal: stop.signal,
+    })
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    stop.abort()
+    await expect(pending).rejects.toBeDefined()
+    expect((fetchMock.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true)
+    // The URL check still runs first.
+    expect(fetchMock.mock.calls[0][1].redirect).toBe('manual')
+  })
 })

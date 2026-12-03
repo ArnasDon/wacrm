@@ -86,5 +86,13 @@ describe("readCodexStream", () => {
     await expect(readCodexStream(stream(event({ type: "response.output_text.delta", delta: "a" })))).rejects.toThrow(
       /interrompida/,
     );
+    await expect(
+      readCodexStream(
+        stream(
+          event({ type: "response.output_text.delta", delta: '{"reply":"lon' }) +
+            event({ type: "response.incomplete", response: { incomplete_details: { reason: "max_output_tokens" } } }),
+        ),
+      ),
+    ).rejects.toMatchObject({ code: "truncated_response" });
   });
 });

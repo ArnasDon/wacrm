@@ -16,7 +16,8 @@ import { generateAnthropic } from '@/lib/ai/providers/anthropic'
 import { generateOpenAi } from '@/lib/ai/providers/openai'
 import { generateOpenAiCompatible } from '@/lib/ai/providers/openai-compatible'
 import { generateChatGpt } from '@/aglabs/ai/chatgpt-store'
-import { AiError, type AiConfig } from '@/lib/ai/types'
+import { replyDeltas, streamAnthropic, streamOpenAi, type OnDelta } from '@/aglabs/ai/stream'
+import { AiError, type AiConfig, type ProviderResult } from '@/lib/ai/types'
 import { logAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -122,7 +123,14 @@ async function accountSnapshot(db: SupabaseClient, accountId: string): Promise<{
   return { text, autonomy }
 }
 
-async function callModel(config: AiConfig, systemPrompt: string, messages: ChatTurn[]) {
+/** With `stream`, the reply text goes out as it is written; providers
+ *  without a streamed version (OpenAI-compatible) answer all at once. */
+async function callModel(
+  config: AiConfig,
+  systemPrompt: string,
+  messages: ChatTurn[],
+  stream?: { onDelta: OnDelta; signal: AbortSignal },
+) {
   const args = {
     apiKey: config.apiKey,
     model: config.model,
@@ -130,6 +138,14 @@ async function callModel(config: AiConfig, systemPrompt: string, messages: ChatT
     messages,
     timeoutMs: aiRequestTimeoutMs(),
     baseUrl: config.baseUrl,
+    // OpenAI-compatible answers all at once, but Parar still cancels it.
+    signal: stream?.signal,
+  }
+  if (stream) {
+    const onText = replyDeltas(stream.onDelta)
+    if (config.provider === 'openai') return streamOpenAi(args, onText, stream.signal)
+    if (config.provider === 'anthropic') return streamAnthropic(args, onText, stream.signal)
+    if (config.provider === 'chatgpt') return generateChatGpt(args, { onText, signal: stream.signal })
   }
   switch (config.provider) {
     case 'openai':
@@ -210,34 +226,88 @@ export async function POST(request: Request) {
       : ''
     const systemPrompt = `${snapshot.text}${extras ? `\n\n${extras}` : ''}\n\n${CRM_GUIDE}\n\n${PROTOCOL_PROMPT}${roleNote}${autonomyNote}\n\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`
 
-    const result = await callModel(config, systemPrompt, turns)
-    // Best effort, like /api/ai/draft: the answer was already paid for.
-    try {
-      await logAiUsage(supabaseAdmin(), {
-        accountId,
-        conversationId: null,
-        mode: 'draft',
-        provider: config.provider,
-        model: config.model,
-        usage: result.usage,
+    const ai = config
+    /** Logs usage and keeps only the cards this person may get. */
+    const finish = async (result: ProviderResult) => {
+      // Best effort, like /api/ai/draft: the answer was already paid for.
+      try {
+        await logAiUsage(supabaseAdmin(), {
+          accountId,
+          conversationId: null,
+          mode: 'draft',
+          provider: ai.provider,
+          model: ai.model,
+          usage: result.usage,
+        })
+      } catch (err) {
+        console.error('[aglabs/assistant] usage logging failed', err)
+      }
+
+      const answer = parseAnswer(result.text)
+      const actions = answer.actions.filter((a) => {
+        if (role === 'viewer') return a.kind === 'open'
+        if (a.kind === 'message_draft') return targets.conversations.has(a.conversationId)
+        if (a.kind === 'note') return targets.contacts.has(a.contactId)
+        if (a.kind === 'stage') return targets.deals.get(a.dealId)?.has(a.stageId) ?? false
+        if (role === 'agent') return a.kind !== 'template'
+        return true
       })
-    } catch (err) {
-      console.error('[aglabs/assistant] usage logging failed', err)
+      return { reply: answer.reply || 'Pronto.', actions, autonomy }
     }
 
-    const answer = parseAnswer(result.text)
-    const actions = answer.actions.filter((a) => {
-      if (role === 'viewer') return a.kind === 'open'
-      if (a.kind === 'message_draft') return targets.conversations.has(a.conversationId)
-      if (a.kind === 'note') return targets.contacts.has(a.contactId)
-      if (a.kind === 'stage') return targets.deals.get(a.dealId)?.has(a.stageId) ?? false
-      if (role === 'agent') return a.kind !== 'template'
-      return true
+    if (body?.stream !== true) {
+      const result = await callModel(ai, systemPrompt, turns)
+      return NextResponse.json(await finish(result), { headers: { 'Cache-Control': 'no-store' } })
+    }
+
+    // Streamed: one JSON object per line. {"t":"d","v":"..."} carries more
+    // reply text; {"t":"done", reply, actions, autonomy} is the checked
+    // answer, the same object the non-streamed call returns; {"t":"error"}
+    // ends a failed one. Stopping in the browser stops the model call.
+    const encoder = new TextEncoder()
+    const stopped = new AbortController()
+    request.signal.addEventListener('abort', () => stopped.abort(), { once: true })
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const write = (event: Record<string, unknown>) => {
+          if (stopped.signal.aborted) return
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+          } catch {
+            stopped.abort()
+          }
+        }
+        try {
+          const result = await callModel(ai, systemPrompt, turns, {
+            onDelta: (v) => write({ t: 'd', v }),
+            signal: stopped.signal,
+          })
+          write({ t: 'done', ...(await finish(result)) })
+        } catch (err) {
+          if (!stopped.signal.aborted) {
+            if (err instanceof AiError) console.error('[aglabs/assistant] provider error', err.code, err.message)
+            else console.error('[aglabs/assistant] failed', err)
+            write({ t: 'error', error: err instanceof AiError ? 'ai_failed' : 'assistant_failed' })
+          }
+        } finally {
+          try {
+            controller.close()
+          } catch {
+            // already closed: the browser left
+          }
+        }
+      },
+      cancel() {
+        stopped.abort()
+      },
     })
-    return NextResponse.json(
-      { reply: answer.reply || 'Pronto.', actions, autonomy },
-      { headers: { 'Cache-Control': 'no-store' } },
-    )
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Cache-Control': 'no-store, no-transform',
+        'X-Accel-Buffering': 'no',
+      },
+    })
   } catch (err) {
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       return toErrorResponse(err)

@@ -11,6 +11,7 @@
 // This module is the protocol only (no database), so it can be tested.
 import { AiError, type AiUsage, type ProviderResult } from '@/lib/ai/types'
 import { normalizeUsage, toNetworkError, type ProviderArgs } from '@/lib/ai/providers/shared'
+import { readSse } from '@/aglabs/ai/stream'
 
 const AUTH = 'https://auth.openai.com'
 /** Where the admin types the code. */
@@ -299,22 +300,18 @@ interface CodexEvent {
   }
 }
 
-/** The reply text and usage from the backend's event stream. */
-export async function readCodexStream(body: ReadableStream<Uint8Array>): Promise<{ text: string; usage: AiUsage | null }> {
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
+/** The reply text and usage from the backend's event stream. `onText`
+ *  gets the text written so far after each piece (Tom's streamed chat). */
+export async function readCodexStream(
+  body: ReadableStream<Uint8Array>,
+  onText?: (soFar: string) => void,
+): Promise<{ text: string; usage: AiUsage | null }> {
   let text = ''
   let finalText = ''
   let usage: AiUsage | null = null
   let finished = false
 
-  const handle = (chunk: string) => {
-    const data = chunk
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart())
-      .join('\n')
+  const handle = (data: string) => {
     if (!data || data === '[DONE]') return
     let event: CodexEvent
     try {
@@ -324,10 +321,18 @@ export async function readCodexStream(body: ReadableStream<Uint8Array>): Promise
     }
     switch (event.type) {
       case 'response.output_text.delta':
-        if (typeof event.delta === 'string') text += event.delta
+        if (typeof event.delta === 'string') {
+          text += event.delta
+          onText?.(text)
+        }
         break
-      case 'response.completed':
       case 'response.incomplete':
+        // Cut at the output limit: the JSON answer is unusable.
+        throw new AiError(
+          `ChatGPT: a resposta veio cortada (${event.response?.incomplete_details?.reason || 'incompleta'}).`,
+          { code: 'truncated_response', status: 502 },
+        )
+      case 'response.completed':
         finished = true
         usage = normalizeUsage({
           prompt: event.response?.usage?.input_tokens,
@@ -351,17 +356,7 @@ export async function readCodexStream(body: ReadableStream<Uint8Array>): Promise
     }
   }
 
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
-    let cut: number
-    while ((cut = buffer.indexOf('\n\n')) >= 0) {
-      handle(buffer.slice(0, cut))
-      buffer = buffer.slice(cut + 2)
-    }
-  }
-  if (buffer.trim()) handle(buffer)
+  await readSse(body, handle)
   if (!finished) {
     throw new AiError('ChatGPT: a resposta foi interrompida.', { code: 'provider_error', status: 502 })
   }
@@ -398,6 +393,7 @@ async function backendError(res: Response): Promise<AiError> {
 export async function generateWithCredential(
   credential: ChatGptCredential,
   args: Omit<ProviderArgs, 'apiKey' | 'baseUrl'>,
+  stream?: { onText: (soFar: string) => void; signal?: AbortSignal },
 ): Promise<ProviderResult> {
   const input = [
     { role: 'developer', content: args.systemPrompt },
@@ -432,7 +428,9 @@ export async function generateWithCredential(
         tool_choice: 'auto',
         parallel_tool_calls: false,
       }),
-      signal: AbortSignal.timeout(args.timeoutMs),
+      signal: stream?.signal
+        ? AbortSignal.any([AbortSignal.timeout(args.timeoutMs), stream.signal])
+        : AbortSignal.timeout(args.timeoutMs),
       cache: 'no-store',
     })
   } catch (err) {
@@ -441,7 +439,7 @@ export async function generateWithCredential(
   if (!res.ok || !res.body) throw await backendError(res)
   let result: { text: string; usage: AiUsage | null }
   try {
-    result = await readCodexStream(res.body)
+    result = await readCodexStream(res.body, stream?.onText)
   } catch (err) {
     if (err instanceof AiError) throw err
     throw toNetworkError(err)

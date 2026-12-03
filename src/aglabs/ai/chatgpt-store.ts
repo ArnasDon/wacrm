@@ -98,7 +98,10 @@ export async function freshCredential(credential: ChatGptCredential): Promise<Ch
 }
 
 /** Provider entry for generateReply: apiKey is the decrypted credential. */
-export async function generateChatGpt(args: ProviderArgs): Promise<ProviderResult> {
+export async function generateChatGpt(
+  args: ProviderArgs,
+  stream?: { onText: (soFar: string) => void; signal?: AbortSignal },
+): Promise<ProviderResult> {
   const credential = await freshCredential(parseCredential(args.apiKey))
-  return generateWithCredential(credential, args)
+  return generateWithCredential(credential, args, stream)
 }

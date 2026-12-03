@@ -6,6 +6,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { formatMetaError, type MetaErrorBody } from '@/lib/whatsapp/meta-api'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 
@@ -177,10 +178,11 @@ export async function POST() {
       })
 
       if (!metaRes.ok) {
-        let metaErr = `Meta API error: ${metaRes.status}`
+        const fallback = `Meta API error: ${metaRes.status}`
+        let metaErr = fallback
         try {
-          const body = await metaRes.json()
-          if (body?.error?.message) metaErr = body.error.message
+          const body = (await metaRes.json()) as { error?: MetaErrorBody }
+          if (body?.error) metaErr = formatMetaError(body.error, fallback)
         } catch {
           // response wasn't JSON — keep the fallback
         }

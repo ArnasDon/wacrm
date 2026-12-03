@@ -23,15 +23,80 @@ export interface MetaPhoneInfo {
   quality_rating?: string
 }
 
+export interface MetaErrorBody {
+  message?: string
+  code?: number
+  error_subcode?: number
+  type?: string
+  error_user_title?: string
+  error_user_msg?: string
+  error_data?: { details?: string }
+}
+
 interface MetaErrorResponse {
-  error?: { message?: string; code?: number; type?: string }
+  error?: MetaErrorBody
+}
+
+/**
+ * Format Meta's error envelope into an actionable error message.
+ *
+ * Graph API validation errors often put a generic string like
+ * "Invalid parameter" in `error.message` while placing the real
+ * explanation in `error_user_title`, `error_user_msg`, `error_data.details`,
+ * and `error_subcode`. Including those (without duplicating identical
+ * strings) turns opaque 502s into actionable feedback.
+ */
+export function formatMetaError(
+  err: MetaErrorBody | undefined,
+  fallback: string,
+): string {
+  const base = err?.message?.trim() || fallback
+  if (!err) return base
+
+  const title = err.error_user_title?.trim()
+  const userMsg = err.error_user_msg?.trim()
+  const details = err.error_data?.details?.trim()
+
+  const baseLower = base.toLowerCase()
+  const titleDistinct = Boolean(title && title.toLowerCase() !== baseLower)
+  const userMsgDistinct = Boolean(
+    userMsg &&
+      userMsg.toLowerCase() !== baseLower &&
+      (!title || userMsg.toLowerCase() !== title.toLowerCase()),
+  )
+
+  let formatted = base
+  if (titleDistinct && userMsgDistinct) {
+    formatted = `${base} — ${title}: ${userMsg}`
+  } else if (titleDistinct) {
+    formatted = `${base} — ${title}`
+  } else if (userMsgDistinct) {
+    formatted = `${base}: ${userMsg}`
+  }
+
+  if (details && !formatted.toLowerCase().includes(details.toLowerCase())) {
+    formatted = `${formatted} (${details})`
+  }
+
+  if (err.code != null || err.error_subcode != null) {
+    const codeParts: string[] = []
+    if (err.code != null) codeParts.push(`code ${err.code}`)
+    if (err.error_subcode != null) codeParts.push(`subcode ${err.error_subcode}`)
+    if (!titleDistinct && !userMsgDistinct && !details) {
+      formatted = `${formatted} [${codeParts.join(', ')}]`
+    } else if (err.error_subcode != null) {
+      formatted = `${formatted} [${codeParts.join(', ')}]`
+    }
+  }
+
+  return formatted
 }
 
 async function throwMetaError(response: Response, fallback: string): Promise<never> {
   let message = fallback
   try {
     const data = (await response.json()) as MetaErrorResponse
-    if (data.error?.message) message = data.error.message
+    if (data.error) message = formatMetaError(data.error, fallback)
   } catch {
     // response body wasn't JSON — keep the fallback
   }
@@ -142,17 +207,18 @@ export async function registerPhoneNumber(
   // text "already registered" appears when the number is already
   // subscribed to this app — that's success from the caller's
   // perspective, surface it as such.
-  let data: { error?: { message?: string; code?: number; error_subcode?: number } } = {}
+  let data: MetaErrorResponse = {}
   try {
     data = await response.json()
   } catch {
     /* keep empty */
   }
-  const message = data.error?.message ?? `Meta API error: ${response.status}`
-  if (/already.*registered/i.test(message)) {
+  const fallback = `Meta API error: ${response.status}`
+  const rawMessage = data.error?.message ?? fallback
+  if (/already.*registered/i.test(rawMessage)) {
     return { success: true, alreadyRegistered: true }
   }
-  throw new Error(message)
+  throw new Error(formatMetaError(data.error, fallback))
 }
 
 export interface SubscribeWabaToAppArgs {

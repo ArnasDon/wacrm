@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  formatMetaError,
   INTERACTIVE_LIMITS,
   sendInteractiveButtons,
   sendInteractiveList,
+  submitMessageTemplate,
 } from "./meta-api";
 
 // All assertions in this file run BEFORE the network call. We stub fetch
@@ -265,5 +267,89 @@ describe("sendInteractiveList — validation", () => {
         },
       },
     });
+  });
+});
+
+describe("formatMetaError & throwMetaError", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("includes error_user_title, error_user_msg, details, and subcode when present", () => {
+    const formatted = formatMetaError(
+      {
+        message: "Invalid parameter",
+        code: 100,
+        error_subcode: 2388047,
+        error_user_title: "Invalid Header",
+        error_user_msg: "The header handle is invalid.",
+        error_data: { details: "components[0].example.header_handle" },
+      },
+      "Meta API error: 400",
+    );
+    expect(formatted).toBe(
+      "Invalid parameter — Invalid Header: The header handle is invalid. (components[0].example.header_handle) [code 100, subcode 2388047]",
+    );
+  });
+
+  it("deduplicates error_user_title when identical to message", () => {
+    const formatted = formatMetaError(
+      {
+        message: "Invalid parameter",
+        error_user_title: "Invalid parameter",
+        error_user_msg: "Variables cannot be at the start or end.",
+      },
+      "Meta API error: 400",
+    );
+    expect(formatted).toBe(
+      "Invalid parameter: Variables cannot be at the start or end.",
+    );
+  });
+
+  it("appends code/subcode when Meta gives only a generic message", () => {
+    const formatted = formatMetaError(
+      {
+        message: "Invalid parameter",
+        code: 100,
+        error_subcode: 2388072,
+      },
+      "Meta API error: 400",
+    );
+    expect(formatted).toBe("Invalid parameter [code 100, subcode 2388072]");
+  });
+
+  it("surfaces error_user_title and error_user_msg through submitMessageTemplate", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              message: "Invalid parameter",
+              code: 100,
+              error_subcode: 2388091,
+              error_user_title: "Unsupported Template Button",
+              error_user_msg: "Copy code buttons require Marketing category.",
+            },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+
+    await expect(
+      submitMessageTemplate({
+        wabaId: "WABA_1",
+        accessToken: "tok",
+        payload: {
+          name: "promo",
+          category: "UTILITY",
+          language: "en_US",
+          components: [{ type: "BODY", text: "Hello" }],
+        },
+      }),
+    ).rejects.toThrow(
+      /Invalid parameter — Unsupported Template Button: Copy code buttons require Marketing category\. \[code 100, subcode 2388091\]/,
+    );
   });
 });

@@ -30,6 +30,8 @@ export interface AssistantProfile extends AssistantLook {
   onboardingDone: OnboardingStep[];
   /** "internal": Tom applies notes and stage moves himself (#47, migration 9016). */
   autonomy: "ask" | "internal";
+  autoSend: boolean;
+  autoCloseDeal: boolean;
   /** What the customer-service agent records in the CRM after its turn (migration 9019). */
   agentTools: AgentTool[];
 }
@@ -52,6 +54,8 @@ const DEFAULT_PROFILE: AssistantProfile = {
   onboardingCompletedAt: null,
   onboardingDone: [],
   autonomy: "internal",
+  autoSend: false,
+  autoCloseDeal: false,
   agentTools: [...AGENT_TOOLS],
 };
 
@@ -78,13 +82,15 @@ interface Row {
   onboarding_completed_at: string | null;
   onboarding_done: string[] | null;
   autonomy: string | null;
+  auto_send: boolean;
+  auto_close_deal: boolean;
   agent_tools: string[] | null;
 }
 
 const STEPS: readonly string[] = ["empresa", "whatsapp", "ia"];
 // One literal, so supabase-js can type the selected row.
 const COLUMNS =
-  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done, autonomy, agent_tools";
+  "name, shape, eyes, color, finish, agent_name, agent_shape, agent_eyes, agent_color, agent_finish, business_summary, goals, onboarding_completed_at, onboarding_done, autonomy, auto_send, auto_close_deal, agent_tools";
 
 function fromRow(row: Row): AssistantProfile {
   return {
@@ -97,6 +103,8 @@ function fromRow(row: Row): AssistantProfile {
     goals: row.goals ?? [],
     onboardingCompletedAt: row.onboarding_completed_at,
     onboardingDone: (row.onboarding_done ?? []).filter((s): s is OnboardingStep => STEPS.includes(s)),
+    autoSend: row.auto_send === true,
+    autoCloseDeal: row.auto_close_deal === true,
     autonomy: row.autonomy === "ask" ? "ask" : "internal",
     agentTools: normalizeAgentTools(row.agent_tools ?? undefined),
   };
@@ -120,6 +128,8 @@ function toRow(patch: Partial<AssistantProfile>): Record<string, unknown> {
   if (patch.goals !== undefined) row.goals = patch.goals;
   if (patch.onboardingCompletedAt !== undefined) row.onboarding_completed_at = patch.onboardingCompletedAt;
   if (patch.onboardingDone !== undefined) row.onboarding_done = patch.onboardingDone;
+  if (patch.autoSend !== undefined) row.auto_send = patch.autoSend;
+  if (patch.autoCloseDeal !== undefined) row.auto_close_deal = patch.autoCloseDeal;
   if (patch.autonomy !== undefined) row.autonomy = patch.autonomy;
   if (patch.agentTools !== undefined) row.agent_tools = patch.agentTools;
   return row;

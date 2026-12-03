@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { TOM_AI_PATH } from "@/aglabs/ai/setup-paths";
 import { AI_CONNECTED_EVENT, isConnected, loadAiConfigState } from "@/aglabs/agent/ai-config-client";
-import { AUTONOMOUS_KINDS, parseAction, type AssistantAction, type ChatTurn } from "./protocol";
+import { AUTONOMOUS_KINDS, isOperatorAction, parseAction, type AssistantAction, type ChatTurn } from "./protocol";
 
 export type ActionStatus = "pending" | "running" | "done" | "dismissed" | "undone";
 
@@ -35,6 +35,7 @@ export interface ChatAction {
   href?: string;
   /** Applied by the assistant itself (autonomy), not by a click. */
   auto?: boolean;
+  operator?: { id: string; expiry: number; auto: boolean; signature: string };
 }
 
 export interface ChatMessage {
@@ -104,6 +105,9 @@ function turnText(m: ChatMessage): string {
                         ? `ficha de ${action.contactName} atualizada`
                         : action.kind === "deal"
                           ? `negócio "${action.title}" para ${action.contactName}`
+                          : action.kind === "tag" ? `tag "${action.name}"`
+                          : action.kind === "send" ? `envio para ${action.contactName}`
+                          : action.kind === "deal_close" ? `resultado do negócio "${action.dealTitle}"`
                           : `link ${action.href}`;
     const state =
       status === "done"
@@ -191,6 +195,7 @@ export function restoreMessages(raw: unknown, canConnect = true): ChatMessage[] 
               status: status === "running" ? "pending" : status,
               proposedAt: typeof x.proposedAt === "string" ? x.proposedAt : new Date(0).toISOString(),
               href,
+              operator: typeof x.operator === "object" && x.operator !== null ? x.operator as ChatAction["operator"] : undefined,
               ...(x.auto === true && { auto: true }),
             },
           ];
@@ -269,7 +274,7 @@ class ApplyError extends Error {
 }
 
 /** Creates the item of a card through the server, once per card id. */
-async function applyAction(item: ChatAction): Promise<{ href?: string; undone?: boolean }> {
+async function applyAction(item: ChatAction, automatic = false): Promise<{ href?: string; undone?: boolean }> {
   if (item.action.kind === "open") return { href: item.action.href };
   if (item.action.kind === "message_draft") {
     // Never sent from here: the person reviews and sends it in Conversas.
@@ -285,7 +290,7 @@ async function applyAction(item: ChatAction): Promise<{ href?: string; undone?: 
     res = await fetch("/api/aglabs/assistant/apply", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id, action: item.action }),
+      body: JSON.stringify({ id: item.id, action: item.action, operator: item.operator, automatic }),
     });
   } catch {
     throw new ApplyError("Sem conexão. Tente de novo.", true);
@@ -309,6 +314,9 @@ const DONE_TOAST: Record<AssistantAction["kind"], string | null> = {
   contact: "Contato salvo.",
   contact_edit: "Ficha atualizada.",
   deal: "Negócio aberto no funil.",
+  tag: "Tag disponível para a equipe.",
+  send: "Mensagem enviada.",
+  deal_close: "Resultado atualizado.",
 };
 
 const CHANGED: Partial<Record<AssistantAction["kind"], string>> = {
@@ -316,6 +324,7 @@ const CHANGED: Partial<Record<AssistantAction["kind"], string>> = {
   contact: "o contato já tem conversa, negócio ou foi editado.",
   contact_edit: "a ficha foi editada depois disso.",
   deal: "o negócio já foi mexido depois disso.",
+  deal_close: "o negócio já foi mexido depois disso.",
 };
 
 /** Reverts an applied note or stage move through the server. */
@@ -325,7 +334,7 @@ async function undoAction(item: ChatAction): Promise<void> {
     res = await fetch("/api/aglabs/assistant/undo", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id }),
+      body: JSON.stringify({ id: item.id, kind: item.action.kind }),
     });
   } catch {
     throw new Error("Sem conexão. Tente de novo.");
@@ -455,8 +464,14 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
         // With autonomy on, notes and stage moves apply right away (#47).
         const autonomous = data.autonomy === true;
         const actions = (Array.isArray(data.actions) ? newActions(data.actions as AssistantAction[]) : []).map(
-          (a): ChatAction =>
-            autonomous && AUTONOMOUS_KINDS.has(a.action.kind) ? { ...a, status: "running", auto: true } : a
+          (a): ChatAction => {
+            if (isOperatorAction(a.action)) {
+              const operator = data.operator as ChatAction["operator"];
+              if (!operator?.id) return a;
+              return { ...a, id: operator.id, operator, ...(operator.auto && { status: "running", auto: true }) };
+            }
+            return autonomous && AUTONOMOUS_KINDS.has(a.action.kind) ? { ...a, status: "running", auto: true } : a;
+          }
         );
         const messageId = newId();
         // The final text replaces the streamed one in the same render.
@@ -475,7 +490,7 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
         for (const [index, item] of actions.entries()) {
           if (!item.auto) continue;
           try {
-            const { href, undone } = await applyAction(item);
+            const { href, undone } = await applyAction(item, true);
             patch(index, { status: undone ? "undone" : "done", href });
           } catch (err) {
             // Not applied: it becomes a normal card to confirm.
@@ -562,7 +577,7 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
   const undo = useCallback(
     async (messageId: string, index: number) => {
       const item = messagesRef.current.find((m) => m.id === messageId)?.actions?.[index];
-      if (!item || item.status !== "done" || !AUTONOMOUS_KINDS.has(item.action.kind)) return;
+      if (!item || item.status !== "done" || !(AUTONOMOUS_KINDS.has(item.action.kind) || item.action.kind === "deal_close")) return;
       try {
         await undoAction(item);
         setActionStatus(messageId, index, { status: "undone" });

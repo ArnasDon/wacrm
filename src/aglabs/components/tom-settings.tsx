@@ -105,7 +105,7 @@ export function TomSettings({ onClose }: { onClose: () => void }) {
               onClick={() => setView("empresa")}
             />
           </Group>
-          <Group title="Faz" caption="Contatos, notas e negócios, com desfazer. Mensagens, fluxos e automações sempre esperam você.">
+          <Group title="Faz" caption="Quando uma opção está desligada, o Tom mostra um cartão para você confirmar. Ele só age a pedido.">
             <Row icon={Zap} label="Agir sozinho no interno">
               <Switch
                 checked={autonomous}
@@ -113,6 +113,12 @@ export function TomSettings({ onClose }: { onClose: () => void }) {
                 onCheckedChange={(on) => void persist({ autonomy: on ? "internal" : "ask" })}
                 aria-label="Agir sozinho no interno"
               />
+            </Row>
+            <Row icon={Zap} label="Enviar mensagens sem confirmar">
+              <Switch checked={profile.autoSend} disabled={saving} onCheckedChange={(on) => void persist({ autoSend: on })} aria-label="Enviar mensagens sem confirmar" />
+            </Row>
+            <Row icon={Zap} label="Marcar ganho ou perdido sem confirmar">
+              <Switch checked={profile.autoCloseDeal} disabled={saving} onCheckedChange={(on) => void persist({ autoCloseDeal: on })} aria-label="Marcar ganho ou perdido sem confirmar" />
             </Row>
           </Group>
         </div>

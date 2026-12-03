@@ -20,7 +20,17 @@ export type AutomationStep =
   | { type: "wait"; amount: number; unit: "minutes" | "hours" | "days" }
   | { type: "close_conversation" };
 
+export type OperatorAction =
+  | { kind: "tag"; name: string }
+  | { kind: "send"; contactId: string; contactName: string; phone: string; text: string }
+  | { kind: "deal_close"; dealId: string; dealTitle: string; status: "won" | "lost"; version: string };
+
+export function isOperatorAction(a: AssistantAction): a is OperatorAction {
+  return a.kind === "tag" || a.kind === "send" || a.kind === "deal_close";
+}
+
 export type AssistantAction =
+  | OperatorAction
   | { kind: "quick_reply"; title: string; text: string }
   | {
       kind: "template";
@@ -327,6 +337,24 @@ export function parseAction(raw: unknown): AssistantAction | null {
         stageName: str(a.stageName, 60) || "Etapa",
       };
     }
+    case "tag": {
+      const name = str(a.name, 60);
+      return name ? { kind: "tag", name } : null;
+    }
+    case "send": {
+      const contactId = str(a.contactId, 36);
+      const contactName = str(a.contactName, 120);
+      const phone = normalizeContactPhone(a.phone);
+      const text = str(a.text);
+      return UUID.test(contactId) && contactName && phone && text ? { kind: "send", contactId, contactName, phone, text } : null;
+    }
+    case "deal_close": {
+      const dealId = str(a.dealId, 36);
+      const dealTitle = str(a.dealTitle, 160);
+      const version = str(a.version, 40);
+      return UUID.test(dealId) && dealTitle && Number.isFinite(Date.parse(version)) && (a.status === "won" || a.status === "lost")
+        ? { kind: "deal_close", dealId, dealTitle, status: a.status, version } : null;
+    }
     case "flow": {
       const name = str(a.name, 80);
       const greeting = str(a.greeting);
@@ -356,7 +384,7 @@ export function parseAnswer(text: string): AssistantAnswer {
       const obj = JSON.parse(text.slice(start, end + 1)) as { reply?: unknown; actions?: unknown };
       const reply = typeof obj.reply === "string" ? obj.reply.trim() : "";
       const actions = Array.isArray(obj.actions)
-        ? obj.actions.map(parseAction).filter((x): x is AssistantAction => x !== null).slice(0, MAX_ACTIONS)
+        ? obj.actions.map(parseAction).filter((x): x is AssistantAction => x !== null && !isOperatorAction(x)).slice(0, MAX_ACTIONS)
         : [];
       if (reply || actions.length) return { reply, actions };
     } catch {

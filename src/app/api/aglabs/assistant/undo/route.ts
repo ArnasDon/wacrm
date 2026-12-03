@@ -15,15 +15,15 @@ const headers = { 'Cache-Control': 'no-store' }
 
 export async function POST(request: Request) {
   try {
-    const { accountId } = await requireRole('agent')
-    const body = (await request.json().catch(() => null)) as { id?: unknown } | null
+    const { accountId, userId } = await requireRole('agent')
+    const body = (await request.json().catch(() => null)) as { id?: unknown; kind?: unknown } | null
     const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null
     if (!id) return NextResponse.json({ error: 'invalid_action' }, { status: 400, headers })
 
-    const { data, error } = await supabaseAdmin().rpc('aglabs_undo_assistant_action', {
-      p_id: id,
-      p_account_id: accountId,
-    })
+    const db = supabaseAdmin()
+    const { data, error } = body?.kind === 'deal_close'
+      ? await db.rpc('aglabs_undo_tom_closure', { p_id: id, p_account_id: accountId, p_user_id: userId })
+      : await db.rpc('aglabs_undo_assistant_action', { p_id: id, p_account_id: accountId })
     if (error) throw error
     const result = (data ?? {}) as { undone?: boolean; error?: string }
     if (result.error === 'changed') return NextResponse.json({ error: 'changed' }, { status: 409, headers })

@@ -23,6 +23,8 @@ import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { CRM_GUIDE } from '@/aglabs/assistant/guide'
 import { PROTOCOL_PROMPT, parseAnswer, type ChatTurn } from '@/aglabs/assistant/protocol'
+import { parseOperation } from '@/aglabs/assistant/operator-intent'
+import { prepareOperation } from '@/aglabs/assistant/operator-server'
 import { normalizeLook } from '@/aglabs/assistant/look'
 import { insightTargets, insightsForPrompt, type InsightTargets } from '@/aglabs/sales/insights'
 import { loadInsightsCached } from '@/aglabs/sales/load'
@@ -177,6 +179,23 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     const turns = parseTurns(body)
     if (!turns) return NextResponse.json({ error: 'invalid_messages' }, { status: 400 })
+
+    const operation = parseOperation(turns[turns.length - 1].content)
+    if (operation) {
+      const proposal = await prepareOperation({ supabase, accountId, userId, role }, operation, turns, async (instruction) => {
+        try {
+          const config = await loadAiConfig(supabase, accountId, { requireActive: false })
+          if (!config) return ''
+          // No customer text enters the drafting call. The person reviews the draft.
+          const draft = await callModel(config, 'Escreva somente o texto de uma mensagem curta de WhatsApp em português do Brasil a partir do pedido. Não invente dados. Não inclua explicações, destinatários nem JSON.', [{ role: 'user', content: instruction }])
+          await logAiUsage(supabaseAdmin(), { accountId, conversationId: null, mode: 'draft', provider: config.provider, model: config.model, usage: draft.usage }).catch(() => {})
+          return draft.text
+        } catch {
+          return ''
+        }
+      })
+      return NextResponse.json(proposal, { headers: { 'Cache-Control': 'no-store' } })
+    }
 
     let config: AiConfig | null
     try {

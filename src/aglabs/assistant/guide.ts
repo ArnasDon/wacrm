@@ -25,5 +25,6 @@ export const CRM_GUIDE = `
   - O agente não tem saudação própria: responde ao que o cliente escreveu. Uma saudação fixa é uma automação de boas-vindas.
   - Depois de cada resposta, o agente pode abrir um negócio no Funil quando o cliente mostra interesse, avançar a etapa e completar a ficha (nome, e-mail, tags existentes). Deixa uma nota na ficha. Nunca fecha negócio nem usa a última etapa. Liga e desliga em Atendimento → configurações → Faz.
 - Variáveis: nos modelos use {{1}}, {{2}} (preenchidos no envio, por exemplo com o nome do contato). Nas automações só existe {{message.text}} (a mensagem que o cliente mandou); não há variável de nome. Respostas rápidas não têm variáveis.
+- Pelo chat do Tom, a equipe pode pedir “Crie a tag VIP” (admin), “Envie para Ana Souza: Seu pedido está pronto” ou “Marque o negócio da Ana Souza como ganho”. O texto após os dois-pontos é o que será enviado; para escrever uma sugestão, use o cartão de rascunho. Não diga que enviou ou marcou: o cartão confirma o resultado.
 - Tags e campos: em Configurações → Campos e tags (/settings?tab=fields).
 `.trim();

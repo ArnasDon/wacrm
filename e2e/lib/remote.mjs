@@ -45,6 +45,39 @@ const SCRIPTS = {
     });
     console.log(res.status);
   `,
+  // Isolated fixtures for Tom. No provider call or real phone is used.
+  operator: `
+    const acct = process.env.E2E_ACCOUNT_ID;
+    const base = "account_id=eq." + acct;
+    const fixture = JSON.parse(process.env.E2E_FIXTURE);
+    const rest = async (path, method = "GET", body) => {
+      const res = await fetch(U + "/rest/v1/" + path, { method, headers: { ...H, Prefer: "return=representation" }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(path.split("?")[0] + " failed " + res.status);
+      return res.json();
+    };
+    const mode = process.env.E2E_OPERATION;
+    if (mode === "seed") {
+      const [a] = await rest("accounts?id=eq." + acct + "&select=owner_user_id");
+      const actor = { account_id: acct, user_id: a.owner_user_id };
+      await rest("contacts", "POST", { ...actor, id: fixture.contact, phone: fixture.phone, name: fixture.name });
+      await rest("pipelines", "POST", { ...actor, id: fixture.pipeline, name: fixture.title });
+      await rest("pipeline_stages", "POST", { id: fixture.stage, pipeline_id: fixture.pipeline, name: "Novo", position: 1 });
+      await rest("deals", "POST", { ...actor, id: fixture.deal, pipeline_id: fixture.pipeline, stage_id: fixture.stage, contact_id: fixture.contact, title: fixture.title, status: "open" });
+    } else if (mode === "deal") {
+      const [d] = await rest("deals?" + base + "&id=eq." + fixture.deal + "&select=status,closed_at");
+      console.log(JSON.stringify(d));
+    } else if (mode === "touch") {
+      await rest("deals?" + base + "&id=eq." + fixture.deal, "PATCH", { notes: "Mudança concorrente E2E " + Date.now() });
+    } else if (mode === "tags") {
+      console.log((await rest("tags?" + base + "&name=ilike." + fixture.tag + "&select=id")).length);
+    } else if (mode === "cleanup") {
+      await rest("deals?" + base + "&id=eq." + fixture.deal, "DELETE");
+      await rest("pipelines?" + base + "&id=eq." + fixture.pipeline, "DELETE");
+      await rest("contacts?" + base + "&id=eq." + fixture.contact, "DELETE");
+      await rest("tags?" + base + "&name=ilike." + fixture.tag, "DELETE");
+      if (fixture.cards.length) await rest("aglabs_assistant_actions?" + base + "&id=in.(" + fixture.cards.join(",") + ")", "DELETE");
+    }
+  `,
   // Counts the stored messages with a given WhatsApp id (dedupe check).
   count: `
     const q = "message_id=eq." + encodeURIComponent(process.env.E2E_MSG_ID) + "&select=id";

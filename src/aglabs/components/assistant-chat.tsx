@@ -446,6 +446,9 @@ const CARD_TEXT: Record<CardKind, { kind: string; label: string; note: string; d
   stage: { kind: "Funil", label: "Mover", note: "Dá para desfazer", doneLabel: "Movido", review: "Ver funil" },
   contact: { kind: "Contato novo", label: "Salvar", note: "Dá para desfazer", doneLabel: "Salvo", review: "Ver contatos" },
   contact_edit: { kind: "Contato", label: "Atualizar", note: "Dá para desfazer", doneLabel: "Atualizado", review: "Ver" },
+  tag: { kind: "Tag", label: "Salvar tag", note: "Reusa o nome existente", doneLabel: "Disponível", review: "Ver tags" },
+  send: { kind: "WhatsApp", label: "Enviar mensagem", note: "Envio sem desfazer", doneLabel: "Enviada", review: "Ver conversa" },
+  deal_close: { kind: "Resultado", label: "Confirmar resultado", note: "Dá para reabrir se nada mudou", doneLabel: "Atualizado", review: "Ver funil" },
   deal: { kind: "Negócio novo", label: "Abrir", note: "Dá para desfazer", doneLabel: "Aberto", review: "Ver funil" },
 };
 
@@ -460,6 +463,9 @@ const CARD_ICON: Record<CardKind, typeof Workflow> = {
   contact: UserPlus,
   contact_edit: UserPen,
   deal: BadgeDollarSign,
+  tag: FileText,
+  send: MessageCircle,
+  deal_close: BadgeDollarSign,
 };
 
 function cardTitle(action: Exclude<AssistantAction, { kind: "open" }>): string {
@@ -469,6 +475,7 @@ function cardTitle(action: Exclude<AssistantAction, { kind: "open" }>): string {
     case "template":
       return action.name;
     case "message_draft":
+    case "send":
     case "note":
       return action.contactName;
     case "stage":
@@ -478,6 +485,9 @@ function cardTitle(action: Exclude<AssistantAction, { kind: "open" }>): string {
       return action.contactName;
     case "deal":
       return action.title;
+    case "deal_close":
+      return action.dealTitle;
+    case "tag":
     case "flow":
     case "automation":
       return action.name;
@@ -519,7 +529,7 @@ function ActionCard({
   const viaEditor = action.kind === "template";
   const text = CARD_TEXT[action.kind];
   const Icon = CARD_ICON[action.kind];
-  const undoable = AUTONOMOUS_KINDS.has(action.kind);
+  const undoable = AUTONOMOUS_KINDS.has(action.kind) || action.kind === "deal_close";
   const settled = status === "done" || status === "dismissed" || status === "undone";
   // Settled cards fold to one line; the content opens on demand.
   const showBody = !settled || open;
@@ -713,6 +723,12 @@ function Bubble({ children }: { children: ReactNode }) {
 
 function CardBody({ action }: { action: Exclude<AssistantAction, { kind: "open" }> }) {
   switch (action.kind) {
+    case "tag":
+      return <p className="text-xs text-muted-foreground">Se a tag já existe, ela será reaproveitada.</p>;
+    case "send":
+      return <div className="space-y-2"><p className="text-xs text-muted-foreground">Para {action.contactName} · {formatPhone(action.phone)}</p><Clamp text={action.text} /></div>;
+    case "deal_close":
+      return <p className="text-sm">Marcar como <strong>{action.status === "won" ? "ganho" : "perdido"}</strong>.</p>;
     case "quick_reply":
     case "message_draft":
       return (

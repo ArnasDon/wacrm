@@ -14,6 +14,7 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { applyOperation } from '@/aglabs/assistant/operator-server'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { flattenSteps } from '@/lib/automations/steps-tree'
 import type { BuilderStepInput } from '@/lib/automations/steps-tree'
@@ -22,6 +23,7 @@ import { findExistingContact } from '@/lib/contacts/dedupe'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import {
   automationRequest,
+  isOperatorAction,
   parseAction,
   quickReplyRequest,
 } from '@/aglabs/assistant/protocol'
@@ -45,13 +47,17 @@ function savedAs(c: { name?: string | null; phone: string }): string {
 
 export async function POST(request: Request) {
   try {
-    const { accountId, userId } = await requireRole('agent')
-    const body = (await request.json().catch(() => null)) as { id?: unknown; action?: unknown } | null
+    const actor = await requireRole('agent')
+    const { accountId, userId } = actor
+    const body = (await request.json().catch(() => null)) as { id?: unknown; action?: unknown; operator?: unknown; automatic?: unknown } | null
     const id = typeof body?.id === 'string' && UUID.test(body.id) ? body.id : null
     const action = parseAction(body?.action)
-    if (!id || !action || !APPLIED_KINDS.has(action.kind)) {
-      return invalid()
+    if (!id || !action) return invalid()
+    if (isOperatorAction(action)) {
+      const { status, ...result } = await applyOperation(actor, id, action, body?.operator, body?.automatic === true)
+      return NextResponse.json(result, { status: status ?? 200, headers })
     }
+    if (!APPLIED_KINDS.has(action.kind)) return invalid()
 
     const db = supabaseAdmin()
     let item: Record<string, unknown>

@@ -75,6 +75,8 @@ export class SendMessageError extends Error {
 }
 
 export interface SendMessageParams {
+  /** AG LABS: preflight pin for a previously reviewed Tom recipient. */
+  expectedRecipient?: { contactId: string; phone: string };
   conversationId: string;
   messageType: string;
   contentText?: string | null;
@@ -204,6 +206,7 @@ export async function sendMessageToConversation(
     templateMessageParams,
     interactivePayload,
     replyToMessageId,
+    expectedRecipient,
   } = params;
 
   if (!conversationId) {
@@ -253,6 +256,10 @@ export async function sendMessageToConversation(
         : 'Contact has no phone number or WhatsApp user ID',
       400
     );
+  }
+  // AG LABS: a recipient whose number changed since the card was prepared must be reviewed again.
+  if (expectedRecipient && (contact.id !== expectedRecipient.contactId || !resolvedTarget.isPhone || resolvedTarget.target !== expectedRecipient.phone)) {
+    throw new SendMessageError('bad_request', 'O destinatário mudou. Peça um novo cartão ao Tom.', 422);
   }
   const sendTarget = resolvedTarget.target;
   const hasValidPhone = resolvedTarget.isPhone;
@@ -417,7 +424,8 @@ export async function sendMessageToConversation(
   try {
     // Variants only make sense for a phone number — a BSUID is opaque
     // and has exactly one correct form, so it gets a single attempt.
-    const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];
+    // AG LABS: do not fall back to a different phone on a reviewed Tom card.
+    const variants = hasValidPhone && !expectedRecipient ? phoneVariants(sanitizedPhone) : [sendTarget];
     let lastError: unknown = null;
 
     for (const variant of variants) {

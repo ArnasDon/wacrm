@@ -149,7 +149,7 @@ export function countByOutcome(
  * screen with rows nobody is looking for. A contact sync is not a
  * message that failed to arrive.
  */
-const SILENT_EVENTS = new Set(['ping', 'customer.upsert']);
+const SILENT_EVENTS = new Set(['ping', 'customer.upsert', 'store.upsert']);
 
 export function isMessageEvent(eventType: string): boolean {
   return !SILENT_EVENTS.has(eventType);

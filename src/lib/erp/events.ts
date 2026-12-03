@@ -68,6 +68,8 @@ export const KNOWN_EVENT_TYPES = [
   'payment.received',
   'customer.birthday',
   'customer.recall',
+  /** A store created or changed in the ERP (see `./store-sync`). Sends nothing. */
+  'store.upsert',
 ] as const;
 
 export type ErpEventType = (typeof KNOWN_EVENT_TYPES)[number];
@@ -302,7 +304,7 @@ export interface TemplatePlanOptions {
  * rejects outright — can never reach a send.
  */
 export function requiresBranchPhone(type: string): boolean {
-  return type !== 'ping' && type !== 'customer.upsert';
+  return type !== 'ping' && type !== 'customer.upsert' && type !== 'store.upsert';
 }
 
 /** Which document the ERP's link actually points at. */

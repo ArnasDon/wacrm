@@ -12,7 +12,7 @@ import {
   isUniqueViolation,
   type ExistingContact,
 } from '@/lib/contacts/dedupe';
-import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { readPhoneInput, usePhoneCountry } from '@/hooks/use-phone-country'; // AG LABS
 import {
   Dialog,
   DialogContent,
@@ -48,6 +48,7 @@ export function ContactForm({
   onViewExisting,
 }: ContactFormProps) {
   const t = useTranslations('Contacts.form');
+  const phoneCountry = usePhoneCountry(); // AG LABS
   const supabase = createClient();
   const { accountId } = useAuth();
   const isEdit = !!contact;
@@ -87,7 +88,12 @@ export function ContactForm({
   // Runs on blur so we don't query on every keystroke.
   async function checkDuplicate() {
     if (isEdit || !accountId) return;
-    const value = phone.trim();
+    // AG LABS: show the number as it will be saved ("(64) 99275-4255"
+    // becomes "+55 64 99275-4255") and look it up in that form.
+    const typed = phone.trim();
+    const read = typed ? readPhoneInput(typed, phoneCountry) : null;
+    if (read && read !== typed) setPhone(read);
+    const value = read ?? typed;
     if (!value) {
       setDupMatch(null);
       return;
@@ -138,7 +144,9 @@ export function ContactForm({
     // webhook store Meta's digits-only form, and editing their name must
     // not be blocked by a phone the user never touched.
     const phoneChanged = !isEdit || phone.trim() !== (contact?.phone ?? '');
-    if (phoneChanged && !parseInternationalPhone(phone)) {
+    // AG LABS: a national number is completed with the app's country.
+    const phoneToSave = phoneChanged ? readPhoneInput(phone, phoneCountry) : phone.trim();
+    if (!phoneToSave) {
       toast.error(t('phoneNeedsCountryCode'));
       return;
     }
@@ -167,7 +175,7 @@ export function ContactForm({
           .from('contacts')
           .update({
             name: name.trim() || null,
-            phone: phone.trim(),
+            phone: phoneToSave,
             email: email.trim() || null,
             company: company.trim() || null,
             updated_at: new Date().toISOString(),
@@ -181,7 +189,7 @@ export function ContactForm({
             user_id: user.id,
             account_id: accountId,
             name: name.trim() || null,
-            phone: phone.trim(),
+            phone: phoneToSave,
             email: email.trim() || null,
             company: company.trim() || null,
           })
@@ -280,8 +288,8 @@ export function ContactForm({
               <div
                 className={`flex items-start gap-2 rounded-md border px-2.5 py-2 text-xs ${
                   dupMatch.exact
-                    ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                    : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                    ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
                 }`}
               >
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

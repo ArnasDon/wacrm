@@ -240,6 +240,8 @@ describe('resolveContactSendTarget', () => {
 describe('contactHandle', () => {
   it('shows the phone when there is one', () => {
     expect(contactHandle({ phone: '+15551230000' })).toBe('+15551230000')
+    // AG LABS: Brazilian numbers read the usual way, however they were stored.
+    expect(contactHandle({ phone: '5564992754255' })).toBe('+55 64 99275-4255')
   })
 
   it('shows @username for a contact with no phone', () => {

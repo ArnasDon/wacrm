@@ -4,6 +4,8 @@ import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { useLocale, useTranslations } from "next-intl";
+import { avatarInitial } from "@/lib/avatar-initial";
+import { formatPhoneDisplay } from "@/lib/contacts/phone-input"; // AG LABS
 
 interface DealCardProps {
   deal: Deal;
@@ -21,15 +23,13 @@ function formatDate(dateStr: string, locale: string) {
 }
 
 function initials(name?: string, fallback?: string) {
-  const source = (name || fallback || "?").trim();
-  if (!source) return "?";
-  return source.charAt(0).toUpperCase();
+  return avatarInitial(name || fallback);
 }
 
 export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const locale = useLocale();
-  const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
+  const contactLabel = deal.contact?.name || formatPhoneDisplay(deal.contact?.phone) || t("noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
 
   return (

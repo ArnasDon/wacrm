@@ -74,6 +74,8 @@ import {
   isTempMessage,
   newTempMessageId,
 } from "@/lib/inbox/optimistic-messages";
+import { avatarInitial } from "@/lib/avatar-initial";
+import { formatPhoneDisplay } from "@/lib/contacts/phone-input"; // AG LABS
 
 const MESSAGE_PAGE_SIZE = 200;
 
@@ -156,7 +158,7 @@ function groupMessagesByDate(messages: Message[]) {
 
 const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
   { label: "Open", value: "open", color: "text-primary" },
-  { label: "Pending", value: "pending", color: "text-amber-400" },
+  { label: "Pending", value: "pending", color: "text-amber-600 dark:text-amber-400" },
   { label: "Closed", value: "closed", color: "text-muted-foreground" },
 ];
 
@@ -1033,7 +1035,7 @@ export function MessageThread({
             </button>
           )}
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-foreground">
-            {displayName.charAt(0).toUpperCase()}
+            {avatarInitial(displayName)}
           </div>
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold text-foreground">{displayName}</h2>
@@ -1245,7 +1247,7 @@ export function MessageThread({
                           authorLabel:
                             parent.sender_type === "agent" || parent.sender_type === "bot"
                               ? t("me") 
-                              : contact?.name || contact?.phone || t("unknown"),
+                              : contact?.name || formatPhoneDisplay(contact?.phone) || t("unknown"),
                           preview: buildReplyPreview(parent, tQuote),
                         }
                       : null;

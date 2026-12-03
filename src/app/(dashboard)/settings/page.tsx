@@ -63,12 +63,14 @@ function SettingsPageInner() {
   // Cheap, fetch-free rail hints. The Overview landing carries the
   // full live status/counts; the rail just surfaces the two that are
   // already in context.
+  const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const hints: Partial<Record<SettingsSection, ReactNode>> = useMemo(
     () => ({
-      appearance: mode.charAt(0).toUpperCase() + mode.slice(1),
+      // AG LABS: the translated mode ("Claro"), not the raw value ("Light").
+      appearance: capitalize(t.has(`appearance.modes.${mode}`) ? t(`appearance.modes.${mode}`) : mode),
       deals: defaultCurrency,
     }),
-    [mode, defaultCurrency],
+    [mode, defaultCurrency, t],
   );
 
   const panel: Record<SettingsSection, ReactNode> = {

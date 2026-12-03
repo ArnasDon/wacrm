@@ -33,6 +33,7 @@ const KIND_ICON: Record<ActivityKind, ComponentType<{ className?: string }>> = {
 }
 
 import { useTranslations } from 'next-intl'
+import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale';
 
 export function ActivityFeed({ items, loading }: ActivityFeedProps) {
   const t = useTranslations('Dashboard.activityFeed')
@@ -153,5 +154,5 @@ function relativeTime(iso: string, t: ReturnType<typeof useTranslations>): strin
   if (diffSec < 3600) return t('timeM', { min: Math.floor(diffSec / 60) })
   if (diffSec < 86400) return t('timeH', { hr: Math.floor(diffSec / 3600) })
   if (diffSec < 2_592_000) return t('timeD', { day: Math.floor(diffSec / 86400) })
-  return new Date(iso).toLocaleDateString()
+  return new Date(iso).toLocaleDateString(APP_FORMAT_LOCALE)
 }

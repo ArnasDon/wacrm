@@ -37,6 +37,7 @@ import { SettingsPanelHead } from '../settings-panel-head';
 import { WhatsAppConfig } from '../whatsapp-config';
 import { evolutionCopy } from './copy';
 import { BroadcastPacing } from './broadcast-pacing';
+import { formatPhoneDisplay } from '@/lib/contacts/phone-input'; // AG LABS
 
 type Qr = { base64: string | null; code: string | null } | null;
 type View =
@@ -206,7 +207,7 @@ function EvolutionConnection({
             </CardTitle>
             {view.state === 'open' && (
               <CardDescription>
-                {[view.profileName, view.phoneNumber && `+${view.phoneNumber}`]
+                {[view.profileName, view.phoneNumber && formatPhoneDisplay(view.phoneNumber)]
                   .filter(Boolean)
                   .join(' · ')}
               </CardDescription>

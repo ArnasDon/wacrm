@@ -41,21 +41,40 @@ function lookup(accountId: string): Promise<WhatsAppProvider | null> {
 
 /** `null` while loading or when the account has no WhatsApp config yet. */
 export function useWhatsAppProvider(): WhatsAppProvider | null {
+  return useWhatsAppProviderState().provider;
+}
+
+/**
+ * The provider and whether it is known yet, for screens whose copy and
+ * buttons differ by provider (Meta's "Sincronizar da Meta" must not flash
+ * on a QR code account while the lookup runs).
+ */
+export function useWhatsAppProviderState(): {
+  provider: WhatsAppProvider | null;
+  loading: boolean;
+} {
   const { accountId } = useAuth();
-  const [provider, setProvider] = useState<WhatsAppProvider | null>(null);
+  const [state, setState] = useState<{ accountId: string | null; provider: WhatsAppProvider | null }>({
+    accountId: null,
+    provider: null,
+  });
 
   useEffect(() => {
     if (!accountId) return;
     let cancelled = false;
     lookup(accountId)
       .then((p) => {
-        if (!cancelled) setProvider(p);
+        if (!cancelled) setState({ accountId, provider: p });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setState({ accountId, provider: null });
+      });
     return () => {
       cancelled = true;
     };
   }, [accountId]);
 
-  return provider;
+  const known = !!accountId && state.accountId === accountId;
+  // No account yet: nothing to look up (callers wait for the account themselves).
+  return { provider: known ? state.provider : null, loading: !!accountId && !known };
 }

@@ -6,7 +6,36 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
-const Select = SelectPrimitive.Root
+/**
+ * AG LABS: Base UI shows the label of the chosen option in a closed
+ * select only when the Root gets `items`; without it the trigger showed
+ * raw values ("static", "field"). The labels are read from the
+ * SelectItems written in the JSX, so every select shows its label.
+ */
+function collectItems(node: React.ReactNode, out: Map<unknown, React.ReactNode>) {
+  React.Children.forEach(node, (child) => {
+    if (!React.isValidElement(child)) return
+    const props = child.props as { value?: unknown; children?: React.ReactNode }
+    if (child.type === SelectItem) {
+      if (props.value !== undefined) out.set(props.value, props.children)
+      return
+    }
+    if (props.children) collectItems(props.children, out)
+  })
+}
+
+function Select<Value, Multiple extends boolean | undefined = false>(
+  props: SelectPrimitive.Root.Props<Value, Multiple>
+) {
+  const { items: given, children } = props
+  const items = React.useMemo(() => {
+    if (given) return given
+    const found = new Map<unknown, React.ReactNode>()
+    collectItems(children, found)
+    return found.size > 0 ? [...found].map(([value, label]) => ({ value, label })) : undefined
+  }, [given, children])
+  return <SelectPrimitive.Root {...props} items={items} />
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (

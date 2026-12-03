@@ -27,7 +27,12 @@ const pt = {
   minDelay: 'Pausa mín. (s)',
   maxDelay: 'Pausa máx. (s)',
   dailyLimit: 'Limite/dia',
-  estimate: (perHour: number) => `Cerca de ${perHour} mensagens por hora.`,
+  // AG LABS: with the daily cap, how long a full day's sends take is
+  // the useful number ("257/hour" with a 200/day cap misleads).
+  estimate: (perHour: number, daily: number, duration: string) =>
+    daily <= perHour
+      ? `Cerca de ${perHour} por hora: as ${daily} do dia saem em uns ${duration}.`
+      : `Cerca de ${perHour} por hora: as ${daily} do dia levam uns ${duration}.`,
   save: 'Salvar',
   saved: 'Ritmo dos disparos salvo',
   invalid:
@@ -41,7 +46,8 @@ const en: typeof pt = {
   minDelay: 'Min pause (s)',
   maxDelay: 'Max pause (s)',
   dailyLimit: 'Daily limit',
-  estimate: (perHour: number) => `About ${perHour} messages per hour.`,
+  estimate: (perHour: number, daily: number, duration: string) =>
+    `About ${perHour} per hour: the day's ${daily} take about ${duration}.`,
   save: 'Save',
   saved: 'Broadcast pace saved',
   invalid:
@@ -103,6 +109,11 @@ export function BroadcastPacing() {
   };
   const valid = isValidPacing(values);
   const perHour = valid ? Math.round(3600 / ((values.min + values.max) / 2)) : null;
+  const dayMinutes = valid ? Math.round((values.daily * (values.min + values.max)) / 2 / 60) : 0;
+  const duration =
+    dayMinutes < 60
+      ? `${Math.max(dayMinutes, 1)} min`
+      : `${Math.floor(dayMinutes / 60)} h${dayMinutes % 60 ? ` ${dayMinutes % 60} min` : ''}`;
 
   async function save() {
     if (!accountId) return;
@@ -158,7 +169,7 @@ export function BroadcastPacing() {
         </div>
         <div className="flex items-center justify-between gap-3">
           <p className={valid ? 'text-muted-foreground text-xs' : 'text-destructive text-xs'}>
-            {valid && perHour ? copy.estimate(perHour) : copy.invalid}
+            {valid && perHour ? copy.estimate(perHour, values.daily, duration) : copy.invalid}
           </p>
           <Button onClick={save} disabled={saving || !valid} size="sm">
             {saving && <Loader2 className="size-4 animate-spin" />}

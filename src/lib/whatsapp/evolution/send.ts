@@ -8,6 +8,9 @@ import {
   type EvolutionMediaKind,
 } from './client';
 import { evolutionInstanceFromPhoneNumberId } from './provider';
+import { interactiveAsText } from './template-text';
+
+export { interactiveAsText };
 
 export interface EvolutionSendResult {
   messageId: string;
@@ -89,41 +92,11 @@ export async function evolutionSendReaction(
  */
 export async function evolutionSendTyping(): Promise<void> {}
 
-const NUMBER_EMOJI = [
-  '1️⃣',
-  '2️⃣',
-  '3️⃣',
-  '4️⃣',
-  '5️⃣',
-  '6️⃣',
-  '7️⃣',
-  '8️⃣',
-  '9️⃣',
-  '🔟',
-];
 
 /**
  * Interactive buttons and lists are not reliably delivered to regular
  * WhatsApp accounts, so they go out as a text menu with numbered options.
  */
-export function interactiveAsText(args: {
-  headerText?: string;
-  bodyText: string;
-  footerText?: string;
-  options: string[];
-}): string {
-  const menu = args.options
-    .map((title, i) => `${NUMBER_EMOJI[i] ?? `${i + 1}.`} ${title}`)
-    .join('\n');
-  return [
-    args.headerText && `*${args.headerText}*`,
-    args.bodyText,
-    menu,
-    args.footerText && `_${args.footerText}_`,
-  ]
-    .filter(Boolean)
-    .join('\n\n');
-}
 
 export async function evolutionSendInteractive(
   args: Base & {

@@ -1,6 +1,7 @@
 // AG LABS: applies one card the assistant proposed (#38, flows #57, stage
-// moves #47), exactly once. Notes and stage moves are recorded with what
-// /api/aglabs/assistant/undo needs to revert them.
+// moves #47, contacts and deals), exactly once. Notes, stage moves,
+// contacts and deals are recorded with what /api/aglabs/assistant/undo
+// needs to revert them.
 // Validation runs here; the database function aglabs_apply_assistant_action
 // (migration 9006) then creates the item and records the card in one
 // transaction, so a failure saves nothing and a repeat returns the first
@@ -17,18 +18,29 @@ import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { flattenSteps } from '@/lib/automations/steps-tree'
 import type { BuilderStepInput } from '@/lib/automations/steps-tree'
 import { buildFlowDraft } from '@/aglabs/assistant/flow-draft'
+import { findExistingContact } from '@/lib/contacts/dedupe'
+import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import {
   automationRequest,
   parseAction,
   quickReplyRequest,
 } from '@/aglabs/assistant/protocol'
 
-const APPLIED_KINDS = new Set(['quick_reply', 'automation', 'note', 'flow', 'stage'])
+const APPLIED_KINDS = new Set(['quick_reply', 'automation', 'note', 'flow', 'stage', 'contact', 'contact_edit', 'deal'])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const headers = { 'Cache-Control': 'no-store' }
 
 function invalid() {
   return NextResponse.json({ error: 'invalid_action' }, { status: 400, headers })
+}
+
+/** A refusal the person reads in the chat. */
+function refuse(error: string) {
+  return NextResponse.json({ error }, { status: 422, headers })
+}
+
+function savedAs(c: { name?: string | null; phone: string }): string {
+  return `Esse número já está salvo como ${c.name?.trim() || `+${c.phone.replace(/\D/g, '')}`}.`
 }
 
 export async function POST(request: Request) {
@@ -41,9 +53,26 @@ export async function POST(request: Request) {
       return invalid()
     }
 
+    const db = supabaseAdmin()
     let item: Record<string, unknown>
     let steps: unknown[] = []
-    if (action.kind === 'stage') {
+    if (action.kind === 'contact') {
+      const existing = await findExistingContact(db, accountId, action.phone)
+      if (existing) return refuse(savedAs(existing))
+      item = { name: action.name, phone: action.phone, email: action.email, tags: action.tags }
+    } else if (action.kind === 'contact_edit') {
+      // The function checks the contact belongs to the account.
+      item = { contact_id: action.contactId, name: action.name, email: action.email, tags: action.tags }
+    } else if (action.kind === 'deal') {
+      // A contact saved in the same answer is found by its number.
+      let contactId = action.contactId
+      if (!contactId) {
+        const contact = await findExistingContact(db, accountId, action.contactPhone)
+        if (!contact) return refuse('Salve o contato antes de abrir o negócio.')
+        contactId = contact.id
+      }
+      item = { contact_id: contactId, stage_id: action.stageId, title: action.title, value: action.value }
+    } else if (action.kind === 'stage') {
       // The function checks the deal is open, in the account, and the stage in its pipeline.
       item = { deal_id: action.dealId, stage_id: action.stageId }
     } else if (action.kind === 'note') {
@@ -78,7 +107,7 @@ export async function POST(request: Request) {
       return invalid()
     }
 
-    const { data, error } = await supabaseAdmin().rpc('aglabs_apply_assistant_action', {
+    const { data, error } = await db.rpc('aglabs_apply_assistant_action', {
       p_id: id,
       p_account_id: accountId,
       p_user_id: userId,
@@ -86,9 +115,38 @@ export async function POST(request: Request) {
       p_item: item,
       p_steps: steps,
     })
-    if (error) throw error
-    const result = (data ?? {}) as { href?: string; repeated?: boolean; undone?: boolean; error?: string }
+    if (error) {
+      // The unique index caught a number saved at the same moment.
+      if (action.kind === 'contact' && error.code === '23505') {
+        const existing = await findExistingContact(db, accountId, action.phone)
+        return refuse(existing ? savedAs(existing) : 'Esse número já está salvo.')
+      }
+      throw error
+    }
+    const result = (data ?? {}) as {
+      href?: string
+      repeated?: boolean
+      undone?: boolean
+      error?: string
+      contact_id?: string | null
+      added_tag_ids?: string[]
+    }
     if (result.error) return invalid()
+    // Tags added by Tom start their automations, like tags added by hand.
+    if (!result.repeated && result.contact_id && result.added_tag_ids?.length) {
+      for (const tagId of result.added_tag_ids) {
+        try {
+          await runAutomationsForTrigger({
+            accountId,
+            triggerType: 'tag_added',
+            contactId: result.contact_id,
+            context: { tag_id: tagId, vars: { _tag_chain_depth: 1 } },
+          })
+        } catch (err) {
+          console.error('[aglabs/assistant/apply] tag automations failed', err)
+        }
+      }
+    }
     return NextResponse.json(
       result.repeated ? { href: result.href, repeated: true, undone: result.undone === true } : { href: result.href },
       { headers },

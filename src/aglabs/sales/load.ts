@@ -132,9 +132,8 @@ export async function loadInsights(db: SupabaseClient, accountId: string, now = 
       stage: stageInfo.get(d.stage_id)?.name ?? null,
     });
   }
-  const listed = new Set(openDeals.map((d) => d.pipelineId));
+  // Every funil: Tom moves the listed deals and opens new ones.
   const pipelines: PipelineStages[] = [...byPipeline.entries()]
-    .filter(([id]) => listed.has(id))
     .map(([id, list]) => ({ id, name: pipelineNames.get(id) ?? "Funil", stages: list.map(({ id, name }) => ({ id, name })) }));
   return { ...insights, ...exact, stats: { ...exact.stats, windowDays: WINDOW_DAYS }, openDeals, pipelines };
 }

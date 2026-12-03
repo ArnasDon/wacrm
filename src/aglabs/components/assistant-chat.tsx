@@ -27,12 +27,15 @@ import {
   Undo2,
   Workflow,
   X,
+  UserPlus,
+  UserPen,
+  BadgeDollarSign,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAssistant } from "@/aglabs/assistant/context";
 import { useAssistantChat, useAssistantDraft, type ChatAction, type ChatMessage } from "@/aglabs/assistant/chat";
-import type { AssistantAction, AutomationStep, AutomationTrigger } from "@/aglabs/assistant/protocol";
+import { AUTONOMOUS_KINDS, type AssistantAction, type AutomationStep, type AutomationTrigger } from "@/aglabs/assistant/protocol";
 import { AssistantAvatar, AVATAR_HERO_SIZE } from "./assistant-avatar";
 import { SalesBriefing } from "./sales-briefing";
 import { TOM_IDEAS } from "@/aglabs/tom-ideas";
@@ -145,7 +148,7 @@ export function AssistantChat({
               <div className="space-y-0.5">
                 <p className="text-lg font-semibold text-foreground">Oi, eu sou {profile.name}.</p>
                 <p className="text-sm text-muted-foreground">
-                  Tiro dúvidas do CRM, olho seus números e preparo respostas, menus e automações.
+                  Tiro dúvidas, salvo contatos, abro negócios e preparo respostas e automações.
                 </p>
               </div>
               {chips}
@@ -441,6 +444,9 @@ const CARD_TEXT: Record<CardKind, { kind: string; label: string; note: string; d
   note: { kind: "Nota", label: "Salvar na ficha", note: "Visível para a equipe", doneLabel: "Salva", review: "Ver" },
   flow: { kind: "Fluxo", label: "Salvar rascunho", note: "Fica desligado até você ativar", doneLabel: "Rascunho salvo", review: "Revisar" },
   stage: { kind: "Funil", label: "Mover", note: "Dá para desfazer", doneLabel: "Movido", review: "Ver funil" },
+  contact: { kind: "Contato novo", label: "Salvar", note: "Dá para desfazer", doneLabel: "Salvo", review: "Ver contatos" },
+  contact_edit: { kind: "Contato", label: "Atualizar", note: "Dá para desfazer", doneLabel: "Atualizado", review: "Ver" },
+  deal: { kind: "Negócio novo", label: "Abrir", note: "Dá para desfazer", doneLabel: "Aberto", review: "Ver funil" },
 };
 
 const CARD_ICON: Record<CardKind, typeof Workflow> = {
@@ -451,6 +457,9 @@ const CARD_ICON: Record<CardKind, typeof Workflow> = {
   note: NotebookPen,
   flow: GitBranch,
   stage: ArrowRightLeft,
+  contact: UserPlus,
+  contact_edit: UserPen,
+  deal: BadgeDollarSign,
 };
 
 function cardTitle(action: Exclude<AssistantAction, { kind: "open" }>): string {
@@ -463,7 +472,12 @@ function cardTitle(action: Exclude<AssistantAction, { kind: "open" }>): string {
     case "note":
       return action.contactName;
     case "stage":
-      return action.dealTitle;
+    case "contact":
+      return action.kind === "stage" ? action.dealTitle : action.name;
+    case "contact_edit":
+      return action.contactName;
+    case "deal":
+      return action.title;
     case "flow":
     case "automation":
       return action.name;
@@ -505,7 +519,7 @@ function ActionCard({
   const viaEditor = action.kind === "template";
   const text = CARD_TEXT[action.kind];
   const Icon = CARD_ICON[action.kind];
-  const undoable = action.kind === "note" || action.kind === "stage";
+  const undoable = AUTONOMOUS_KINDS.has(action.kind);
   const settled = status === "done" || status === "dismissed" || status === "undone";
   // Settled cards fold to one line; the content opens on demand.
   const showBody = !settled || open;
@@ -668,6 +682,30 @@ function Clamp({ text, className }: { text: string; className?: string }) {
   );
 }
 
+const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/** +5564999991234 → +55 64 99999-1234; other countries stay as digits. */
+function formatPhone(phone: string): string {
+  const m = /^\+55(\d{2})(\d{4,5})(\d{4})$/.exec(phone);
+  return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : phone;
+}
+
+/** Label/value lines; empty values are left out. */
+function ContactFields({ rows }: { rows: [string, string][] }) {
+  const shown = rows.filter(([, v]) => v);
+  if (!shown.length) return null;
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">
+      {shown.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="min-w-0 truncate text-foreground">{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
 /** What the customer would see, as a chat bubble. */
 function Bubble({ children }: { children: ReactNode }) {
   return <div className="w-fit max-w-full rounded-xl rounded-tl-sm bg-muted px-3 py-2 text-[13px] text-foreground">{children}</div>;
@@ -698,6 +736,36 @@ function CardBody({ action }: { action: Exclude<AssistantAction, { kind: "open" 
         <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
           <ArrowRight className="size-3.5" /> Para a etapa <span className="font-medium text-foreground">{action.stageName}</span>
         </p>
+      );
+    case "contact":
+      return (
+        <ContactFields
+          rows={[
+            ["Telefone", formatPhone(action.phone)],
+            ["E-mail", action.email],
+            ["Tags", action.tags.join(", ")],
+          ]}
+        />
+      );
+    case "contact_edit":
+      return (
+        <ContactFields
+          rows={[
+            ["Nome", action.name],
+            ["E-mail", action.email],
+            ["Tags", action.tags.length ? `+ ${action.tags.join(", ")}` : ""],
+          ]}
+        />
+      );
+    case "deal":
+      return (
+        <ContactFields
+          rows={[
+            ["Contato", action.contactName],
+            ["Valor", action.value ? BRL.format(action.value) : ""],
+            ["Etapa", action.stageName],
+          ]}
+        />
       );
     case "flow":
       return (

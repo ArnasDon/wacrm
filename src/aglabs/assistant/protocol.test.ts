@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { automationRequest, parseAction, parseAnswer, templateRequest } from "./protocol";
+import { AUTONOMOUS_KINDS, automationRequest, normalizeContactPhone, parseAction, parseAnswer, templateRequest } from "./protocol";
 
 describe("parseAnswer", () => {
   it("reads JSON wrapped in a code fence", () => {
@@ -84,5 +84,58 @@ describe("sales cards (#47)", () => {
     expect(parseAction({ kind: "message_draft", conversationId: "abc", text: "Oi" })).toBeNull();
     expect(parseAction({ kind: "note", contactId: id, text: "Prefere Pix." })).toMatchObject({ kind: "note", contactName: "Contato" });
     expect(parseAction({ kind: "note", contactId: id, text: "  " })).toBeNull();
+  });
+});
+
+describe("contacts and deals", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+
+  it("reads a Brazilian number without country code as +55", () => {
+    expect(normalizeContactPhone("(64) 99999-1234")).toBe("+5564999991234");
+    expect(normalizeContactPhone("64 9999-1234")).toBe("+556499991234");
+    expect(normalizeContactPhone("+1 415 555 1212")).toBe("+14155551212");
+    expect(normalizeContactPhone("5564999991234")).toBe("+5564999991234");
+    expect(normalizeContactPhone("1234")).toBe("");
+    expect(normalizeContactPhone("abc")).toBe("");
+  });
+
+  it("saves a contact only with a name and a valid number and e-mail", () => {
+    expect(parseAction({ kind: "contact", name: "Maria", phone: "64 99999-1234", tags: ["VIP", "vip", ""] })).toEqual({
+      kind: "contact",
+      name: "Maria",
+      phone: "+5564999991234",
+      email: "",
+      tags: ["VIP"],
+    });
+    expect(parseAction({ kind: "contact", name: "Maria", phone: "" })).toBeNull();
+    expect(parseAction({ kind: "contact", name: "", phone: "64999991234" })).toBeNull();
+    expect(parseAction({ kind: "contact", name: "Maria", phone: "64999991234", email: "não sei" })).toBeNull();
+  });
+
+  it("edits a known contact only when something changes", () => {
+    expect(parseAction({ kind: "contact_edit", contactId: id, name: "", email: "", tags: [] })).toBeNull();
+    expect(parseAction({ kind: "contact_edit", contactId: "x", name: "Ana" })).toBeNull();
+    expect(parseAction({ kind: "contact_edit", contactId: id, contactName: "Ana", email: "ANA@X.COM" })).toEqual({
+      kind: "contact_edit",
+      contactId: id,
+      contactName: "Ana",
+      name: "",
+      email: "ana@x.com",
+      tags: [],
+    });
+  });
+
+  it("opens a deal for a known contact or for a number saved in the same answer", () => {
+    const base = { kind: "deal", title: "Corte", value: 50, stageId: id, stageName: "Novo" };
+    expect(parseAction({ ...base, contactId: id })).toMatchObject({ contactId: id, contactPhone: "", value: 50 });
+    expect(parseAction({ ...base, contactPhone: "64999991234" })).toMatchObject({ contactId: "", contactPhone: "+5564999991234" });
+    expect(parseAction({ ...base })).toBeNull();
+    expect(parseAction({ ...base, contactId: id, value: -3 })).toMatchObject({ value: 0 });
+    expect(parseAction({ ...base, contactId: id, title: "" })).toBeNull();
+  });
+
+  it("applies the new internal cards on its own", () => {
+    for (const kind of ["contact", "contact_edit", "deal"] as const) expect(AUTONOMOUS_KINDS.has(kind)).toBe(true);
+    expect(AUTONOMOUS_KINDS.has("message_draft")).toBe(false);
   });
 });

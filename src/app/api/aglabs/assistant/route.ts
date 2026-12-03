@@ -1,6 +1,6 @@
 // AG LABS: the assistant (#38). Answers questions about the CRM and the
 // account's data, and proposes cards (quick replies, templates,
-// automations, flows, notes, stage moves). It never writes here: cards go
+// automations, flows, notes, stage moves, contacts, deals). It never writes here: cards go
 // through /api/aglabs/assistant/apply. With autonomy on (#47) the client
 // applies notes and stage moves right away, and they can be undone.
 import { NextResponse } from 'next/server'
@@ -27,6 +27,7 @@ import { normalizeLook } from '@/aglabs/assistant/look'
 import { insightTargets, insightsForPrompt, type InsightTargets } from '@/aglabs/sales/insights'
 import { loadInsightsCached } from '@/aglabs/sales/load'
 import { loadFocus, type Focus } from '@/aglabs/sales/focus'
+import { lookupContacts, lookupForPrompt, lookupTerms, type FoundContact } from '@/aglabs/assistant/lookup'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const MAX_TURNS = 16
@@ -191,7 +192,8 @@ export async function POST(request: Request) {
     // The commercial facts and the conversation in focus are extras: the
     // assistant still answers if they fail.
     const focusId = parseFocus(body)
-    const [snapshot, insights, focus] = await Promise.all([
+    const terms = lookupTerms(turns)
+    const [snapshot, insights, focus, found] = await Promise.all([
       accountSnapshot(supabase, accountId),
       loadInsightsCached(supabase, accountId).catch((err) => {
         console.error('[aglabs/assistant] insights failed', err)
@@ -203,17 +205,38 @@ export async function POST(request: Request) {
             return null
           })
         : Promise.resolve(null),
+      lookupContacts(supabase, accountId, terms).catch((err): FoundContact[] => {
+        console.error('[aglabs/assistant] contact lookup failed', err)
+        return []
+      }),
     ])
     // Drafts and notes may only target conversations and contacts the
     // model was shown, so it cannot point a card at someone else.
     const targets: InsightTargets = insights
       ? insightTargets(insights)
-      : { conversations: new Set<string>(), contacts: new Set<string>(), deals: new Map() }
+      : { conversations: new Set<string>(), contacts: new Set<string>(), deals: new Map(), stages: new Set<string>() }
     if (focus) {
       targets.conversations.add(focus.conversationId)
       if (focus.contactId) targets.contacts.add(focus.contactId)
     }
-    const extras = [insights ? insightsForPrompt(insights) : '', focus?.prompt ?? ''].filter(Boolean).join('\n\n')
+    // Contacts the person named: Tom may note, edit, open deals and draft for them.
+    const stagesOf = new Map<string, Set<string>>()
+    for (const p of insights?.pipelines ?? []) stagesOf.set(p.id, new Set(p.stages.map((x) => x.id)))
+    for (const c of found) {
+      targets.contacts.add(c.id)
+      if (c.conversationId) targets.conversations.add(c.conversationId)
+      for (const d of c.deals) {
+        const allowed = stagesOf.get(d.pipelineId)
+        if (allowed) targets.deals.set(d.id, allowed)
+      }
+    }
+    const extras = [
+      insights ? insightsForPrompt(insights) : '',
+      focus?.prompt ?? '',
+      lookupForPrompt(found, terms),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
     const roleNote =
       role === 'viewer'
         ? '\n\nA pessoa tem acesso só de leitura: não proponha ações, só explique e ofereça abrir telas.'
@@ -222,7 +245,7 @@ export async function POST(request: Request) {
           : ''
     const autonomy = snapshot.autonomy && role !== 'viewer'
     const autonomyNote = autonomy
-      ? '\n\nAutonomia ligada: notas ("note") e mudanças de etapa ("stage") são aplicadas na hora, e a pessoa pode desfazer. Inclua esses cartões só quando for fazer agora, e diga o que fez ("anotei", "movi"). Se preferir perguntar antes, pergunte sem incluir o cartão. As demais continuam esperando confirmação.'
+      ? '\n\nAutonomia ligada: notas ("note"), mudanças de etapa ("stage"), contatos ("contact", "contact_edit") e negócios novos ("deal") são aplicados na hora, e a pessoa pode desfazer. Inclua esses cartões só quando for fazer agora, e diga o que fez ("anotei", "movi", "salvei", "abri"). Se preferir perguntar antes, pergunte sem incluir o cartão. As demais continuam esperando confirmação.'
       : ''
     const systemPrompt = `${snapshot.text}${extras ? `\n\n${extras}` : ''}\n\n${CRM_GUIDE}\n\n${PROTOCOL_PROMPT}${roleNote}${autonomyNote}\n\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`
 
@@ -244,11 +267,22 @@ export async function POST(request: Request) {
       }
 
       const answer = parseAnswer(result.text)
+      // A deal for a new contact must follow that contact's card.
+      const savedPhones = new Set<string>()
       const actions = answer.actions.filter((a) => {
         if (role === 'viewer') return a.kind === 'open'
         if (a.kind === 'message_draft') return targets.conversations.has(a.conversationId)
         if (a.kind === 'note') return targets.contacts.has(a.contactId)
         if (a.kind === 'stage') return targets.deals.get(a.dealId)?.has(a.stageId) ?? false
+        if (a.kind === 'contact') {
+          savedPhones.add(a.phone)
+          return true
+        }
+        if (a.kind === 'contact_edit') return targets.contacts.has(a.contactId)
+        if (a.kind === 'deal') {
+          const contactOk = a.contactId ? targets.contacts.has(a.contactId) : savedPhones.has(a.contactPhone)
+          return contactOk && targets.stages.has(a.stageId)
+        }
         if (role === 'agent') return a.kind !== 'template'
         return true
       })

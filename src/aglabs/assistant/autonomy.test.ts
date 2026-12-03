@@ -11,7 +11,7 @@ const OTHER = "44444444-4444-4444-8444-444444444444";
 
 describe("Tom's autonomy (#47)", () => {
   it("acts alone only on internal, undoable kinds", () => {
-    expect([...AUTONOMOUS_KINDS].sort()).toEqual(["note", "stage"]);
+    expect([...AUTONOMOUS_KINDS].sort()).toEqual(["contact", "contact_edit", "deal", "note", "stage"]);
   });
 
   it("parses a stage move only with valid ids", () => {
@@ -68,5 +68,21 @@ describe("Tom's autonomy (#47)", () => {
     expect(sql).toMatch(/AND stage_id = \(v\.undo->>'to_stage_id'\)::uuid/);
     expect(sql).toMatch(/pipeline_id = v_pipeline/);
     expect(sql).toMatch(/REVOKE ALL ON FUNCTION aglabs_undo_assistant_action\(UUID, UUID\) FROM PUBLIC, anon, authenticated/);
+  });
+  it("migration 9020 keeps every earlier kind and undoes contacts and deals only when untouched", () => {
+    const sql = readFileSync(join(process.cwd(), "supabase/migrations/9020_aglabs_assistant_contacts_deals.sql"), "utf8");
+    expect(sql).toMatch(/'quick_reply', 'automation', 'note', 'flow', 'stage', 'contact', 'contact_edit', 'deal'/);
+    // Earlier branches survive the redefinition.
+    for (const piece of ["INSERT INTO quick_replies", "INSERT INTO contact_notes", "INSERT INTO flow_nodes", "INSERT INTO automation_steps"]) {
+      expect(sql).toContain(piece);
+    }
+    expect(sql).toMatch(/AND stage_id = \(v\.undo->>'to_stage_id'\)::uuid/);
+    expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM conversations WHERE contact_id = c\.id\)/);
+    expect(sql).toMatch(/name IS NOT DISTINCT FROM v\.undo->'after'->>'name'/);
+    expect(sql).toMatch(/AND status = 'open'\s+AND updated_at = \(v\.undo->>'revision'\)::timestamptz;\s+IF NOT FOUND/);
+    expect(sql).toMatch(/WHERE t\.account_id = p_account_id/);
+    for (const fn of ["aglabs_apply_assistant_action(UUID, UUID, UUID, TEXT, JSONB, JSONB)", "aglabs_undo_assistant_action(UUID, UUID)", "aglabs_assistant_add_tags(UUID, UUID, JSONB)"]) {
+      expect(sql).toContain(`REVOKE ALL ON FUNCTION ${fn} FROM PUBLIC, anon, authenticated`);
+    }
   });
 });

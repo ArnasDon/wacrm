@@ -44,11 +44,32 @@ export type AssistantAction =
   /** A small button menu, saved as an inactive draft flow (#57). */
   | { kind: "flow"; name: string; greeting: string; options: FlowOption[] }
   /** Moves an open deal to another stage of its pipeline (#47). */
-  | { kind: "stage"; dealId: string; dealTitle: string; stageId: string; stageName: string };
+  | { kind: "stage"; dealId: string; dealTitle: string; stageId: string; stageName: string }
+  /** Saves a new contact. Tags are names of existing tags. */
+  | { kind: "contact"; name: string; phone: string; email: string; tags: string[] }
+  /** Fills in or corrects a contact's name or e-mail, and adds existing tags. */
+  | { kind: "contact_edit"; contactId: string; contactName: string; name: string; email: string; tags: string[] }
+  /** Opens a deal for a contact: a known one (contactId) or one saved in the same answer (contactPhone). */
+  | {
+      kind: "deal";
+      contactId: string;
+      contactPhone: string;
+      contactName: string;
+      title: string;
+      value: number;
+      stageId: string;
+      stageName: string;
+    };
 
 /** Internal, logged and undoable: with autonomy on, Tom applies these
  *  himself (#47). Everything else always waits for a click. */
-export const AUTONOMOUS_KINDS: ReadonlySet<AssistantAction["kind"]> = new Set(["note", "stage"]);
+export const AUTONOMOUS_KINDS: ReadonlySet<AssistantAction["kind"]> = new Set([
+  "note",
+  "stage",
+  "contact",
+  "contact_edit",
+  "deal",
+]);
 
 export interface FlowOption {
   label: string;
@@ -80,6 +101,40 @@ export const OPEN_PATHS = [
 export const MAX_ACTIONS = 3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TEXT = 1024;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * A phone as the person typed it, as "+<digits>", or "". Without a
+ * country code, 10 or 11 digits are a Brazilian number (DDD + number).
+ */
+export function normalizeContactPhone(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const compact = raw.trim().replace(/[\s().-]/g, "");
+  const digits = compact.replace(/^\+/, "");
+  if (!/^\d+$/.test(digits)) return "";
+  const full = compact.startsWith("+") ? digits : digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+  return /^[1-9]\d{9,14}$/.test(full) ? `+${full}` : "";
+}
+
+function tagNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of raw) {
+    const name = str(t, 60);
+    if (name && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      out.push(name);
+    }
+  }
+  return out.slice(0, 10);
+}
+
+function email(raw: unknown): string | null {
+  const v = str(raw, 200).toLowerCase();
+  if (!v) return "";
+  return EMAIL.test(v) ? v : null;
+}
 
 export const PROTOCOL_PROMPT = `
 ## Formato da resposta
@@ -109,7 +164,18 @@ Tipos de ação:
    - 1 a 3 opções; "label" com até 20 caracteres, sem repetir; "destination": "end" (encerra) ou "handoff" (passa para a equipe).
 8. Mudar um negócio de etapa no funil:
    {"kind":"stage","dealId":"<id do negócio>","dealTitle":"Plano anual","stageId":"<id da etapa>","stageName":"Proposta"}
-   - Só para negócios de "Negócios abertos mais recentes" abaixo, para uma etapa do funil dele, com os ids exatos. Para marcar como ganho ou perdido, explique e ofereça abrir /pipelines.
+   - Só para negócios listados nos dados abaixo, para uma etapa do funil dele, com os ids exatos. Para marcar como ganho ou perdido, explique e ofereça abrir /pipelines.
+9. Salvar um contato novo:
+   {"kind":"contact","name":"Maria Souza","phone":"+55 64 99999-1234","email":"","tags":["VIP"]}
+   - phone com código do país; sem ele, é do Brasil (+55 e DDD). Se faltar o número, pergunte. Se o número já estiver em "Contatos citados", não salve nem mude nada: diga com que nome ele já está salvo e pergunte se a pessoa quer trocar o nome.
+   - tags: só nomes de "Etiquetas" da empresa. email e tags são opcionais.
+10. Completar ou corrigir um contato (nome, e-mail, acrescentar tags):
+   {"kind":"contact_edit","contactId":"<id do contato>","contactName":"Maria","name":"Maria Souza","email":"maria@email.com","tags":["VIP"]}
+   - Só para contatos dos dados abaixo, com o id exato. Deixe "" no que não muda. Só troque um nome ou e-mail que já existe quando a pessoa pedir isso. Não troca o número nem tira tags.
+11. Abrir um negócio no funil:
+   {"kind":"deal","contactId":"<id do contato>","contactName":"Maria","title":"Corte e barba","value":80,"stageId":"<id da etapa>","stageName":"Novo"}
+   - Para um contato dos dados abaixo, com o id exato. Para um contato salvo na mesma resposta, troque "contactId" por "contactPhone" com o mesmo número do cartão "contact".
+   - stageId: uma etapa de "Funis e etapas" (sem preferência, a primeira do primeiro funil). value em reais, 0 se não souber.
 
 ## Regras
 - Você ajuda a equipe por dentro do CRM. Você não conversa com os clientes da empresa e não envia mensagens a eles: prepara rascunhos que a pessoa revisa e envia.
@@ -228,6 +294,38 @@ export function parseAction(raw: unknown): AssistantAction | null {
       return UUID.test(dealId) && UUID.test(stageId)
         ? { kind: "stage", dealId, dealTitle: str(a.dealTitle, 80) || "Negócio", stageId, stageName: str(a.stageName, 60) || "Etapa" }
         : null;
+    }
+    case "contact": {
+      const name = str(a.name, 80);
+      const phone = normalizeContactPhone(a.phone);
+      const mail = email(a.email);
+      return name && phone && mail !== null ? { kind: "contact", name, phone, email: mail, tags: tagNames(a.tags) } : null;
+    }
+    case "contact_edit": {
+      const contactId = str(a.contactId, 36);
+      const name = str(a.name, 80);
+      const mail = email(a.email);
+      const tags = tagNames(a.tags);
+      if (!UUID.test(contactId) || mail === null || !(name || mail || tags.length)) return null;
+      return { kind: "contact_edit", contactId, contactName: str(a.contactName, 80) || "Contato", name, email: mail, tags };
+    }
+    case "deal": {
+      const contactId = str(a.contactId, 36);
+      const contactPhone = contactId ? "" : normalizeContactPhone(a.contactPhone);
+      const stageId = str(a.stageId, 36);
+      const title = str(a.title, 120);
+      const value = typeof a.value === "number" && Number.isFinite(a.value) && a.value >= 0 ? Math.round(a.value * 100) / 100 : 0;
+      if (!(UUID.test(contactId) || contactPhone) || !UUID.test(stageId) || !title || value > 1e10) return null;
+      return {
+        kind: "deal",
+        contactId: UUID.test(contactId) ? contactId : "",
+        contactPhone,
+        contactName: str(a.contactName, 80) || "Contato",
+        title,
+        value,
+        stageId,
+        stageName: str(a.stageName, 60) || "Etapa",
+      };
     }
     case "flow": {
       const name = str(a.name, 80);

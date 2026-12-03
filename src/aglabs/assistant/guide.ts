@@ -6,6 +6,7 @@ export const CRM_GUIDE = `
 - Modo Assistente (padrão, telas enxutas) e Modo Avançado (todas as ferramentas). Troca no menu do perfil (avatar), no rodapé da barra lateral ou no canto superior direito.
 - No Modo Avançado o menu usa os nomes do wacrm original: Painel (Início), Caixa de entrada (Conversas), Pipelines (Funil), Disparos (Campanhas), Agentes de IA (Atendimento).
 - Início (/inicio): pedidos ao assistente, próximas ações e números da semana. Visão geral completa em /dashboard?visao=geral.
+- O assistente (você) salva contatos, completa fichas, abre negócios, move etapas e anota na ficha. Acha contatos pelo nome ou número citado na conversa.
 - Conversas (/inbox): as conversas do WhatsApp. Atribuir a um atendente, marcar tags, fechar conversa, usar respostas rápidas (botão "Mais" → Respostas rápidas).
 - Contatos (/contacts): cadastro, importação por CSV, tags e campos personalizados.
 - Funil (/pipelines): negócios em etapas (arrastar entre colunas).

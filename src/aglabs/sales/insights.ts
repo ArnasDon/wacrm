@@ -383,10 +383,12 @@ export function insightsForPrompt(i: Insights): string {
   list("Clientes que pararam de responder", i.followUps, (f) => `${f.contactName}${ids(f.conversationId, f.contactId)}: sem resposta há ${f.silentDays} dias${f.openValue ? `, ${money(f.openValue, c)} em aberto` : ""}. Última mensagem: "${(f.lastMessage ?? "").slice(0, 120)}"`);
   list("Leads mais quentes", i.leads, (l) => `${l.contactName}${ids(l.conversationId, l.contactId)}: ${l.heat} (${l.score}/100): ${l.reasons.join("; ")}`);
   list("Clientes antigos para reativar", i.reactivation, (r) => `${r.contactName}${ids(r.conversationId, r.contactId)}: comprou ${money(r.wonValue, c)}, sem contato há ${r.quietDays} dias`);
-  if (i.pipelines?.length && i.openDeals?.length) {
-    const names = new Map(i.pipelines.map((p) => [p.id, p.name]));
-    lines.push("- Funis e etapas, em ordem (para mudar um negócio de etapa):");
+  if (i.pipelines?.length) {
+    lines.push("- Funis e etapas, em ordem (para abrir um negócio ou mudar de etapa):");
     for (const p of i.pipelines) lines.push(`  - ${p.name}: ${p.stages.map((s) => `"${s.name}" [etapa ${s.id}]`).join(", ")}`);
+  }
+  if (i.openDeals?.length) {
+    const names = new Map((i.pipelines ?? []).map((p) => [p.id, p.name]));
     list("Negócios abertos mais recentes", i.openDeals, (d) => `${d.contactName}: "${d.title}" [negócio ${d.dealId}], funil ${names.get(d.pipelineId) ?? "?"}, etapa ${d.stage ?? "?"}`);
   }
   return lines.join("\n");
@@ -395,6 +397,8 @@ export function insightsForPrompt(i: Insights): string {
 export interface InsightTargets {
   conversations: Set<string>;
   contacts: Set<string>;
+  /** Every stage of the account's funis, for new deals. */
+  stages: Set<string>;
   /** Deal id → stage ids it may move to. */
   deals: Map<string, Set<string>>;
 }
@@ -409,9 +413,10 @@ export function insightTargets(i: Insights): InsightTargets {
     if (r.contactId) contacts.add(r.contactId);
   }
   const stagesOf = new Map((i.pipelines ?? []).map((p) => [p.id, new Set(p.stages.map((s) => s.id))]));
+  const stages = new Set((i.pipelines ?? []).flatMap((p) => p.stages.map((s) => s.id)));
   for (const d of i.openDeals ?? []) {
-    const stages = stagesOf.get(d.pipelineId);
-    if (stages) deals.set(d.dealId, stages);
+    const allowed = stagesOf.get(d.pipelineId);
+    if (allowed) deals.set(d.dealId, allowed);
   }
-  return { conversations, contacts, deals };
+  return { conversations, contacts, deals, stages };
 }

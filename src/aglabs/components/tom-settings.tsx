@@ -105,7 +105,7 @@ export function TomSettings({ onClose }: { onClose: () => void }) {
               onClick={() => setView("empresa")}
             />
           </Group>
-          <Group title="Faz" caption="Notas na ficha e etapa no funil, com desfazer. Mensagens, fluxos e automações sempre esperam você.">
+          <Group title="Faz" caption="Contatos, notas e negócios, com desfazer. Mensagens, fluxos e automações sempre esperam você.">
             <Row icon={Zap} label="Agir sozinho no interno">
               <Switch
                 checked={autonomous}

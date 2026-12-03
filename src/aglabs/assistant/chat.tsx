@@ -4,7 +4,8 @@
 // and account, kept in this browser; "Nova conversa" starts over. Only
 // the last turns go to the model. Proposed actions run only when the
 // person confirms them, through the app's own API routes; with autonomy
-// on (#47), notes and stage moves run right away and can be undone.
+// on (#47), internal cards (notes, stage moves, contacts, deals) run
+// right away and can be undone.
 import {
   createContext,
   useCallback,
@@ -97,7 +98,13 @@ function turnText(m: ChatMessage): string {
                   ? `fluxo "${action.name}"`
                   : action.kind === "stage"
                     ? `negócio "${action.dealTitle}" para a etapa "${action.stageName}"`
-                    : `link ${action.href}`;
+                    : action.kind === "contact"
+                      ? `contato novo ${action.name} (${action.phone})`
+                      : action.kind === "contact_edit"
+                        ? `ficha de ${action.contactName} atualizada`
+                        : action.kind === "deal"
+                          ? `negócio "${action.title}" para ${action.contactName}`
+                          : `link ${action.href}`;
     const state =
       status === "done"
         ? "feito"
@@ -299,6 +306,16 @@ const DONE_TOAST: Record<AssistantAction["kind"], string | null> = {
   note: "Nota salva na ficha do contato.",
   flow: "Fluxo salvo como rascunho. Revise e ative no editor.",
   stage: "Negócio movido no funil.",
+  contact: "Contato salvo.",
+  contact_edit: "Ficha atualizada.",
+  deal: "Negócio aberto no funil.",
+};
+
+const CHANGED: Partial<Record<AssistantAction["kind"], string>> = {
+  stage: "o negócio já mudou de etapa depois disso.",
+  contact: "o contato já tem conversa, negócio ou foi editado.",
+  contact_edit: "a ficha foi editada depois disso.",
+  deal: "o negócio já foi mexido depois disso.",
 };
 
 /** Reverts an applied note or stage move through the server. */
@@ -313,7 +330,7 @@ async function undoAction(item: ChatAction): Promise<void> {
   } catch {
     throw new Error("Sem conexão. Tente de novo.");
   }
-  if (res.status === 409) throw new Error("o negócio já mudou de etapa depois disso.");
+  if (res.status === 409) throw new Error(CHANGED[item.action.kind] ?? "isso já mudou depois.");
   if (!res.ok) throw new Error("não foi possível desfazer.");
 }
 

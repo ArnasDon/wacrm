@@ -44,10 +44,13 @@ function fold(s: string): string {
 
 /** Phone numbers and name-like words of the last turns, newest first. */
 export function lookupTerms(turns: ChatTurn[]): LookupTerms {
-  const recent = turns.slice(-4).reverse();
+  // Keep earlier named references across short follow-ups, without letting
+  // verbose assistant prose crowd the user's names out of the bounded lookup.
+  const recent = turns.slice(-16).reverse();
+  const prioritized = [...recent.filter((t) => t.role === "user"), ...recent.filter((t) => t.role !== "user")];
   const phones: string[] = [];
   const words: string[] = [];
-  for (const t of recent) {
+  for (const t of prioritized) {
     for (const m of t.content.matchAll(/\+?\d[\d\s().-]{6,}\d/g)) {
       const digits = m[0].replace(/\D/g, "");
       if (digits.length >= 8 && digits.length <= 15 && !phones.includes(digits)) phones.push(digits);

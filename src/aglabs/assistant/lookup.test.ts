@@ -10,6 +10,18 @@ describe("lookupTerms", () => {
     expect(terms.words).toEqual(["maria", "souza"]);
   });
 
+  it("keeps a named contact across several short follow-ups", () => {
+    const terms = lookupTerms([
+      { role: "user", content: "Maria Souza" },
+      { role: "assistant", content: "Qual valor?" },
+      { role: "user", content: "80 reais" },
+      { role: "assistant", content: "Qual etapa?" },
+      { role: "user", content: "a primeira" },
+    ]);
+    expect(terms.words).toContain("maria");
+    expect(terms.words).toContain("souza");
+  });
+
   it("folds accents and skips ids and links", () => {
     const terms = lookupTerms([
       { role: "user", content: "abre um negócio pro João em /inbox?c=11111111-1111-4111-8111-111111111111" },
@@ -24,7 +36,7 @@ describe("lookupTerms", () => {
       { role: "assistant", content: "Pronto" },
       { role: "user", content: "Bruno" },
     ]);
-    expect(terms.words.slice(0, 2)).toEqual(["bruno", "pronto"]);
+    expect(terms.words.slice(0, 2)).toEqual(["bruno", "carla"]);
   });
 });
 

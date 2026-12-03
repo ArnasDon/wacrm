@@ -27,6 +27,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
+import { NVIDIA_NIM_BASE_URL, isNvidiaBaseUrl } from '@/lib/ai/base-url';
 import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
@@ -38,15 +39,32 @@ const MASKED_KEY = '••••••••••••••••';
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
 
-const PROVIDER_LABEL: Record<AiProvider, string> = {
+type ProviderPreset = 'openai' | 'anthropic' | 'nvidia' | 'openai_compatible';
+
+const PRESET_LABEL: Record<ProviderPreset, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
+  nvidia: 'NVIDIA NIM',
+  openai_compatible: 'OpenAI-compatible (Custom)',
 };
 
-const KEY_PLACEHOLDER: Record<AiProvider, string> = {
+const PRESET_DEFAULT_MODEL: Record<ProviderPreset, string> = {
+  openai: AI_PROVIDER_DEFAULT_MODEL.openai,
+  anthropic: AI_PROVIDER_DEFAULT_MODEL.anthropic,
+  nvidia: 'meta/llama-3.3-70b-instruct',
+  openai_compatible: 'meta/llama-3.3-70b-instruct',
+};
+
+const KEY_PLACEHOLDER: Record<ProviderPreset, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
+  nvidia: 'nvapi-...',
+  openai_compatible: 'sk-...',
 };
+
+function presetToProvider(preset: ProviderPreset): AiProvider {
+  return preset === 'nvidia' ? 'openai_compatible' : preset;
+}
 
 export function AiConfig() {
   const { accountId, accountRole, profileLoading } = useAuth();
@@ -59,7 +77,8 @@ export function AiConfig() {
   const [removing, setRemoving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
-  const [provider, setProvider] = useState<AiProvider>('openai');
+  const [preset, setPreset] = useState<ProviderPreset>('openai');
+  const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
   const [apiKey, setApiKey] = useState('');
   const [keyEdited, setKeyEdited] = useState(false);
@@ -93,7 +112,16 @@ export function AiConfig() {
       }
       if (data.configured) {
         setConfigured(true);
-        setProvider(data.provider);
+        const loadedProvider = data.provider as AiProvider;
+        const loadedBaseUrl = typeof data.base_url === 'string' ? data.base_url : '';
+        setBaseUrl(loadedBaseUrl);
+        setPreset(
+          loadedProvider === 'openai_compatible'
+            ? isNvidiaBaseUrl(loadedBaseUrl)
+              ? 'nvidia'
+              : 'openai_compatible'
+            : loadedProvider,
+        );
         setModel(data.model);
         setSystemPrompt(data.system_prompt ?? '');
         setIsActive(data.is_active);
@@ -124,16 +152,24 @@ export function AiConfig() {
     void fetchAccountMembers().then(setMembers);
   }, [accountId, fetchConfig]);
 
-  // Swap the model default when the provider changes, unless the user
-  // typed a custom model.
-  const handleProviderChange = (next: AiProvider) => {
-    setProvider(next);
+  // Swap the model default + base URL when the provider preset changes,
+  // unless the user typed a custom model.
+  const handlePresetChange = (next: ProviderPreset) => {
+    setPreset(next);
+    if (next === 'nvidia') {
+      setBaseUrl(NVIDIA_NIM_BASE_URL);
+    } else if (next === 'openai_compatible') {
+      if (isNvidiaBaseUrl(baseUrl)) setBaseUrl('');
+    } else {
+      setBaseUrl('');
+    }
     const isDefaultModel =
-      model === AI_PROVIDER_DEFAULT_MODEL.openai ||
-      model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
-      model.trim() === '';
-    if (isDefaultModel) setModel(AI_PROVIDER_DEFAULT_MODEL[next]);
+      Object.values(PRESET_DEFAULT_MODEL).includes(model) || model.trim() === '';
+    if (isDefaultModel) setModel(PRESET_DEFAULT_MODEL[next]);
   };
+
+  const provider = presetToProvider(preset);
+  const usesCustomBaseUrl = provider === 'openai_compatible';
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
 
@@ -143,6 +179,7 @@ export function AiConfig() {
 
   const buildBody = () => ({
     provider,
+    base_url: usesCustomBaseUrl ? baseUrl.trim() : null,
     model: model.trim(),
     api_key: keyPayload(),
     embeddings_api_key: embeddingsKeyPayload(),
@@ -154,6 +191,10 @@ export function AiConfig() {
   });
 
   const handleTest = async () => {
+    if (usesCustomBaseUrl && !baseUrl.trim()) {
+      toast.error(t('missingBaseUrl'));
+      return;
+    }
     setTesting(true);
     try {
       const res = await fetch('/api/ai/test', {
@@ -161,6 +202,7 @@ export function AiConfig() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider,
+          base_url: usesCustomBaseUrl ? baseUrl.trim() : null,
           model: model.trim(),
           api_key: keyPayload(),
         }),
@@ -176,6 +218,10 @@ export function AiConfig() {
   };
 
   const handleSave = async () => {
+    if (usesCustomBaseUrl && !baseUrl.trim()) {
+      toast.error(t('missingBaseUrl'));
+      return;
+    }
     if (!model.trim()) {
       toast.error(t('missingModel'));
       return;
@@ -212,6 +258,9 @@ export function AiConfig() {
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setConfigured(false);
+        setPreset('openai');
+        setBaseUrl('');
+        setModel(AI_PROVIDER_DEFAULT_MODEL.openai);
         setHasStoredKey(false);
         setApiKey('');
         setKeyEdited(false);
@@ -269,17 +318,21 @@ export function AiConfig() {
               <div className="space-y-2">
                 <Label>{t('provider')}</Label>
                 <Select
-                  value={provider}
-                  onValueChange={(v) => handleProviderChange(v as AiProvider)}
+                  value={preset}
+                  onValueChange={(v) => handlePresetChange(v as ProviderPreset)}
                   disabled={disabled}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="openai">{PROVIDER_LABEL.openai}</SelectItem>
+                    <SelectItem value="openai">{PRESET_LABEL.openai}</SelectItem>
                     <SelectItem value="anthropic">
-                      {PROVIDER_LABEL.anthropic}
+                      {PRESET_LABEL.anthropic}
+                    </SelectItem>
+                    <SelectItem value="nvidia">{PRESET_LABEL.nvidia}</SelectItem>
+                    <SelectItem value="openai_compatible">
+                      {PRESET_LABEL.openai_compatible}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -291,11 +344,29 @@ export function AiConfig() {
                   id="ai-model"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                  placeholder={PRESET_DEFAULT_MODEL[preset]}
                   disabled={disabled}
                 />
               </div>
             </div>
+
+            {usesCustomBaseUrl && (
+              <div className="space-y-2">
+                <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
+                <Input
+                  id="ai-base-url"
+                  type="url"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder={t('baseUrlPlaceholder')}
+                  disabled={disabled}
+                  autoComplete="off"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('baseUrlHint')}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="ai-key">{t('apiKey')}</Label>
@@ -315,7 +386,7 @@ export function AiConfig() {
                         setKeyEdited(true);
                       }
                     }}
-                    placeholder={KEY_PLACEHOLDER[provider]}
+                    placeholder={KEY_PLACEHOLDER[preset]}
                     disabled={disabled}
                     autoComplete="off"
                   />

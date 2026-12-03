@@ -5,6 +5,7 @@ import { AiError, type AiConfig } from './types'
 function config(overrides: Partial<AiConfig> = {}): AiConfig {
   return {
     provider: 'openai',
+    baseUrl: null,
     model: 'gpt-test',
     apiKey: 'sk-test',
     systemPrompt: null,
@@ -190,5 +191,80 @@ describe('generateReply — Anthropic', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(body.messages[0].role).toBe('user')
     expect(body.messages).toHaveLength(1)
+  })
+})
+
+describe('generateReply — OpenAI-compatible', () => {
+  it('routes to custom baseUrl, uses max_tokens, and strips <think> tags', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      okResponse({
+        choices: [
+          {
+            message: {
+              content: '<think>internal reasoning</think>\n\nHello from NIM!',
+            },
+          },
+        ],
+        usage: { prompt_tokens: 20, completion_tokens: 10 },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await generateReply({
+      config: config({
+        provider: 'openai_compatible',
+        baseUrl: 'https://integrate.api.nvidia.com/v1/',
+        model: 'meta/llama-3.3-70b-instruct',
+        apiKey: 'nvapi-test',
+      }),
+      systemPrompt: 'sys',
+      messages: [{ role: 'user', content: 'Hi' }],
+    })
+
+    expect(res).toEqual({
+      text: 'Hello from NIM!',
+      handoff: false,
+      usage: { promptTokens: 20, completionTokens: 10, totalTokens: 30 },
+    })
+
+    const [url, opts] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions')
+    expect(opts.redirect).toBe('manual')
+    expect(opts.headers.Authorization).toBe('Bearer nvapi-test')
+    const body = JSON.parse(opts.body)
+    expect(body.max_tokens).toBeGreaterThan(0)
+    expect(body.max_completion_tokens).toBeUndefined()
+  })
+
+  it('rejects when baseUrl is missing', async () => {
+    await expect(
+      generateReply({
+        config: config({ provider: 'openai_compatible', baseUrl: null }),
+        systemPrompt: 'sys',
+        messages: [{ role: 'user', content: 'Hi' }],
+      }),
+    ).rejects.toMatchObject({ code: 'missing_base_url', status: 400 })
+  })
+
+  it('throws empty_response when model output is only <think> reasoning', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        okResponse({
+          choices: [{ message: { content: '<think>cut off mid thought</think>' } }],
+        }),
+      ),
+    )
+
+    await expect(
+      generateReply({
+        config: config({
+          provider: 'openai_compatible',
+          baseUrl: 'https://integrate.api.nvidia.com/v1',
+        }),
+        systemPrompt: 'sys',
+        messages: [{ role: 'user', content: 'Hi' }],
+      }),
+    ).rejects.toMatchObject({ code: 'empty_response' })
   })
 })

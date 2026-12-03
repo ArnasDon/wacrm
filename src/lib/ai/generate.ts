@@ -6,6 +6,7 @@ import {
   type GenerateResult,
 } from './types'
 import { HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
+import { buildChatCompletionsUrl, isNvidiaBaseUrl } from './base-url'
 import { generateOpenAi } from './providers/openai'
 import { generateAnthropic } from './providers/anthropic'
 
@@ -41,6 +42,23 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     case 'anthropic':
       result = await generateAnthropic(providerArgs)
       break
+    case 'openai_compatible': {
+      if (!config.baseUrl || !config.baseUrl.trim()) {
+        throw new AiError('Base URL is required for OpenAI-compatible providers.', {
+          code: 'missing_base_url',
+          status: 400,
+        })
+      }
+      result = await generateOpenAi({
+        ...providerArgs,
+        endpointUrl: buildChatCompletionsUrl(config.baseUrl),
+        providerLabel: isNvidiaBaseUrl(config.baseUrl)
+          ? 'NVIDIA NIM'
+          : 'OpenAI-compatible provider',
+        useLegacyMaxTokens: true,
+      })
+      break
+    }
     default:
       throw new AiError(`Unsupported AI provider: ${config.provider}`, {
         code: 'unsupported_provider',

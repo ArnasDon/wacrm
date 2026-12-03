@@ -69,6 +69,7 @@ const ARGS = {
 function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
   return {
     provider: 'openai',
+    baseUrl: null,
     model: 'gpt-test',
     apiKey: 'sk-test',
     systemPrompt: null,

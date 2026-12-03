@@ -3,7 +3,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
-import { AiError, type AiProvider } from '@/lib/ai/types'
+import { validateOpenAiBaseUrl } from '@/lib/ai/validate-base-url'
+import { AiError, isAiProvider } from '@/lib/ai/types'
 
 /**
  * POST /api/ai/test  (admin+)
@@ -26,13 +27,25 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid request body' }, { status: 400 })
     }
 
-    const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic') {
+    if (!isAiProvider(body.provider)) {
       return NextResponse.json(
-        { error: 'provider must be "openai" or "anthropic"' },
+        { error: 'provider must be "openai", "anthropic", or "openai_compatible"' },
         { status: 400 },
       )
     }
+    const provider = body.provider
+
+    let baseUrl: string | null = null
+    if (provider === 'openai_compatible') {
+      const baseUrlCheck = await validateOpenAiBaseUrl(
+        typeof body.base_url === 'string' ? body.base_url : '',
+      )
+      if (!baseUrlCheck.ok) {
+        return NextResponse.json({ error: baseUrlCheck.error }, { status: 400 })
+      }
+      baseUrl = baseUrlCheck.url
+    }
+
     const model = typeof body.model === 'string' ? body.model.trim() : ''
     if (!model) {
       return NextResponse.json({ error: 'model is required' }, { status: 400 })
@@ -65,6 +78,7 @@ export async function POST(request: Request) {
     try {
       await validateAiCredentials({
         provider,
+        baseUrl,
         model,
         apiKey: apiKeyPlain,
         systemPrompt: null,

@@ -8,7 +8,8 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { embedTexts } from '@/lib/ai/embeddings'
-import { AiError, type AiProvider } from '@/lib/ai/types'
+import { validateOpenAiBaseUrl } from '@/lib/ai/validate-base-url'
+import { AiError, isAiProvider } from '@/lib/ai/types'
 
 function bad(message: string) {
   return NextResponse.json({ error: message }, { status: 400 })
@@ -30,7 +31,7 @@ export async function GET() {
       // `api_key` is selected only to derive `has_key` — it is stripped
       // out below and never returned to the client.
       .select(
-        'provider, model, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
+        'provider, base_url, model, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
       )
       .eq('account_id', accountId)
       .maybeSingle()
@@ -77,10 +78,20 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object') return bad('Invalid request body')
 
-    const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic') {
-      return bad('provider must be "openai" or "anthropic"')
+    if (!isAiProvider(body.provider)) {
+      return bad('provider must be "openai", "anthropic", or "openai_compatible"')
     }
+    const provider = body.provider
+
+    let baseUrl: string | null = null
+    if (provider === 'openai_compatible') {
+      const baseUrlCheck = await validateOpenAiBaseUrl(
+        typeof body.base_url === 'string' ? body.base_url : '',
+      )
+      if (!baseUrlCheck.ok) return bad(baseUrlCheck.error)
+      baseUrl = baseUrlCheck.url
+    }
+
     const model = typeof body.model === 'string' ? body.model.trim() : ''
     if (!model) return bad('model is required')
 
@@ -128,7 +139,7 @@ export async function POST(request: Request) {
     // Reuse the stored key when the form didn't send a fresh one.
     const { data: existing } = await supabase
       .from('ai_configs')
-      .select('id, provider, model, api_key')
+      .select('id, provider, base_url, model, api_key')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -153,12 +164,14 @@ export async function POST(request: Request) {
       !existing ||
       rawKey !== '' ||
       provider !== existing.provider ||
+      baseUrl !== (existing.base_url ?? null) ||
       model !== existing.model
 
     if (credentialsChanged) {
       try {
         await validateAiCredentials({
           provider,
+          baseUrl,
           model,
           apiKey: apiKeyPlain,
           systemPrompt,
@@ -200,6 +213,7 @@ export async function POST(request: Request) {
     const encryptedKey = rawKey ? encrypt(rawKey) : null
     const shared: Record<string, unknown> = {
       provider,
+      base_url: baseUrl,
       model,
       system_prompt: systemPrompt,
       is_active: isActive,

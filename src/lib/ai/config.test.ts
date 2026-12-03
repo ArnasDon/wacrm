@@ -20,6 +20,7 @@ function dbReturning(row: Record<string, unknown> | null): SupabaseClient {
 
 const ROW = {
   provider: 'openai',
+  base_url: null,
   model: 'gpt-x',
   api_key: 'enc-key',
   system_prompt: null,
@@ -47,5 +48,20 @@ describe('loadAiConfig requireActive', () => {
     expect(
       await loadAiConfig(dbReturning(null), 'acct', { requireActive: false }),
     ).toBeNull()
+  })
+
+  it('maps base_url for openai_compatible configs', async () => {
+    const config = await loadAiConfig(
+      dbReturning({
+        ...ROW,
+        provider: 'openai_compatible',
+        base_url: 'https://integrate.api.nvidia.com/v1',
+        is_active: true,
+      }),
+      'acct',
+    )
+    expect(config).not.toBeNull()
+    expect(config!.provider).toBe('openai_compatible')
+    expect(config!.baseUrl).toBe('https://integrate.api.nvidia.com/v1')
   })
 })

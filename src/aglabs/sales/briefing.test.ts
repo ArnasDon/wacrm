@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefingItems, speechText } from "./briefing";
+import { briefingItems, SPEECH_HREF, speechParts, speechText } from "./briefing";
 import type { Insights } from "./insights";
 
 const empty: Insights = {
@@ -54,6 +54,21 @@ describe("speechText", () => {
         reactivation: [{ contactId: "c3", contactName: "Caio", conversationId: null, wonValue: 900, quietDays: 80 }],
       })
     ).toBe("Hoje tem 2 conversas esperando resposta, 2 negócios parados e 1 cliente sem retorno.");
+  });
+});
+
+describe("speechParts", () => {
+  it("leads each part to the screen that acts on it", () => {
+    const parts = speechParts({
+      ...empty,
+      awaitingReply: 12,
+      leads: [{ contactId: "c2", contactName: "Bia", conversationId: "v2", score: 80, heat: "quente", reasons: [] }],
+    });
+    expect(parts).toEqual([
+      { text: "12 conversas esperando resposta", href: SPEECH_HREF.waiting },
+      { text: "1 lead quente", href: SPEECH_HREF.briefing },
+    ]);
+    expect(SPEECH_HREF.waiting).toBe("/inbox?filter=waiting");
   });
 });
 

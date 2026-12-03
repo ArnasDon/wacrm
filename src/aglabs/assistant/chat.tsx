@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { TOM_AI_PATH } from "@/aglabs/ai/setup-paths";
+import { AI_CONNECTED_EVENT, isConnected, loadAiConfigState } from "@/aglabs/agent/ai-config-client";
 import { AUTONOMOUS_KINDS, parseAction, type AssistantAction, type ChatTurn } from "./protocol";
 
 export type ActionStatus = "pending" | "running" | "done" | "dismissed" | "undone";
@@ -114,6 +115,28 @@ const CONNECT_LABEL = "Conectar a IA";
 const CONNECT_HELP = "Para eu funcionar, um administrador precisa conectar a IA da empresa.";
 const RECONNECT_HELP = "Não consegui ler a credencial salva. Um administrador precisa conectar a IA de novo.";
 const TOM_CONNECT_ACTION = { kind: "open", href: TOM_AI_PATH, label: CONNECT_LABEL } as const;
+
+/** True for the "connect the AI" notice the assistant gives while there is no AI. */
+function isConnectHelp(m: ChatMessage): boolean {
+  return m.role === "assistant" && m.error === true && (m.content === CONNECT_HELP || m.content === RECONNECT_HELP);
+}
+
+/**
+ * The conversation without the "connect the AI" notices and the requests
+ * they answered, which got no real answer. Once the AI is connected they
+ * are noise; an emptied conversation shows the assistant's first screen.
+ * The same array when there is nothing to drop.
+ */
+export function dropConnectHelp(messages: ChatMessage[]): ChatMessage[] {
+  if (!messages.some(isConnectHelp)) return messages;
+  const drop = new Set<number>();
+  messages.forEach((m, i) => {
+    if (!isConnectHelp(m)) return;
+    drop.add(i);
+    if (messages[i - 1]?.role === "user") drop.add(i - 1);
+  });
+  return messages.filter((_, i) => !drop.has(i));
+}
 
 const STATUSES = new Set<ActionStatus>(["pending", "running", "done", "dismissed", "undone"]);
 
@@ -321,6 +344,7 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
   const messages = useMemo(() => (store.key === key ? store.messages : []), [store, key]);
   const ready = key !== null && store.key === key;
   messagesRef.current = messages;
+  const hasConnectHelp = ready && messages.some(isConnectHelp);
 
   const update = useCallback(
     (fn: (prev: ChatMessage[]) => ChatMessage[]) => {
@@ -338,6 +362,28 @@ export function AssistantChatProvider({ children }: { children: ReactNode }) {
     },
     [key]
   );
+
+  // The "connect the AI" notices go away once the AI is connected: checked
+  // when the conversation loads and right after connecting here.
+  useEffect(() => {
+    if (!hasConnectHelp) return;
+    let live = true;
+    const check = () => {
+      loadAiConfigState()
+        .then((config) => {
+          if (live && isConnected(config)) update(dropConnectHelp);
+        })
+        .catch(() => {
+          // still unknown: the notice stays until the next check
+        });
+    };
+    check();
+    window.addEventListener(AI_CONNECTED_EVENT, check);
+    return () => {
+      live = false;
+      window.removeEventListener(AI_CONNECTED_EVENT, check);
+    };
+  }, [hasConnectHelp, update]);
 
   const send = useCallback(
     async (text: string, opts?: { focus?: { conversationId: string } }) => {

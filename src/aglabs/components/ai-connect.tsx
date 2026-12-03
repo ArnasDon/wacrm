@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { invalidateAiAccountStatus } from "@/lib/ai/account-status-cache";
-import { isConnected, loadAiConfigState, PROVIDER_NAMES, saveAiConfig, type AiConfigState } from "@/aglabs/agent/ai-config-client";
+import { AI_CONNECTED_EVENT, isConnected, loadAiConfigState, PROVIDER_NAMES, saveAiConfig, type AiConfigState } from "@/aglabs/agent/ai-config-client";
 
 type KeyProvider = "openai" | "anthropic" | "openrouter";
 const KEY_PROVIDERS: Record<
@@ -121,6 +121,7 @@ export function AiConnect({
     setApiKey("");
     setEditing(false);
     await loadOrShowError();
+    window.dispatchEvent(new Event(AI_CONNECTED_EVENT));
     toast.success("IA conectada");
     onConnectedRef.current?.();
   }, [accountId, loadOrShowError]);

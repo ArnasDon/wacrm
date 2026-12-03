@@ -54,18 +54,44 @@ export function briefingItems(i: Insights): BriefingItem[] {
 
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** Where each part of the line on Início leads: the screen that acts on it. */
+export const SPEECH_HREF = {
+  waiting: "/inbox?filter=waiting",
+  stalled: "/pipelines",
+  briefing: "/assistente?hoje=1",
+} as const;
+
+export interface SpeechPart {
+  text: string;
+  href: string;
+}
+
+/** The parts of the assistant's line on Início, at most three, most urgent first. */
+export function speechParts(i: Insights): SpeechPart[] {
+  const hot = i.leads.filter((l) => l.heat === "quente").length;
+  const parts: (SpeechPart | false)[] = [
+    i.awaitingReply > 0 && {
+      text: plural(i.awaitingReply, "conversa esperando resposta", "conversas esperando resposta"),
+      href: SPEECH_HREF.waiting,
+    },
+    i.stalledCount > 0 && { text: plural(i.stalledCount, "negócio parado", "negócios parados"), href: SPEECH_HREF.stalled },
+    i.followUps.length > 0 && {
+      text: plural(i.followUps.length, "cliente sem retorno", "clientes sem retorno"),
+      href: SPEECH_HREF.briefing,
+    },
+    hot > 0 && { text: plural(hot, "lead quente", "leads quentes"), href: SPEECH_HREF.briefing },
+    i.reactivation.length > 0 && {
+      text: plural(i.reactivation.length, "cliente para reativar", "clientes para reativar"),
+      href: SPEECH_HREF.briefing,
+    },
+  ];
+  return parts.filter((p): p is SpeechPart => !!p).slice(0, 3);
+}
+
 /** The assistant's one line on Início, as a speech bubble. Null when there is nothing to say. */
 export function speechText(i: Insights): string | null {
-  const hot = i.leads.filter((l) => l.heat === "quente").length;
-  const parts = [
-    i.awaitingReply > 0 && plural(i.awaitingReply, "conversa esperando resposta", "conversas esperando resposta"),
-    i.stalledCount > 0 && plural(i.stalledCount, "negócio parado", "negócios parados"),
-    i.followUps.length > 0 && plural(i.followUps.length, "cliente sem retorno", "clientes sem retorno"),
-    hot > 0 && plural(hot, "lead quente", "leads quentes"),
-    i.reactivation.length > 0 && plural(i.reactivation.length, "cliente para reativar", "clientes para reativar"),
-  ].filter((p): p is string => !!p);
-  if (parts.length === 0) return null;
-  const shown = parts.slice(0, 3);
+  const shown = speechParts(i).map((p) => p.text);
+  if (shown.length === 0) return null;
   const list = shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(", ")} e ${shown.at(-1)}`;
   return `Hoje tem ${list}.`;
 }

@@ -246,13 +246,89 @@ describe('evolutionUpsertToMeta', () => {
 
   it('marks unknown content as unsupported with the Evolution type', () => {
     const { message } = only(
-      upsert({ pollCreationMessageV3: { name: 'x' }, messageContextInfo: {} })
+      upsert({ newKindMessage: { foo: 1 }, messageContextInfo: {} })
     );
     expect(message.type).toBe('unsupported');
     expect(message.errors?.[0]).toMatchObject({
       code: 131051,
-      message: 'Evolution message type: pollCreationMessageV3',
+      message: 'Evolution message type: newKindMessage',
     });
+  });
+
+  const textOf = (message: Record<string, unknown>) => {
+    const { message: m } = only(upsert({ ...message, messageContextInfo: {} }));
+    expect(m.type).toBe('text');
+    return m.text?.body;
+  };
+
+  it("shows a business template's text and link buttons", () => {
+    expect(
+      textOf({
+        templateMessage: {
+          templateId: '1',
+          hydratedTemplate: {
+            imageMessage: { mimetype: 'image/jpeg' },
+            hydratedContentText: 'Oi, Antonio. Você tem 2 novas atualizações.',
+            hydratedFooterText: 'TikTok',
+            hydratedButtons: [{ index: 0, urlButton: { displayText: 'Ver detalhes', url: 'https://w.meta.me/s/x' } }],
+          },
+        },
+      })
+    ).toBe('Oi, Antonio. Você tem 2 novas atualizações.\n\nTikTok\n\nVer detalhes: https://w.meta.me/s/x');
+  });
+
+  it('shows interactive messages and replies to them as text', () => {
+    expect(
+      textOf({ interactiveMessage: { header: { title: 'Anúncio' }, body: { text: 'Preencha o formulário.' } } })
+    ).toBe('Anúncio\n\nPreencha o formulário.');
+    expect(textOf({ interactiveResponseMessage: { body: { text: 'Sent', format: 1 } } })).toBe('Sent');
+  });
+
+  it('shows shared contacts with name and number', () => {
+    expect(
+      textOf({
+        contactMessage: {
+          displayName: 'H2i Marketing',
+          vcard: 'BEGIN:VCARD\nVERSION:3.0\nFN:H2i Marketing\nTEL;waid=556499258504:+55 64 99925-8504\nEND:VCARD',
+        },
+      })
+    ).toBe('Contato: H2i Marketing · +55 64 99925-8504');
+    expect(
+      textOf({
+        contactsArrayMessage: {
+          contacts: [
+            { displayName: 'Jorcilon', vcard: 'BEGIN:VCARD\nFN:Jorcilon\nitem1.TEL;waid=556492439450:+55 64 9243-9450\nEND:VCARD' },
+            { displayName: 'Ana', vcard: 'BEGIN:VCARD\nFN:Ana\nEND:VCARD' },
+          ],
+        },
+      })
+    ).toBe('Contatos:\nJorcilon · +55 64 9243-9450\nAna');
+  });
+
+  it('shows polls with their options', () => {
+    expect(
+      textOf({ pollCreationMessageV3: { name: 'Vai?', options: [{ optionName: 'Vou' }, { optionName: 'Não' }] } })
+    ).toBe('Enquete: Vai?\n\n• Vou\n• Não');
+  });
+
+  it('opens album items like any other photo', () => {
+    const { message } = only(
+      upsert({ associatedChildMessage: { message: { imageMessage: { mimetype: 'image/jpeg', caption: 'foto 1' } } } })
+    );
+    expect(message.type).toBe('image');
+    expect(message.image?.caption).toBe('foto 1');
+  });
+
+  it('skips what has nothing to show: album headers, placeholders, encrypted edits and votes', () => {
+    for (const message of [
+      { albumMessage: { expectedImageCount: 2 } },
+      { placeholderMessage: { type: 0 } },
+      { secretEncryptedMessage: { encPayload: 'x', secretEncType: 2 } },
+      { pollUpdateMessage: { vote: {} } },
+      { messageHistoryNotice: {} },
+    ]) {
+      expect(evolutionUpsertToMeta(upsert({ ...message, messageContextInfo: {} }), INSTANCE, PNID)).toEqual([]);
+    }
   });
 
   it('turns our own messages into coexistence echoes', () => {

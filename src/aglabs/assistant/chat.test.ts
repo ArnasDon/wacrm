@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restoreMessages } from "./chat";
+import { dropConnectHelp, restoreMessages, type ChatMessage } from "./chat";
 
 describe("restoreMessages", () => {
   it("ignores anything that is not a list", () => {
@@ -95,5 +95,35 @@ describe("connection cards", () => {
     const [turn] = restoreMessages([{ id: "u1", role: "user", content: "Resuma", focus: { conversationId: "c1" } }]);
     expect(turn.focus).toEqual({ conversationId: "c1" });
     expect(restoreMessages([{ id: "u2", role: "user", content: "Oi", focus: { conversationId: 3 } }])[0].focus).toBeUndefined();
+  });
+});
+
+describe("dropConnectHelp", () => {
+  const help = (id: string): ChatMessage => ({
+    id,
+    role: "assistant",
+    error: true,
+    content: "Para eu funcionar, um administrador precisa conectar a IA da empresa.",
+  });
+  const user = (id: string, content = "oi"): ChatMessage => ({ id, role: "user", content });
+
+  it("drops the notice and the request it answered", () => {
+    expect(dropConnectHelp([user("u1"), help("a1")])).toEqual([]);
+  });
+
+  it("keeps real answers and other failures", () => {
+    const answer: ChatMessage = { id: "a2", role: "assistant", content: "Olá!" };
+    const failed: ChatMessage = { id: "a3", role: "assistant", content: "Falhou", error: true };
+    expect(dropConnectHelp([user("u1"), help("a1"), user("u2"), answer, user("u3"), failed])).toEqual([
+      user("u2"),
+      answer,
+      user("u3"),
+      failed,
+    ]);
+  });
+
+  it("returns the same array when there is nothing to drop", () => {
+    const list = [user("u1")];
+    expect(dropConnectHelp(list)).toBe(list);
   });
 });

@@ -20,6 +20,9 @@ export interface AiConfigState {
   has_embeddings_key?: boolean;
 }
 
+/** Fired on window after the AI is connected or its setup saved here. */
+export const AI_CONNECTED_EVENT = "aglabs-ai-connected";
+
 export function isConnected(config: AiConfigState | null): boolean {
   return !!config?.configured && !!config.has_key && !config.key_unreadable;
 }
@@ -72,6 +75,7 @@ export async function saveAiConfig(current: AiConfigState, patch: AiConfigPatch)
     const data = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new Error(data?.error || "Não consegui salvar. Tente de novo.");
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AI_CONNECTED_EVENT));
 }
 
 export const PROVIDER_NAMES: Record<AiProvider, string> = {

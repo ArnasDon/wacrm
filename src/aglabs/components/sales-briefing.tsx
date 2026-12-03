@@ -5,7 +5,7 @@
 // assistant (TomSpeech); the list lives on the assistant's screen, short
 // and compact. Each item can go to the assistant, which reads the
 // conversation and prepares a follow-up to review.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, RefreshCw, X } from "lucide-react";
@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useAssistant } from "@/aglabs/assistant/context";
 import { useAssistantChat } from "@/aglabs/assistant/chat";
 import { money, STALLED_DAYS, type Insights } from "@/aglabs/sales/insights";
-import { briefingItems, plural, speechText, type BriefingItem } from "@/aglabs/sales/briefing";
+import { briefingItems, plural, speechParts, type BriefingItem, type SpeechPart } from "@/aglabs/sales/briefing";
 
 // One read serves Início and the assistant's screen; the API caches 60 s too.
 const TTL_MS = 60_000;
@@ -66,7 +66,9 @@ function subscribeDismiss(cb: () => void) {
 }
 
 /** Início: what the assistant would tell you today, in one line, in a
- *  speech bubble above it. A pending setup comes first. It floats
+ *  speech bubble above it. A pending setup comes first. Each part links to
+ *  the screen that acts on it (waiting chats → Conversas, stalled deals →
+ *  Funil, the rest → the day's list); "Ver" opens the first. It floats
  *  (absolute, placed by the caller), so showing or closing it never moves
  *  the page. Closed until tomorrow with ×. */
 export function TomSpeech({ className, setup }: { className?: string; setup?: { text: string; href: string } | null }) {
@@ -85,8 +87,9 @@ export function TomSpeech({ className, setup }: { className?: string; setup?: { 
     },
     () => true
   );
-  const text = setup?.text || (data ? speechText(data) : null);
-  if (!text || dismissed || !prefix) return null;
+  const parts: SpeechPart[] = setup?.text ? [] : data ? speechParts(data) : [];
+  const href = setup?.text ? setup.href : parts[0]?.href;
+  if ((!setup?.text && parts.length === 0) || !href || dismissed || !prefix) return null;
 
   const close = () => {
     try {
@@ -114,9 +117,28 @@ export function TomSpeech({ className, setup }: { className?: string; setup?: { 
         className
       )}
     >
-      <span>{text}</span>
+      <span>
+        {setup?.text ?? (
+          <>
+            Hoje tem{" "}
+            {parts.map((part, i) => (
+              <Fragment key={part.text}>
+                {i > 0 && (i === parts.length - 1 ? " e " : ", ")}
+                <Link
+                  href={part.href}
+                  prefetch={false}
+                  className="underline decoration-border underline-offset-2 hover:decoration-foreground"
+                >
+                  {part.text}
+                </Link>
+              </Fragment>
+            ))}
+            .
+          </>
+        )}
+      </span>
       <Link
-        href={setup?.href ?? "/assistente"}
+        href={href}
         className="shrink-0 rounded-lg px-2 py-1 font-medium text-primary hover:bg-primary/10"
       >
         {setup ? "Continuar" : "Ver"}
@@ -136,7 +158,7 @@ export function TomSpeech({ className, setup }: { className?: string; setup?: { 
 const SHOWN = 3;
 
 /** The assistant's screen: the day's list, a few lines, more on demand. */
-export function SalesBriefing({ className }: { className?: string }) {
+export function SalesBriefing({ className, onClose }: { className?: string; onClose?: () => void }) {
   const { isViewer } = useAuth();
   const { profile } = useAssistant();
   const { send, busy } = useAssistantChat();
@@ -170,7 +192,7 @@ export function SalesBriefing({ className }: { className?: string }) {
   return (
     <section aria-label="Briefing do dia" className={cn("rounded-xl border border-border text-left", className)}>
       <header className="flex items-center justify-between gap-2 px-3 py-2">
-        <p className="min-w-0 truncate text-xs text-muted-foreground">
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           <span className="font-semibold text-foreground">Hoje</span> ·{" "}
           {plural(stats.openDeals, "negócio aberto", "negócios abertos")} · {money(stats.openValue, stats.currency)}
           {stats.winRate !== null && ` · conversão ${stats.winRate}%`}
@@ -184,6 +206,16 @@ export function SalesBriefing({ className }: { className?: string }) {
             className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
           >
             Analisar com {profile.name}
+          </button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            aria-label="Fechar"
+            onClick={onClose}
+            className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-3.5" />
           </button>
         )}
       </header>

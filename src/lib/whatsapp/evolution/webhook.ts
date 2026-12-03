@@ -213,7 +213,7 @@ function timestampOf(v: unknown): string {
   return String(Math.floor(seconds));
 }
 
-/** Unwraps ephemeral, view-once and caption-document containers. */
+/** Unwraps ephemeral, view-once, caption-document and album-item containers. */
 function unwrapContent(message: Obj | null): Obj | null {
   let m = message;
   for (let i = 0; i < 5 && m; i++) {
@@ -222,13 +222,36 @@ function unwrapContent(message: Obj | null): Obj | null {
       obj(m.viewOnceMessage)?.message ??
       obj(m.viewOnceMessageV2)?.message ??
       obj(m.viewOnceMessageV2Extension)?.message ??
-      obj(m.documentWithCaptionMessage)?.message;
+      obj(m.documentWithCaptionMessage)?.message ??
+      obj(m.associatedChildMessage)?.message;
     const next = obj(inner);
     if (!next) break;
     m = next;
   }
   return m;
 }
+
+/**
+ * Messages with nothing to show in a chat: an album's header (its photos
+ * arrive one by one), the "waiting for this message" placeholder, the
+ * encrypted payloads of edits, poll votes and event replies, pins and
+ * history notices. Stored, they became "unsupported" lines.
+ */
+const NOT_SHOWN = new Set([
+  'albumMessage',
+  'placeholderMessage',
+  'secretEncryptedMessage',
+  'encReactionMessage',
+  'encEventResponseMessage',
+  'pollUpdateMessage',
+  'keepInChatMessage',
+  'pinInChatMessage',
+  'messageHistoryNotice',
+  'messageHistoryBundle',
+  'editedMessage',
+  'callLogMesssage',
+  'call',
+]);
 
 /** Content keys, minus the envelope fields WhatsApp attaches to any message. */
 function contentKinds(content: Obj): string[] {
@@ -251,6 +274,107 @@ function mime(v: unknown, fallback: string): string {
 }
 
 // ── messages.upsert ────────────────────────────────────────────────
+
+const lines = (...parts: (string | null | undefined)[]) =>
+  parts.filter((p): p is string => !!p && !!p.trim()).join('\n\n');
+
+/** "Name · +55 64 99925-8504" from a vCard; null without a name or number. */
+function contactLine(vcard: unknown, displayName: unknown): string | null {
+  const card = str(vcard) ?? '';
+  const name = str(displayName) ?? card.match(/^FN:(.+)$/m)?.[1]?.trim() ?? null;
+  const phones = [...card.matchAll(/^(?:item\d+\.)?TEL[^:]*:(.+)$/gm)].map((m) => m[1].trim());
+  const line = [name, ...phones].filter(Boolean).join(' · ');
+  return line || null;
+}
+
+/**
+ * The visible text of messages WhatsApp shows as text but Meta's inbound
+ * types have no slot for: a business's template or interactive message
+ * (buttons, lists), a reply to one, a shared contact, a poll, a payment
+ * request, an event, a group invite, an animated sticker. Kept readable
+ * instead of an "unsupported" line; buttons with links keep the link.
+ */
+function textOfRichContent(content: Obj): string | null {
+  const template = obj(content.templateMessage);
+  if (template) {
+    const t =
+      obj(template.hydratedTemplate) ??
+      obj(template.hydratedFourRowTemplate) ??
+      obj(template.fourRowTemplate);
+    const buttons = list(t?.hydratedButtons).map((b) => {
+      const url = obj(b.urlButton);
+      if (url) return [str(url.displayText), str(url.url)].filter(Boolean).join(': ');
+      return str(obj(b.quickReplyButton)?.displayText) ?? str(obj(b.callButton)?.displayText);
+    });
+    const body = t
+      ? lines(str(t.hydratedTitleText), str(t.hydratedContentText), str(t.hydratedFooterText), buttons.filter(Boolean).join('\n'))
+      : textOfRichContent(obj(template.interactiveMessageTemplate) ? { interactiveMessage: template.interactiveMessageTemplate } : {});
+    if (body) return body;
+  }
+  const interactive = obj(content.interactiveMessage);
+  if (interactive) {
+    const body = lines(
+      str(obj(interactive.header)?.title),
+      str(obj(interactive.body)?.text),
+      str(obj(interactive.footer)?.text)
+    );
+    if (body) return body;
+  }
+  const buttons = obj(content.buttonsMessage);
+  if (buttons) {
+    const body = lines(str(buttons.text), str(buttons.contentText), str(buttons.footerText));
+    if (body) return body;
+  }
+  const listMsg = obj(content.listMessage);
+  if (listMsg) {
+    const body = lines(str(listMsg.title), str(listMsg.description), str(listMsg.footerText));
+    if (body) return body;
+  }
+  const response = obj(content.interactiveResponseMessage);
+  if (response) {
+    const body = str(obj(response.body)?.text);
+    if (body) return body;
+  }
+  const contact = obj(content.contactMessage);
+  if (contact) {
+    const line = contactLine(contact.vcard, contact.displayName);
+    if (line) return `Contato: ${line}`;
+  }
+  const contacts = obj(content.contactsArrayMessage);
+  if (contacts) {
+    const all = list(contacts.contacts)
+      .map((c) => contactLine(c.vcard, c.displayName))
+      .filter((l): l is string => !!l);
+    if (all.length) return `Contatos:\n${all.join('\n')}`;
+  }
+  const poll =
+    obj(content.pollCreationMessage) ??
+    obj(content.pollCreationMessageV2) ??
+    obj(content.pollCreationMessageV3) ??
+    obj(content.pollCreationMessageV5);
+  if (poll) {
+    const options = list(poll.options)
+      .map((o) => str(o.optionName))
+      .filter((o): o is string => !!o)
+      .map((o) => `• ${o}`);
+    return lines(`Enquete: ${str(poll.name) ?? ''}`.trim(), options.join('\n'));
+  }
+  const payment = obj(content.requestPaymentMessage);
+  if (payment) {
+    return str(obj(obj(payment.noteMessage)?.extendedTextMessage)?.text) ?? 'Pedido de pagamento';
+  }
+  const event = obj(content.eventMessage);
+  if (event) {
+    const body = lines(str(event.name) && `Evento: ${str(event.name)}`, str(event.description));
+    if (body) return body;
+  }
+  const invite = obj(content.groupInviteMessage);
+  if (invite) {
+    return `Convite para o grupo ${str(invite.groupName) ?? ''}`.trim();
+  }
+  if (obj(content.lottieStickerMessage)) return 'Figurinha animada';
+  return null;
+}
 
 function convertContent(
   content: Obj,
@@ -381,6 +505,9 @@ function convertContent(
     };
   }
 
+  const shown = textOfRichContent(content);
+  if (shown) return { type: 'text', text: { body: shown } };
+
   const kind = contentKinds(content)[0];
   return {
     type: 'unsupported',
@@ -426,7 +553,8 @@ export function evolutionUpsertToMeta(
     }
 
     const content = unwrapContent(obj(item.message));
-    if (!content || content.protocolMessage || !contentKinds(content).length) {
+    const kinds = content ? contentKinds(content) : [];
+    if (!content || content.protocolMessage || !kinds.length || kinds.every((k) => NOT_SHOWN.has(k))) {
       continue;
     }
 

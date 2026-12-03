@@ -114,11 +114,11 @@ export function TomSettings({ onClose }: { onClose: () => void }) {
                 aria-label="Agir sozinho no interno"
               />
             </Row>
-            <Row icon={Zap} label="Enviar mensagens sem confirmar">
-              <Switch checked={profile.autoSend} disabled={saving} onCheckedChange={(on) => void persist({ autoSend: on })} aria-label="Enviar mensagens sem confirmar" />
+            <Row icon={Zap} label="Enviar mensagens">
+              <Switch checked={profile.autoSend} disabled={saving} onCheckedChange={(on) => void persist({ autoSend: on })} aria-label="Enviar mensagens" />
             </Row>
-            <Row icon={Zap} label="Marcar ganho ou perdido sem confirmar">
-              <Switch checked={profile.autoCloseDeal} disabled={saving} onCheckedChange={(on) => void persist({ autoCloseDeal: on })} aria-label="Marcar ganho ou perdido sem confirmar" />
+            <Row icon={Zap} label="Marcar ganho ou perdido">
+              <Switch checked={profile.autoCloseDeal} disabled={saving} onCheckedChange={(on) => void persist({ autoCloseDeal: on })} aria-label="Marcar ganho ou perdido" />
             </Row>
           </Group>
         </div>

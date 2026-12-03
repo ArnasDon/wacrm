@@ -158,7 +158,43 @@ vi.mock("./admin-client", () => {
         state.fromCalls.push(t);
         return builder(t);
       },
-      rpc: () => Promise.resolve({ error: null }),
+      rpc: (fn: string, params: Record<string, unknown>) => {
+        // aglabs_park_time_wait (migration 9017): retire the contact's older
+        // run at this wait and park the new one, all or nothing.
+        if (fn === "aglabs_park_time_wait") {
+          if (state.pendingInsertError) return Promise.resolve({ data: null, error: state.pendingInsertError });
+          const retired =
+            params.p_contact_id == null
+              ? []
+              : state.pending.filter(
+                  (r) =>
+                    r.account_id === params.p_account_id &&
+                    r.automation_id === params.p_automation_id &&
+                    r.contact_id === params.p_contact_id &&
+                    r.parked_step_id === params.p_parked_step_id &&
+                    r.status === "pending",
+                );
+          retired.forEach((r) => (r.status = "superseded"));
+          state.pending.push({
+            id: `p${state.pending.length + 1}`,
+            created_at: new Date(Date.now() + state.pending.length).toISOString(),
+            automation_id: params.p_automation_id,
+            account_id: params.p_account_id,
+            user_id: params.p_user_id,
+            contact_id: params.p_contact_id,
+            log_id: params.p_log_id,
+            parent_step_id: params.p_parent_step_id,
+            branch: params.p_branch,
+            next_step_position: params.p_next_step_position,
+            parked_step_id: params.p_parked_step_id,
+            context: params.p_context,
+            run_at: params.p_run_at,
+            status: "pending",
+          });
+          return Promise.resolve({ data: retired.map((r) => r.log_id).filter(Boolean), error: null });
+        }
+        return Promise.resolve({ data: null, error: null });
+      },
     }),
   };
 });
@@ -1139,6 +1175,46 @@ describe("wait_for_reply", () => {
       expect(consumed).toBe(false);
       expect(engineSendText).not.toHaveBeenCalled();
       expect(h.state.pending[0].status).toBe("expired");
+    });
+
+    it("keeps only the newest run parked at the same wait for a contact", async () => {
+      h.state.steps = waitInBranch();
+      await trigger("Hii");
+      await trigger("Hii again");
+
+      expect(h.state.pending.map((r) => r.status)).toEqual(["superseded", "pending"]);
+      expect(h.state.logUpdates).toContainEqual(
+        expect.objectContaining({
+          error_message: "superseded: the same contact started this automation again before the wait ended",
+        }),
+      );
+    });
+
+    it("keeps the older run scheduled when the new wait cannot be saved", async () => {
+      h.state.steps = waitInBranch();
+      await trigger("Hii");
+      h.state.pendingInsertError = { message: "db down" };
+
+      await trigger("Hii again");
+
+      expect(h.state.pending.map((r) => r.status)).toEqual(["pending"]);
+    });
+
+    it("leaves a single wait when two triggers are processed together", async () => {
+      h.state.steps = waitInBranch();
+
+      await Promise.all([trigger("Hii"), trigger("Hii again")]);
+
+      expect(h.state.pending.filter((r) => r.status === "pending")).toHaveLength(1);
+    });
+
+    it("leaves other contacts' waits alone", async () => {
+      h.state.steps = waitInBranch();
+      await trigger("Hii");
+      h.state.pending[0].contact_id = "someone-else";
+      await trigger("Hii");
+
+      expect(h.state.pending.map((r) => r.status)).toEqual(["pending", "pending"]);
     });
 
     it("fails the log when the time wait cannot be scheduled", async () => {

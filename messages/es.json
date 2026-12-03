@@ -1248,12 +1248,17 @@
       "untitled": "Automatización sin título",
       "backToAutomations": "Volver a automatizaciones",
       "toasts": {
+        "issueInStep": "Falta ajustar el paso “{step}”",
         "saved": "Automatización guardada",
         "created": "Automatización creada",
         "saveFailed": "Error al guardar",
         "issueAt": "en {path}"
       },
       "tags": {
+        "newPlaceholder": "Nombre de la nueva etiqueta",
+        "create": "Crear",
+        "createOption": "+ Nueva etiqueta…",
+        "createFailed": "No se pudo crear la etiqueta.",
         "select": "Selecciona una etiqueta…",
         "placeholder": "ID de etiqueta",
         "unknown": "{id} (etiqueta desconocida)"
@@ -2526,7 +2531,7 @@
     },
     "follow_up_reminder": {
       "name": "Recordatorio de seguimiento",
-      "description": "Envía un recordatorio si un contacto no ha respondido en 24 horas.",
+      "description": "Envía un recordatorio 23 horas después del último mensaje del contacto, aún dentro de la ventana de 24 h de WhatsApp.",
       "text": "Solo para dar seguimiento: ¿tienes alguna otra pregunta? ¡Con gusto te ayudamos!"
     }
   },
@@ -2635,6 +2640,7 @@
       "needsContactAndTag": "{step} necesita contacto + tag_id",
       "needsPipelineStage": "create_deal necesita pipeline + etapa",
       "needsUrl": "send_webhook necesita URL",
+      "supersededByNewerRun": "reemplazada: el mismo contacto inició esta automatización de nuevo antes de que terminara la espera",
       "pausedWhileWaitingForReply": "automatización pausada mientras esperaba respuesta",
       "noReplyWithin24h": "sin respuesta en 24 h",
       "parkForReplyFailed": "no se pudo esperar la respuesta: {message}",

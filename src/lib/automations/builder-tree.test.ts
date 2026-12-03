@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 
 import {
+  stepAtIssuePath,
   childPath,
   insertAt,
   mapAtPath,
@@ -190,3 +191,22 @@ describe("unresolvable paths", () => {
     expect(removeAt(tree(), rootPath(9))).toEqual(tree())
   })
 })
+
+describe("stepAtIssuePath", () => {
+  const tree = [step("a"), condition("c", [step("y0"), step("y1")], [step("n0")]), step("b")]
+
+  it("finds root and nested steps from the server's issue path", () => {
+    expect(stepAtIssuePath(tree, "steps[0].text")?.cid).toBe("a")
+    expect(stepAtIssuePath(tree, "steps[1].operand")?.cid).toBe("c")
+    expect(stepAtIssuePath(tree, "steps[1].yes.steps[1].tag_id")?.cid).toBe("y1")
+    expect(stepAtIssuePath(tree, "steps[1].no.steps[0].interactive")?.cid).toBe("n0")
+  })
+
+  it("returns null for paths that point nowhere", () => {
+    expect(stepAtIssuePath(tree, "steps")).toBeNull()
+    expect(stepAtIssuePath(tree, "steps[9].text")).toBeNull()
+    expect(stepAtIssuePath(tree, "steps[0].yes.steps[0].text")).toBeNull()
+    expect(stepAtIssuePath(tree, "trigger_config.keywords")).toBeNull()
+  })
+})
+

@@ -58,10 +58,8 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
           text: t('welcome_message.text'),
         },
       },
-      {
-        step_type: 'add_tag',
-        step_config: { tag_id: '' },
-      },
+      // AG LABS: no empty "add tag" step; it blocked turning the template
+      // on until a tag was picked. Tags can be added as a step later.
     ],
   },
   out_of_office: {
@@ -122,8 +120,11 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
     trigger_config: {},
     steps: [
       {
+        // AG LABS: 23 hours, inside WhatsApp's 24h customer-service
+        // window (the official API refuses free text after it). Each new
+        // message from the contact restarts the wait (engine.ts).
         step_type: 'wait',
-        step_config: { amount: 1, unit: 'days' },
+        step_config: { amount: 23, unit: 'hours' },
       },
       {
         step_type: 'send_message',

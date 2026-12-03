@@ -62,12 +62,14 @@ import {
 } from "@/components/interactive/interactive-builder"
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive"
 import { createClient } from "@/lib/supabase/client"
+import { useAuth } from "@/hooks/use-auth"
 import {
   childPath,
   insertAt,
   mapAtPath,
   moveAt,
   removeAt,
+  stepAtIssuePath,
   type ParentScope,
   type StepPath,
 } from "@/lib/automations/builder-tree"
@@ -234,6 +236,8 @@ function blankConfig(type: AutomationStepType): Record<string, unknown> {
 
 interface AutomationResources {
   tags: TagRecord[]
+  /** AG LABS: a tag created from the step editor joins the list. */
+  addTag: (tag: TagRecord) => void
   members: AccountMember[]
   templates: MessageTemplate[]
   customFields: CustomField[]
@@ -255,6 +259,7 @@ interface PipelineStageOption {
 
 const ResourcesContext = createContext<AutomationResources>({
   tags: [],
+  addTag: () => {},
   members: [],
   templates: [],
   customFields: [],
@@ -327,7 +332,16 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
 
   return (
     <ResourcesContext.Provider
-      value={{ tags, members, templates, customFields, pipelines, stages }}
+      value={{
+        tags,
+        addTag: (tag) =>
+          setTags((list) => [...list, tag].sort((a, b) => a.name.localeCompare(b.name))),
+        members,
+        templates,
+        customFields,
+        pipelines,
+        stages,
+      }}
     >
       {children}
     </ResourcesContext.Provider>
@@ -337,8 +351,9 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
 const SELECT_CLASS =
   "w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
 
-/** Tag dropdown by name + color, storing the tag's id. Falls back to a
- *  raw id input when no tags exist yet. */
+/** Tag dropdown by name + color, storing the tag's id. AG LABS: instead of
+ *  a raw id input, a tag can be created right here (always the case on a
+ *  fresh account), and it is picked as soon as it exists. */
 function TagSelect({
   value,
   onChange,
@@ -348,18 +363,65 @@ function TagSelect({
   onChange: (v: string) => void
   t: ReturnType<typeof useTranslations>
 }) {
-  const { tags } = useResources()
-  if (tags.length === 0) {
+  const { tags, addTag } = useResources()
+  const { user, accountId } = useAuth()
+  const [creating, setCreating] = useState(false)
+  const [name, setName] = useState("")
+  const [saving, setSaving] = useState(false)
+  const selected = tags.find((t) => t.id === value)
+
+  async function create() {
+    const clean = name.trim()
+    if (!clean || saving) return
+    const existing = tags.find((tg) => tg.name.toLowerCase() === clean.toLowerCase())
+    if (existing) {
+      onChange(existing.id)
+      setCreating(false)
+      setName("")
+      return
+    }
+    if (!user || !accountId) return
+    setSaving(true)
+    const { data, error } = await createClient()
+      .from("tags")
+      .insert({ user_id: user.id, account_id: accountId, name: clean, color: "#10b981" })
+      .select("*")
+      .single()
+    setSaving(false)
+    if (error || !data) {
+      toast.error(t("tags.createFailed"))
+      return
+    }
+    addTag(data as TagRecord)
+    onChange((data as TagRecord).id)
+    setCreating(false)
+    setName("")
+  }
+
+  if (creating || tags.length === 0) {
     return (
-      <Input
-        placeholder={t("tags.placeholder")}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="bg-muted text-foreground"
-      />
+      <div className="flex items-center gap-2">
+        <Input
+          autoFocus={creating}
+          placeholder={t("tags.newPlaceholder")}
+          value={name}
+          maxLength={50}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              void create()
+            }
+            if (e.key === "Escape" && tags.length > 0) setCreating(false)
+          }}
+          className="bg-muted text-foreground"
+        />
+        <Button type="button" size="sm" disabled={!name.trim() || saving} onClick={() => void create()}>
+          {t("tags.create")}
+        </Button>
+      </div>
     )
   }
-  const selected = tags.find((t) => t.id === value)
   return (
     <div className="flex items-center gap-2">
       <span
@@ -369,7 +431,7 @@ function TagSelect({
       />
       <select
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => (e.target.value === NEW_TAG ? setCreating(true) : onChange(e.target.value))}
         className={SELECT_CLASS}
       >
         <option value="">{t("tags.select")}</option>
@@ -383,10 +445,13 @@ function TagSelect({
         {value && !selected && (
           <option value={value}>{t("tags.unknown", { id: value })}</option>
         )}
+        <option value={NEW_TAG}>{t("tags.createOption")}</option>
       </select>
     </div>
   )
 }
+
+const NEW_TAG = "__aglabs_new_tag__"
 
 /** Contact-field dropdown for "Update Contact Field": built-in columns plus
  *  any account custom fields (stored as `custom:<id>`). A saved custom field
@@ -659,6 +724,8 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   const [state, setState] = useState<BuilderInitial>(initial)
   const [saving, setSaving] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  // AG LABS: the step the server refused to activate, marked on its card.
+  const [issue, setIssue] = useState<{ cid: string; message: string } | null>(null)
 
   function patchTop<K extends keyof BuilderInitial>(key: K, value: BuilderInitial[K]) {
     setState((s) => ({ ...s, [key]: value }))
@@ -667,6 +734,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
   // --- Step tree mutations (immutable) ---
 
   function updateStep(path: StepPath, updater: (s: BuilderStep) => BuilderStep) {
+    setIssue(null)
     setState((s) => ({ ...s, steps: mapAtPath(s.steps, path, updater) }))
   }
 
@@ -721,7 +789,19 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         // without opening DevTools for the full array.
         const firstIssue: { path?: string; message?: string } | undefined =
           body?.issues?.[0]
-        if (firstIssue?.message) {
+        // AG LABS: name the step and open it, instead of a raw
+        // "steps[1].tag_id" path.
+        const issueStep = firstIssue?.message && firstIssue.path
+          ? stepAtIssuePath(state.steps, firstIssue.path)
+          : null
+        if (issueStep && firstIssue?.message) {
+          const message = firstIssue.message.charAt(0).toUpperCase() + firstIssue.message.slice(1)
+          setExpandedId(issueStep.cid)
+          setIssue({ cid: issueStep.cid, message })
+          toast.error(t("toasts.issueInStep", { step: t(`steps.${STEP_META[issueStep.step_type].label}`) }), {
+            description: message,
+          })
+        } else if (firstIssue?.message) {
           toast.error(firstIssue.message, {
             description: firstIssue.path ? t("toasts.issueAt", { path: firstIssue.path }) : undefined,
           })
@@ -730,6 +810,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
         }
         return
       }
+      setIssue(null)
       toast.success(isEditing ? t("toasts.saved") : t("toasts.created"))
       if (!isEditing && body?.automation?.id) {
         router.replace(`/automations/${body.automation.id}/edit`)
@@ -795,6 +876,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
               scope={{ kind: "root" }}
               expandedId={expandedId}
               setExpandedId={setExpandedId}
+              issue={issue}
               updateStep={updateStep}
               addStepAt={addStepAt}
               deleteStepAt={deleteStepAt}
@@ -1068,6 +1150,8 @@ interface StepListProps {
   scope: ParentScope
   expandedId: string | null
   setExpandedId: (id: string | null) => void
+  /** AG LABS: the step the server refused, with why. */
+  issue: { cid: string; message: string } | null
   updateStep: (path: StepPath, updater: (s: BuilderStep) => BuilderStep) => void
   addStepAt: (parent: ParentScope, index: number, type: AutomationStepType) => void
   deleteStepAt: (path: StepPath) => void
@@ -1141,6 +1225,7 @@ function StepRenderer({
           className={cn(
             "rounded-lg border border-border border-l-4 bg-card shadow-lg",
             meta.border,
+            props.issue?.cid === step.cid && "border-red-500/70 ring-1 ring-red-500/40",
           )}
         >
           <button
@@ -1165,6 +1250,11 @@ function StepRenderer({
           </button>
           {expanded && (
             <div className="border-t border-border px-4 py-3">
+              {props.issue?.cid === step.cid && (
+                <p role="alert" className="mb-2 text-xs text-red-500">
+                  {props.issue.message}
+                </p>
+              )}
               <StepEditor
                 step={step}
                 onChange={(next) => props.updateStep(path, () => next)}

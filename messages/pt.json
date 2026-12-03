@@ -1248,12 +1248,17 @@
       "untitled": "Automação sem título",
       "backToAutomations": "Voltar às automações",
       "toasts": {
+        "issueInStep": "Falta ajustar a etapa “{step}”",
         "saved": "Automação salva",
         "created": "Automação criada",
         "saveFailed": "Falha ao salvar",
         "issueAt": "em {path}"
       },
       "tags": {
+        "newPlaceholder": "Nome da nova tag",
+        "create": "Criar",
+        "createOption": "+ Nova tag…",
+        "createFailed": "Não foi possível criar a tag.",
         "select": "Selecione uma tag…",
         "placeholder": "ID da tag",
         "unknown": "{id} (tag desconhecida)"
@@ -2526,7 +2531,7 @@
     },
     "follow_up_reminder": {
       "name": "Lembrete de acompanhamento",
-      "description": "Envie um lembrete se o contato não responder em 24 horas.",
+      "description": "Envia um lembrete 23 horas depois da última mensagem do cliente, ainda dentro da janela de 24h do WhatsApp.",
       "text": "Passando para saber — ficou com mais alguma dúvida? Estamos à disposição!"
     }
   },
@@ -2555,7 +2560,7 @@
       "otherSection": "Outros",
       "humanRow": "Falar com um atendente",
       "hoursAnswer": "Atendemos de segunda a sexta, das 9h às 18h (horário local). Aos fins de semana, o suporte é limitado a casos urgentes.",
-      "pricingAnswer": "Nossos preços começam em US$ 9/mês. Acesse https://example.com/pricing para ver todos os detalhes.",
+      "pricingAnswer": "Nossos planos começam em R$ 49 por mês. Veja todos os detalhes em https://seusite.com.br/precos.",
       "refundsAnswer": "Reembolsos são aceitos em até 30 dias após a compra. Responda com o número do seu pedido e nós o processaremos.",
       "humanNote": "O cliente pediu para falar com um atendente pelo bot de perguntas frequentes."
     },
@@ -2635,6 +2640,7 @@
       "needsContactAndTag": "{step} precisa de contato + tag_id",
       "needsPipelineStage": "create_deal precisa de pipeline + etapa",
       "needsUrl": "send_webhook precisa de URL",
+      "supersededByNewerRun": "substituída: o mesmo contato iniciou esta automação de novo antes do fim da espera",
       "pausedWhileWaitingForReply": "automação pausada enquanto aguardava resposta",
       "noReplyWithin24h": "sem resposta em 24h",
       "parkForReplyFailed": "não foi possível aguardar a resposta: {message}",

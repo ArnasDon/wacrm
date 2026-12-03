@@ -530,20 +530,24 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
     if (step.step_type === 'wait') {
       const cfg = step.step_config as WaitStepConfig
       const ms = waitMs(cfg)
-      const { error: waitErr } = await db.from('automation_pending_executions').insert({
-        automation_id: args.automation.id,
-        // Tenancy: account_id required NOT NULL post-017.
-        account_id: args.automation.account_id,
-        user_id: args.automation.user_id,
-        contact_id: args.contactId,
-        log_id: args.logId,
-        parent_step_id: args.parentStepId,
-        branch: args.branch,
-        next_step_position: step.position + 1,
-        parked_step_id: step.id,
-        context: args.context,
-        run_at: new Date(Date.now() + ms).toISOString(),
-        status: 'pending',
+      // AG LABS: a contact already parked at this same wait (an earlier
+      // message started the same automation) would get the steps after it
+      // twice. The newest run wins, so a "follow up a day later" fires once,
+      // a day after the latest message, like parkForReply's newest menu.
+      // Retiring the old run and parking this one is one transaction,
+      // serialized per contact and step (migration 9017).
+      const { data: retiredLogs, error: waitErr } = await db.rpc('aglabs_park_time_wait', {
+        p_account_id: args.automation.account_id,
+        p_automation_id: args.automation.id,
+        p_user_id: args.automation.user_id,
+        p_contact_id: args.contactId,
+        p_log_id: args.logId,
+        p_parent_step_id: args.parentStepId,
+        p_branch: args.branch,
+        p_next_step_position: step.position + 1,
+        p_parked_step_id: step.id,
+        p_context: args.context,
+        p_run_at: new Date(Date.now() + ms).toISOString(),
       })
       if (waitErr) {
         errorMessage = tErr('scheduleWaitFailed', { message: waitErr.message })
@@ -555,6 +559,9 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         })
         status = 'failed'
         break
+      }
+      for (const logId of (retiredLogs ?? []) as string[]) {
+        await setLogError(logId, tErr('supersededByNewerRun'))
       }
       results.push({
         step_id: step.id,

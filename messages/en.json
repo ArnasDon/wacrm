@@ -1248,12 +1248,17 @@
       "untitled": "Untitled automation",
       "backToAutomations": "Back to automations",
       "toasts": {
+        "issueInStep": "The “{step}” step needs attention",
         "saved": "Automation saved",
         "created": "Automation created",
         "saveFailed": "Save failed",
         "issueAt": "at {path}"
       },
       "tags": {
+        "newPlaceholder": "New tag name",
+        "create": "Create",
+        "createOption": "+ New tag…",
+        "createFailed": "Could not create the tag.",
         "select": "Select a tag…",
         "placeholder": "Tag id",
         "unknown": "{id} (unknown tag)"
@@ -2526,7 +2531,7 @@
     },
     "follow_up_reminder": {
       "name": "Follow-up Reminder",
-      "description": "Send a nudge if a contact has not replied within 24 hours.",
+      "description": "Send a nudge 23 hours after the contact's last message, still inside WhatsApp's 24-hour window.",
       "text": "Just circling back — did you have any other questions for us? Happy to help!"
     }
   },
@@ -2635,6 +2640,7 @@
       "needsContactAndTag": "{step} needs contact + tag_id",
       "needsPipelineStage": "create_deal needs pipeline + stage",
       "needsUrl": "send_webhook needs url",
+      "supersededByNewerRun": "superseded: the same contact started this automation again before the wait ended",
       "pausedWhileWaitingForReply": "automation paused while waiting for reply",
       "noReplyWithin24h": "no reply within 24h",
       "parkForReplyFailed": "could not park for reply: {message}",

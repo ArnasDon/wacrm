@@ -15,7 +15,7 @@ export const TASKS: Task[] = [
   {
     title: "Responder conversas",
     description: "Veja quem está esperando resposta",
-    href: "/inbox",
+    href: "/inbox?filter=waiting",
     icon: MessageSquareText,
   },
   {

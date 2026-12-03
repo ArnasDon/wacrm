@@ -6,7 +6,7 @@ O que este fork acrescenta ao original:
 
 - **Conexão pela Evolution API** (WhatsApp por QR Code), ao lado da API oficial da Meta. Cada conta escolhe o provedor.
 - **Interface pensada para PMEs**, com primeira configuração guiada e uso no celular.
-- **Bot de IA que trabalha o atendimento**: responde, agenda, cadastra contatos e move negócios no funil.
+- **Agente de atendimento com IA**: responde, completa a ficha do contato, abre e avança negócios no funil e passa para a equipe.
 
 ## Documentos
 

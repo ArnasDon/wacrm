@@ -35,6 +35,6 @@ Ver [ADR 0001](./adr/0001-evolution-api-como-provedor.md).
 
 ## M3 — Bot de IA
 
-- Agente com ferramentas: cadastrar contato, criar e mover negócio, agendar, transferir para humano.
+- Agente com ferramentas: completar a ficha do contato, abrir e avançar negócio, passar para a equipe. Agendar fica de fora: o CRM não tem agenda.
 - Modelos de prompt por nicho (barbearia, clínica, loja), configuráveis pela conta.
-- Métricas do bot: conversas resolvidas, transferências, custo.
+- Números do agente: conversas, resolvidas sem a equipe e passadas para a equipe. O custo fica no Modo Avançado (tela do original).

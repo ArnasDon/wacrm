@@ -53,6 +53,7 @@ import {
   supersedeQueuedReview,
 } from './review-queue';
 import { shouldSendForBranch } from './send-gate';
+import { upsertStoreFromErp } from './store-sync';
 
 /** The tag every ERP-sourced contact carries, so they are filterable. */
 export const ERP_CONTACT_TAG = 'erp-customer';
@@ -746,6 +747,10 @@ export async function processErpEvent(
   }
   if (!isKnownEventType(event.type)) {
     return { status: 'skipped', detail: `unknown event type: ${event.type}` };
+  }
+  // a store, not a customer: keep the CRM's store list in step with the ERP
+  if (event.type === 'store.upsert') {
+    return upsertStoreFromErp(ctx, event.data);
   }
 
   const customer = extractCustomer(event);

@@ -190,7 +190,7 @@ function HomeActivity({
     shortcuts.push({
       href: '/settings?tab=whatsapp',
       title: 'Conectar WhatsApp',
-      detail: 'Receba mensagens na caixa de entrada',
+      detail: 'Receba as mensagens em Conversas',
       icon: Smartphone,
     });
   }

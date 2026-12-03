@@ -59,7 +59,6 @@ import {
   type PeekFailReason,
   type PeekResult,
 } from '@/lib/auth/peek-result';
-import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale';
 
 // Message keys per peek failure reason — resolved through `t` inside
 // the component (hooks can't run at module level). Snake_case reasons
@@ -299,7 +298,7 @@ export default function JoinPage() {
       <CardDescription className="text-muted-foreground">
         {t.rich('joinAs', {
           role: tRoles(peek.role),
-          date: new Date(peek.expires_at).toLocaleDateString(APP_FORMAT_LOCALE, {
+          date: new Date(peek.expires_at).toLocaleDateString(undefined, {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
@@ -358,7 +357,7 @@ export default function JoinPage() {
           <DialogContent className="bg-popover border-border sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-popover-foreground">
-                <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
+                <AlertTriangle className="size-4 text-amber-400" />
                 {t('conflictTitle', { name: peek.account_name })}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">

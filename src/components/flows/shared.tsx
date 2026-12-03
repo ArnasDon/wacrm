@@ -148,7 +148,7 @@ export const NODE_META: Record<
   handoff: {
     slugSeed: 'Handoff to agent',
     icon: UserPlus,
-    color: 'text-amber-600 dark:text-amber-400',
+    color: 'text-amber-400',
     category: 'flow',
   },
   end: {

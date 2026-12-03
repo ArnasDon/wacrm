@@ -19,7 +19,6 @@ import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { useEvolutionCopy } from '@/hooks/use-evolution-copy' // AG LABS
-import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -183,7 +182,7 @@ export default function BroadcastsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -202,9 +201,21 @@ export default function BroadcastsPage() {
       </div>
 
       {broadcasts.length === 0 ? (
-        <div className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-card p-5 text-center">
-          <Radio aria-hidden className="size-6 text-muted-foreground" />
+        <div className="flex h-64 flex-col items-center justify-center rounded-xl border border-border bg-card">
+          <Radio className="mb-3 h-10 w-10 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">{t('noBroadcastsYet')}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t('createFirst')}
+          </p>
+          <GatedButton
+            canAct={canCreate}
+            gateReason={tGate('reasons.createBroadcasts')}
+            onClick={() => router.push('/broadcasts/new')}
+            className="mt-4 bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            {t('newBroadcast')}
+          </GatedButton>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-card">
@@ -268,7 +279,7 @@ export default function BroadcastsPage() {
                       </span>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground sm:table-cell">
-                      {new Date(broadcast.created_at).toLocaleDateString(APP_FORMAT_LOCALE)}
+                      {new Date(broadcast.created_at).toLocaleDateString()}
                     </TableCell>
                   </TableRow>
                 );

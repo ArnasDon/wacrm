@@ -11,19 +11,19 @@ const CARDS: { href: string; icon: ReactNode; title: string; text: string }[] = 
     href: "/flows",
     icon: <Workflow className="size-6 text-primary" />,
     title: "Fluxos de conversa",
-    text: "Conversas guiadas com perguntas e opções, como um menu de atendimento.",
+    text: "Menus e perguntas guiadas no WhatsApp.",
   },
   {
     href: "/automations",
     icon: <Zap className="size-6 text-primary" />,
     title: "Automações",
-    text: "Quando algo acontece, faça algo: etiquetar, mover no funil, enviar mensagem.",
+    text: "Quando algo acontece, o CRM age sozinho.",
   },
   {
     href: "/agente",
     icon: <AgentAvatar size={28} decorative />,
     title: "Agente de atendimento",
-    text: "Treine seu agente para responder seus clientes no WhatsApp com a voz da empresa.",
+    text: "Responde seus clientes no WhatsApp.",
   },
 ];
 

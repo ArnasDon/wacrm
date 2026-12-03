@@ -565,13 +565,13 @@ export function MessageComposer({
       )}
       {sessionExpired && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
-          <p className="text-xs text-amber-800 dark:text-amber-400">
+          <p className="text-xs text-amber-400">
             {t("sessionExpiredHint")}
           </p>
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs text-amber-800 dark:text-amber-400 hover:text-amber-950 dark:hover:text-amber-300"
+            className="h-7 text-xs text-amber-400 hover:text-amber-300"
             onClick={onOpenTemplates}
           >
             <LayoutTemplate className="mr-1 h-3 w-3" />
@@ -724,7 +724,6 @@ export function MessageComposer({
             canAct={!readOnly}
             gateReason={tGate("reasons.sendMessages")}
             title={readOnly ? undefined : t("sendTemplate")}
-            aria-label={t("sendTemplate")}
             className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
             onClick={onOpenTemplates}
           >
@@ -738,7 +737,6 @@ export function MessageComposer({
             gateReason={tGate("reasons.sendMessages")}
             disabled={drafting}
             title={readOnly ? undefined : t("draftWithAI")}
-            aria-label={t("draftWithAI")}
             className="h-9 w-9 shrink-0 p-0 text-muted-foreground hover:text-primary"
             onClick={handleDraft}
           >
@@ -774,22 +772,16 @@ export function MessageComposer({
             )}
           />
 
-          {/* AG LABS: GatedButton wraps the button in a span, so the flex
-              order goes on a wrapper; on the button it was ignored and
-              Send showed up before the attach button. */}
-          <div className="order-1 flex shrink-0 sm:order-3">
-            <GatedButton
-              size="sm"
-              canAct={!readOnly}
-              gateReason={tGate("reasons.sendMessages")}
-              disabled={!text.trim() || sessionExpired || sending}
-              onClick={handleSend}
-              aria-label={t("send")}
-              className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
-            >
-              <Send className="h-4 w-4" />
-            </GatedButton>
-          </div>
+          <GatedButton
+            size="sm"
+            canAct={!readOnly}
+            gateReason={tGate("reasons.sendMessages")}
+            disabled={!text.trim() || sessionExpired || sending}
+            onClick={handleSend}
+            className="order-1 h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40 sm:order-3"
+          >
+            <Send className="h-4 w-4" />
+          </GatedButton>
         </div>
       )}
 
@@ -920,20 +912,19 @@ function MediaDraftPreview({
             className="flex-1 rounded-xl border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder-muted-foreground outline-none transition-colors focus:border-primary/50"
           />
         )}
-        {/* AG LABS: ml-auto on the wrapper; GatedButton's span ignored it. */}
-        <div className={cn("flex shrink-0", draft.kind === "audio" && "ml-auto")}>
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason={tGate("reasons.sendMessages")}
-            disabled={busy}
-            onClick={onSend}
-            aria-label={t("send")}
-            className="h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
-        </div>
+        <GatedButton
+          size="sm"
+          canAct={!readOnly}
+          gateReason={tGate("reasons.sendMessages")}
+          disabled={busy}
+          onClick={onSend}
+          className={cn(
+            "h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",
+            draft.kind === "audio" && "ml-auto",
+          )}
+        >
+          <Send className="h-4 w-4" />
+        </GatedButton>
       </div>
     </div>
   );

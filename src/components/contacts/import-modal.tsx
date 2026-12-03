@@ -9,26 +9,9 @@ import {
   normalizeKey,
 } from '@/lib/contacts/dedupe';
 import {
-  decodeCsvBytes,
   parseContactCsv,
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
-// AG LABS: national numbers completed with a chosen country, shown as saved.
-import {
-  formatPhoneDisplay,
-  PHONE_COUNTRIES,
-  phoneCountry,
-  toInternationalPhone,
-} from '@/lib/contacts/phone-input';
-import { brazilMobileVariant } from '@/lib/whatsapp/br-mobile';
-import { usePhoneCountry } from '@/hooks/use-phone-country';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   assignImportedContactTags,
   resolveImportTagIds,
@@ -52,10 +35,11 @@ import {
   CheckCircle,
   XCircle,
   AlertTriangle,
-  Download,
+  Tag,
 } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
+const DEFAULT_TAG_COLOR = '#3b82f6';
 const PREVIEW_LIMIT = 5;
 
 function truncateFilename(name: string, max = 48): string {
@@ -64,6 +48,71 @@ function truncateFilename(name: string, max = 48): string {
   const base = name.slice(0, name.length - ext.length);
   const keep = max - ext.length - 1;
   return `${base.slice(0, Math.max(keep, 12))}…${ext}`;
+}
+
+function PreviewCell({
+  value,
+  mono,
+  maxWidth = 'max-w-[9rem]',
+}: {
+  value: string;
+  mono?: boolean;
+  maxWidth?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        'block truncate',
+        maxWidth,
+        mono && 'font-mono text-[11px]'
+      )}
+      title={value}
+    >
+      {value}
+    </span>
+  );
+}
+
+function ImportPreviewTags({
+  tagNames,
+  tagColorByKey,
+}: {
+  tagNames: string[];
+  tagColorByKey: Map<string, string>;
+}) {
+  const t = useTranslations('Contacts.importModal');
+
+  if (tagNames.length === 0) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+
+  return (
+    <div className="flex min-w-[4.5rem] flex-wrap gap-1">
+      {tagNames.map((name) => {
+        const color =
+          tagColorByKey.get(name.trim().toLowerCase()) ?? DEFAULT_TAG_COLOR;
+        const isKnown = tagColorByKey.has(name.trim().toLowerCase());
+        return (
+          <span
+            key={name}
+            className="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none font-medium"
+            style={{
+              backgroundColor: `${color}18`,
+              color,
+              border: `1px solid ${color}${isKnown ? '55' : '30'}`,
+            }}
+            title={isKnown ? name : t('willBeCreated', { name })}
+          >
+            <span
+              className="size-1.5 shrink-0 rounded-full"
+              style={{ backgroundColor: color }}
+            />
+            <span className="truncate">{name}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
 }
 
 interface ImportModalProps {
@@ -81,13 +130,14 @@ export function ImportModal({
   const supabase = createClient();
   const { accountId, canEditSettings } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const locale = useLocale();
-  const defaultCountry = usePhoneCountry();
-  const [countryId, setCountryId] = useState<string>(defaultCountry?.id ?? 'none');
-  const country = phoneCountry(countryId);
 
   const [file, setFile] = useState<File | null>(null);
   const [parsedRows, setParsedRows] = useState<ParsedContactRow[]>([]);
+  const [hasTagsColumn, setHasTagsColumn] = useState(false);
+  const [hasCompanyColumn, setHasCompanyColumn] = useState(false);
+  const [tagColorByKey, setTagColorByKey] = useState<Map<string, string>>(
+    new Map()
+  );
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<{
     imported: number;
@@ -101,6 +151,9 @@ export function ImportModal({
   function reset() {
     setFile(null);
     setParsedRows([]);
+    setHasTagsColumn(false);
+    setHasCompanyColumn(false);
+    setTagColorByKey(new Map());
     setResult(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
@@ -117,37 +170,45 @@ export function ImportModal({
     setFile(selected);
     setResult(null);
 
-    const text = decodeCsvBytes(await selected.arrayBuffer());
+    const text = await selected.text();
     const {
       rows,
-      hasPhoneColumn,
-      headers,
+      hasTagsColumn: csvHasTags,
+      hasCompanyColumn: csvHasCompany,
     } = parseContactCsv(text);
 
     if (rows.length === 0) {
-      toast.error(
-        hasPhoneColumn || headers.length === 0
-          ? t('toastNoValidRows')
-          : t('toastNoPhoneColumn', { columns: headers.slice(0, 6).join(', ') })
-      );
+      toast.error(t('toastNoValidRows'));
       setParsedRows([]);
+      setHasTagsColumn(false);
+      setHasCompanyColumn(false);
+      setTagColorByKey(new Map());
       return;
     }
 
     setParsedRows(rows);
+    setHasTagsColumn(csvHasTags);
+    setHasCompanyColumn(csvHasCompany);
+
+    if (csvHasTags && accountId) {
+      const { data: tags } = await supabase
+        .from('tags')
+        .select('name, color')
+        .eq('account_id', accountId);
+
+      const colors = new Map<string, string>();
+      for (const tag of tags ?? []) {
+        const key = tag.name.trim().toLowerCase();
+        if (!colors.has(key)) colors.set(key, tag.color);
+      }
+      setTagColorByKey(colors);
+    } else {
+      setTagColorByKey(new Map());
+    }
   }
 
-  const completedRows = useMemo(() => parsedRows.map((row) => {
-    const digits = toInternationalPhone(row.phone, country);
-    return { ...row, phone: digits ? formatPhoneDisplay(`+${digits}`) : '' };
-  }), [parsedRows, country]);
-  const { unique, duplicates: inFileDupes, invalid: invalidPhone } = useMemo(
-    () => dedupeByPhone(completedRows),
-    [completedRows],
-  );
-
   async function handleImport() {
-    if (unique.length === 0 || importing) return;
+    if (parsedRows.length === 0) return;
     setImporting(true);
 
     try {
@@ -165,39 +226,36 @@ export function ImportModal({
       const failedDetails: { phone: string; name?: string; reason: string }[] =
         [];
 
+      // 1) De-dupe within the file by normalized phone (keep first).
+      //    Rows with no usable phone at all are counted separately —
+      //    they never duplicated anything, so lumping them into
+      //    `skipped` would misreport them as dupes (see dedupeByPhone).
+      const {
+        unique,
+        duplicates: inFileDupes,
+        invalid: invalidPhone,
+      } = dedupeByPhone(parsedRows);
       skipped += inFileDupes;
 
       // 2) Skip numbers already in this account. One read of the
       //    generated `phone_normalized` column (migration 022) → Set.
-      //    AG LABS: read every page — the API returns at most 1,000
-      //    rows, so bigger accounts re-imported their duplicates.
-      const existing = new Set<string>();
-      const PAGE = 1000;
-      for (let from = 0; ; from += PAGE) {
-        const { data: page, error: pageError } = await supabase
-          .from('contacts')
-          .select('phone_normalized')
-          .eq('account_id', accountId)
-          .order('id')
-          .range(from, from + PAGE - 1);
-        if (pageError) throw pageError;
-        for (const r of page ?? []) {
-          const key = (r as { phone_normalized: string | null }).phone_normalized;
-          if (key) existing.add(key);
-        }
-        if ((page ?? []).length < PAGE) break;
-      }
+      const { data: existingRows } = await supabase
+        .from('contacts')
+        .select('phone_normalized')
+        .eq('account_id', accountId);
+      const existing = new Set(
+        (existingRows ?? [])
+          .map(
+            (r) => (r as { phone_normalized: string | null }).phone_normalized
+          )
+          .filter((p): p is string => !!p)
+      );
 
-      // A Brazilian mobile with and without the 9th digit is the same
-      // person (see br-mobile.ts), in the account and within the file.
       const toInsert = unique.filter((row) => {
-        const key = normalizeKey(row.phone);
-        const variant = brazilMobileVariant(key);
-        if (existing.has(key) || (variant && existing.has(variant))) {
+        if (existing.has(normalizeKey(row.phone))) {
           skipped++;
           return false;
         }
-        existing.add(key);
         return true;
       });
 
@@ -349,25 +407,26 @@ export function ImportModal({
   }
 
   const preview = parsedRows.slice(0, PREVIEW_LIMIT);
-  const regionNames = new Intl.DisplayNames([locale], { type: 'region' });
-  const countryItems = [
-    ...PHONE_COUNTRIES.map((c) => ({
-      value: c.id,
-      label: `${regionNames.of(c.id) ?? c.id} (+${c.code})`,
-    })),
-    { value: 'none', label: t('countryNone') },
-  ];
+  // Tags: OR — show when the CSV declares a column or preview rows carry
+  // values, so an all-empty tags column still renders for validation.
+  const previewHasTags =
+    hasTagsColumn || preview.some((row) => row.tagNames.length > 0);
+  // Company: AND — hide unless the CSV declares it and preview has data,
+  // avoiding an all-dash column that wastes horizontal space.
+  const previewHasCompany =
+    hasCompanyColumn && preview.some((row) => row.company?.trim());
 
-  function downloadSample() {
-    const sample = t('sampleCsv');
-    const blob = new Blob(['\ufeff' + sample], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = t('sampleFileName');
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const tagStats = useMemo(() => {
+    const names = new Set<string>();
+    let rowsWithTags = 0;
+    for (const row of parsedRows) {
+      if (row.tagNames.length === 0) continue;
+      rowsWithTags++;
+      for (const name of row.tagNames) names.add(name.trim().toLowerCase());
+    }
+    return { unique: names.size, rowsWithTags };
+  }, [parsedRows]);
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="flex max-h-[min(90vh,720px)] flex-col gap-0 overflow-hidden border-border/80 bg-popover p-0 text-popover-foreground sm:max-w-2xl">
@@ -376,17 +435,17 @@ export function ImportModal({
             <DialogTitle className="text-lg text-popover-foreground">
               {t('title')}
             </DialogTitle>
-            <DialogDescription className="leading-relaxed text-muted-foreground">
-              {t.rich('desc', { b: (chunks) => <strong className="font-medium text-popover-foreground">{chunks}</strong> })}{' '}
-              <button
-                type="button"
-                onClick={downloadSample}
-                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
-              >
-                <Download className="size-3" />
-                {t('downloadSample')}
-              </button>
-            </DialogDescription>
+            <DialogDescription className="leading-relaxed text-muted-foreground"
+              dangerouslySetInnerHTML={{
+                __html: t.markup('desc', {
+                  phoneCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
+                  nameCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
+                  emailCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
+                  companyCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
+                  tagsCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
+                })
+              }}
+            />
           </DialogHeader>
 
           <div
@@ -416,7 +475,7 @@ export function ImportModal({
                   {truncateFilename(file.name)}
                 </p>
                 <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  {t('rowsRecognized', { count: unique.length })}
+                  {t('rowsReady', { count: parsedRows.length })}
                 </span>
               </>
             ) : (
@@ -451,79 +510,92 @@ export function ImportModal({
                   {t('preview', { count: preview.length })}
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <label htmlFor="import-contact-country">{t('countryLabel')}</label>
-                    <Select
-                      items={countryItems}
-                      value={countryId}
-                      onValueChange={(v) => setCountryId(String(v ?? 'none'))}
-                    >
-                      <SelectTrigger id="import-contact-country" size="sm" className="h-7 min-w-0 gap-1 px-2 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {countryItems.map((item) => (
-                          <SelectItem key={item.value} value={item.value} className="text-xs">
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {tagStats.rowsWithTags > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-muted/90 px-2 py-0.5 text-[11px] text-muted-foreground">
+                      <Tag className="text-primary/80 size-3" />
+                      {t('previewTags', { tags: tagStats.unique, contacts: tagStats.rowsWithTags })}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {preview.map((row, index) => {
-                  const phone = completedRows[index].phone;
-                  const details = [
-                    [t('columns.email'), row.email],
-                    [t('columns.company'), row.company],
-                    [t('columns.tags'), row.tagNames.join(', ')],
-                  ].filter(([, value]) => value);
-
-                  return (
-                    <li key={index} className="space-y-1 px-3 py-2 text-sm">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                        <span className="min-w-0 break-words font-medium">{row.name || '—'}</span>
-                        <span className={cn('break-all text-xs tabular-nums', phone ? 'text-muted-foreground' : 'text-destructive')}>
-                          {phone || t('invalidPhoneCell')}
-                        </span>
-                      </div>
-                      {details.length > 0 && (
-                        <details className="text-xs text-muted-foreground">
-                          <summary className="w-fit cursor-pointer rounded py-0.5 focus-visible:outline-2 focus-visible:outline-ring">{t('previewDetails')}</summary>
-                          <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
-                            {details.map(([label, value]) => (
-                              <div key={label} className="contents">
-                                <dt>{label}</dt>
-                                <dd className="wrap-anywhere">{value}</dd>
-                              </div>
-                            ))}
-                          </dl>
-                        </details>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="overflow-hidden rounded-xl border border-border ring-1 ring-border/50">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[32rem] text-xs">
+                    <thead>
+                      <tr className="border-b border-border bg-background/60">
+                        <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                          {t('columns.phone')}
+                        </th>
+                        <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                          {t('columns.name')}
+                        </th>
+                        <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                          {t('columns.email')}
+                        </th>
+                        {previewHasCompany && (
+                          <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                            {t('columns.company')}
+                          </th>
+                        )}
+                        {previewHasTags && (
+                          <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                            {t('columns.tags')}
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {preview.map((row, i) => (
+                        <tr
+                          key={i}
+                          className="bg-popover/40 transition-colors hover:bg-muted/30"
+                        >
+                          <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
+                            <PreviewCell
+                              value={row.phone}
+                              mono
+                              maxWidth="max-w-[7.5rem]"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-popover-foreground">
+                            <PreviewCell
+                              value={row.name || '—'}
+                              maxWidth="max-w-[8.5rem]"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-muted-foreground">
+                            <PreviewCell
+                              value={row.email || '—'}
+                              maxWidth="max-w-[10rem]"
+                            />
+                          </td>
+                          {previewHasCompany && (
+                            <td className="px-3 py-2 text-muted-foreground">
+                              <PreviewCell
+                                value={row.company || '—'}
+                                maxWidth="max-w-[7rem]"
+                              />
+                            </td>
+                          )}
+                          {previewHasTags && (
+                            <td className="px-3 py-2 align-top">
+                              <ImportPreviewTags
+                                tagNames={row.tagNames}
+                                tagColorByKey={tagColorByKey}
+                              />
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
 
               {parsedRows.length > PREVIEW_LIMIT && (
                 <p className="text-center text-[11px] text-muted-foreground">
                   {t('moreRows', { count: parsedRows.length - PREVIEW_LIMIT })}
-                </p>
-              )}
-
-              {inFileDupes > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  {t('previewDuplicates', { count: inFileDupes })}
-                </p>
-              )}
-
-              {invalidPhone > 0 && (
-                <p className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-400">
-                  <AlertTriangle className="mt-px size-3.5 shrink-0" />
-                  {t('previewInvalid', { count: invalidPhone })}
                 </p>
               )}
             </div>
@@ -546,14 +618,14 @@ export function ImportModal({
                   </div>
                 )}
                 {result.skipped > 0 && (
-                  <div className="flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+                  <div className="flex items-center gap-1.5 text-sm text-amber-400">
                     <AlertTriangle className="size-4 shrink-0" />
                     {t('resultSkipped', { count: result.skipped })}
                   </div>
                 )}
                 {result.invalidPhone > 0 && (
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+                    <div className="flex items-center gap-1.5 text-sm text-amber-400">
                       <AlertTriangle className="size-4 shrink-0" />
                       {t('resultInvalidPhone', { count: result.invalidPhone })}
                     </div>
@@ -594,7 +666,7 @@ export function ImportModal({
           )}
         </div>
 
-        <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 gap-2 border-t border-border/80 bg-background/50 px-6 py-4 sm:justify-end">
+        <DialogFooter className="mt-0 shrink-0 gap-2 border-t border-border/80 bg-background/50 px-6 py-4 sm:justify-end">
           <Button
             type="button"
             variant="outline"
@@ -606,12 +678,12 @@ export function ImportModal({
           {!result && (
             <Button
               type="button"
-              disabled={unique.length === 0 || importing}
+              disabled={parsedRows.length === 0 || importing}
               onClick={handleImport}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {importing && <Loader2 className="size-4 animate-spin" />}
-              {t('importBtn', { count: unique.length })}
+              {parsedRows.length > 0 ? t('importBtn', { count: parsedRows.length }) : t('importBtn', { count: 0 })}
             </Button>
           )}
         </DialogFooter>

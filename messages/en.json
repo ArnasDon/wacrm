@@ -686,13 +686,14 @@
     },
     "importModal": {
       "title": "Import Contacts",
-      "desc": "Upload a CSV from Excel, Google Contacts or another tool. Only a phone column is required (<b>phone</b>, <b>mobile</b> or <b>WhatsApp</b>); name, email, company and tags are imported when present.",
+      "desc": "Upload a CSV with a required <phoneCode>phone</phoneCode> column. Optional: <nameCode>name</nameCode>, <emailCode>email</emailCode>, <companyCode>company</companyCode>, <tagsCode>tags</tagsCode> (comma-separated; quote multi-tag cells).",
       "uploadDropzone": "Click to choose a CSV file",
-      "uploadHint": "In Excel: File › Save as › CSV",
-      "rowsRecognized": "{count, plural, =0 {No contacts ready} one {# contact ready} other {# contacts ready}}",
-      "previewDetails": "View contact details",
-      "previewDuplicates": "{count, plural, one {# duplicate number in the file.} other {# duplicate numbers in the file.}}",
+      "uploadHint": ".csv up to your browser limit",
+      "rowsReady": "{count} row ready",
+      "rowsReady_plural": "{count} rows ready",
       "preview": "Preview · first {count}",
+      "previewTags": "{tags} tag · {contacts} contact",
+      "previewTags_plural": "{tags} tags · {contacts} contacts",
       "moreRows": "+ {count} more row not shown",
       "moreRows_plural": "+ {count} more rows not shown",
       "importComplete": "Import complete",
@@ -703,9 +704,10 @@
       "resultInvalidPhone": "{count} invalid phone",
       "resultInvalidPhone_plural": "{count} invalid phones",
       "resultFailed": "{count} failed",
-      "invalidPhoneHint": "Phone numbers must start with + and a country code (e.g. +14155550123), or pick the country for numbers without it.",
+      "invalidPhoneHint": "Phone numbers must start with + and a country code (e.g. +14155550123). Numbers without one would be delivered to the wrong country.",
       "failedRowsHeading": "Failed rows",
       "unknownReason": "Unknown error",
+      "willBeCreated": "{name} (will be created on import)",
       "columns": {
         "phone": "Phone",
         "name": "Name",
@@ -717,7 +719,7 @@
       "close": "Close",
       "importBtn": "Import {count} contact",
       "importBtn_plural": "Import {count} contacts",
-      "toastNoValidRows": "The file has no contact rows.",
+      "toastNoValidRows": "No valid rows found. Ensure CSV has a \"phone\" column header.",
       "toastTagsWarning": "Contacts imported, but some tag assignments failed.",
       "toastImported": "{count} contact imported",
       "toastImported_plural": "{count} contacts imported",
@@ -733,15 +735,7 @@
       "toastError": "Import failed",
       "notAuthenticated": "Not authenticated",
       "notLinkedToAccount": "Your profile is not linked to an account.",
-      "toastTagsSkippedMore": " (+{count} more)",
-      "toastNoPhoneColumn": "No phone column found. Columns in the file: {columns}.",
-      "countryLabel": "Numbers without +",
-      "countryNone": "Require + and country code",
-      "invalidPhoneCell": "Invalid phone number",
-      "previewInvalid": "{count, plural, one {# invalid phone number. Check the area code and country.} other {# invalid phone numbers. Check the area code and country.}}",
-      "downloadSample": "Download template",
-      "sampleCsv": "name,phone,email,company,tags\r\nAlice Smith,+14155550123,alice@example.com,ACME,\"Customer, VIP\"\r\n",
-      "sampleFileName": "contacts-template.csv"
+      "toastTagsSkippedMore": " (+{count} more)"
     },
     "customFields": {
       "title": "Custom fields",
@@ -1254,17 +1248,12 @@
       "untitled": "Untitled automation",
       "backToAutomations": "Back to automations",
       "toasts": {
-        "issueInStep": "The “{step}” step needs attention",
         "saved": "Automation saved",
         "created": "Automation created",
         "saveFailed": "Save failed",
         "issueAt": "at {path}"
       },
       "tags": {
-        "newPlaceholder": "New tag name",
-        "create": "Create",
-        "createOption": "+ New tag…",
-        "createFailed": "Could not create the tag.",
         "select": "Select a tag…",
         "placeholder": "Tag id",
         "unknown": "{id} (unknown tag)"
@@ -1630,7 +1619,7 @@
   },
   "Settings": {
     "pageTitle": "Settings",
-    "pageDesc": "Account and team settings.",
+    "pageDesc": "Everything in one place — your account and your workspace. Pick a section to manage it.",
     "sectionsNav": "Settings sections",
     "overview": {
       "notSetup": "Not set up yet",
@@ -1786,18 +1775,11 @@
       "templateName": "Template Name",
       "namePlaceholder": "e.g. order_confirmation",
       "nameFixed": "Name is fixed once a template exists on Meta — create a new template to change it.",
-      "nameHint": "Lowercase letters, digits and underscores. Spaces and accents are converted as you type.",
+      "nameHint": "Lowercase letters, digits, and underscores only.",
       "category": "Category",
       "language": "Language",
       "langFixed": "Language is fixed once a template exists on Meta.",
       "categoryFixed": "The category of an approved template can't be changed.",
-      "otherLanguage": "Other language",
-      "languageCode": "Language code",
-      "languageCodeHint": "Example: zh_CN for Chinese (China).",
-      "languageCodeError": "Enter a language code like zh or zh_CN.",
-      "buttonType": "Type of button {number}",
-      "buttonText": "Text of button {number}",
-      "removeButton": "Remove button {number}",
       "langHint": "Must match the exact code on Meta — <code>en_US</code> and <code>en</code> are distinct.",
       "header": "Header",
       "headerNone": "None",
@@ -1829,7 +1811,7 @@
       "footerPlaceholder": "Optional footer text (max 60 chars)",
       "buttons": "Buttons (optional)",
       "addButton": "Add Button",
-      "buttonsLimit": "Up to {max} buttons. Quick replies come before link, phone and copy-code buttons.",
+      "buttonsLimit": "Up to {max} buttons. QUICK_REPLY buttons must come before URL / phone / copy-code buttons.",
       "btnQuickReply": "Quick Reply",
       "btnUrl": "URL",
       "btnPhone": "Phone",
@@ -1876,14 +1858,6 @@
         "Marketing": "Marketing",
         "Utility": "Utility",
         "Authentication": "Authentication"
-      },
-      "previewTitle": "Preview",
-      "previewEmpty": "Write the body text to see the message.",
-      "previewEvolutionNote": "On WhatsApp connected by QR code, buttons arrive as numbered options and links in the text.",
-      "previewMedia": {
-        "image": "Image",
-        "video": "Video",
-        "document": "Document"
       }
     },
     "roles": {
@@ -2552,7 +2526,7 @@
     },
     "follow_up_reminder": {
       "name": "Follow-up Reminder",
-      "description": "Send a nudge 23 hours after the contact's last message, still inside WhatsApp's 24-hour window.",
+      "description": "Send a nudge if a contact has not replied within 24 hours.",
       "text": "Just circling back — did you have any other questions for us? Happy to help!"
     }
   },

@@ -19,7 +19,6 @@ import { ArrowLeft, Send, Loader2, Users, Save } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useWhatsAppProvider } from '@/hooks/use-whatsapp-provider'; // AG LABS
 import { estimateQueueMinutes } from '@/lib/whatsapp/evolution/pacing'; // AG LABS
-import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale';
 
 interface Step4Props {
   name: string;
@@ -114,7 +113,7 @@ export function Step4ScheduleSend({
               ) : (
                 <>
                   <Users className="h-3.5 w-3.5 text-primary" />
-                  <p className="font-medium text-foreground">{estimatedReach.toLocaleString(APP_FORMAT_LOCALE)}</p>
+                  <p className="font-medium text-foreground">{estimatedReach.toLocaleString()}</p>
                 </>
               )}
             </div>

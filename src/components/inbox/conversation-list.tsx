@@ -24,8 +24,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { avatarInitial } from "@/lib/avatar-initial";
-import { formatPhoneDisplay } from "@/lib/contacts/phone-input"; // AG LABS
 
 interface ConversationListProps {
   activeConversationId: string | null;
@@ -446,8 +444,8 @@ function ConversationItem({
 }: ConversationItemProps) {
   const dateLocale = getDateLocale(useLocale());
   const contact = conversation.contact;
-  const displayName = contact?.name || formatPhoneDisplay(contact?.phone) || t("unknown");
-  const initials = avatarInitial(displayName);
+  const displayName = contact?.name || contact?.phone || t("unknown");
+  const initials = displayName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
     onSelect(conversation);

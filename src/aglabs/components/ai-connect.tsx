@@ -242,7 +242,7 @@ export function AiConnect({
     const provider = config.provider ?? "openai";
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
-        <CheckCircle2 className="size-5 shrink-0 text-emerald-500" />
+        <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-500" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">
             {PROVIDER_NAMES[provider]}

@@ -1,5 +1,4 @@
 import type { AutomationTriggerType } from '@/types'
-import { APP_FORMAT_LOCALE } from '@/lib/i18n/format-locale';
 
 export interface TriggerMeta {
   /** Tailwind classes for the Badge pill on the list row. */
@@ -71,5 +70,5 @@ export function formatRelative(
   if (diffSec < 3600) return t('minutesAgo', { n: Math.floor(diffSec / 60) })
   if (diffSec < 86400) return t('hoursAgo', { n: Math.floor(diffSec / 3600) })
   if (diffSec < 2_592_000) return t('daysAgo', { n: Math.floor(diffSec / 86400) })
-  return new Date(iso).toLocaleDateString(APP_FORMAT_LOCALE)
+  return new Date(iso).toLocaleDateString()
 }

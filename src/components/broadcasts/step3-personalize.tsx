@@ -16,7 +16,6 @@ import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEvolutionCopy } from '@/hooks/use-evolution-copy'; // AG LABS
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
-import { formatPhoneDisplay } from '@/lib/contacts/phone-input'; // AG LABS
 
 type VariableType = 'static' | 'field' | 'custom_field';
 
@@ -239,7 +238,7 @@ export function Step3Personalize({
   ]);
 
   const previewLabel = firstContact
-    ? firstContact.name || formatPhoneDisplay(firstContact.phone)
+    ? firstContact.name || firstContact.phone
     : t('personalize.previewSample');
 
   return (
@@ -284,7 +283,7 @@ export function Step3Personalize({
               />
             )}
           {headerMediaError && (
-            <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">
+            <p className="mt-1.5 text-xs text-amber-300">
               {headerMediaError === 'missing'
                 ? t('personalize.mediaUrlRequired')
                 : t('personalize.mediaUrlInvalid')}
@@ -420,10 +419,9 @@ export function Step3Personalize({
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
           )}
         </div>
-        {/* AG LABS: WhatsApp's own colors, light and dark. */}
-        <div className="rounded-lg bg-[#efeae2] p-3 dark:bg-[#0b141a]">
-          <div className="ml-auto max-w-[85%] rounded-lg bg-[#d9fdd3] px-3 py-2 shadow-sm dark:bg-[#005c4b]">
-            <p className="whitespace-pre-wrap text-sm text-[#111b21] dark:text-[#e9edef]">
+        <div className="rounded-lg bg-[#0e1a12] p-3">
+          <div className="ml-auto max-w-[85%] rounded-lg bg-primary/30 px-3 py-2 shadow-sm">
+            <p className="whitespace-pre-wrap text-sm text-primary">
               {previewText}
             </p>
           </div>
@@ -431,7 +429,7 @@ export function Step3Personalize({
       </div>
 
       {unmappedKeys.length > 0 && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
           {t.rich('personalize.unmappedWarning', {
             keys: unmappedKeys.join(', '),
             mono: (chunks) => <span className="font-mono font-semibold">{chunks}</span>,

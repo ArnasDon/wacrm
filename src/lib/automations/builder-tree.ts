@@ -180,27 +180,3 @@ function atPath<T extends TreeStep<T>>(
     }
   })
 }
-
-/**
- * AG LABS: the step a server validation issue points at. Issue paths use
- * the API tree's shape (`steps[1].yes.steps[0].tag_id`, validate.ts), which
- * toApiSteps keeps in the builder's order. Null when nothing matches.
- */
-export function stepAtIssuePath<T extends TreeStep<T>>(steps: T[], path: string): T | null {
-  let list: T[] | undefined = steps
-  let found: T | null = null
-  for (const token of path.split(".")) {
-    const index = /^steps\[(\d+)\]$/.exec(token)
-    if (index) {
-      found = list?.[Number(index[1])] ?? null
-      if (!found) return null
-      list = undefined
-    } else if (token === "yes" || token === "no") {
-      list = found?.branches?.[token]
-      if (!list) return null
-    } else {
-      break
-    }
-  }
-  return found
-}

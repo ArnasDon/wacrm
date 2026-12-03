@@ -62,7 +62,6 @@ import {
   contactSearchPattern,
 } from '@/lib/contacts/search-filter';
 import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds';
-import { formatPhoneDisplay } from '@/lib/contacts/phone-input'; // AG LABS
 
 const PAGE_SIZE = 25;
 
@@ -101,9 +100,6 @@ export default function ContactsPage() {
   // Bulk selection (page-scoped — only the loaded rows are selectable)
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-  // AG LABS: the count the bulk dialog shows, kept while it fades out
-  // (the selection clears on delete and the text read "os 0 contatos").
-  const [bulkDeleteCount, setBulkDeleteCount] = useState(0);
 
   // All tags for display
   const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
@@ -542,10 +538,7 @@ export default function ContactsPage() {
               size="sm"
               canAct={canEdit}
               gateReason={tGate('reasons.deleteContacts')}
-              onClick={() => {
-                setBulkDeleteCount(selected.size);
-                setBulkDeleteOpen(true);
-              }}
+              onClick={() => setBulkDeleteOpen(true)}
             >
               <Trash2 className="size-4" />
               {t('deleteSelected')}
@@ -631,7 +624,7 @@ export default function ContactsPage() {
                     {contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
-                    {formatPhoneDisplay(contact.phone)}
+                    {contact.phone}
                   </TableCell>
                   <TableCell className="text-muted-foreground hidden md:table-cell text-sm">
                     {contact.email || <span className="text-muted-foreground">-</span>}
@@ -784,12 +777,7 @@ export default function ContactsPage() {
       <ImportModal
         open={importOpen}
         onOpenChange={setImportOpen}
-        onImported={() => {
-          // AG LABS: the import may create tags; reload them too or the
-          // new contacts show "-" until the page is refreshed.
-          fetchContacts();
-          fetchTags();
-        }}
+        onImported={fetchContacts}
       />
 
       {/* Custom Fields Manager (admin+) */}
@@ -837,7 +825,7 @@ export default function ContactsPage() {
               {t('deleteBulkTitle')}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {t('deleteBulkDesc', { count: bulkDeleteCount })}
+              {t('deleteBulkDesc', { count: selected.size })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="bg-popover border-border">

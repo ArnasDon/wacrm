@@ -49,8 +49,7 @@ describe('Portuguese messages in their UI context', () => {
   );
 
   it.each([
-    ['rowsRecognized', '1 contato pronto', '2 contatos prontos'],
-    ['previewDuplicates', '1 número repetido no arquivo.', '2 números repetidos no arquivo.'],
+    ['rowsReady', '1 linha pronta', '2 linhas prontas'],
     ['moreRows', '+ 1 linha não exibida', '+ 2 linhas não exibidas'],
     ['resultTags', '1 tag atribuída', '2 tags atribuídas'],
     ['resultInvalidPhone', '1 telefone inválido', '2 telefones inválidos'],
@@ -61,9 +60,7 @@ describe('Portuguese messages in their UI context', () => {
       '1 atribuição de tag aplicada',
       '2 atribuições de tag aplicadas',
     ],
-    ['toastSkipped', '1 contato já existia e foi mantido', '2 contatos já existiam e foram mantidos'],
-    ['resultImported', '1 importado', '2 importados'],
-    ['resultSkipped', '1 já existia', '2 já existiam'],
+    ['toastSkipped', '1 duplicado ignorado', '2 duplicados ignorados'],
     [
       'toastInvalidPhone',
       '1 contato não tinha um número de telefone utilizável',
@@ -83,9 +80,17 @@ describe('Portuguese messages in their UI context', () => {
     }
   );
 
-  it('shows an explicit message when there are no importable contacts', () => {
+  it('pluralizes tags and contacts independently, including zero', () => {
     const t = translator('Contacts.importModal');
-    expect(t('rowsRecognized', { count: 0 })).toBe('Nenhum contato pronto');
+    expect(t('previewTags', { tags: 1, contacts: 2 })).toBe(
+      '1 tag · 2 contatos'
+    );
+    expect(t('previewTags', { tags: 2, contacts: 1 })).toBe(
+      '2 tags · 1 contato'
+    );
+    expect(t('previewTags', { tags: 0, contacts: 0 })).toBe(
+      '0 tags · 0 contatos'
+    );
     expect(t('importBtn', { count: 0 })).toBe('Importar 0 contatos');
   });
 
@@ -105,7 +110,7 @@ describe('Portuguese messages in their UI context', () => {
     }
   );
 
-  it('renders localized theme names and accessible selection states', () => {
+  it('renders localized theme names, descriptions and accessible mode labels', () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="pt" messages={messages} timeZone="UTC">
         <AppearancePanel />
@@ -114,8 +119,10 @@ describe('Portuguese messages in their UI context', () => {
     expect(html).toContain('aria-label="Usar o modo claro"');
     expect(html).toContain('aria-label="Usar o modo escuro"');
     expect(html).toContain('Usar o tema Azul-cobalto');
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).not.toContain('ID do tema');
+    // AG LABS: Índigo (Tom CRM) is the default theme, so Violeta's
+    // description no longer says "O padrão".
+    expect(html).toContain('O padrão do Tom CRM — firme, moderno e fácil de ler.');
+    expect(html).toContain('Transmite confiança com um toque descontraído.');
     expect(html).not.toMatch(/Growth-coded|product-y|Use light|Use dark/);
   });
 

@@ -7,7 +7,7 @@ const pt = {
   optionMeta: 'API oficial da Meta',
   title: 'WhatsApp',
   description:
-    'Conecte o WhatsApp da empresa lendo um QR Code com o celular. As conversas chegam na caixa de entrada da equipe.',
+    'Conecte o WhatsApp da empresa lendo um QR Code com o celular. As mensagens chegam em Conversas, para toda a equipe.',
   state: {
     none: 'Não conectado',
     connecting: 'Aguardando leitura do QR Code',
@@ -31,7 +31,7 @@ const pt = {
     'Toque em Conectar um aparelho e aponte a câmera para o código.',
   ],
   notice:
-    'Usa o WhatsApp do celular. Evite disparos para quem não conhece a empresa: o número pode ser bloqueado.',
+    'Usa o WhatsApp do celular. Evite enviar campanhas para quem não conhece a empresa: o número pode ser bloqueado.',
   openHint:
     'Deixe o celular com internet de vez em quando para manter a conexão.',
   connectedToast: 'WhatsApp conectado',

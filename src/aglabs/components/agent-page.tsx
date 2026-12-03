@@ -132,7 +132,7 @@ export function AgentPage() {
 
         {autoReply && responders.length > 0 && (
           <p className="mx-4 mt-2 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-foreground sm:mx-6">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-700 dark:text-amber-500" />
             <span>
               Enquanto {responders.length > 1 ? "as automações" : "a automação"} {responders.map((n) => `“${n}”`).join(", ")}{" "}
               {responders.length > 1 ? "responderem" : "responder"} mensagens, eu fico em silêncio para o cliente não receber duas

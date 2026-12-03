@@ -48,7 +48,7 @@ function ConnectionHealthAlert() {
 
   return (
     <Alert className="mb-4">
-      <TriangleAlert className="size-4 text-amber-600 dark:text-amber-400" />
+      <TriangleAlert className="size-4 text-amber-700 dark:text-amber-400" />
       <AlertDescription>
         <p>{copy.quiet}</p>
         <Link href="/settings?tab=whatsapp" className="font-medium underline">

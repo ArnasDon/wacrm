@@ -33,11 +33,11 @@ import {
   X,
   Trash2,
   MessageSquare,
+  DollarSign,
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { formatPhoneDisplay } from "@/lib/contacts/phone-input"; // AG LABS
 
 interface DealFormProps {
   open: boolean;
@@ -321,7 +321,7 @@ export function DealForm({
                 <option value="">{t("selectContact")}</option>
                 {contactOptions.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name || formatPhoneDisplay(c.phone)}
+                    {c.name || c.phone}
                   </option>
                 ))}
               </select>
@@ -341,18 +341,13 @@ export function DealForm({
               <div className="grid gap-2">
                 <Label className="text-muted-foreground">{t("value")}</Label>
                 <div className="relative">
-                  {/* AG LABS: the chosen currency's symbol (R$), not always "$". */}
-                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                    {CURRENCIES.find((c) => c.code === currency)?.symbol ?? currency}
-                  </span>
+                  <DollarSign className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     type="number"
-                    inputMode="decimal"
-                    min={0}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     placeholder="0"
-                    className="border-border bg-muted pl-9 text-foreground"
+                    className="border-border bg-muted pl-7 text-foreground"
                   />
                 </div>
               </div>
@@ -428,13 +423,12 @@ export function DealForm({
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {t("status")}
                 </p>
-                {/* AG LABS: wraps instead of overflowing the panel with longer labels. */}
-                <div className="flex flex-wrap gap-2">
+                <div className="flex gap-2">
                   <Button
                     type="button"
                     onClick={() => handleStatusChange("won")}
                     disabled={!!statusAction || deal.status === "won"}
-                    className="flex-auto bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                   >
                     {statusAction === "won" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -449,7 +443,7 @@ export function DealForm({
                     type="button"
                     onClick={() => handleStatusChange("lost")}
                     disabled={!!statusAction || deal.status === "lost"}
-                    className="flex-auto bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                    className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
                   >
                     {statusAction === "lost" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -497,7 +491,7 @@ export function DealForm({
             {deal &&
               (confirmDelete ? (
                 <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
-                  <span className="text-red-700 dark:text-red-300">{t("deletePrompt")}</span>
+                  <span className="text-red-300">{t("deletePrompt")}</span>
                   <div className="flex gap-1">
                     <button
                       type="button"
@@ -521,7 +515,7 @@ export function DealForm({
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-800 dark:hover:text-red-300"
+                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
                 >
                   <Trash2 className="h-3 w-3" />
                   {t("deleteDeal")}

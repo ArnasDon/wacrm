@@ -43,8 +43,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
-import { avatarInitials } from '@/lib/avatar-initial';
-import { readPhoneInput, usePhoneCountry } from '@/hooks/use-phone-country'; // AG LABS
+import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 
 interface ContactDetailViewProps {
   open: boolean;
@@ -60,7 +59,6 @@ export function ContactDetailView({
   onUpdated,
 }: ContactDetailViewProps) {
   const t = useTranslations('Contacts.detailView');
-  const phoneCountry = usePhoneCountry(); // AG LABS
   const locale = useLocale();
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
@@ -214,9 +212,7 @@ export function ContactDetailView({
     // digits-only form the inbound webhook stores — are left alone so a
     // name/email edit is never blocked by the phone field.
     const phoneChanged = editPhone.trim() !== (contact?.phone ?? '');
-    // AG LABS: a national number is completed with the app's country.
-    const phoneToSave = phoneChanged ? readPhoneInput(editPhone, phoneCountry) : editPhone.trim();
-    if (!phoneToSave) {
+    if (phoneChanged && !parseInternationalPhone(editPhone)) {
       toast.error(t('toastPhoneNeedsCountryCode'));
       return;
     }
@@ -226,7 +222,7 @@ export function ContactDetailView({
       .from('contacts')
       .update({
         name: editName.trim() || null,
-        phone: phoneToSave,
+        phone: editPhone.trim(),
         email: editEmail.trim() || null,
         company: editCompany.trim() || null,
         updated_at: new Date().toISOString(),
@@ -385,7 +381,13 @@ export function ContactDetailView({
   }
 
   function getInitials(name?: string | null) {
-    return avatarInitials(name);
+    if (!name) return '?';
+    return name
+      .split(' ')
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase()
+      .slice(0, 2);
   }
 
   return (
@@ -514,11 +516,6 @@ export function ContactDetailView({
                     <Input
                       value={editPhone}
                       onChange={(e) => setEditPhone(e.target.value)}
-                      // AG LABS: show the number as it will be saved.
-                      onBlur={() => {
-                        const read = readPhoneInput(editPhone, phoneCountry);
-                        if (read && read !== editPhone.trim()) setEditPhone(read);
-                      }}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>

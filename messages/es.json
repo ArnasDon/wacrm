@@ -686,13 +686,14 @@
     },
     "importModal": {
       "title": "Importar contactos",
-      "desc": "Sube un CSV de Excel, Google Contactos u otra herramienta. Solo la columna de teléfono es obligatoria (<b>Teléfono</b>, <b>Celular</b> o <b>WhatsApp</b>); nombre, correo, empresa y etiquetas se importan si existen.",
+      "desc": "Sube un CSV con una columna <phoneCode>phone</phoneCode> obligatoria. Opcionales: <nameCode>name</nameCode>, <emailCode>email</emailCode>, <companyCode>company</companyCode>, <tagsCode>tags</tagsCode> (separadas por comas; pon entre comillas las celdas con varias etiquetas).",
       "uploadDropzone": "Haz clic para elegir un archivo CSV",
-      "uploadHint": "En Excel: Archivo › Guardar como › CSV",
-      "rowsRecognized": "{count, plural, =0 {No hay contactos listos} one {# contacto listo} other {# contactos listos}}",
-      "previewDetails": "Ver datos del contacto",
-      "previewDuplicates": "{count, plural, one {# número repetido en el archivo.} other {# números repetidos en el archivo.}}",
+      "uploadHint": ".csv hasta el límite de tu navegador",
+      "rowsReady": "{count} fila lista",
+      "rowsReady_plural": "{count} filas listas",
       "preview": "Vista previa · primeras {count}",
+      "previewTags": "{tags} etiqueta · {contacts} contacto",
+      "previewTags_plural": "{tags} etiquetas · {contacts} contactos",
       "moreRows": "+ {count} fila más no mostrada",
       "moreRows_plural": "+ {count} filas más no mostradas",
       "importComplete": "Importación completada",
@@ -705,7 +706,8 @@
       "resultFailed": "{count} con error",
       "failedRowsHeading": "Filas con error",
       "unknownReason": "Error desconocido",
-      "invalidPhoneHint": "Los números deben empezar con + y el código de país (ej.: +34612345678), o elige el país para los números sin él.",
+      "invalidPhoneHint": "Los números de teléfono deben empezar con + y el código de país (p. ej. +5215512345678). Los números sin código se entregarían en el país equivocado.",
+      "willBeCreated": "{name} (se creará al importar)",
       "columns": {
         "phone": "Teléfono",
         "name": "Nombre",
@@ -717,7 +719,7 @@
       "close": "Cerrar",
       "importBtn": "Importar {count} contacto",
       "importBtn_plural": "Importar {count} contactos",
-      "toastNoValidRows": "El archivo no tiene filas de contactos.",
+      "toastNoValidRows": "No se encontraron filas válidas. Asegúrate de que el CSV tenga un encabezado de columna \"phone\".",
       "toastTagsWarning": "Contactos importados, pero algunas asignaciones de etiquetas fallaron.",
       "toastImported": "{count} contacto importado",
       "toastImported_plural": "{count} contactos importados",
@@ -733,15 +735,7 @@
       "toastError": "Error en la importación",
       "notAuthenticated": "No autenticado",
       "notLinkedToAccount": "Tu perfil no está vinculado a una cuenta.",
-      "toastTagsSkippedMore": " (+{count} más)",
-      "toastNoPhoneColumn": "No encontramos la columna de teléfono. Columnas del archivo: {columns}.",
-      "countryLabel": "Números sin +",
-      "countryNone": "Exigir + y código de país",
-      "invalidPhoneCell": "Teléfono no válido",
-      "previewInvalid": "{count, plural, one {# teléfono no válido. Revisa el prefijo y el país.} other {# teléfonos no válidos. Revisa el prefijo y el país.}}",
-      "downloadSample": "Descargar plantilla",
-      "sampleCsv": "nombre;telefono;email;empresa;tags\r\nAna López;+34612345678;ana@ejemplo.com;ACME;Cliente, VIP\r\n",
-      "sampleFileName": "plantilla-contactos.csv"
+      "toastTagsSkippedMore": " (+{count} más)"
     },
     "customFields": {
       "title": "Campos personalizados",
@@ -1254,17 +1248,12 @@
       "untitled": "Automatización sin título",
       "backToAutomations": "Volver a automatizaciones",
       "toasts": {
-        "issueInStep": "Falta ajustar el paso “{step}”",
         "saved": "Automatización guardada",
         "created": "Automatización creada",
         "saveFailed": "Error al guardar",
         "issueAt": "en {path}"
       },
       "tags": {
-        "newPlaceholder": "Nombre de la nueva etiqueta",
-        "create": "Crear",
-        "createOption": "+ Nueva etiqueta…",
-        "createFailed": "No se pudo crear la etiqueta.",
         "select": "Selecciona una etiqueta…",
         "placeholder": "ID de etiqueta",
         "unknown": "{id} (etiqueta desconocida)"
@@ -1630,7 +1619,7 @@
   },
   "Settings": {
     "pageTitle": "Configuración",
-    "pageDesc": "Ajustes de la cuenta y del equipo.",
+    "pageDesc": "Todo en un solo lugar: tu cuenta y tu espacio de trabajo. Elige una sección para administrarla.",
     "sectionsNav": "Secciones de configuración",
     "overview": {
       "notSetup": "Aún sin configurar",
@@ -1786,18 +1775,11 @@
       "templateName": "Nombre de la plantilla",
       "namePlaceholder": "p. ej. order_confirmation",
       "nameFixed": "El nombre es fijo una vez que la plantilla existe en Meta; crea una plantilla nueva para cambiarlo.",
-      "nameHint": "Minúsculas, números y _. Los espacios y acentos se ajustan mientras escribes.",
+      "nameHint": "Solo letras minúsculas, dígitos y guiones bajos.",
       "category": "Categoría",
       "language": "Idioma",
       "langFixed": "El idioma es fijo una vez que la plantilla existe en Meta.",
       "categoryFixed": "La categoría de una plantilla aprobada no se puede cambiar.",
-      "otherLanguage": "Otro idioma",
-      "languageCode": "Código de idioma",
-      "languageCodeHint": "Ejemplo: zh_CN para chino (China).",
-      "languageCodeError": "Escribe un código de idioma como zh o zh_CN.",
-      "buttonType": "Tipo del botón {number}",
-      "buttonText": "Texto del botón {number}",
-      "removeButton": "Quitar botón {number}",
       "langHint": "Debe coincidir exactamente con el código en Meta: <code>en_US</code> y <code>en</code> son distintos.",
       "header": "Encabezado",
       "headerNone": "Ninguno",
@@ -1829,7 +1811,7 @@
       "footerPlaceholder": "Texto de pie opcional (máx. 60 caracteres)",
       "buttons": "Botones (opcional)",
       "addButton": "Agregar botón",
-      "buttonsLimit": "Hasta {max} botones. Las respuestas rápidas van antes de los botones de enlace, teléfono y copiar código.",
+      "buttonsLimit": "Hasta {max} botones. Los botones QUICK_REPLY deben ir antes de los botones de URL / teléfono / copiar código.",
       "btnQuickReply": "Respuesta rápida",
       "btnUrl": "URL",
       "btnPhone": "Teléfono",
@@ -1876,14 +1858,6 @@
         "Marketing": "Marketing",
         "Utility": "Utilidad",
         "Authentication": "Autenticación"
-      },
-      "previewTitle": "Vista previa",
-      "previewEmpty": "Escribe el texto del cuerpo para ver el mensaje.",
-      "previewEvolutionNote": "En WhatsApp conectado por QR, los botones llegan como opciones numeradas y enlaces en el texto.",
-      "previewMedia": {
-        "image": "Imagen",
-        "video": "Video",
-        "document": "Documento"
       }
     },
     "roles": {
@@ -2552,7 +2526,7 @@
     },
     "follow_up_reminder": {
       "name": "Recordatorio de seguimiento",
-      "description": "Envía un recordatorio 23 horas después del último mensaje del contacto, aún dentro de la ventana de 24 h de WhatsApp.",
+      "description": "Envía un recordatorio si un contacto no ha respondido en 24 horas.",
       "text": "Solo para dar seguimiento: ¿tienes alguna otra pregunta? ¡Con gusto te ayudamos!"
     }
   },

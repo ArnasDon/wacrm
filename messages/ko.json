@@ -686,13 +686,14 @@
     },
     "importModal": {
       "title": "연락처 가져오기",
-      "desc": "Excel, Google 주소록 또는 다른 도구의 CSV를 업로드하세요. 전화번호 열(<b>phone</b>, <b>전화번호</b> 또는 <b>WhatsApp</b>)만 필수이며 이름, 이메일, 회사, 태그는 있으면 가져옵니다.",
+      "desc": "필수 <phoneCode>phone</phoneCode> 열이 포함된 CSV를 업로드하세요. 선택 항목: <nameCode>name</nameCode>, <emailCode>email</emailCode>, <companyCode>company</companyCode>, <tagsCode>tags</tagsCode> (쉼표로 구분; 여러 태그가 있는 셀은 따옴표로 묶으세요).",
       "uploadDropzone": "클릭하여 CSV 파일 선택",
-      "uploadHint": "Excel: 파일 › 다른 이름으로 저장 › CSV",
-      "rowsRecognized": "가져올 수 있는 연락처 {count}개",
-      "previewDetails": "연락처 세부 정보 보기",
-      "previewDuplicates": "파일에 중복된 번호가 {count}개 있습니다.",
+      "uploadHint": "브라우저 제한까지 .csv 업로드 가능",
+      "rowsReady": "{count}개 행 준비됨",
+      "rowsReady_plural": "{count}개 행 준비됨",
       "preview": "미리보기 · 처음 {count}개",
+      "previewTags": "태그 {tags}개 · 연락처 {contacts}개",
+      "previewTags_plural": "태그 {tags}개 · 연락처 {contacts}개",
       "moreRows": "표시되지 않은 행 {count}개 더 있음",
       "moreRows_plural": "표시되지 않은 행 {count}개 더 있음",
       "importComplete": "가져오기 완료",
@@ -703,9 +704,10 @@
       "resultInvalidPhone": "전화번호 오류 {count}개",
       "resultInvalidPhone_plural": "전화번호 오류 {count}개",
       "resultFailed": "{count}개 실패",
-      "invalidPhoneHint": "전화번호는 +와 국가 코드로 시작해야 합니다(예: +821012345678). 또는 국가 코드가 없는 번호의 국가를 선택하세요.",
+      "invalidPhoneHint": "전화번호는 +와 국가 코드로 시작해야 합니다 (예: +14155550123). 국가 코드가 없는 번호는 다른 국가로 발송될 수 있습니다.",
       "failedRowsHeading": "실패한 행",
       "unknownReason": "알 수 없는 오류",
+      "willBeCreated": "{name} (가져오기 시 생성됨)",
       "columns": {
         "phone": "전화번호",
         "name": "이름",
@@ -717,7 +719,7 @@
       "close": "닫기",
       "importBtn": "{count}개 연락처 가져오기",
       "importBtn_plural": "{count}개 연락처 가져오기",
-      "toastNoValidRows": "파일에 연락처 행이 없습니다.",
+      "toastNoValidRows": "유효한 행을 찾을 수 없습니다. CSV에 \"phone\" 열 헤더가 있는지 확인하세요.",
       "toastTagsWarning": "연락처는 가져왔지만 일부 태그 지정에 실패했습니다.",
       "toastImported": "연락처 {count}개를 가져왔습니다",
       "toastImported_plural": "연락처 {count}개를 가져왔습니다",
@@ -733,15 +735,7 @@
       "toastError": "가져오기 실패",
       "notAuthenticated": "인증되지 않았습니다",
       "notLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
-      "toastTagsSkippedMore": " (외 {count}개)",
-      "toastNoPhoneColumn": "전화번호 열을 찾지 못했습니다. 파일의 열: {columns}.",
-      "countryLabel": "+ 없는 번호",
-      "countryNone": "+와 국가 코드 필수",
-      "invalidPhoneCell": "유효하지 않은 전화번호",
-      "previewInvalid": "유효하지 않은 전화번호 {count}개. 지역 번호와 국가를 확인하세요.",
-      "downloadSample": "템플릿 다운로드",
-      "sampleCsv": "name,phone,email,company,tags\r\n홍길동,+821012345678,hong@example.com,ACME,\"고객, VIP\"\r\n",
-      "sampleFileName": "contacts-template.csv"
+      "toastTagsSkippedMore": " (외 {count}개)"
     },
     "customFields": {
       "title": "커스텀 필드",
@@ -1254,17 +1248,12 @@
       "untitled": "제목 없는 자동화",
       "backToAutomations": "자동화로 돌아가기",
       "toasts": {
-        "issueInStep": "“{step}” 단계를 확인하세요",
         "saved": "자동화가 저장되었습니다",
         "created": "자동화가 생성되었습니다",
         "saveFailed": "저장 실패",
         "issueAt": "위치: {path}"
       },
       "tags": {
-        "newPlaceholder": "새 태그 이름",
-        "create": "만들기",
-        "createOption": "+ 새 태그…",
-        "createFailed": "태그를 만들 수 없습니다.",
         "select": "태그 선택…",
         "placeholder": "태그 id",
         "unknown": "{id} (알 수 없는 태그)"
@@ -1630,7 +1619,7 @@
   },
   "Settings": {
     "pageTitle": "설정",
-    "pageDesc": "계정 및 팀 설정",
+    "pageDesc": "계정과 워크스페이스에 관한 모든 것을 한곳에서 관리하세요. 관리할 섹션을 선택하세요.",
     "sectionsNav": "설정 섹션",
     "overview": {
       "notSetup": "아직 설정되지 않음",
@@ -1786,18 +1775,11 @@
       "templateName": "템플릿 이름",
       "namePlaceholder": "예: order_confirmation",
       "nameFixed": "템플릿이 Meta에 존재하면 이름이 고정됩니다 — 변경하려면 새 템플릿을 만드세요.",
-      "nameHint": "소문자, 숫자, 밑줄(_)만 사용합니다. 공백과 악센트는 입력하는 동안 자동으로 바뀝니다.",
+      "nameHint": "소문자, 숫자, 밑줄만 사용할 수 있습니다.",
       "category": "카테고리",
       "language": "언어",
       "langFixed": "템플릿이 Meta에 존재하면 언어가 고정됩니다.",
       "categoryFixed": "승인된 템플릿의 카테고리는 변경할 수 없습니다.",
-      "otherLanguage": "다른 언어",
-      "languageCode": "언어 코드",
-      "languageCodeHint": "예: 중국어(중국)는 zh_CN입니다.",
-      "languageCodeError": "zh 또는 zh_CN과 같은 언어 코드를 입력하세요.",
-      "buttonType": "버튼 {number} 유형",
-      "buttonText": "버튼 {number} 텍스트",
-      "removeButton": "버튼 {number} 삭제",
       "langHint": "Meta의 정확한 코드와 일치해야 합니다 — <code>en_US</code>와 <code>en</code>은 다른 코드입니다.",
       "header": "헤더",
       "headerNone": "없음",
@@ -1829,7 +1811,7 @@
       "footerPlaceholder": "선택적 푸터 텍스트 (최대 60자)",
       "buttons": "버튼 (선택)",
       "addButton": "버튼 추가",
-      "buttonsLimit": "버튼은 최대 {max}개입니다. 빠른 답장은 링크, 전화, 코드 복사 버튼보다 앞에 둡니다.",
+      "buttonsLimit": "최대 {max}개 버튼. QUICK_REPLY 버튼은 URL / 전화 / 코드 복사 버튼보다 앞에 와야 합니다.",
       "btnQuickReply": "빠른 응답",
       "btnUrl": "URL",
       "btnPhone": "전화",
@@ -1876,14 +1858,6 @@
         "Marketing": "마케팅",
         "Utility": "유틸리티",
         "Authentication": "인증"
-      },
-      "previewTitle": "미리보기",
-      "previewEmpty": "본문을 입력하면 메시지가 표시됩니다.",
-      "previewEvolutionNote": "QR 코드로 연결된 WhatsApp에서는 버튼이 번호 옵션과 텍스트 링크로 전송됩니다.",
-      "previewMedia": {
-        "image": "이미지",
-        "video": "동영상",
-        "document": "문서"
       }
     },
     "roles": {
@@ -2552,7 +2526,7 @@
     },
     "follow_up_reminder": {
       "name": "후속 리마인더",
-      "description": "연락처의 마지막 메시지 후 23시간 뒤, WhatsApp 24시간 창 안에서 알림을 보냅니다.",
+      "description": "연락처가 24시간 이내에 답장하지 않으면 리마인더를 보냅니다.",
       "text": "다시 연락드립니다 — 다른 궁금한 점이 있으신가요? 기꺼이 도와드리겠습니다!"
     }
   },

@@ -21,7 +21,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 
 const pt = {
-  title: 'Ritmo dos disparos',
+  title: 'Ritmo de envio',
   description:
     'Uma mensagem por vez, com pausa aleatória e limite diário. Devagar protege o número.',
   minDelay: 'Pausa mín. (s)',
@@ -34,13 +34,13 @@ const pt = {
       ? `Cerca de ${perHour} por hora: as ${daily} do dia saem em uns ${duration}.`
       : `Cerca de ${perHour} por hora: as ${daily} do dia levam uns ${duration}.`,
   save: 'Salvar',
-  saved: 'Ritmo dos disparos salvo',
+  saved: 'Ritmo de envio salvo',
   invalid:
     'Use pausa mínima de pelo menos 3 s, máxima entre a mínima e 600 s, e limite diário entre 1 e 5000.',
   failed: 'Não foi possível salvar. Tente de novo.',
 };
 const en: typeof pt = {
-  title: 'Broadcast pace',
+  title: 'Sending pace',
   description:
     'One message at a time, with a random pause and a daily cap. Going slowly protects the number.',
   minDelay: 'Min pause (s)',
@@ -49,7 +49,7 @@ const en: typeof pt = {
   estimate: (perHour: number, daily: number, duration: string) =>
     `About ${perHour} per hour: the day's ${daily} take about ${duration}.`,
   save: 'Save',
-  saved: 'Broadcast pace saved',
+  saved: 'Sending pace saved',
   invalid:
     'Use a minimum pause of at least 3 s, a maximum between the minimum and 600 s, and a daily limit between 1 and 5000.',
   failed: "Couldn't save. Try again.",

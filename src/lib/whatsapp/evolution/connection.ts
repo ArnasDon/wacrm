@@ -255,6 +255,28 @@ export async function reconnectEvolution(
   return { ...NONE, provider: 'evolution', state: 'connecting', qr: result.qr };
 }
 
+/**
+ * Reopens the current session without a new QR code. Only for an open
+ * connection; a lost one needs reconnectEvolution (new QR code).
+ */
+export async function restartEvolution(
+  deps: Deps
+): Promise<EvolutionConnectionView> {
+  const { db, client, accountId } = deps;
+  if (!client) throw new EvolutionConnectionError('not_configured');
+  const row = await loadConfig(db, accountId);
+  if (row?.provider !== 'evolution' || !row.evolution_instance) {
+    throw new EvolutionConnectionError('not_evolution');
+  }
+  const instance = row.evolution_instance;
+  const info = await client.fetchInstance(instance);
+  if (!info) throw new EvolutionConnectionError('instance_missing');
+  if (info.state === 'open') {
+    await client.restart(instance, decrypt(row.access_token));
+  }
+  return getEvolutionConnection(deps);
+}
+
 /** Keeps whatsapp_config.status in step with connection.update events. */
 export async function applyEvolutionConnectionState(
   db: SupabaseClient,

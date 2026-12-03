@@ -12,6 +12,7 @@ const {
   disconnectEvolution,
   getEvolutionConnection,
   reconnectEvolution,
+  restartEvolution,
   startEvolutionConnection,
 } = await import('./connection');
 const { EvolutionApiError } = await import('./client');
@@ -101,6 +102,7 @@ function fakeClient() {
     connect: vi.fn().mockResolvedValue({ state: 'connecting', qr: QR }),
     connectionState: vi.fn().mockResolvedValue('close'),
     logout: vi.fn().mockResolvedValue(undefined),
+    restart: vi.fn().mockResolvedValue(undefined),
     deleteInstance: vi.fn().mockResolvedValue(undefined),
   };
 }
@@ -112,6 +114,43 @@ const evoRow = (over: Row = {}): Row => ({
   access_token: 'enc:INSTANCE-KEY',
   status: 'disconnected',
   ...over,
+});
+
+describe('restartEvolution', () => {
+  it('reopens an open session with the instance key, without a QR code', async () => {
+    client.fetchInstance.mockResolvedValue({
+      state: 'open',
+      phoneNumber: '5511999990000',
+      profileName: null,
+    });
+    const config = evoRow({ status: 'connected' });
+    const db = fakeDb([config]);
+    expect(await restartEvolution(deps(db))).toMatchObject({
+      provider: 'evolution',
+      state: 'open',
+    });
+    expect(client.restart).toHaveBeenCalledWith(INSTANCE, 'INSTANCE-KEY');
+    expect(client.logout).not.toHaveBeenCalled();
+    expect(client.connect).not.toHaveBeenCalled();
+    expect(db.rows[0].status).toBe('connected');
+  });
+
+  it('leaves a lost or pairing session to the QR code flow', async () => {
+    client.fetchInstance.mockResolvedValue({ state: 'close' });
+    await restartEvolution(deps(fakeDb([evoRow()])));
+    expect(client.restart).not.toHaveBeenCalled();
+  });
+
+  it('refuses a missing instance and a Meta connection', async () => {
+    client.fetchInstance.mockResolvedValue(null);
+    await expect(restartEvolution(deps(fakeDb([evoRow()])))).rejects.toMatchObject({
+      code: 'instance_missing',
+    });
+    await expect(
+      restartEvolution(deps(fakeDb([{ account_id: ACCOUNT, provider: 'meta' }])))
+    ).rejects.toMatchObject({ code: 'not_evolution' });
+    expect(client.restart).not.toHaveBeenCalled();
+  });
 });
 
 describe('reconnectEvolution', () => {

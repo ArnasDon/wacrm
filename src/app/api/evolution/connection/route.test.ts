@@ -23,6 +23,7 @@ const service = {
   getEvolutionConnection: vi.fn(),
   startEvolutionConnection: vi.fn(),
   reconnectEvolution: vi.fn(),
+  restartEvolution: vi.fn(),
   disconnectEvolution: vi.fn(),
 };
 vi.mock('@/lib/whatsapp/evolution/connection', async (orig) => ({
@@ -32,6 +33,7 @@ vi.mock('@/lib/whatsapp/evolution/connection', async (orig) => ({
   startEvolutionConnection: (...a: unknown[]) =>
     service.startEvolutionConnection(...a),
   reconnectEvolution: (...a: unknown[]) => service.reconnectEvolution(...a),
+  restartEvolution: (...a: unknown[]) => service.restartEvolution(...a),
   disconnectEvolution: (...a: unknown[]) => service.disconnectEvolution(...a),
 }));
 vi.mock('@/lib/whatsapp/evolution/client', () => ({
@@ -40,7 +42,7 @@ vi.mock('@/lib/whatsapp/evolution/client', () => ({
 
 const { EvolutionConnectionError } =
   await import('@/lib/whatsapp/evolution/connection');
-const { GET, POST, PATCH, DELETE } = await import('./route');
+const { GET, POST, PUT, PATCH, DELETE } = await import('./route');
 
 beforeEach(() => {
   role = 'admin';
@@ -60,6 +62,7 @@ describe('/api/evolution/connection', () => {
     role = 'agent';
     expect((await GET()).status).toBe(403);
     expect((await post()).status).toBe(403);
+    expect((await PUT()).status).toBe(403);
     expect((await PATCH()).status).toBe(403);
     expect((await DELETE()).status).toBe(403);
     role = null;
@@ -80,6 +83,12 @@ describe('/api/evolution/connection', () => {
     expect(reconnect.headers.get('cache-control')).toBe('no-store');
     expect(await reconnect.json()).toEqual(reconnectView);
     expect(service.reconnectEvolution).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acct-1' })
+    );
+    const restartView = { available: true, state: 'open' };
+    service.restartEvolution.mockResolvedValue(restartView);
+    expect(await (await PUT()).json()).toEqual(restartView);
+    expect(service.restartEvolution).toHaveBeenCalledWith(
       expect.objectContaining({ accountId: 'acct-1' })
     );
     service.disconnectEvolution.mockResolvedValue(undefined);

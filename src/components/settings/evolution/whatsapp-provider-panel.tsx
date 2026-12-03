@@ -56,7 +56,7 @@ const POLL_MS = 3000;
 const copy = evolutionCopy(process.env.NEXT_PUBLIC_APP_LOCALE);
 
 async function request(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   signal?: AbortSignal
 ): Promise<View | null> {
   const res = await fetch('/api/evolution/connection', {
@@ -175,14 +175,18 @@ function EvolutionConnection({
     };
   }, [view.state, busy, apply]);
 
-  const run = async (method: 'POST' | 'PATCH' | 'DELETE') => {
+  const run = async (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE') => {
     setBusy(true);
     try {
       if (method === 'DELETE') {
         await request('DELETE');
         apply(await request('GET'));
       } else {
-        apply(await request(method));
+        const next = await request(method);
+        apply(next);
+        if (method === 'PUT' && next && 'state' in next && next.state === 'open') {
+          toast.success(copy.restarted);
+        }
       }
     } catch (err) {
       const code = err instanceof Error ? err.message : '';
@@ -259,7 +263,7 @@ function EvolutionConnection({
                     <DialogHeader>
                       <DialogTitle>{copy.reconnect}</DialogTitle>
                       <DialogDescription>
-                        {copy.reconnectConfirm}
+                        {view.state === 'open' ? copy.reconnectHint : copy.newQrHint}
                       </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -267,10 +271,20 @@ function EvolutionConnection({
                         {copy.keepConnection}
                       </DialogClose>
                       <DialogClose
-                        render={<Button onClick={() => run('PATCH')} />}
+                        render={
+                          <Button
+                            variant={view.state === 'open' ? 'outline' : 'default'}
+                            onClick={() => run('PATCH')}
+                          />
+                        }
                       >
-                        {copy.reconnect}
+                        {copy.newQr}
                       </DialogClose>
+                      {view.state === 'open' && (
+                        <DialogClose render={<Button onClick={() => run('PUT')} />}>
+                          {copy.reconnect}
+                        </DialogClose>
+                      )}
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>

@@ -213,6 +213,18 @@ describe('instances', () => {
     expect(await client.fetchInstance(INSTANCE)).toBeNull();
   });
 
+  it('restarts with the instance key', async () => {
+    const { client, call } = setup(
+      jsonResponse({ instance: { instanceName: INSTANCE, state: 'open' } })
+    );
+    await client.restart(INSTANCE, TOKEN);
+    expect(call()).toMatchObject({
+      url: `https://evo.example.com/instance/restart/${INSTANCE}`,
+      method: 'POST',
+      apikey: TOKEN,
+    });
+  });
+
   it('logs out with the instance key', async () => {
     const { client, call } = setup(jsonResponse({ status: 'SUCCESS' }));
     await client.logout(INSTANCE, TOKEN);

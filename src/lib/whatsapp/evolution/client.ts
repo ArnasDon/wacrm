@@ -338,6 +338,18 @@ export class EvolutionClient {
     };
   }
 
+  /**
+   * Drops and reopens the WhatsApp socket with the saved session: no new
+   * QR code. Clears a session that shows "open" but stopped receiving.
+   */
+  async restart(instance: string, token: string): Promise<void> {
+    await this.request({
+      method: 'POST',
+      path: `/instance/restart/${this.name(instance)}`,
+      auth: { kind: 'instance', token },
+    });
+  }
+
   /** Unlinks the phone; the instance stays and can pair again. */
   async logout(instance: string, token: string): Promise<void> {
     await this.request({

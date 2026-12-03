@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { TriangleAlert } from 'lucide-react';
+import { RotateCcw, TriangleAlert } from 'lucide-react';
+import { toast } from 'sonner';
 import { useAuth } from '@/hooks/use-auth';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { evolutionCopy } from './copy';
 
 export function EvolutionConnectionHealthAlert() {
@@ -18,6 +20,7 @@ export function EvolutionConnectionHealthAlert() {
 
 function ConnectionHealthAlert() {
   const [quiet, setQuiet] = useState(false);
+  const [busy, setBusy] = useState(false);
   const copy = evolutionCopy(process.env.NEXT_PUBLIC_APP_LOCALE);
 
   useEffect(() => {
@@ -46,12 +49,36 @@ function ConnectionHealthAlert() {
 
   if (!quiet) return null;
 
+  // Reopens the session without a QR code (PUT). The alert hides until the
+  // next check; it comes back if nothing arrives.
+  const restart = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/evolution/connection', {
+        method: 'PUT',
+        cache: 'no-store',
+      });
+      const view = res.ok ? await res.json().catch(() => null) : null;
+      if (view?.state !== 'open') throw new Error('restart_failed');
+      toast.success(copy.restarted);
+      setQuiet(false);
+    } catch {
+      toast.error(copy.restartFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Alert className="mb-4">
       <TriangleAlert className="size-4 text-amber-700 dark:text-amber-400" />
-      <AlertDescription>
+      <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p>{copy.quiet}</p>
-        <Link href="/settings?tab=whatsapp" className="font-medium underline">
+        <Button size="sm" variant="outline" onClick={restart} disabled={busy}>
+          <RotateCcw className={busy ? 'size-3.5 animate-spin' : 'size-3.5'} />
+          {copy.reconnect}
+        </Button>
+        <Link href="/settings?tab=whatsapp" className="text-sm underline">
           {copy.openSettings}
         </Link>
       </AlertDescription>

@@ -43,6 +43,14 @@ interface AccountSummary {
   /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
    *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+  /** Business logo (migration 062). Null when none is uploaded. */
+  logo_url: string | null;
+}
+
+/** Set when a platform admin suspended this user's account (migration 063). */
+export interface AccountSuspension {
+  suspended_at: string;
+  reason: string | null;
 }
 
 /**
@@ -61,6 +69,8 @@ export type AccountStatus =
   | "ready"
   /** Signed in, but no profile row / no account / no role on it. */
   | "unlinked"
+  /** The account was suspended by the platform admin; nothing works. */
+  | "suspended"
   /** The profile lookup itself failed after retrying. */
   | "error";
 
@@ -106,6 +116,10 @@ interface AuthContextValue {
   accountStatus: AccountStatus;
   /** Underlying message when `accountStatus` is 'error' / 'unlinked'. */
   accountStatusDetail: string | null;
+  /** Suspension details when `accountStatus` is 'suspended'. */
+  suspension: AccountSuspension | null;
+  /** True when this user is in `platform_admins` (migration 063). */
+  isPlatformAdmin: boolean;
   /** Account id the current user belongs to. Null while loading. */
   accountId: string | null;
   /** Role within that account. Null while loading. */
@@ -163,6 +177,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [account, setAccount] = useState<AccountSummary | null>(null);
+  const [suspension, setSuspension] = useState<AccountSuspension | null>(null);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   // Why the account/role couldn't be established, when it couldn't.
   // Null on the happy path.
@@ -234,14 +250,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // (with account_id / account_role) still resolves even if the
         // account name lookup itself can't.
         let accountRow: AccountSummary | null = null;
+        let suspensionRow: AccountSuspension | null = null;
         if (data.account_id) {
-          const { data: account, error: accountErr } = await supabase
+          // default_currency added in migration 021; narrowed to the
+          // USD fallback below for older schemas where it reads null.
+          // logo_url (migration 062) is retried without on a database
+          // that doesn't have the column yet, so the name still loads.
+          let { data: account, error: accountErr } = await supabase
             .from("accounts")
-            // default_currency added in migration 021; narrowed to the
-            // USD fallback below for older schemas where it reads null.
-            .select("id, name, default_currency")
+            .select("id, name, default_currency, logo_url")
             .eq("id", data.account_id)
             .maybeSingle();
+          if (accountErr?.code === "42703") {
+            ({ data: account, error: accountErr } = await supabase
+              .from("accounts")
+              .select("id, name, default_currency")
+              .eq("id", data.account_id)
+              .maybeSingle());
+          }
           if (accountErr) {
             console.error("[AuthProvider] fetchAccount error:", {
               message: accountErr.message,
@@ -254,9 +280,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: account.id,
               name: account.name,
               default_currency: account.default_currency ?? DEFAULT_CURRENCY,
+              logo_url: (account as { logo_url?: string | null }).logo_url ?? null,
             };
+          } else {
+            // Unreadable account row: RLS hides a suspended account from
+            // its own members (migration 063). Ask the one function that
+            // still answers for it.
+            const { data: susp } = await supabase.rpc("my_account_suspension");
+            const row = Array.isArray(susp) ? susp[0] : null;
+            if (row?.suspended_at) {
+              suspensionRow = {
+                suspended_at: row.suspended_at,
+                reason: row.suspended_reason ?? null,
+              };
+            }
           }
         }
+
+        // Platform admin? A user can read only their own row. Errors
+        // (e.g. the table doesn't exist before migration 063) answer no.
+        const { data: adminRow } = await supabase
+          .from("platform_admins")
+          .select("user_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        setIsPlatformAdmin(Boolean(adminRow));
+        setSuspension(suspensionRow);
 
         // Narrow the DB enum into our AccountRole union. The DB
         // constraint should make this unconditional, but a future
@@ -367,6 +416,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastFetchedUserIdRef.current = null;
         setProfile(null);
         setAccount(null);
+        setSuspension(null);
+        setIsPlatformAdmin(false);
         setProfileLoading(false);
       }
 
@@ -421,9 +472,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ? "loading"
       : !profile
         ? "error"
-        : derived.accountId && derived.accountRole
-          ? "ready"
-          : "unlinked";
+        : suspension
+          ? "suspended"
+          : derived.accountId && derived.accountRole
+            ? "ready"
+            : "unlinked";
 
   return (
     <AuthContext.Provider
@@ -438,6 +491,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         accountStatus,
         accountStatusDetail: statusDetail,
+        suspension,
+        isPlatformAdmin,
         ...derived,
       }}
     >
@@ -472,6 +527,8 @@ export function useAuth(): AuthContextValue {
       // keeps the access alert from firing on, say, the login page.
       accountStatus: "loading",
       accountStatusDetail: null,
+      suspension: null,
+      isPlatformAdmin: false,
       accountId: null,
       accountRole: null,
       isOwner: false,

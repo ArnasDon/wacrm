@@ -23,12 +23,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
   sendTextMessage,
-  sendTemplateMessage,
   sendMediaMessage,
   sendInteractiveButtons,
   sendInteractiveList,
   type MediaKind,
 } from '@/lib/whatsapp/meta-api';
+import { InsufficientBalanceError, sendBilledTemplateMessage } from '@/lib/billing/charge';
 import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
@@ -345,7 +345,7 @@ export async function sendMessageToConversation(
 
   const attempt = async (phone: string): Promise<string> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
+      const result = await sendBilledTemplateMessage(accountId, {
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -440,6 +440,11 @@ export async function sendMessageToConversation(
 
     if (lastError) throw lastError;
   } catch (err) {
+    // Not a Meta failure: the client's wallet can't cover the template
+    // (migration 064). 402 so the composer can say so plainly.
+    if (err instanceof InsufficientBalanceError) {
+      throw new SendMessageError(err.code, err.message, 402);
+    }
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);

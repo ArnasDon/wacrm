@@ -25,6 +25,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
 import {
+  WhatsAppEmbeddedSignup,
+  embeddedSignupEnabled,
+  type EmbeddedSignupResult,
+} from './whatsapp-embedded-signup';
+import {
   Accordion,
   AccordionItem,
   AccordionTrigger,
@@ -104,6 +109,9 @@ export function WhatsAppConfig() {
   const [verifyToken, setVerifyToken] = useState('');
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
+  // With Embedded Signup available the manual form starts collapsed under
+  // "Enter credentials manually"; it opens for numbers saved that way.
+  const [manualOpen, setManualOpen] = useState(false);
   const [verifyEdited, setVerifyEdited] = useState(false);
 
   // Inbound-media mirror (issue #466). Unlike everything else on this
@@ -174,6 +182,7 @@ export function WhatsAppConfig() {
         // Undefined on a row read before migration 039 — treat that as
         // on, matching the webhook's own default.
         setMirrorMedia(data.mirror_inbound_media !== false);
+        setManualOpen(data.connection_method !== 'embedded');
       } else {
         setConfig(null);
         setPhoneNumberId('');
@@ -266,6 +275,67 @@ export function WhatsAppConfig() {
     }
   }
 
+  // Shared by the manual Save and Embedded Signup: both routes answer in
+  // the same shape. Returns false when nothing was saved.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function applySaveResponse(resOk: boolean, data: any): boolean {
+    if (!resOk) {
+      // The route names the failing step and which field to check
+      // (issue #505). Keep the details on screen — a toast is too
+      // short-lived to copy a trace id out of.
+      setSaveFailure({
+        message: data.error || t('saveFailed'),
+        meta: data.meta ?? null,
+      });
+      toast.error(data.error || t('saveFailed'), { duration: 10000 });
+      return false;
+    }
+    setSaveFailure(null);
+
+    // The route now returns a structured outcome:
+    //   * registered=true   → number is live, events will flow
+    //   * registered=false  → credentials saved but /register
+    //                         failed; UI shows the specific error
+    //                         and a retry path. registration_error
+    //                         is human-readable from Meta.
+    if (data.registered === false && data.registration_error) {
+      setSaveFailure({
+        message: t('savedButRegistrationFailed', { error: data.registration_error }),
+        meta: data.meta ?? null,
+      });
+      toast.error(
+        t('savedButRegistrationFailed', { error: data.registration_error }),
+        { duration: 12000 },
+      );
+    } else if (data.registration_skipped) {
+      // Credentials saved + verified, but /register was skipped
+      // because no PIN was supplied (e.g. a Meta test number).
+      // Don't claim the number is "Live" — point at the
+      // Registration status banner instead.
+      toast.success(
+        t('savedRegistrationSkipped'),
+        { duration: 10000 },
+      );
+      setPin('');
+    } else {
+      toast.success(
+        data.phone_info?.verified_name
+          ? t('liveWithName', { name: data.phone_info.verified_name })
+          : t('connectedGeneric'),
+      );
+      // Clear the PIN so subsequent saves don't accidentally
+      // re-register (which would void the active subscription if
+      // the PIN became stale).
+      setPin('');
+    }
+    return true;
+  }
+
+  async function handleEmbeddedResult({ ok, data }: EmbeddedSignupResult) {
+    const saved = applySaveResponse(ok, data);
+    if (saved && accountId) await fetchConfig(accountId);
+  }
+
   async function handleSave() {
     if (!phoneNumberId.trim()) {
       toast.error(t('phoneNumberIdRequired'));
@@ -327,56 +397,10 @@ export function WhatsAppConfig() {
       });
 
       const data = await res.json();
-
-      if (!res.ok) {
-        // The route names the failing step and which field to check
-        // (issue #505). Keep the details on screen — a toast is too
-        // short-lived to copy a trace id out of.
-        setSaveFailure({
-          message: data.error || t('saveFailed'),
-          meta: data.meta ?? null,
-        });
-        toast.error(data.error || t('saveFailed'), { duration: 10000 });
+      const ok = applySaveResponse(res.ok, data);
+      if (!ok) {
         setSaving(false);
         return;
-      }
-      setSaveFailure(null);
-
-      // The route now returns a structured outcome:
-      //   * registered=true   → number is live, events will flow
-      //   * registered=false  → credentials saved but /register
-      //                         failed; UI shows the specific error
-      //                         and a retry path. registration_error
-      //                         is human-readable from Meta.
-      if (data.registered === false && data.registration_error) {
-        setSaveFailure({
-          message: t('savedButRegistrationFailed', { error: data.registration_error }),
-          meta: data.meta ?? null,
-        });
-        toast.error(
-          t('savedButRegistrationFailed', { error: data.registration_error }),
-          { duration: 12000 },
-        );
-      } else if (data.registration_skipped) {
-        // Credentials saved + verified, but /register was skipped
-        // because no PIN was supplied (e.g. a Meta test number).
-        // Don't claim the number is "Live" — point at the
-        // Registration status banner instead.
-        toast.success(
-          t('savedRegistrationSkipped'),
-          { duration: 10000 },
-        );
-        setPin('');
-      } else {
-        toast.success(
-          data.phone_info?.verified_name
-            ? t('liveWithName', { name: data.phone_info.verified_name })
-            : t('connectedGeneric'),
-        );
-        // Clear the PIN so subsequent saves don't accidentally
-        // re-register (which would void the active subscription if
-        // the PIN became stale).
-        setPin('');
       }
 
       if (accountId) await fetchConfig(accountId);
@@ -739,115 +763,249 @@ export function WhatsAppConfig() {
           </Alert>
         )}
 
-        {/* API Credentials */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-foreground">{t('apiCredentialsTitle')}</CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t('apiCredentialsDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('phoneNumberId')}</Label>
-              <Input
-                placeholder={t('phoneNumberIdPlaceholder')}
-                value={phoneNumberId}
-                onChange={(e) => setPhoneNumberId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+        {/* Meta Embedded Signup — the default way to connect when this
+            deployment has NEXT_PUBLIC_META_APP_ID + NEXT_PUBLIC_META_ES_CONFIG_ID. */}
+        {embeddedSignupEnabled && (
+          <WhatsAppEmbeddedSignup
+            onResult={handleEmbeddedResult}
+            disabled={!canEditSettings}
+            hasConfig={Boolean(config)}
+          />
+        )}
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('wabaId')}</Label>
-              <Input
-                placeholder={t('wabaIdPlaceholder')}
-                value={wabaId}
-                onChange={(e) => setWabaId(e.target.value)}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+        {/* API Credentials — collapsed under "Enter credentials manually"
+            when Embedded Signup is available. */}
+        {embeddedSignupEnabled ? (
+          <Accordion
+            value={manualOpen ? ['manual'] : []}
+            onValueChange={(v) => setManualOpen(v.includes('manual'))}
+          >
+            <AccordionItem value="manual" className="border-none">
+              <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
+                {t('manualToggle')}
+              </AccordionTrigger>
+              <AccordionContent>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-foreground">{t('apiCredentialsTitle')}</CardTitle>
+                  <CardDescription className="text-muted-foreground">
+                    {t('apiCredentialsDesc')}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">{t('phoneNumberId')}</Label>
+                    <Input
+                      placeholder={t('phoneNumberIdPlaceholder')}
+                      value={phoneNumberId}
+                      onChange={(e) => setPhoneNumberId(e.target.value)}
+                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                    />
+                  </div>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('accessToken')}</Label>
-              <div className="relative">
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">{t('wabaId')}</Label>
+                    <Input
+                      placeholder={t('wabaIdPlaceholder')}
+                      value={wabaId}
+                      onChange={(e) => setWabaId(e.target.value)}
+                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">{t('accessToken')}</Label>
+                    <div className="relative">
+                      <Input
+                        type={showToken ? 'text' : 'password'}
+                        placeholder={t('accessTokenPlaceholder')}
+                        value={accessToken}
+                        onChange={(e) => {
+                          setAccessToken(e.target.value);
+                          setTokenEdited(true);
+                        }}
+                        onFocus={() => {
+                          if (accessToken === MASKED_TOKEN) {
+                            setAccessToken('');
+                            setTokenEdited(true);
+                          }
+                        }}
+                        className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowToken(!showToken)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                    {config && !tokenEdited && (
+                      <p className="text-xs text-muted-foreground">
+                        {t('tokenHidden')}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
+                    <Input
+                      placeholder={t('webhookVerifyTokenPlaceholder')}
+                      value={verifyToken}
+                      onChange={(e) => {
+                        setVerifyToken(e.target.value);
+                        setVerifyEdited(true);
+                      }}
+                      onFocus={() => {
+                        if (verifyToken === MASKED_TOKEN) {
+                          setVerifyToken('');
+                          setVerifyEdited(true);
+                        }
+                      }}
+                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {config?.verify_token && !verifyEdited
+                        ? t('webhookVerifyTokenSaved')
+                        : t('webhookVerifyTokenHint')}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">
+                      {t('twoStepPin')}
+                      <span className="ml-1 text-muted-foreground">{t('optional')}</span>
+                    </Label>
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder={t('pinPlaceholder')}
+                      value={pin}
+                      onChange={(e) =>
+                        setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      }
+                      className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
+                    />
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-foreground">{t('apiCredentialsTitle')}</CardTitle>
+              <CardDescription className="text-muted-foreground">
+                {t('apiCredentialsDesc')}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">{t('phoneNumberId')}</Label>
                 <Input
-                  type={showToken ? 'text' : 'password'}
-                  placeholder={t('accessTokenPlaceholder')}
-                  value={accessToken}
+                  placeholder={t('phoneNumberIdPlaceholder')}
+                  value={phoneNumberId}
+                  onChange={(e) => setPhoneNumberId(e.target.value)}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">{t('wabaId')}</Label>
+                <Input
+                  placeholder={t('wabaIdPlaceholder')}
+                  value={wabaId}
+                  onChange={(e) => setWabaId(e.target.value)}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">{t('accessToken')}</Label>
+                <div className="relative">
+                  <Input
+                    type={showToken ? 'text' : 'password'}
+                    placeholder={t('accessTokenPlaceholder')}
+                    value={accessToken}
+                    onChange={(e) => {
+                      setAccessToken(e.target.value);
+                      setTokenEdited(true);
+                    }}
+                    onFocus={() => {
+                      if (accessToken === MASKED_TOKEN) {
+                        setAccessToken('');
+                        setTokenEdited(true);
+                      }
+                    }}
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowToken(!showToken)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+                {config && !tokenEdited && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('tokenHidden')}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
+                <Input
+                  placeholder={t('webhookVerifyTokenPlaceholder')}
+                  value={verifyToken}
                   onChange={(e) => {
-                    setAccessToken(e.target.value);
-                    setTokenEdited(true);
+                    setVerifyToken(e.target.value);
+                    setVerifyEdited(true);
                   }}
                   onFocus={() => {
-                    if (accessToken === MASKED_TOKEN) {
-                      setAccessToken('');
-                      setTokenEdited(true);
+                    if (verifyToken === MASKED_TOKEN) {
+                      setVerifyToken('');
+                      setVerifyEdited(true);
                     }
                   }}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowToken(!showToken)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </div>
-              {config && !tokenEdited && (
                 <p className="text-xs text-muted-foreground">
-                  {t('tokenHidden')}
+                  {config?.verify_token && !verifyEdited
+                    ? t('webhookVerifyTokenSaved')
+                    : t('webhookVerifyTokenHint')}
                 </p>
-              )}
-            </div>
+              </div>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
-              <Input
-                placeholder={t('webhookVerifyTokenPlaceholder')}
-                value={verifyToken}
-                onChange={(e) => {
-                  setVerifyToken(e.target.value);
-                  setVerifyEdited(true);
-                }}
-                onFocus={() => {
-                  if (verifyToken === MASKED_TOKEN) {
-                    setVerifyToken('');
-                    setVerifyEdited(true);
+              <div className="space-y-2">
+                <Label className="text-muted-foreground">
+                  {t('twoStepPin')}
+                  <span className="ml-1 text-muted-foreground">{t('optional')}</span>
+                </Label>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder={t('pinPlaceholder')}
+                  value={pin}
+                  onChange={(e) =>
+                    setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
                   }
-                }}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-              <p className="text-xs text-muted-foreground">
-                {config?.verify_token && !verifyEdited
-                  ? t('webhookVerifyTokenSaved')
-                  : t('webhookVerifyTokenHint')}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">
-                {t('twoStepPin')}
-                <span className="ml-1 text-muted-foreground">{t('optional')}</span>
-              </Label>
-              <Input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder={t('pinPlaceholder')}
-                value={pin}
-                onChange={(e) =>
-                  setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
-              />
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
+                />
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Webhook URL */}
         <Card>
@@ -918,6 +1076,7 @@ export function WhatsAppConfig() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-3">
+          {(!embeddedSignupEnabled || manualOpen) && (
           <Button
             onClick={handleSave}
             disabled={saving}
@@ -932,6 +1091,7 @@ export function WhatsAppConfig() {
               t('saveConfig')
             )}
           </Button>
+          )}
           <Button
             variant="outline"
             onClick={handleTestConnection}

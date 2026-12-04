@@ -42,6 +42,37 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
+  // Platform admins (migration 063) work in the separate /admin console,
+  // never inside the CRM. Looked up only on the page requests that need
+  // it, through the user's own session (platform_admins lets a user read
+  // just their own row). A lookup error, or the table not existing yet,
+  // counts as "not an admin".
+  const path = request.nextUrl.pathname
+  const isAdminPath = path === '/admin' || path.startsWith('/admin/')
+  let adminLookup: Promise<boolean> | null = null
+  const isPlatformAdmin = (): Promise<boolean> => {
+    if (!user) return Promise.resolve(false)
+    adminLookup ??= (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('platform_admins')
+          .select('user_id')
+          .eq('user_id', user.id)
+          .maybeSingle()
+        return !error && !!data
+      } catch {
+        return false
+      }
+    })()
+    return adminLookup
+  }
+  const redirectTo = (pathname: string) => {
+    const url = request.nextUrl.clone()
+    url.pathname = pathname
+    url.search = ''
+    return withRefreshedCookies(NextResponse.redirect(url))
+  }
+
   // Auth pages - redirect to dashboard if already logged in.
   // Exception: when an invite token is in the query string we
   // send the already-signed-in user to /join/<token> instead so
@@ -63,20 +94,34 @@ export async function middleware(request: NextRequest) {
       url.pathname = `/join/${encodeURIComponent(inviteToken)}`
       url.search = ''
     } else {
-      url.pathname = '/dashboard'
+      url.pathname = (await isPlatformAdmin()) ? '/admin' : '/dashboard'
       url.search = ''
     }
     return withRefreshedCookies(NextResponse.redirect(url))
+  }
+
+  // Admin console: sign-in required, platform admins only.
+  if (isAdminPath) {
+    if (!user) return redirectTo('/login')
+    if (!(await isPlatformAdmin())) return redirectTo('/dashboard')
+    return supabaseResponse
   }
 
   // Protected pages - redirect to login if not authenticated
   // Every top-level route under src/app/(dashboard)/ belongs here —
   // middleware.test.ts reads that directory and fails on a missing one.
   const protectedPaths = ['/dashboard', '/inbox', '/contacts', '/pipelines', '/broadcasts', '/automations', '/flows', '/agents', '/notifications', '/settings']
-  if (!user && protectedPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
+  const isCrmPage = protectedPaths.some(p => path.startsWith(p))
+  if (!user && isCrmPage) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return withRefreshedCookies(NextResponse.redirect(url))
+  }
+
+  // A platform admin who lands on a CRM page (straight after sign-in the
+  // login form sends everyone to /dashboard) goes to the admin console.
+  if (user && isCrmPage && (await isPlatformAdmin())) {
+    return redirectTo('/admin')
   }
 
   // API routes that need auth (not webhooks)

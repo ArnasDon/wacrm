@@ -35,6 +35,7 @@ import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
 import { forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
+import { isAccountSuspended } from '@/lib/account/suspension';
 
 export interface ApiKeyContext {
   /** Discriminant — lets shared logic tell key auth from cookie auth. */
@@ -103,11 +104,19 @@ export async function requireApiKey(
     throw forbidden(`This API key is missing the '${scope}' scope`);
   }
 
+  // A suspended account's keys stop working with its dashboard access
+  // (migration 063). Same answer as a missing scope: the key is real but
+  // may not do anything right now.
+  const db = supabaseAdmin();
+  if (await isAccountSuspended(db, row.account_id)) {
+    throw forbidden('This account is suspended');
+  }
+
   touchLastUsed(row.id);
 
   return {
     authType: 'api_key',
-    supabase: supabaseAdmin(),
+    supabase: db,
     accountId: row.account_id,
     keyId: row.id,
     scopes: row.scopes,

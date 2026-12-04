@@ -9,6 +9,7 @@ import {
 } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { assertAccountActive } from '@/lib/account/suspension'
 import {
   phoneVariants,
   isRecipientNotAllowedError,
@@ -45,6 +46,8 @@ export async function loadAccountMetaCredentials(
   db: ReturnType<typeof supabaseAdmin>,
   accountId: string,
 ): Promise<{ phoneNumberId: string; accessToken: string }> {
+  // Suspended accounts send nothing (migration 063).
+  await assertAccountActive(db, accountId)
   const { data: config, error: configErr } = await db
     .from('whatsapp_config')
     .select('phone_number_id, access_token')

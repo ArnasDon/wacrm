@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How wacrm fits together</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a central-bank-style technical bulletin, calm and exact.
+   IDEA: an engineering briefing sheet for a buyer or partner.
+   PICTURE: the layer diagram first, then the inbound-message ladder, then the data model as cards.
+   COLOUR and TYPE: white, ink, one deep teal for WhatsApp traffic; Libre Caslon titles, Inter body.
+   LAYOUT: title band, full-width figures, ruled tables. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);
+  --mute:light-dark(#5a6068,#9aa7a8);--rule:light-dark(#d9dcdf,#26333a);
+  --card:light-dark(#f6f7f8,#142024);--teal:light-dark(#0b5d63,#4fb3b9);
+  --tealbg:light-dark(#e7f1f1,#12302f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.08;text-wrap:balance;margin:0 0 12px}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(24px,3vw,32px);margin-top:8px}
+.lede{font-size:17px;max-width:68ch;color:var(--mute);margin:0}
+.lede b{color:var(--ink);font-weight:600}
+hr{border:0;border-top:1px solid var(--rule);margin:0}
+nav.scroll{display:flex;gap:20px;padding:14px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px;white-space:nowrap;max-width:1240px;margin:0 auto}
+nav a{color:var(--teal);text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
+figure{margin:20px 0 0}
+.dia{overflow-x:auto}
+.dia svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:12px;max-width:80ch}
+svg .box{fill:var(--card);stroke:var(--rule);stroke-width:1.2}
+svg .hot{fill:var(--tealbg);stroke:var(--teal);stroke-width:1.4}
+svg .chip{fill:var(--bg);stroke:var(--rule)}
+svg .t{font:600 14px Inter,sans-serif;fill:currentColor}
+svg .s{font:12px Inter,sans-serif;fill:var(--mute)}
+svg .c{font:500 12px Inter,sans-serif;fill:currentColor}
+svg .l{font:italic 12px Inter,sans-serif;fill:var(--mute)}
+svg .tl{font:500 12px Inter,sans-serif;fill:var(--teal)}
+svg .ln{stroke:currentColor;stroke-width:1.3;fill:none}
+svg .tln{stroke:var(--teal);stroke-width:1.6;fill:none}
+svg .dash{stroke-dasharray:5 4}
+svg .num{fill:var(--teal)}svg .numt{font:600 12px Inter,sans-serif;fill:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:20px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:14px 16px}
+.card.hub{border-color:var(--teal);background:var(--tealbg)}
+.card h3{margin:0 0 8px;font-size:15px}
+.card ul{margin:0;padding:0;list-style:none;font-size:13.5px}
+.card li{padding:3px 0;border-top:1px solid var(--rule)}.card li:first-child{border-top:0}
+.card code{font:13px ui-monospace,Consolas,monospace}
+.card .fk{color:var(--mute)}
+.note{margin-top:14px;font-size:14px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;margin-top:18px;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+td code{font:12.5px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+td:first-child{font-weight:600;white-space:nowrap}
+.gaps li{margin:6px 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <h1>How wacrm fits together</h1>
+  <p class="lede"><b>One WhatsApp webhook feeds four engines: flows, automations, AI replies and outgoing webhooks.</b> Everything else is a team UI and a public API sitting on the same business-logic layer, which reads and writes one Supabase database where every row belongs to an account.</p>
+</header>
+<nav class="scroll"><a href="#layers">System layers</a><a href="#inbound">Inbound message</a><a href="#data">Data model</a><a href="#features">Feature map</a><a href="#resale">For resale</a></nav>
+
+<section class="band" id="layers">
+  <h2>System layers</h2>
+  <figure class="dia">
+    <svg viewBox="0 0 1000 452" role="img" aria-label="Three entry points (team browser, integrations, Meta WhatsApp) go through their routes into the shared src/lib business logic, which reads and writes Supabase and sends replies back to Meta.">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--teal)"/></marker>
+      </defs>
+      <!-- entry row -->
+      <rect class="box" x="60" y="20" width="260" height="56" rx="5"/><text class="t" x="190" y="44" text-anchor="middle">Your team</text><text class="s" x="190" y="63" text-anchor="middle">browser · owner, admin, agent, viewer</text>
+      <rect class="box" x="370" y="20" width="260" height="56" rx="5"/><text class="t" x="500" y="44" text-anchor="middle">Your integrations</text><text class="s" x="500" y="63" text-anchor="middle">scoped API keys · MCP clients</text>
+      <rect class="hot" x="680" y="20" width="260" height="56" rx="5"/><text class="t" x="810" y="44" text-anchor="middle">Meta WhatsApp Cloud API</text><text class="s" x="810" y="63" text-anchor="middle">one number per account</text>
+      <!-- route row -->
+      <rect class="box" x="60" y="136" width="260" height="56" rx="5"/><text class="t" x="190" y="160" text-anchor="middle">Dashboard pages + internal API</text><text class="s" x="190" y="179" text-anchor="middle">src/app/(dashboard) → src/app/api</text>
+      <rect class="box" x="370" y="136" width="260" height="56" rx="5"/><text class="t" x="500" y="160" text-anchor="middle">Public REST API</text><text class="s" x="500" y="179" text-anchor="middle">/api/v1 · mcp-server/</text>
+      <rect class="hot" x="680" y="136" width="260" height="56" rx="5"/><text class="t" x="810" y="160" text-anchor="middle">Webhook receiver</text><text class="s" x="810" y="179" text-anchor="middle">/api/whatsapp/webhook</text>
+      <line class="ln" x1="190" y1="76" x2="190" y2="134" marker-end="url(#a)"/><text class="l" x="198" y="110">session login</text>
+      <line class="ln" x1="500" y1="76" x2="500" y2="134" marker-end="url(#a)"/><text class="l" x="508" y="110">Bearer key</text>
+      <line class="tln" x1="810" y1="76" x2="810" y2="134" marker-end="url(#at)"/><text class="tl" x="818" y="110">signed POST</text>
+      <!-- lib -->
+      <rect class="box" x="60" y="250" width="880" height="104" rx="5"/>
+      <text class="t" x="80" y="274">Business logic · src/lib/</text>
+      <g>
+        <rect class="chip" x="80" y="286" width="130" height="24" rx="4"/><text class="c" x="145" y="302" text-anchor="middle">whatsapp</text>
+        <rect class="chip" x="222" y="286" width="130" height="24" rx="4"/><text class="c" x="287" y="302" text-anchor="middle">inbox</text>
+        <rect class="chip" x="364" y="286" width="130" height="24" rx="4"/><text class="c" x="429" y="302" text-anchor="middle">contacts</text>
+        <rect class="chip" x="506" y="286" width="130" height="24" rx="4"/><text class="c" x="571" y="302" text-anchor="middle">pipelines</text>
+        <rect class="chip" x="648" y="286" width="130" height="24" rx="4"/><text class="c" x="713" y="302" text-anchor="middle">broadcasts</text>
+        <rect class="chip" x="790" y="286" width="130" height="24" rx="4"/><text class="c" x="855" y="302" text-anchor="middle">dashboard</text>
+        <rect class="chip" x="80" y="318" width="130" height="24" rx="4"/><text class="c" x="145" y="334" text-anchor="middle">automations</text>
+        <rect class="chip" x="222" y="318" width="130" height="24" rx="4"/><text class="c" x="287" y="334" text-anchor="middle">flows</text>
+        <rect class="chip" x="364" y="318" width="130" height="24" rx="4"/><text class="c" x="429" y="334" text-anchor="middle">ai</text>
+        <rect class="chip" x="506" y="318" width="130" height="24" rx="4"/><text class="c" x="571" y="334" text-anchor="middle">webhooks</text>
+        <rect class="chip" x="648" y="318" width="130" height="24" rx="4"/><text class="c" x="713" y="334" text-anchor="middle">auth · account</text>
+        <rect class="chip" x="790" y="318" width="130" height="24" rx="4"/><text class="c" x="855" y="334" text-anchor="middle">api-keys</text>
+      </g>
+      <line class="ln" x1="190" y1="192" x2="190" y2="248" marker-end="url(#a)"/>
+      <line class="ln" x1="500" y1="192" x2="500" y2="248" marker-end="url(#a)"/>
+      <line class="tln" x1="810" y1="192" x2="810" y2="248" marker-end="url(#at)"/><text class="tl" x="818" y="226">fans out</text>
+      <!-- db -->
+      <rect class="box" x="60" y="394" width="880" height="44" rx="5"/>
+      <text class="t" x="500" y="421" text-anchor="middle">Supabase · Postgres with row-level security · Auth · Storage · Realtime</text>
+      <line class="ln" x1="500" y1="354" x2="500" y2="392" marker-end="url(#a)"/><text class="l" x="508" y="378">reads / writes</text>
+      <!-- outbound to meta -->
+      <path class="tln" d="M940 300H972V48H942" marker-end="url(#at)"/>
+      <text class="tl" transform="translate(986 174) rotate(-90)" text-anchor="middle">replies, broadcasts</text>
+      <!-- realtime back to browser -->
+      <path class="ln dash" d="M60 416H30V48H58" marker-end="url(#a)"/>
+      <text class="l" transform="translate(20 232) rotate(-90)" text-anchor="middle">live updates (Realtime)</text>
+    </svg>
+    <figcaption>Teal is WhatsApp traffic. All three entry points share the same <code>src/lib</code> modules, so the UI, the public API and the MCP server behave the same. Outbound messages leave through <code>src/lib/whatsapp/meta-api.ts</code>; the inbox updates live through Supabase Realtime.</figcaption>
+  </figure>
+</section>
+<hr>
+
+<section class="band" id="inbound">
+  <h2>What happens when a customer messages</h2>
+  <figure class="dia">
+    <svg viewBox="0 0 1000 500" role="img" aria-label="An inbound message is verified and saved, then offered in priority order to flows, a waiting automation, automation triggers and AI auto-reply; a flow or waiting automation that consumes it stops the later content steps. A message.received webhook always goes out last.">
+      <defs>
+        <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="bt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--teal)"/></marker>
+      </defs>
+      <rect class="hot" x="20" y="20" width="200" height="56" rx="5"/><text class="t" x="120" y="44" text-anchor="middle">Customer sends</text><text class="s" x="120" y="63" text-anchor="middle">text, media, button tap</text>
+      <rect class="box" x="270" y="20" width="200" height="56" rx="5"/><text class="t" x="370" y="44" text-anchor="middle">Signature checked</text><text class="s" x="370" y="63" text-anchor="middle">META_APP_SECRET</text>
+      <rect class="box" x="520" y="20" width="260" height="56" rx="5"/><text class="t" x="650" y="44" text-anchor="middle">Saved first</text><text class="s" x="650" y="63" text-anchor="middle">contact → conversation → message</text>
+      <line class="tln" x1="220" y1="48" x2="268" y2="48" marker-end="url(#bt)"/>
+      <line class="ln" x1="470" y1="48" x2="518" y2="48" marker-end="url(#b)"/>
+      <path class="ln" d="M650 76V104H450V128" marker-end="url(#b)"/>
+      <path class="ln dash" d="M560 76V92H125V208" marker-end="url(#b)"/><text class="l" x="133" y="150">always fires</text>
+      <!-- relationship triggers -->
+      <rect class="box" x="20" y="210" width="210" height="92" rx="5"/>
+      <text class="t" x="34" y="236">Relationship triggers</text>
+      <text class="s" x="34" y="257">New contact created</text>
+      <text class="s" x="34" y="275">First inbound message</text>
+      <text class="s" x="34" y="293">(about who, not what)</text>
+      <!-- ladder -->
+      <g>
+        <rect class="box" x="270" y="130" width="360" height="52" rx="5"/><circle class="num" cx="294" cy="156" r="11"/><text class="numt" x="294" y="160" text-anchor="middle">1</text><text class="t" x="316" y="152">Flows</text><text class="s" x="316" y="170">active bot run, or a flow's trigger matches</text>
+        <rect class="box" x="270" y="210" width="360" height="52" rx="5"/><circle class="num" cx="294" cy="236" r="11"/><text class="numt" x="294" y="240" text-anchor="middle">2</text><text class="t" x="316" y="232">Waiting automation</text><text class="s" x="316" y="250">a run parked on "wait for reply"</text>
+        <rect class="box" x="270" y="290" width="360" height="52" rx="5"/><circle class="num" cx="294" cy="316" r="11"/><text class="numt" x="294" y="320" text-anchor="middle">3</text><text class="t" x="316" y="312">Automation triggers</text><text class="s" x="316" y="330">new message, keyword, button tap</text>
+        <rect class="box" x="270" y="370" width="360" height="52" rx="5"/><circle class="num" cx="294" cy="396" r="11"/><text class="numt" x="294" y="400" text-anchor="middle">4</text><text class="t" x="316" y="392">AI auto-reply</text><text class="s" x="316" y="410">plain text only, when enabled</text>
+      </g>
+      <line class="ln" x1="450" y1="182" x2="450" y2="208" marker-end="url(#b)"/><text class="l" x="458" y="200">not consumed</text>
+      <line class="ln" x1="450" y1="262" x2="450" y2="288" marker-end="url(#b)"/><text class="l" x="458" y="280">not consumed</text>
+      <line class="ln" x1="450" y1="342" x2="450" y2="368" marker-end="url(#b)"/><text class="l" x="458" y="360">then</text>
+      <!-- outcomes -->
+      <rect class="hot" x="700" y="130" width="280" height="52" rx="5"/><text class="t" x="716" y="152">Bot sends the next menu</text><text class="s" x="716" y="170">consumed: steps 3 and 4 skipped</text>
+      <rect class="hot" x="700" y="210" width="280" height="52" rx="5"/><text class="t" x="716" y="232">Run continues after the wait</text><text class="s" x="716" y="250">consumed: steps 3 and 4 skipped</text>
+      <rect class="box" x="700" y="290" width="280" height="52" rx="5"/><text class="t" x="716" y="312">Steps run</text><text class="s" x="716" y="330">send, tag, assign, deal, field, webhook</text>
+      <rect class="box" x="700" y="370" width="280" height="52" rx="5"/><text class="t" x="716" y="392">Reply drafted by the LLM</text><text class="s" x="716" y="410">from the knowledge base, hands off to a human</text>
+      <line class="tln" x1="630" y1="156" x2="698" y2="156" marker-end="url(#bt)"/>
+      <line class="tln" x1="630" y1="236" x2="698" y2="236" marker-end="url(#bt)"/>
+      <line class="ln" x1="630" y1="316" x2="698" y2="316" marker-end="url(#b)"/>
+      <line class="ln" x1="630" y1="396" x2="698" y2="396" marker-end="url(#b)"/>
+      <!-- final -->
+      <line class="ln" x1="450" y1="422" x2="450" y2="446" marker-end="url(#b)"/>
+      <rect class="box" x="20" y="448" width="960" height="40" rx="5"/>
+      <text class="t" x="500" y="473" text-anchor="middle">Always last: a message.received event goes to the account's outgoing webhooks</text>
+    </svg>
+    <figcaption>The order lives in <code>src/app/api/whatsapp/webhook/route.ts</code>. Deterministic bots win over the LLM, so a customer never gets two bots answering at once. Delivery and read receipts take a separate path that updates message and broadcast-recipient status.</figcaption>
+  </figure>
+</section>
+<hr>
+
+<section class="band" id="data">
+  <h2>Data model</h2>
+  <p class="lede">34 tables across 60 migrations in <code>supabase/migrations/</code>. Every table carries an <code>account_id</code>, and row-level security keeps each account's data apart. Contacts are the hub most other tables point to.</p>
+  <div class="grid" id="cards"></div>
+  <p class="note">An arrow means "points to": <code>deals → contact</code> means each deal row stores the contact it belongs to.</p>
+</section>
+<hr>
+
+<section class="band" id="features">
+  <h2>Feature map</h2>
+  <p class="lede">Where each feature lives, from the page you see down to the tables it writes.</p>
+  <table class="stack">
+    <thead><tr><th>Feature</th><th>What it does</th><th>Page</th><th>Logic</th><th>Tables</th></tr></thead>
+    <tbody id="feat"></tbody>
+  </table>
+</section>
+<hr>
+
+<section class="band" id="resale">
+  <h2>What matters for resale</h2>
+  <ul class="gaps">
+    <li><b>License:</b> MIT, so selling and rebranding are allowed. Keep the copyright notice and licence text in what you ship.</li>
+    <li><b>Multiple clients:</b> already supported. Each account has its own WhatsApp number and encrypted token, and one Meta App can serve many client numbers (<code>docs/multi-waba.md</code>).</li>
+    <li><b>Not included:</b> billing, subscription plans or usage limits per client. Those would need to be built.</li>
+    <li><b>Rebranding:</b> the name "wacrm" appears in the UI, API key prefixes, notifications and the MCP package; the README carries Hostinger referral links.</li>
+    <li><b>Scheduler:</b> waits and scheduled triggers only run if a cron job calls <code>/api/automations/cron</code> and <code>/api/flows/cron</code>.</li>
+  </ul>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cards=[
+ {h:'Accounts and access',t:[['accounts'],['profiles','user'],['account_invitations','account'],['member_presence','account, user'],['api_keys','account'],['webhook_endpoints','account']]},
+ {h:'Contacts',hub:1,t:[['contacts'],['tags'],['contact_tags','contact, tag'],['custom_fields'],['contact_custom_values','contact, field'],['contact_notes','contact']]},
+ {h:'Conversations',t:[['conversations','contact'],['messages','conversation'],['message_reactions','message'],['notifications','contact, conversation'],['quick_replies','account']]},
+ {h:'WhatsApp connection',t:[['whatsapp_config','one per account'],['message_templates','synced with Meta'],['pending_message_statuses','account']]},
+ {h:'Sales pipelines',t:[['pipelines'],['pipeline_stages','pipeline'],['deals','contact, conversation, stage']]},
+ {h:'Broadcasts',t:[['broadcasts'],['broadcast_recipients','broadcast, contact']]},
+ {h:'Automations',t:[['automations'],['automation_steps','automation, parent step'],['automation_logs','automation, contact'],['automation_pending_executions','log, step, contact']]},
+ {h:'Flows (beta)',t:[['flows'],['flow_nodes','flow'],['flow_runs','flow, contact, conversation'],['flow_run_events','run']]},
+ {h:'AI assistant',t:[['ai_configs','account'],['ai_knowledge_documents','account'],['ai_knowledge_chunks','document'],['ai_usage_log','conversation']]}
+];
+document.getElementById('cards').innerHTML=cards.map(c=>`<div class="card${c.hub?' hub':''}"><h3>${esc(c.h)}</h3><ul>${c.t.map(([n,f])=>`<li><code>${esc(n)}</code>${f?` <span class="fk">→ ${esc(f)}</span>`:''}</li>`).join('')}</ul></div>`).join('');
+const feat=[
+ ['Inbox','Shared team inbox: assignment, status, notes, media, voice notes, reactions, quick replies, AI drafts','/inbox','inbox, whatsapp, media','conversations, messages'],
+ ['Contacts','Tags, custom fields, CSV import, duplicate detection','/contacts','contacts','contacts, tags, custom_fields'],
+ ['Pipelines','Kanban of deals linked to chats','/pipelines','pipelines','pipelines, stages, deals'],
+ ['Broadcasts','Template sends to many contacts, with delivery and read tracking, retry and resume','/broadcasts','whatsapp/broadcast-*','broadcasts, recipients'],
+ ['Automations','Visual no-code rules: triggers, conditions, waits, actions','/automations','automations','automations, steps, logs'],
+ ['Flows','Chatbot menu trees on a canvas (beta)','/flows','flows','flows, nodes, runs'],
+ ['AI agents','Your own OpenAI or Anthropic key, auto-reply, knowledge base, playground, usage','/agents','ai','ai_configs, knowledge'],
+ ['Dashboard','Response times, message volume, pipeline value, activity feed','/dashboard','dashboard','reads from all'],
+ ['Notifications','In-app and browser alerts','/notifications','notifications','notifications'],
+ ['Settings and team','WhatsApp connection, templates, members and invites, roles, API keys, tags, fields, appearance','/settings','auth, account, settings','accounts, whatsapp_config'],
+ ['Public API and MCP','REST API with scoped keys, signed outgoing webhooks, AI-assistant access','/api/v1','api, api-keys, webhooks','api_keys, webhook_endpoints']
+];
+document.getElementById('feat').innerHTML=feat.map(r=>`<tr>${r.map((v,i)=>`<td>${i>=2?`<code>${esc(v)}</code>`:esc(v)}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>

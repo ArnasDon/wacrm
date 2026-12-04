@@ -21,6 +21,10 @@ export type MetaConnectStep =
   | 'register'
   | 'subscribe_waba'
   | 'subscribed_apps'
+  /** Embedded Signup: swapping the popup's one-time code for a business token. */
+  | 'exchange_code'
+  /** Embedded Signup: reading which WABAs the business token was granted. */
+  | 'token_scope'
 
 /** The settings-form field (or external place) the user should look at. */
 export type MetaErrorField =
@@ -73,6 +77,8 @@ const STEP_LABEL: Record<MetaConnectStep, string> = {
   register: 'registering the phone number',
   subscribe_waba: 'subscribing the WhatsApp Business Account to the app',
   subscribed_apps: 'reading the WhatsApp Business Account subscriptions',
+  exchange_code: 'exchanging the Embedded Signup code for a business token',
+  token_scope: 'checking which WhatsApp Business Accounts the business token can access',
 }
 
 const TOKEN_HINT =
@@ -155,6 +161,30 @@ export function explainMetaError(
     fbtraceId,
     metaMessage,
   })
+
+  // --- Embedded Signup server calls ---------------------------------------
+  // Both use this server's META_APP_ID / META_APP_SECRET, not anything the
+  // customer typed, so the token / id hints below would point at the wrong
+  // place.
+  if (step === 'exchange_code' || step === 'token_scope') {
+    if (/client_secret|client secret|app secret|client_id|invalid app|application/i.test(err.message)) {
+      return build(
+        `Meta rejected this server's app credentials while ${STEP_LABEL[step]}: ${err.message}. ` +
+          'Check that META_APP_ID and META_APP_SECRET (the first entry) belong to the Meta app that ' +
+          'owns the Embedded Signup configuration, then restart the server.',
+        'meta_account',
+        'meta',
+      )
+    }
+    if (step === 'exchange_code' && (code === 100 || code === 190 || err.type === 'OAuthException')) {
+      return build(
+        'Meta did not accept the sign-in code from the Connect WhatsApp window. Codes work once and ' +
+          'expire after 5 minutes. Click Connect WhatsApp and finish the steps again.',
+        null,
+        'user',
+      )
+    }
+  }
 
   // --- Access token -----------------------------------------------------
   if (code === 190 || (code === null && err.type === 'OAuthException')) {

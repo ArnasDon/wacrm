@@ -23,6 +23,7 @@ import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
+import { isAccountSuspended } from '@/lib/account/suspension'
 import {
   applyBroadcastRecipientStatus,
   flagBroadcastReply,
@@ -807,6 +808,14 @@ async function processMessage(
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+
+  // Suspended account (migration 063): keep the inbound message so
+  // nothing is lost if the account is reinstated, but run no bots, no
+  // AI reply and no outgoing webhooks.
+  if (await isAccountSuspended(supabaseAdmin(), accountId)) {
+    console.warn(`[webhook] account ${accountId} is suspended; stored the message, skipped automation`)
+    return
+  }
 
   // ============================================================
   // Flow runner dispatch.

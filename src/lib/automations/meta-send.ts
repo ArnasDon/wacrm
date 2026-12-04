@@ -1,10 +1,12 @@
-import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
+import { sendTextMessage } from '@/lib/whatsapp/meta-api'
+import { sendBilledTemplateMessage } from '@/lib/billing/charge'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
 } from '@/lib/flows/meta-send'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import { assertAccountActive } from '@/lib/account/suspension'
 import {
   phoneVariants,
   isRecipientNotAllowedError,
@@ -148,6 +150,10 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   }
   const sanitized = sendTarget.target
 
+  // Suspended accounts send nothing (migration 063); the step is logged
+  // as failed with this message.
+  await assertAccountActive(db, input.accountId)
+
   const { data: config, error: configErr } = await db
     .from('whatsapp_config')
     .select('*')
@@ -175,7 +181,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
 
   const attempt = async (phone: string): Promise<string> => {
     if (input.kind === 'template') {
-      const r = await sendTemplateMessage({
+      const r = await sendBilledTemplateMessage(input.accountId, {
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,

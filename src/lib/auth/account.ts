@@ -161,6 +161,18 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     throw new ForbiddenError(t("loadContext"));
   }
   if (!account) {
+    // A suspended account is invisible under RLS (migration 063), so
+    // ask the one function that still answers for it before concluding
+    // the profile is orphaned.
+    let suspended = false;
+    try {
+      const { data: suspension } = await supabase.rpc("my_account_suspension");
+      suspended = Array.isArray(suspension) && suspension.length > 0;
+    } catch (err) {
+      // Pre-063 database (no such function): fall through to notLinked.
+      console.error("[getCurrentAccount] suspension lookup failed:", err);
+    }
+    if (suspended) throw new ForbiddenError(t("suspended"));
     // account_id points at no readable account row — orphaned profile
     // or an RLS gap. Same "can't scope this user" outcome as above.
     throw new ForbiddenError(t("notLinked"));

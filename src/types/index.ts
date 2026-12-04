@@ -320,6 +320,12 @@ export interface WhatsAppConfig {
    * inbound attachments expire. Migration 039.
    */
   mirror_inbound_media?: boolean;
+  /** 'embedded' when connected through Meta Embedded Signup. Migration 061. */
+  connection_method?: 'manual' | 'embedded';
+  /** Customer's Meta business portfolio id (Embedded Signup only). */
+  business_id?: string | null;
+  /** Business token expiry from /debug_token; null = never. */
+  token_expires_at?: string | null;
 }
 
 // Raw Meta status enum. We persist this verbatim from Meta (sync + webhook)

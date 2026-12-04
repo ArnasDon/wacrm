@@ -356,6 +356,91 @@ export async function getSubscribedApps(
 }
 
 // ============================================================
+// Embedded Signup (Tech Provider onboarding)
+// ============================================================
+//
+// The Embedded Signup popup hands the browser a one-time code (valid
+// for 5 minutes). The server swaps it for the customer's business
+// integration system user token ("business token"), then checks with
+// /debug_token which WABAs that token was actually granted, so a
+// tampered request can't attach someone else's WABA id.
+// Both calls authenticate with this deployment's own app id + secret
+// and must only ever run server-side.
+
+export interface ExchangeEmbeddedSignupCodeArgs {
+  code: string
+  appId: string
+  appSecret: string
+}
+
+/** GET /oauth/access_token: swap the Embedded Signup code for a business token. */
+export async function exchangeEmbeddedSignupCode(
+  args: ExchangeEmbeddedSignupCodeArgs
+): Promise<string> {
+  const { code, appId, appSecret } = args
+  const params = new URLSearchParams({
+    client_id: appId,
+    client_secret: appSecret,
+    code,
+  })
+  const response = await fetch(`${META_API_BASE}/oauth/access_token?${params.toString()}`)
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { access_token?: string }
+  if (!data.access_token) {
+    throw new MetaApiError('Meta returned no access_token for the Embedded Signup code', {
+      httpStatus: response.status,
+    })
+  }
+  return data.access_token
+}
+
+export interface InspectBusinessTokenArgs {
+  inputToken: string
+  appId: string
+  appSecret: string
+}
+
+export interface BusinessTokenInfo {
+  appId: string | null
+  isValid: boolean
+  /** Unix seconds; 0 or absent means the token never expires. */
+  expiresAt: number | null
+  granularScopes: { scope: string; target_ids?: string[] }[]
+}
+
+/** GET /debug_token, authenticated with the app access token (`appId|appSecret`). */
+export async function inspectBusinessToken(
+  args: InspectBusinessTokenArgs
+): Promise<BusinessTokenInfo> {
+  const { inputToken, appId, appSecret } = args
+  const params = new URLSearchParams({
+    input_token: inputToken,
+    access_token: `${appId}|${appSecret}`,
+  })
+  const response = await fetch(`${META_API_BASE}/debug_token?${params.toString()}`)
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const body = (await response.json()) as {
+    data?: {
+      app_id?: string
+      is_valid?: boolean
+      expires_at?: number
+      granular_scopes?: { scope: string; target_ids?: string[] }[]
+    }
+  }
+  const data = body.data ?? {}
+  return {
+    appId: data.app_id ?? null,
+    isValid: data.is_valid === true,
+    expiresAt: typeof data.expires_at === 'number' ? data.expires_at : null,
+    granularScopes: Array.isArray(data.granular_scopes) ? data.granular_scopes : [],
+  }
+}
+
+// ============================================================
 // Sending
 // ============================================================
 

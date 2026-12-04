@@ -38,6 +38,7 @@ function SignupPageInner() {
   const t = useTranslations("SignupPage");
 
   const [fullName, setFullName] = useState("");
+  const [businessName, setBusinessName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -83,6 +84,11 @@ function SignupPageInner() {
       options: {
         data: {
           full_name: fullName,
+          // Names the new account (migration 062). Not sent when joining
+          // by invite: the invitee joins the inviter's existing account.
+          ...(!inviteToken && businessName.trim()
+            ? { business_name: businessName.trim() }
+            : {}),
         },
         emailRedirectTo,
       },
@@ -179,6 +185,23 @@ function SignupPageInner() {
                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
               />
             </div>
+
+            {!inviteToken && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="businessName" className="text-muted-foreground">
+                  {t("businessNameLabel")}
+                </Label>
+                <Input
+                  id="businessName"
+                  type="text"
+                  placeholder={t("businessNamePlaceholder")}
+                  value={businessName}
+                  maxLength={80}
+                  onChange={(e) => setBusinessName(e.target.value)}
+                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                />
+              </div>
+            )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="email" className="text-muted-foreground">

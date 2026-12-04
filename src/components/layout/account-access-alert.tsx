@@ -30,7 +30,8 @@ export function AccountAccessAlert() {
   const t = useTranslations("AccountAccess");
   const [retrying, setRetrying] = useState(false);
 
-  if (accountStatus === "loading" || accountStatus === "ready") return null;
+  // "suspended" gets the full-screen notice from the dashboard shell instead.
+  if (accountStatus === "loading" || accountStatus === "ready" || accountStatus === "suspended") return null;
 
   const retry = async () => {
     setRetrying(true);

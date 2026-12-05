@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  conversationAudience,
   matchesContactFilters,
   normalizeConversation,
 } from "./conversations";
@@ -141,5 +142,71 @@ describe("normalizeConversation", () => {
     };
     // A contactless row passes through untouched (consumers use `?.`).
     expect(normalizeConversation(raw).contact).toBeNull();
+  });
+
+  it("flattens embedded contact_custom_values into contact.custom_field_values", () => {
+    const raw = {
+      id: "c1",
+      user_id: "u1",
+      contact_id: "ct1",
+      status: "open" as const,
+      unread_count: 0,
+      created_at: "",
+      updated_at: "",
+      contact: {
+        id: "ct1",
+        user_id: "u1",
+        account_id: "a1",
+        phone: "123",
+        created_at: "",
+        updated_at: "",
+        contact_custom_values: [
+          { value: "מנהל", custom_fields: { field_name: "role" } },
+          { value: "x", custom_fields: { field_name: "town" } },
+          { value: null, custom_fields: { field_name: "school" } },
+          { value: "orphan", custom_fields: null },
+        ],
+      },
+    };
+    const normalized = normalizeConversation(raw);
+    expect(normalized.contact?.custom_field_values).toEqual({
+      role: "מנהל",
+      town: "x",
+    });
+    expect(
+      (normalized.contact as unknown as Record<string, unknown>)
+        .contact_custom_values,
+    ).toBeUndefined();
+  });
+});
+
+describe("conversationAudience", () => {
+  it("treats a contact with a role as a teacher", () => {
+    expect(
+      conversationAudience(
+        makeConversation({ custom_field_values: { role: "מורה מקצועי" } }),
+      ),
+    ).toBe("teachers");
+  });
+
+  it("treats a blank role as a student", () => {
+    expect(
+      conversationAudience(
+        makeConversation({ custom_field_values: { role: "  " } }),
+      ),
+    ).toBe("students");
+  });
+
+  it("treats a contact without a role as a student", () => {
+    expect(
+      conversationAudience(
+        makeConversation({ custom_field_values: { town: "x" } }),
+      ),
+    ).toBe("students");
+    expect(conversationAudience(makeConversation({}))).toBe("students");
+  });
+
+  it("treats a conversation without a contact as a student", () => {
+    expect(conversationAudience(makeConversation(null))).toBe("students");
   });
 });

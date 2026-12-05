@@ -133,6 +133,10 @@ export interface Contact {
   /** Hydrated by queries that embed `contact_tags(tags(*))` (e.g. the
    *  Inbox conversation list, for tag filtering). Absent otherwise. */
   tags?: Tag[];
+  /** Hydrated by the Inbox conversation select, which embeds
+   *  `contact_custom_values(value, custom_fields(field_name))`: non-null
+   *  values keyed by field name. Absent otherwise. */
+  custom_field_values?: Record<string, string>;
 }
 
 export interface Tag {

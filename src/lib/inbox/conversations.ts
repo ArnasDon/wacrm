@@ -1,16 +1,24 @@
 import type { Conversation, Contact, Tag } from "@/types";
 
 /**
- * Conversation select that embeds the contact plus its tags, so the Inbox
- * can filter conversations by contact tag without a second round-trip.
- * `contact_tags(tags(*))` returns the join rows; {@link normalizeConversation}
- * flattens them onto `contact.tags`.
+ * Conversation select that embeds the contact plus its tags and custom
+ * field values, so the Inbox can filter by tag and split students from
+ * teachers without a second round-trip. {@link normalizeConversation}
+ * flattens the join rows onto `contact.tags` and `contact.custom_field_values`.
  */
 export const CONVERSATION_SELECT =
-  "*, contact:contacts(*, contact_tags(tags(*)))";
+  "*, contact:contacts(*, contact_tags(tags(*)), contact_custom_values(value, custom_fields(field_name)))";
+
+type RawCustomValue = {
+  value: string | null;
+  custom_fields: { field_name: string } | null;
+};
 
 /** Raw shape returned by {@link CONVERSATION_SELECT} before flattening. */
-type RawContact = Contact & { contact_tags?: { tags: Tag | null }[] };
+type RawContact = Contact & {
+  contact_tags?: { tags: Tag | null }[];
+  contact_custom_values?: RawCustomValue[];
+};
 type RawConversation = Omit<Conversation, "contact"> & {
   contact?: RawContact | null;
 };
@@ -24,16 +32,22 @@ export function normalizeConversation(raw: RawConversation): Conversation {
   const rawContact = raw.contact;
   if (!rawContact) return raw as Conversation;
 
-  const { contact_tags, ...contact } = rawContact;
-  return {
-    ...raw,
-    contact: {
-      ...contact,
-      tags: (contact_tags ?? [])
-        .map((ct) => ct.tags)
-        .filter((t): t is Tag => t != null),
-    },
+  const { contact_tags, contact_custom_values, ...contact } = rawContact;
+  const normalizedContact: Contact = {
+    ...contact,
+    tags: (contact_tags ?? [])
+      .map((ct) => ct.tags)
+      .filter((t): t is Tag => t != null),
   };
+  if (contact_custom_values) {
+    const values: Record<string, string> = {};
+    for (const row of contact_custom_values) {
+      const name = row.custom_fields?.field_name;
+      if (name && row.value != null) values[name] = row.value;
+    }
+    normalizedContact.custom_field_values = values;
+  }
+  return { ...raw, contact: normalizedContact };
 }
 
 export function normalizeConversations(
@@ -68,4 +82,26 @@ export function matchesContactFilters(
   }
 
   return true;
+}
+
+/** Which Inbox tab a conversation belongs to. */
+export type InboxAudience = "students" | "teachers";
+
+/**
+ * Custom field that marks a contact as school staff. Teachers, coordinators,
+ * principals and deputies all carry one; students who arrive from the book
+ * site's support links never do.
+ */
+export const TEACHER_ROLE_FIELD = "role";
+
+/**
+ * A conversation is a teacher's when its contact has a non-blank `role`
+ * custom value; everything else, including a contact whose custom values
+ * weren't loaded, is a student's.
+ */
+export function conversationAudience(
+  conversation: Conversation,
+): InboxAudience {
+  const role = conversation.contact?.custom_field_values?.[TEACHER_ROLE_FIELD];
+  return role?.trim() ? "teachers" : "students";
 }

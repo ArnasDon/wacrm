@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useReducer, useRef } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -38,6 +38,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import {
+  dealFormReducer,
+  initialDealFormState,
+  initialDealFormValues,
+} from "./deal-form-state";
 
 interface DealFormProps {
   open: boolean;
@@ -62,60 +67,44 @@ export function DealForm({
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
 
-  const [title, setTitle] = useState("");
-  const [value, setValue] = useState("");
-  const [currency, setCurrency] = useState(defaultCurrency);
-  const [contactId, setContactId] = useState("");
-  const [stageId, setStageId] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
-  const [expectedCloseDate, setExpectedCloseDate] = useState("");
-  const [notes, setNotes] = useState("");
-
+  const [state, dispatch] = useReducer(
+    dealFormReducer,
+    defaultCurrency,
+    initialDealFormState,
+  );
+  const {
+    values: {
+      title,
+      value,
+      currency,
+      contactId,
+      stageId,
+      assignedTo,
+      expectedCloseDate,
+      notes,
+    },
+    contactPicker: { search: contactSearch, picked: pickedContact },
+    confirmDelete,
+    saving,
+    statusAction,
+    deleting,
+  } = state;
   const [contacts, setContacts] = useState<Contact[]>([]);
-  const [contactSearch, setContactSearch] = useState("");
-  const [pickedContact, setPickedContact] = useState<Contact | null>(null);
   const contactSearchSeq = useRef(0);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [linkedConversation, setLinkedConversation] =
     useState<Conversation | null>(null);
 
-  const [saving, setSaving] = useState(false);
-  const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
   // Reset the form fields every time the sheet opens or its input
-  // props change. This is a legitimate prop-driven sync; the rule is
-  // over-cautious here, hence the block-level disable.
-  /* eslint-disable react-hooks/set-state-in-effect */
+  // props change. This is a legitimate prop-driven sync.
   useEffect(() => {
     if (!open) return;
-    setConfirmDelete(false);
-    setContactSearch("");
-    setPickedContact(deal?.contact ?? null);
-    if (deal) {
-      setTitle(deal.title);
-      setValue(String(deal.value ?? ""));
-      setCurrency(deal.currency || defaultCurrency);
-      // contact_id is nullable when the contact has been deleted
-      // (migration 004: ON DELETE SET NULL). "" means "no selection".
-      setContactId(deal.contact_id ?? "");
-      setStageId(deal.stage_id);
-      setAssignedTo(deal.assigned_to ?? "");
-      setExpectedCloseDate(deal.expected_close_date ?? "");
-      setNotes(deal.notes ?? "");
-    } else {
-      setTitle("");
-      setValue("");
-      setCurrency(defaultCurrency);
-      setContactId("");
-      setStageId(defaultStageId || stages[0]?.id || "");
-      setAssignedTo("");
-      setExpectedCloseDate("");
-      setNotes("");
-    }
+    dispatch({
+      type: "sheetOpened",
+      values: initialDealFormValues(deal, defaultStageId, stages, defaultCurrency),
+      picked: deal?.contact ?? null,
+    });
   }, [open, deal, defaultStageId, stages, defaultCurrency]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   // Load supporting data once the sheet is open
   useEffect(() => {
@@ -187,7 +176,7 @@ export function DealForm({
       toast.error(t("toastRequired"));
       return;
     }
-    setSaving(true);
+    dispatch({ type: "saveStarted" });
 
     const payload = {
       title: title.trim(),
@@ -208,7 +197,7 @@ export function DealForm({
         .eq("id", deal.id);
       if (error) {
         toast.error(t("toastFailedSave"));
-        setSaving(false);
+        dispatch({ type: "saveFinished" });
         return;
       }
     } else {
@@ -218,12 +207,12 @@ export function DealForm({
       const user = session?.user;
       if (!user) {
         toast.error(t("toastNotSignedIn"));
-        setSaving(false);
+        dispatch({ type: "saveFinished" });
         return;
       }
       if (!accountId) {
         toast.error(t("toastNotLinked"));
-        setSaving(false);
+        dispatch({ type: "saveFinished" });
         return;
       }
       const { error } = await supabase
@@ -231,12 +220,12 @@ export function DealForm({
         .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" });
       if (error) {
         toast.error(t("toastFailedCreate"));
-        setSaving(false);
+        dispatch({ type: "saveFinished" });
         return;
       }
     }
 
-    setSaving(false);
+    dispatch({ type: "saveFinished" });
     toast.success(deal ? t("toastUpdated") : t("toastCreated"));
     onOpenChange(false);
     onSaved();
@@ -244,12 +233,12 @@ export function DealForm({
 
   async function handleStatusChange(status: DealStatus) {
     if (!deal) return;
-    setStatusAction(status);
+    dispatch({ type: "statusChangeStarted", status });
     const { error } = await supabase
       .from("deals")
       .update({ status })
       .eq("id", deal.id);
-    setStatusAction(null);
+    dispatch({ type: "statusChangeFinished" });
     if (error) {
       toast.error(t("toastFailedStatus"));
       return;
@@ -263,15 +252,15 @@ export function DealForm({
 
   async function handleDelete() {
     if (!deal) return;
-    setDeleting(true);
+    dispatch({ type: "deleteStarted" });
     const { error } = await supabase.from("deals").delete().eq("id", deal.id);
-    setDeleting(false);
+    dispatch({ type: "deleteFinished" });
     if (error) {
       toast.error(t("toastFailedDelete"));
       return;
     }
     toast.success(t("toastDeleted"));
-    setConfirmDelete(false);
+    dispatch({ type: "deleteConfirmDismissed" });
     onOpenChange(false);
     onSaved();
   }
@@ -294,7 +283,7 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("title")}</Label>
               <Input
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => dispatch({ type: "fieldChanged", key: "title", value: e.target.value })}
                 placeholder={t("titlePlaceholder")}
                 className="border-border bg-muted text-foreground"
               />
@@ -304,18 +293,23 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("contact")}</Label>
               <Input
                 value={contactSearch}
-                onChange={(e) => setContactSearch(e.target.value)}
+                onChange={(e) =>
+                  dispatch({ type: "contactSearchChanged", search: e.target.value })
+                }
                 placeholder={t("searchContacts")}
                 className="border-border bg-muted text-foreground"
               />
               <select
                 value={contactId}
-                onChange={(e) => {
-                  setContactId(e.target.value);
-                  setPickedContact(
-                    contactOptions.find((c) => c.id === e.target.value) ?? null,
-                  );
-                }}
+                onChange={(e) =>
+                  dispatch({
+                    type: "contactPicked",
+                    contactId: e.target.value,
+                    contact:
+                      contactOptions.find((c) => c.id === e.target.value) ??
+                      null,
+                  })
+                }
                 className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
               >
                 <option value="">{t("selectContact")}</option>
@@ -345,7 +339,7 @@ export function DealForm({
                   <Input
                     type="number"
                     value={value}
-                    onChange={(e) => setValue(e.target.value)}
+                    onChange={(e) => dispatch({ type: "fieldChanged", key: "value", value: e.target.value })}
                     placeholder="0"
                     className="border-border bg-muted pl-7 text-foreground"
                   />
@@ -355,7 +349,7 @@ export function DealForm({
                 <Label className="text-muted-foreground">{t("currency")}</Label>
                 <select
                   value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
+                  onChange={(e) => dispatch({ type: "fieldChanged", key: "currency", value: e.target.value })}
                   className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
                 >
                   {CURRENCIES.map((c) => (
@@ -372,7 +366,7 @@ export function DealForm({
               <Input
                 type="date"
                 value={expectedCloseDate}
-                onChange={(e) => setExpectedCloseDate(e.target.value)}
+                onChange={(e) => dispatch({ type: "fieldChanged", key: "expectedCloseDate", value: e.target.value })}
                 className="border-border bg-muted text-foreground"
               />
             </div>
@@ -381,7 +375,7 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("stage")}</Label>
               <select
                 value={stageId}
-                onChange={(e) => setStageId(e.target.value)}
+                onChange={(e) => dispatch({ type: "fieldChanged", key: "stageId", value: e.target.value })}
                 className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
               >
                 {stages.map((s) => (
@@ -396,7 +390,7 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("assignedTo")}</Label>
               <select
                 value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
+                onChange={(e) => dispatch({ type: "fieldChanged", key: "assignedTo", value: e.target.value })}
                 className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
               >
                 <option value="">{t("unassigned")}</option>
@@ -412,7 +406,7 @@ export function DealForm({
               <Label className="text-muted-foreground">{t("notes")}</Label>
               <Textarea
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => dispatch({ type: "fieldChanged", key: "notes", value: e.target.value })}
                 placeholder={t("notesPlaceholder")}
                 className="min-h-[100px] border-border bg-muted text-foreground"
               />
@@ -495,7 +489,7 @@ export function DealForm({
                   <div className="flex gap-1">
                     <button
                       type="button"
-                      onClick={() => setConfirmDelete(false)}
+                      onClick={() => dispatch({ type: "deleteConfirmDismissed" })}
                       disabled={deleting}
                       className="rounded px-2 py-1 text-muted-foreground hover:bg-muted"
                     >
@@ -514,7 +508,7 @@ export function DealForm({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={() => dispatch({ type: "deleteConfirmRequested" })}
                   className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
                 >
                   <Trash2 className="h-3 w-3" />

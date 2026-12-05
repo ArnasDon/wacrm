@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useReducer } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCurrency } from '@/lib/currency';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate } from '@/types';
+import type { ContactTag, ContactCustomValue, Deal, MessageTemplate } from '@/types';
 import {
   TemplatePicker,
   type TemplateSendValues,
@@ -44,6 +44,10 @@ import { useLocale, useTranslations } from 'next-intl';
 import { planCustomValueWrites } from '@/lib/contacts/custom-value-writes';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import {
+  contactDetailReducer,
+  initialContactDetailState,
+} from './contact-detail-state';
 
 interface ContactDetailViewProps {
   open: boolean;
@@ -63,8 +67,32 @@ export function ContactDetailView({
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
 
-  const [contact, setContact] = useState<Contact | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [state, dispatch] = useReducer(
+    contactDetailReducer,
+    initialContactDetailState,
+  );
+  const {
+    contact,
+    loading,
+    values: { editName, editPhone, editEmail, editCompany },
+    saving: savingDetails,
+  } = state.details;
+  const { all: allTags, selectedIds: contactTagIds, saving: savingTags } =
+    state.tags;
+  const {
+    items: notes,
+    draft: newNote,
+    saving: savingNote,
+    loading: loadingNotes,
+  } = state.notes;
+  const {
+    fields: customFields,
+    values: customValues,
+    saving: savingCustom,
+    loading: loadingCustom,
+  } = state.custom;
+  const { items: deals, loading: loadingDeals } = state.deals;
+
   const [copiedPhone, setCopiedPhone] = useState(false);
 
   // Send template — lets the business initiate (or re-open) a conversation
@@ -73,37 +101,9 @@ export function ContactDetailView({
   const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
   const [sendingTemplate, setSendingTemplate] = useState(false);
 
-  // Details tab
-  const [editName, setEditName] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editEmail, setEditEmail] = useState('');
-  const [editCompany, setEditCompany] = useState('');
-  const [savingDetails, setSavingDetails] = useState(false);
-
-  // Tags tab
-  const [allTags, setAllTags] = useState<Tag[]>([]);
-  const [contactTagIds, setContactTagIds] = useState<string[]>([]);
-  const [savingTags, setSavingTags] = useState(false);
-
-  // Notes tab
-  const [notes, setNotes] = useState<ContactNote[]>([]);
-  const [newNote, setNewNote] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
-  const [loadingNotes, setLoadingNotes] = useState(false);
-
-  // Custom fields tab
-  const [customFields, setCustomFields] = useState<CustomField[]>([]);
-  const [customValues, setCustomValues] = useState<Record<string, string>>({});
-  const [savingCustom, setSavingCustom] = useState(false);
-  const [loadingCustom, setLoadingCustom] = useState(false);
-
-  // Deals tab
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [loadingDeals, setLoadingDeals] = useState(false);
-
   const fetchContact = useCallback(async () => {
     if (!contactId) return;
-    setLoading(true);
+    dispatch({ type: 'contactLoadStarted' });
 
     const { data } = await supabase
       .from('contacts')
@@ -111,14 +111,7 @@ export function ContactDetailView({
       .eq('id', contactId)
       .single();
 
-    if (data) {
-      setContact(data);
-      setEditName(data.name ?? '');
-      setEditPhone(data.phone);
-      setEditEmail(data.email ?? '');
-      setEditCompany(data.company ?? '');
-    }
-    setLoading(false);
+    dispatch({ type: 'contactLoadFinished', contact: data ?? null });
   }, [contactId, supabase]);
 
   const fetchTags = useCallback(async () => {
@@ -129,15 +122,18 @@ export function ContactDetailView({
       supabase.from('contact_tags').select('tag_id').eq('contact_id', contactId),
     ]);
 
-    if (tagsRes.data) setAllTags(tagsRes.data);
-    if (contactTagsRes.data) {
-      setContactTagIds(contactTagsRes.data.map((ct) => ct.tag_id));
-    }
+    dispatch({
+      type: 'tagsLoaded',
+      all: tagsRes.data ?? null,
+      selectedIds: contactTagsRes.data
+        ? contactTagsRes.data.map((ct) => ct.tag_id)
+        : null,
+    });
   }, [contactId, supabase]);
 
   const fetchNotes = useCallback(async () => {
     if (!contactId) return;
-    setLoadingNotes(true);
+    dispatch({ type: 'notesLoadStarted' });
 
     const { data } = await supabase
       .from('contact_notes')
@@ -145,13 +141,12 @@ export function ContactDetailView({
       .eq('contact_id', contactId)
       .order('created_at', { ascending: false });
 
-    if (data) setNotes(data);
-    setLoadingNotes(false);
+    dispatch({ type: 'notesLoadFinished', items: data ?? null });
   }, [contactId, supabase]);
 
   const fetchCustomFields = useCallback(async () => {
     if (!contactId) return;
-    setLoadingCustom(true);
+    dispatch({ type: 'customLoadStarted' });
 
     const [fieldsRes, valuesRes] = await Promise.all([
       supabase.from('custom_fields').select('*').order('field_name'),
@@ -161,27 +156,30 @@ export function ContactDetailView({
         .eq('contact_id', contactId),
     ]);
 
-    if (fieldsRes.data) setCustomFields(fieldsRes.data);
+    let valuesMap: Record<string, string> | null = null;
     if (valuesRes.data) {
       const map: Record<string, string> = {};
       valuesRes.data.forEach((v) => {
         map[v.custom_field_id] = v.value ?? '';
       });
-      setCustomValues(map);
+      valuesMap = map;
     }
-    setLoadingCustom(false);
+    dispatch({
+      type: 'customLoadFinished',
+      fields: fieldsRes.data ?? null,
+      values: valuesMap,
+    });
   }, [contactId, supabase]);
 
   const fetchDeals = useCallback(async () => {
     if (!contactId) return;
-    setLoadingDeals(true);
+    dispatch({ type: 'dealsLoadStarted' });
     const { data } = await supabase
       .from('deals')
       .select('*, stage:pipeline_stages(*)')
       .eq('contact_id', contactId)
       .order('created_at', { ascending: false });
-    setDeals((data ?? []) as Deal[]);
-    setLoadingDeals(false);
+    dispatch({ type: 'dealsLoaded', items: (data ?? []) as Deal[] });
   }, [contactId, supabase]);
 
   useEffect(() => {
@@ -217,7 +215,7 @@ export function ContactDetailView({
       return;
     }
 
-    setSavingDetails(true);
+    dispatch({ type: 'detailsSaveStarted' });
     const { error } = await supabase
       .from('contacts')
       .update({
@@ -236,33 +234,33 @@ export function ContactDetailView({
       fetchContact();
       onUpdated();
     }
-    setSavingDetails(false);
+    dispatch({ type: 'detailsSaveFinished' });
   }
 
   async function toggleTag(tagId: string) {
     if (!contactId) return;
-    setSavingTags(true);
+    dispatch({ type: 'tagSaveStarted' });
 
     const isSelected = contactTagIds.includes(tagId);
 
     try {
       if (isSelected) {
         await deleteContactTag(contactId, tagId);
-        setContactTagIds((prev) => prev.filter((id) => id !== tagId));
+        dispatch({ type: 'tagToggled', tagId, selected: false });
       } else {
         await addContactTag(contactId, tagId);
-        setContactTagIds((prev) => [...prev, tagId]);
+        dispatch({ type: 'tagToggled', tagId, selected: true });
       }
       onUpdated();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('toastUpdateFailed'));
     }
-    setSavingTags(false);
+    dispatch({ type: 'tagSaveFinished' });
   }
 
   async function addNote() {
     if (!contactId || !newNote.trim()) return;
-    setSavingNote(true);
+    dispatch({ type: 'noteSaveStarted' });
 
     const {
       data: { session },
@@ -270,7 +268,7 @@ export function ContactDetailView({
     const user = session?.user;
     if (!user || !accountId) {
       toast.error(t('toastNotAuthenticated'));
-      setSavingNote(false);
+      dispatch({ type: 'noteSaveFinished' });
       return;
     }
 
@@ -284,11 +282,11 @@ export function ContactDetailView({
     if (error) {
       toast.error(t('toastNoteAddFailed'));
     } else {
-      setNewNote('');
+      dispatch({ type: 'noteAdded' });
       fetchNotes();
       toast.success(t('toastNoteAdded'));
     }
-    setSavingNote(false);
+    dispatch({ type: 'noteSaveFinished' });
   }
 
   async function deleteNote(noteId: string) {
@@ -300,14 +298,14 @@ export function ContactDetailView({
     if (error) {
       toast.error(t('toastNoteDeleteFailed'));
     } else {
-      setNotes((prev) => prev.filter((n) => n.id !== noteId));
+      dispatch({ type: 'noteDeleted', noteId });
       toast.success(t('toastNoteDeleted'));
     }
   }
 
   async function saveCustomFields() {
     if (!contactId) return;
-    setSavingCustom(true);
+    dispatch({ type: 'customSaveStarted' });
 
     try {
       const { upserts, clearedFieldIds } = planCustomValueWrites(
@@ -335,7 +333,7 @@ export function ContactDetailView({
     } catch {
       toast.error(t('toastCustomFieldsFailed'));
     }
-    setSavingCustom(false);
+    dispatch({ type: 'customSaveFinished' });
   }
 
   async function handleSendTemplate(
@@ -505,7 +503,9 @@ export function ContactDetailView({
                     <Label className="text-muted-foreground text-xs">{t('name')}</Label>
                     <Input
                       value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
+                      onChange={(e) =>
+                        dispatch({ type: 'detailsFieldChanged', key: 'editName', value: e.target.value })
+                      }
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -515,7 +515,9 @@ export function ContactDetailView({
                     </Label>
                     <Input
                       value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
+                      onChange={(e) =>
+                        dispatch({ type: 'detailsFieldChanged', key: 'editPhone', value: e.target.value })
+                      }
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -523,7 +525,9 @@ export function ContactDetailView({
                     <Label className="text-muted-foreground text-xs">{t('email')}</Label>
                     <Input
                       value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
+                      onChange={(e) =>
+                        dispatch({ type: 'detailsFieldChanged', key: 'editEmail', value: e.target.value })
+                      }
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -531,7 +535,9 @@ export function ContactDetailView({
                     <Label className="text-muted-foreground text-xs">{t('company')}</Label>
                     <Input
                       value={editCompany}
-                      onChange={(e) => setEditCompany(e.target.value)}
+                      onChange={(e) =>
+                        dispatch({ type: 'detailsFieldChanged', key: 'editCompany', value: e.target.value })
+                      }
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -595,7 +601,9 @@ export function ContactDetailView({
                 <div className="space-y-2 mb-3">
                   <Textarea
                     value={newNote}
-                    onChange={(e) => setNewNote(e.target.value)}
+                    onChange={(e) =>
+                      dispatch({ type: 'noteDraftChanged', draft: e.target.value })
+                    }
                     placeholder={t('notesTab.placeholder')}
                     className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[60px] text-sm resize-none"
                   />
@@ -675,10 +683,11 @@ export function ContactDetailView({
                         <Input
                           value={customValues[field.id] ?? ''}
                           onChange={(e) =>
-                            setCustomValues((prev) => ({
-                              ...prev,
-                              [field.id]: e.target.value,
-                            }))
+                            dispatch({
+                              type: 'customValueChanged',
+                              fieldId: field.id,
+                              value: e.target.value,
+                            })
                           }
                           placeholder={t('enterCustomField', { name: field.field_name })}
                           className="bg-muted border-border text-foreground h-8 text-sm placeholder:text-muted-foreground"

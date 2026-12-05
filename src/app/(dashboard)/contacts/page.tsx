@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useReducer, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag } from '@/types';
+import type { Contact, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -62,12 +62,15 @@ import {
   contactSearchPattern,
 } from '@/lib/contacts/search-filter';
 import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds';
+import {
+  contactsDialogsReducer,
+  contactsListReducer,
+  initialContactsDialogsState,
+  initialContactsListState,
+  type ContactWithTags,
+} from '@/components/contacts/contacts-page-state';
 
 const PAGE_SIZE = 25;
-
-interface ContactWithTags extends Contact {
-  tags?: Tag[];
-}
 
 export default function ContactsPage() {
   const t = useTranslations('Contacts.page');
@@ -77,32 +80,37 @@ export default function ContactsPage() {
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
 
-  const [contacts, setContacts] = useState<ContactWithTags[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
-  // Tag filter — contacts shown must have ANY of these tags (OR).
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [list, listDispatch] = useReducer(
+    contactsListReducer,
+    initialContactsListState,
+  );
+  const {
+    contacts,
+    loading,
+    search,
+    page,
+    totalCount,
+    selectedTagIds,
+    tagsMap,
+    selected,
+  } = list;
 
   // Modals
-  const [formOpen, setFormOpen] = useState(false);
-  const [editContact, setEditContact] = useState<Contact | null>(null);
-  const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [detailContactId, setDetailContactId] = useState<string | null>(null);
+  const [dialogs, dialogsDispatch] = useReducer(
+    contactsDialogsReducer,
+    initialContactsDialogsState,
+  );
+  const {
+    open: formOpen,
+    contact: editContact,
+    contactTags: editContactTags,
+  } = dialogs.form;
+  const { open: detailOpen, contactId: detailContactId } = dialogs.detail;
+  const { open: deleteConfirmOpen, target: deleteTarget } =
+    dialogs.deleteConfirm;
+  const { bulkDeleteOpen, deleting } = dialogs;
   const [importOpen, setImportOpen] = useState(false);
   const [customFieldsOpen, setCustomFieldsOpen] = useState(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
-  // Bulk selection (page-scoped — only the loaded rows are selectable)
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-
-  // All tags for display
-  const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
@@ -115,23 +123,13 @@ export default function ContactsPage() {
     if (data) {
       const map: Record<string, Tag> = {};
       data.forEach((t) => (map[t.id] = t));
-      setTagsMap(map);
-      // Drop any filter selections whose tag no longer exists (e.g. a tag
-      // deleted elsewhere) so it can't linger invisibly in the query.
-      setSelectedTagIds((prev) => {
-        const pruned = prev.filter((id) => map[id]);
-        return pruned.length === prev.length ? prev : pruned;
-      });
+      listDispatch({ type: 'tagsLoaded', tagsMap: map });
     }
   }, [supabase]);
 
   const fetchContacts = useCallback(async () => {
     const seq = ++fetchSeq.current;
-    setLoading(true);
-    // The visible rows are about to change — drop any selection that
-    // referred to the old page/search results so the bulk bar can't
-    // act on rows the user can no longer see.
-    setSelected(new Set());
+    listDispatch({ type: 'fetchStarted' });
 
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -155,7 +153,7 @@ export default function ContactsPage() {
       if (seq !== fetchSeq.current) return; // superseded by a newer fetch
       if (error) {
         toast.error(t('toastFailedLoad'));
-        setLoading(false);
+        listDispatch({ type: 'fetchFailed' });
         return;
       }
       const rows = (data ?? []) as { contact: Contact; total_count: number }[];
@@ -178,29 +176,28 @@ export default function ContactsPage() {
         ? pageAfterRangeError(page, PAGE_SIZE, error)
         : null;
       if (pageInRange !== null && pageInRange !== page) {
-        setPage(pageInRange);
+        listDispatch({ type: 'pageCorrected', page: pageInRange });
         return;
       }
       if (error) {
         toast.error(t('toastFailedLoad'));
-        setLoading(false);
+        listDispatch({ type: 'fetchFailed' });
         return;
       }
       contactRows = data ?? [];
       count = exactCount ?? 0;
     }
 
-    setTotalCount(count);
+    listDispatch({ type: 'totalCountLoaded', totalCount: count });
 
     const boundedPage = pageAfterShrink(page, count, PAGE_SIZE, countIsExact);
     if (contactRows.length === 0 && boundedPage !== page) {
-      setPage(boundedPage);
+      listDispatch({ type: 'pageCorrected', page: boundedPage });
       return;
     }
 
     if (contactRows.length === 0) {
-      setContacts([]);
-      setLoading(false);
+      listDispatch({ type: 'pageLoaded', contacts: [] });
       return;
     }
 
@@ -225,53 +222,33 @@ export default function ContactsPage() {
         .filter(Boolean),
     }));
 
-    setContacts(enriched);
-    setLoading(false);
+    listDispatch({ type: 'pageLoaded', contacts: enriched });
   }, [supabase, page, search, selectedTagIds, tagsMap, t]);
 
-  // Load-once-on-mount-ish data fetches. Each setter inside runs
-  // inside an async promise completion (Supabase await), not
-  // synchronously in the effect body, so the cascade the lint rule
-  // warns about doesn't apply here.
+  // Load-once-on-mount-ish data fetches.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTags();
   }, [fetchTags]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContacts();
   }, [fetchContacts]);
-
-  function openAddForm() {
-    setEditContact(null);
-    setEditContactTags([]);
-    setFormOpen(true);
-  }
 
   async function openEditForm(contact: Contact) {
     const { data } = await supabase
       .from('contact_tags')
       .select('*')
       .eq('contact_id', contact.id);
-    setEditContact(contact);
-    setEditContactTags(data ?? []);
-    setFormOpen(true);
-  }
-
-  function openDetail(contactId: string) {
-    setDetailContactId(contactId);
-    setDetailOpen(true);
-  }
-
-  function confirmDelete(contact: Contact) {
-    setDeleteTarget(contact);
-    setDeleteConfirmOpen(true);
+    dialogsDispatch({
+      type: 'editFormOpened',
+      contact,
+      contactTags: data ?? [],
+    });
   }
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    setDeleting(true);
+    dialogsDispatch({ type: 'deleteConfirmed' });
 
     const { error } = await supabase
       .from('contacts')
@@ -285,40 +262,17 @@ export default function ContactsPage() {
       fetchContacts();
     }
 
-    setDeleting(false);
-    setDeleteConfirmOpen(false);
-    setDeleteTarget(null);
+    dialogsDispatch({ type: 'deleteFinished' });
   }
 
   const allOnPageSelected =
     contacts.length > 0 && contacts.every((c) => selected.has(c.id));
   const someOnPageSelected = contacts.some((c) => selected.has(c.id));
 
-  function toggleSelectAll() {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (allOnPageSelected) {
-        contacts.forEach((c) => next.delete(c.id));
-      } else {
-        contacts.forEach((c) => next.add(c.id));
-      }
-      return next;
-    });
-  }
-
-  function toggleSelect(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
   async function handleBulkDelete() {
     const ids = [...selected];
     if (ids.length === 0) return;
-    setDeleting(true);
+    dialogsDispatch({ type: 'bulkDeleteConfirmed' });
 
     const { error } = await supabase.from('contacts').delete().in('id', ids);
 
@@ -326,12 +280,11 @@ export default function ContactsPage() {
       toast.error(t('toastBulkFailedDelete'));
     } else {
       toast.success(t('toastBulkDeleted', { count: ids.length }));
-      setSelected(new Set());
+      listDispatch({ type: 'selectionCleared' });
       fetchContacts();
     }
 
-    setDeleting(false);
-    setBulkDeleteOpen(false);
+    dialogsDispatch({ type: 'bulkDeleteFinished' });
   }
 
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
@@ -344,20 +297,6 @@ export default function ContactsPage() {
     a.name.localeCompare(b.name)
   );
   const hasActiveFilters = search.trim().length > 0 || selectedTagIds.length > 0;
-
-  function toggleTagFilter(tagId: string) {
-    setSelectedTagIds((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId]
-    );
-    setPage(0);
-  }
-
-  function clearTagFilters() {
-    setSelectedTagIds([]);
-    setPage(0);
-  }
 
   return (
     <div className="space-y-6">
@@ -393,7 +332,7 @@ export default function ContactsPage() {
           <GatedButton
             canAct={canEdit}
             gateReason={tGate('reasons.addOrImportContacts')}
-            onClick={openAddForm}
+            onClick={() => dialogsDispatch({ type: 'addFormOpened' })}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             <Plus className="size-4" />
@@ -410,10 +349,7 @@ export default function ContactsPage() {
             <Input
               value={search}
               onChange={(e) => {
-                setSearch(e.target.value);
-                // Reset pagination when the query changes — the result
-                // set shrinks/grows, page N may no longer be valid.
-                setPage(0);
+                listDispatch({ type: 'searchChanged', search: e.target.value });
               }}
               placeholder={t('searchPlaceholder')}
               className="pl-8 bg-card border-border text-foreground placeholder:text-muted-foreground"
@@ -444,7 +380,7 @@ export default function ContactsPage() {
                 </span>
                 {selectedTagIds.length > 0 && (
                   <button
-                    onClick={clearTagFilters}
+                    onClick={() => listDispatch({ type: 'tagFiltersCleared' })}
                     className="text-xs text-muted-foreground hover:text-foreground"
                   >
                     {t('clearAll')}
@@ -464,7 +400,9 @@ export default function ContactsPage() {
                     >
                       <Checkbox
                         checked={selectedTagIds.includes(tag.id)}
-                        onCheckedChange={() => toggleTagFilter(tag.id)}
+                        onCheckedChange={() =>
+                          listDispatch({ type: 'tagFilterToggled', tagId: tag.id })
+                        }
                         aria-label={t('filterByTag', { name: tag.name })}
                       />
                       <span
@@ -499,7 +437,7 @@ export default function ContactsPage() {
                 >
                   {tag.name}
                   <button
-                    onClick={() => toggleTagFilter(id)}
+                    onClick={() => listDispatch({ type: 'tagFilterToggled', tagId: id })}
                     aria-label={t('removeTagFilter', { name: tag.name })}
                     className="hover:opacity-70"
                   >
@@ -509,7 +447,7 @@ export default function ContactsPage() {
               );
             })}
             <button
-              onClick={clearTagFilters}
+              onClick={() => listDispatch({ type: 'tagFiltersCleared' })}
               className="text-xs text-muted-foreground hover:text-foreground px-1"
             >
               {t('clearAll')}
@@ -528,7 +466,7 @@ export default function ContactsPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setSelected(new Set())}
+              onClick={() => listDispatch({ type: 'selectionCleared' })}
               className="text-muted-foreground hover:text-foreground"
             >
               {t('clearSelection')}
@@ -538,7 +476,7 @@ export default function ContactsPage() {
               size="sm"
               canAct={canEdit}
               gateReason={tGate('reasons.deleteContacts')}
-              onClick={() => setBulkDeleteOpen(true)}
+              onClick={() => dialogsDispatch({ type: 'bulkDeleteOpenChanged', open: true })}
             >
               <Trash2 className="size-4" />
               {t('deleteSelected')}
@@ -556,7 +494,13 @@ export default function ContactsPage() {
                 <Checkbox
                   checked={allOnPageSelected}
                   indeterminate={!allOnPageSelected && someOnPageSelected}
-                  onCheckedChange={toggleSelectAll}
+                  onCheckedChange={() =>
+                    listDispatch({
+                      type: 'pageSelectionToggled',
+                      ids: contacts.map((c) => c.id),
+                      allSelected: allOnPageSelected,
+                    })
+                  }
                   disabled={contacts.length === 0}
                   aria-label={t('selectAllOnPage')}
                 />
@@ -596,7 +540,7 @@ export default function ContactsPage() {
                         gateReason={tGate('reasons.addOrImportContacts')}
                         variant="outline"
                         size="sm"
-                        onClick={openAddForm}
+                        onClick={() => dialogsDispatch({ type: 'addFormOpened' })}
                         className="mt-2 border-border text-muted-foreground hover:bg-muted"
                       >
                         <Plus className="size-3.5" />
@@ -611,12 +555,16 @@ export default function ContactsPage() {
                 <TableRow
                   key={contact.id}
                   className="border-border hover:bg-muted/50 cursor-pointer"
-                  onClick={() => openDetail(contact.id)}
+                  onClick={() =>
+                    dialogsDispatch({ type: 'detailOpened', contactId: contact.id })
+                  }
                 >
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selected.has(contact.id)}
-                      onCheckedChange={() => toggleSelect(contact.id)}
+                      onCheckedChange={() =>
+                          listDispatch({ type: 'rowSelectionToggled', id: contact.id })
+                        }
                       aria-label={t('selectContact', { name: contact.name || contact.phone })}
                     />
                   </TableCell>
@@ -697,7 +645,7 @@ export default function ContactsPage() {
                           variant="destructive"
                           onClick={(e) => {
                             e.stopPropagation();
-                            confirmDelete(contact);
+                            dialogsDispatch({ type: 'deleteRequested', contact });
                           }}
                         >
                           <Trash2 className="size-4" />
@@ -728,7 +676,7 @@ export default function ContactsPage() {
               variant="outline"
               size="icon-sm"
               disabled={!hasPrev}
-              onClick={() => setPage((p) => p - 1)}
+              onClick={() => listDispatch({ type: 'pageStepped', delta: -1 })}
               className="border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
             >
               <ChevronLeft className="size-4" />
@@ -740,7 +688,7 @@ export default function ContactsPage() {
               variant="outline"
               size="icon-sm"
               disabled={!hasNext}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => listDispatch({ type: 'pageStepped', delta: 1 })}
               className="border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
             >
               <ChevronRight className="size-4" />
@@ -752,7 +700,7 @@ export default function ContactsPage() {
       {/* Contact Form Dialog */}
       <ContactForm
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(open) => dialogsDispatch({ type: 'formOpenChanged', open })}
         contact={editContact}
         contactTags={editContactTags}
         onSaved={() => {
@@ -760,15 +708,14 @@ export default function ContactsPage() {
           fetchTags();
         }}
         onViewExisting={(id) => {
-          setFormOpen(false);
-          openDetail(id);
+          dialogsDispatch({ type: 'existingContactViewed', contactId: id });
         }}
       />
 
       {/* Contact Detail Sheet */}
       <ContactDetailView
         open={detailOpen}
-        onOpenChange={setDetailOpen}
+        onOpenChange={(open) => dialogsDispatch({ type: 'detailOpenChanged', open })}
         contactId={detailContactId}
         onUpdated={fetchContacts}
       />
@@ -789,7 +736,7 @@ export default function ContactsPage() {
       )}
 
       {/* Delete Confirmation */}
-      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+      <Dialog open={deleteConfirmOpen} onOpenChange={(open) => dialogsDispatch({ type: 'deleteConfirmOpenChanged', open })}>
         <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{t('deleteContactTitle')}</DialogTitle>
@@ -800,7 +747,7 @@ export default function ContactsPage() {
           <DialogFooter className="bg-popover border-border">
             <Button
               variant="outline"
-              onClick={() => setDeleteConfirmOpen(false)}
+              onClick={() => dialogsDispatch({ type: 'deleteConfirmOpenChanged', open: false })}
               className="border-border text-muted-foreground hover:bg-muted"
             >
               {t('cancel')}
@@ -818,7 +765,7 @@ export default function ContactsPage() {
       </Dialog>
 
       {/* Bulk Delete Confirmation */}
-      <Dialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+      <Dialog open={bulkDeleteOpen} onOpenChange={(open) => dialogsDispatch({ type: 'bulkDeleteOpenChanged', open })}>
         <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">
@@ -831,7 +778,7 @@ export default function ContactsPage() {
           <DialogFooter className="bg-popover border-border">
             <Button
               variant="outline"
-              onClick={() => setBulkDeleteOpen(false)}
+              onClick={() => dialogsDispatch({ type: 'bulkDeleteOpenChanged', open: false })}
               className="border-border text-muted-foreground hover:bg-muted"
             >
               {t('cancel')}

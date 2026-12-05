@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   Plus,
@@ -59,43 +59,21 @@ import {
   extractVariableIndices,
   TEMPLATE_LIMITS,
 } from '@/lib/whatsapp/template-validators';
+import {
+  initialTemplateEditorState,
+  initialTemplateListState,
+  templateEditorReducer,
+  templateListReducer,
+  type HeaderFormat,
+} from './template-manager-state';
 
 const CATEGORIES = ['Marketing', 'Utility', 'Authentication'] as const;
-type HeaderFormat = 'none' | 'text' | 'image' | 'video' | 'document';
 const HEADER_FORMATS: HeaderFormat[] = ['none', 'text', 'image', 'video', 'document'];
 
 const categoryColors: Record<string, string> = {
   Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
   Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
   Authentication: 'bg-amber-600/20 text-amber-400 border-amber-600/30',
-};
-
-interface TemplateFormData {
-  name: string;
-  category: MessageTemplate['category'];
-  language: string;
-  header_format: HeaderFormat;
-  header_content: string;
-  header_media_url: string;
-  header_sample: string;
-  body_text: string;
-  body_samples: string[];
-  footer_text: string;
-  buttons: TemplateButton[];
-}
-
-const emptyForm: TemplateFormData = {
-  name: '',
-  category: 'Marketing',
-  language: 'en_US',
-  header_format: 'none',
-  header_content: '',
-  header_media_url: '',
-  header_sample: '',
-  body_text: '',
-  body_samples: [],
-  footer_text: '',
-  buttons: [],
 };
 
 const COMMON_LANGUAGE_CODES = [
@@ -118,19 +96,6 @@ const COMMON_LANGUAGE_CODES = [
   'lt',
 ];
 
-function emptyButton(type: TemplateButton['type']): TemplateButton {
-  switch (type) {
-    case 'QUICK_REPLY':
-      return { type: 'QUICK_REPLY', text: '' };
-    case 'URL':
-      return { type: 'URL', text: '', url: '' };
-    case 'PHONE_NUMBER':
-      return { type: 'PHONE_NUMBER', text: '', phone_number: '' };
-    case 'COPY_CODE':
-      return { type: 'COPY_CODE', text: '', example: '' };
-  }
-}
-
 export function TemplateManager() {
   const t = useTranslations('Settings.templates');
   // Meta's category ids (stored as-is) → display label in the UI language.
@@ -139,30 +104,26 @@ export function TemplateManager() {
   const supabase = createClient();
   const { user, accountId, loading: authLoading } = useAuth();
 
-  const [loading, setLoading] = useState(true);
-  const [templates, setTemplates] = useState<MessageTemplate[]>([]);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [list, dispatchList] = useReducer(
+    templateListReducer,
+    initialTemplateListState,
+  );
+  const { loading, templates, templateToDelete, deletingId } = list;
   const [syncing, setSyncing] = useState(false);
-  const [form, setForm] = useState<TemplateFormData>(emptyForm);
-  // Non-null when the dialog is editing an existing row — switches the
-  // submit handler from POST /submit to PATCH /[id] and changes the
-  // dialog title + CTA. Set to the template id to pre-fill from a row.
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editor, dispatchEditor] = useReducer(
+    templateEditorReducer,
+    initialTemplateEditorState,
+  );
+  const {
+    open: dialogOpen,
+    editingId,
+    form,
+    submitting,
+    uploadingHeader,
+  } = editor;
   const editingTemplate = templates.find((template) => template.id === editingId);
   const categoryLocked =
     editingTemplate !== undefined && !canEditTemplateCategory(editingTemplate.status);
-  // Template selected for the confirm-delete dialog. The destructive
-  // action goes through this two-step so a slip on the trash icon
-  // doesn't take the template off Meta as well as locally.
-  const [templateToDelete, setTemplateToDelete] =
-    useState<MessageTemplate | null>(null);
-  // Header-media upload (image #230; video/document #562). Uploads to the
-  // account-scoped chat-media bucket and stores the public URL in
-  // header_media_url; the submit route turns that into a Meta
-  // Resumable-Upload handle.
-  const [uploadingHeader, setUploadingHeader] = useState(false);
   const headerFileRef = useRef<HTMLInputElement>(null);
 
   // Body variable indices — `[1, 2, 3]` for "{{1}} {{2}} {{3}}". We
@@ -181,20 +142,14 @@ export function TemplateManager() {
   );
 
   // Resize body_samples so it always has exactly bodyVarCount entries.
-  // (We mutate via setForm in an effect so React owns the state.)
   useEffect(() => {
-    setForm((prev) => {
-      if (prev.body_samples.length === bodyVarCount) return prev;
-      const next = prev.body_samples.slice(0, bodyVarCount);
-      while (next.length < bodyVarCount) next.push('');
-      return { ...prev, body_samples: next };
-    });
+    dispatchEditor({ type: 'bodySamplesResized', count: bodyVarCount });
   }, [bodyVarCount]);
 
   useEffect(() => {
     if (authLoading) return;
     if (!user || !accountId) {
-      setLoading(false);
+      dispatchList({ type: 'templatesLoadSkipped' });
       return;
     }
     fetchTemplates(accountId);
@@ -203,13 +158,15 @@ export function TemplateManager() {
 
   async function fetchTemplates(acctId: string) {
     try {
-      setLoading(true);
-      setTemplates(await fetchAccountTemplates(supabase, acctId));
+      dispatchList({ type: 'templatesLoadStarted' });
+      dispatchList({
+        type: 'templatesLoaded',
+        templates: await fetchAccountTemplates(supabase, acctId),
+      });
     } catch (err) {
       console.error('Failed to fetch templates:', err);
       toast.error(t('toastLoadFailed'));
-    } finally {
-      setLoading(false);
+      dispatchList({ type: 'templatesLoadFailed' });
     }
   }
 
@@ -241,36 +198,12 @@ export function TemplateManager() {
     };
   }
 
-  function openEdit(template: MessageTemplate) {
-    setEditingId(template.id);
-    setForm({
-      name: template.name,
-      category: template.category,
-      language: template.language || 'en_US',
-      header_format: (template.header_type ?? 'none') as HeaderFormat,
-      header_content: template.header_content ?? '',
-      header_media_url: template.header_media_url ?? '',
-      header_sample: template.sample_values?.header?.[0] ?? '',
-      body_text: template.body_text,
-      body_samples: template.sample_values?.body ?? [],
-      footer_text: template.footer_text ?? '',
-      buttons: template.buttons ?? [],
-    });
-    setDialogOpen(true);
-  }
-
-  function openCreate() {
-    setEditingId(null);
-    setForm(emptyForm);
-    setDialogOpen(true);
-  }
-
   async function handleSubmit() {
     // AUTHENTICATION is blocked by the persistent banner + disabled
     // submit button; this is a defensive second line of defense.
     if (form.category === 'Authentication') return;
     try {
-      setSubmitting(true);
+      dispatchEditor({ type: 'submitStarted' });
       const isEdit = editingId !== null;
       const url = isEdit
         ? `/api/whatsapp/templates/${editingId}`
@@ -298,14 +231,12 @@ export function TemplateManager() {
             ? t('toastSubmitEditSuccess')
             : t('toastSubmitNewSuccess'),
       );
-      setDialogOpen(false);
-      setForm(emptyForm);
-      setEditingId(null);
+      dispatchEditor({ type: 'submitSucceeded' });
     } catch (err) {
       console.error('Submit error:', err);
       toast.error(err instanceof Error ? err.message : t('toastSubmitFailed'));
     } finally {
-      setSubmitting(false);
+      dispatchEditor({ type: 'submitFinished' });
     }
   }
 
@@ -354,7 +285,7 @@ export function TemplateManager() {
   async function confirmDelete() {
     const target = templateToDelete;
     if (!target || deletingId) return;
-    setDeletingId(target.id);
+    dispatchList({ type: 'deleteStarted', id: target.id });
     try {
       // Route handler scopes the Meta delete via hsm_id (so sibling
       // language variants survive) and falls through to remove the
@@ -367,92 +298,18 @@ export function TemplateManager() {
         throw new Error(data?.error || t('deleteFailedHttp', { status: res.status }));
       }
       toast.success(t('toastDeleteSuccess'));
-      setTemplates((prev) => prev.filter((t) => t.id !== target.id));
-      setTemplateToDelete(null);
+      dispatchList({ type: 'templateDeleted', id: target.id });
     } catch (err) {
       console.error('Delete error:', err);
       toast.error(err instanceof Error ? err.message : t('toastDeleteError'));
     } finally {
-      setDeletingId(null);
+      dispatchList({ type: 'deleteFinished' });
     }
-  }
-
-  // The patch type unions every field across button variants. The
-  // conditional rendering below ensures only fields valid for the
-  // current button's `type` reach this function, so the runtime
-  // assertion + per-type spread preserves discriminated-union
-  // invariants without forcing every call site to thread the type
-  // through generics (which TS can't infer from a partial literal).
-  type ButtonPatch = {
-    text?: string;
-    url?: string;
-    phone_number?: string;
-    example?: string;
-  };
-  function updateButton(index: number, patch: ButtonPatch) {
-    setForm((prev) => {
-      const current = prev.buttons[index];
-      if (!current) return prev;
-      const next = [...prev.buttons];
-      // Per-variant spread keeps the discriminant pinned. Switch
-      // exhaustiveness is enforced by TypeScript.
-      switch (current.type) {
-        case 'QUICK_REPLY':
-          next[index] = {
-            ...current,
-            ...(patch.text !== undefined && { text: patch.text }),
-          };
-          break;
-        case 'URL':
-          next[index] = {
-            ...current,
-            ...(patch.text !== undefined && { text: patch.text }),
-            ...(patch.url !== undefined && { url: patch.url }),
-            ...(patch.example !== undefined && { example: patch.example }),
-          };
-          break;
-        case 'PHONE_NUMBER':
-          next[index] = {
-            ...current,
-            ...(patch.text !== undefined && { text: patch.text }),
-            ...(patch.phone_number !== undefined && {
-              phone_number: patch.phone_number,
-            }),
-          };
-          break;
-        case 'COPY_CODE':
-          next[index] = {
-            ...current,
-            ...(patch.text !== undefined && { text: patch.text }),
-            ...(patch.example !== undefined && { example: patch.example }),
-          };
-          break;
-      }
-      return { ...prev, buttons: next };
-    });
-  }
-
-  function changeButtonType(index: number, type: TemplateButton['type']) {
-    setForm((prev) => {
-      const next = [...prev.buttons];
-      next[index] = emptyButton(type);
-      return { ...prev, buttons: next };
-    });
-  }
-
-  function removeButton(index: number) {
-    setForm((prev) => ({
-      ...prev,
-      buttons: prev.buttons.filter((_, i) => i !== index),
-    }));
   }
 
   function addButton() {
     if (form.buttons.length >= TEMPLATE_LIMITS.maxButtonsTotal) return;
-    setForm((prev) => ({
-      ...prev,
-      buttons: [...prev.buttons, emptyButton('QUICK_REPLY')],
-    }));
+    dispatchEditor({ type: 'buttonAdded' });
   }
 
   if (loading) {
@@ -507,15 +364,15 @@ export function TemplateManager() {
       );
       return;
     }
-    setUploadingHeader(true);
+    dispatchEditor({ type: 'headerUploadStarted' });
     try {
       const { publicUrl } = await uploadAccountMedia('chat-media', file);
-      setForm((f) => ({ ...f, header_media_url: publicUrl }));
+      dispatchEditor({ type: 'headerMediaUploaded', url: publicUrl });
       toast.success(t('toastUploadSuccess'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('toastUploadFailed'));
     } finally {
-      setUploadingHeader(false);
+      dispatchEditor({ type: 'headerUploadFinished' });
     }
   }
 
@@ -535,7 +392,7 @@ export function TemplateManager() {
               <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} />
               {syncing ? t('syncing') : t('syncFromMeta')}
             </Button>
-            <Button onClick={openCreate}>
+            <Button onClick={() => dispatchEditor({ type: 'editorOpenedForCreate' })}>
               <Plus className="size-4" />
               {t('newTemplate')}
             </Button>
@@ -613,7 +470,9 @@ export function TemplateManager() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEdit(template)}
+                        onClick={() =>
+                          dispatchEditor({ type: 'editorOpenedForEdit', template })
+                        }
                         title={t('editTitle')}
                         aria-label={t('editLabel')}
                         className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2"
@@ -626,7 +485,9 @@ export function TemplateManager() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => openEdit(template)}
+                        onClick={() =>
+                          dispatchEditor({ type: 'editorOpenedForEdit', template })
+                        }
                         title={t('resubmitTitle')}
                         aria-label={t('resubmitLabel')}
                         className="text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2"
@@ -638,7 +499,7 @@ export function TemplateManager() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => setTemplateToDelete(template)}
+                      onClick={() => dispatchList({ type: 'deleteRequested', template })}
                       disabled={deletingId === template.id}
                       aria-label={
                         template.meta_template_id
@@ -669,10 +530,10 @@ export function TemplateManager() {
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {
-          setDialogOpen(open);
-          if (!open) {
-            setEditingId(null);
-            setForm(emptyForm);
+          if (open) {
+            dispatchEditor({ type: 'editorOpened' });
+          } else {
+            dispatchEditor({ type: 'editorClosed' });
           }
         }}
       >
@@ -701,7 +562,7 @@ export function TemplateManager() {
               <Input
                 placeholder={t('namePlaceholder')}
                 value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                onChange={(e) => dispatchEditor({ type: 'formFieldChanged', key: 'name', value: e.target.value })}
                 disabled={editingId !== null}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed"
               />
@@ -718,9 +579,10 @@ export function TemplateManager() {
                 <Select
                   value={form.category}
                   onValueChange={(val) =>
-                    setForm({
-                      ...form,
-                      category: val as MessageTemplate['category'],
+                    dispatchEditor({
+                      type: 'formFieldChanged',
+                      key: 'category',
+                      value: val as MessageTemplate['category'],
                     })
                   }
                   disabled={categoryLocked}
@@ -754,7 +616,7 @@ export function TemplateManager() {
                   placeholder="en_US"
                   value={form.language}
                   onChange={(e) =>
-                    setForm({ ...form, language: e.target.value })
+                    dispatchEditor({ type: 'formFieldChanged', key: 'language', value: e.target.value })
                   }
                   disabled={editingId !== null}
                   className="bg-muted border-border text-foreground placeholder:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed"
@@ -785,9 +647,10 @@ export function TemplateManager() {
                   // the active format, so an orphan value on a hidden
                   // field is harmless — and keeping it lets the user
                   // switch formats to compare without losing typing.
-                  setForm({
-                    ...form,
-                    header_format: (val || 'none') as HeaderFormat,
+                  dispatchEditor({
+                    type: 'formFieldChanged',
+                    key: 'header_format',
+                    value: (val || 'none') as HeaderFormat,
                   })
                 }
               >
@@ -823,7 +686,7 @@ export function TemplateManager() {
                     placeholder={t.raw('headerTextPlaceholder')}
                     value={form.header_content}
                     onChange={(e) =>
-                      setForm({ ...form, header_content: e.target.value })
+                      dispatchEditor({ type: 'formFieldChanged', key: 'header_content', value: e.target.value })
                     }
                     maxLength={TEMPLATE_LIMITS.headerTextMaxLength}
                     className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
@@ -835,7 +698,7 @@ export function TemplateManager() {
                       placeholder={t.raw('headerSamplePlaceholder')}
                       value={form.header_sample}
                       onChange={(e) =>
-                        setForm({ ...form, header_sample: e.target.value })
+                        dispatchEditor({ type: 'formFieldChanged', key: 'header_sample', value: e.target.value })
                       }
                       className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                     />
@@ -881,7 +744,7 @@ export function TemplateManager() {
                     placeholder={t('mediaUrlPlaceholder', { format: form.header_format })}
                     value={form.header_media_url}
                     onChange={(e) =>
-                      setForm({ ...form, header_media_url: e.target.value })
+                      dispatchEditor({ type: 'formFieldChanged', key: 'header_media_url', value: e.target.value })
                     }
                     className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                   />
@@ -912,7 +775,7 @@ export function TemplateManager() {
                 placeholder={t.raw('bodyPlaceholder')}
                 value={form.body_text}
                 onChange={(e) =>
-                  setForm({ ...form, body_text: e.target.value })
+                  dispatchEditor({ type: 'formFieldChanged', key: 'body_text', value: e.target.value })
                 }
                 rows={4}
                 maxLength={TEMPLATE_LIMITS.bodyMaxLength}
@@ -936,11 +799,13 @@ export function TemplateManager() {
                         aria-label={t('sampleAria', { var: `{{${i + 1}}}` })}
                         placeholder={t('samplePlaceholder', { var: `{{${i + 1}}}` })}
                         value={val}
-                        onChange={(e) => {
-                          const next = [...form.body_samples];
-                          next[i] = e.target.value;
-                          setForm({ ...form, body_samples: next });
-                        }}
+                        onChange={(e) =>
+                          dispatchEditor({
+                            type: 'bodySampleChanged',
+                            index: i,
+                            value: e.target.value,
+                          })
+                        }
                         className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
                       />
                     );
@@ -955,7 +820,7 @@ export function TemplateManager() {
                 placeholder={t('footerPlaceholder')}
                 value={form.footer_text}
                 onChange={(e) =>
-                  setForm({ ...form, footer_text: e.target.value })
+                  dispatchEditor({ type: 'formFieldChanged', key: 'footer_text', value: e.target.value })
                 }
                 maxLength={TEMPLATE_LIMITS.footerMaxLength}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
@@ -996,7 +861,11 @@ export function TemplateManager() {
                             // (per PR 148): @base-ui Select fires
                             // onValueChange(null) on deselect.
                             if (!val) return;
-                            changeButtonType(i, val as TemplateButton['type']);
+                            dispatchEditor({
+                              type: 'buttonTypeChanged',
+                              index: i,
+                              buttonType: val as TemplateButton['type'],
+                            });
                           }}
                         >
                           <SelectTrigger className="w-40 bg-muted border-border text-foreground h-8 text-xs">
@@ -1034,7 +903,7 @@ export function TemplateManager() {
                           value={btn.text}
                           maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}
                           onChange={(e) =>
-                            updateButton(i, { text: e.target.value })
+                            dispatchEditor({ type: 'buttonUpdated', index: i, patch: { text: e.target.value } })
                           }
                           className="flex-1 bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                         />
@@ -1042,7 +911,7 @@ export function TemplateManager() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => removeButton(i)}
+                          onClick={() => dispatchEditor({ type: 'buttonRemoved', index: i })}
                           className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 size-7"
                         >
                           <X className="size-3.5" />
@@ -1054,7 +923,7 @@ export function TemplateManager() {
                             placeholder={t.raw('urlPlaceholder')}
                             value={btn.url}
                             onChange={(e) =>
-                              updateButton(i, { url: e.target.value })
+                              dispatchEditor({ type: 'buttonUpdated', index: i, patch: { url: e.target.value } })
                             }
                             className="bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                           />
@@ -1063,7 +932,7 @@ export function TemplateManager() {
                               placeholder={t.raw('urlSamplePlaceholder')}
                               value={btn.example ?? ''}
                               onChange={(e) =>
-                                updateButton(i, { example: e.target.value })
+                                dispatchEditor({ type: 'buttonUpdated', index: i, patch: { example: e.target.value } })
                               }
                               className="bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                             />
@@ -1075,7 +944,7 @@ export function TemplateManager() {
                           placeholder={t('phonePlaceholder')}
                           value={btn.phone_number}
                           onChange={(e) =>
-                            updateButton(i, { phone_number: e.target.value })
+                            dispatchEditor({ type: 'buttonUpdated', index: i, patch: { phone_number: e.target.value } })
                           }
                           className="bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                         />
@@ -1085,7 +954,7 @@ export function TemplateManager() {
                           placeholder={t('codePlaceholder')}
                           value={btn.example}
                           onChange={(e) =>
-                            updateButton(i, { example: e.target.value })
+                            dispatchEditor({ type: 'buttonUpdated', index: i, patch: { example: e.target.value } })
                           }
                           className="bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                         />
@@ -1100,7 +969,7 @@ export function TemplateManager() {
           <DialogFooter className="bg-popover border-border">
             <Button
               variant="outline"
-              onClick={() => setDialogOpen(false)}
+              onClick={() => dispatchEditor({ type: 'editorCancelled' })}
               className="border-border text-muted-foreground hover:bg-muted"
             >
               {t('cancel')}
@@ -1131,7 +1000,7 @@ export function TemplateManager() {
       <Dialog
         open={templateToDelete !== null}
         onOpenChange={(open) => {
-          if (!open) setTemplateToDelete(null);
+          if (!open) dispatchList({ type: 'deleteDismissed' });
         }}
       >
         <DialogContent className="bg-popover border-border sm:max-w-sm">
@@ -1146,7 +1015,7 @@ export function TemplateManager() {
           <DialogFooter className="bg-popover border-border">
             <Button
               variant="outline"
-              onClick={() => setTemplateToDelete(null)}
+              onClick={() => dispatchList({ type: 'deleteDismissed' })}
               disabled={deletingId !== null}
               className="border-border text-muted-foreground hover:bg-muted"
             >

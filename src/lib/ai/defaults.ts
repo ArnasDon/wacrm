@@ -43,6 +43,25 @@ export function aiContextMessageLimit(): number {
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_CONTEXT_MESSAGE_LIMIT
 }
 
+const DEFAULT_AUTOREPLY_DEBOUNCE_MS = 4_000
+/**
+ * The wait runs inside the webhook's `after()` (route maxDuration 60 s):
+ * 10 s + the 30 s default AI timeout leaves ~20 s for retrieval and the send.
+ */
+export const MAX_AUTOREPLY_DEBOUNCE_MS = 10_000
+
+/**
+ * `AI_AUTOREPLY_DEBOUNCE_MS`; `0` disables. Invalid values fall back to the
+ * default; values above `MAX_AUTOREPLY_DEBOUNCE_MS` are clamped.
+ */
+export function aiAutoReplyDebounceMs(): number {
+  const env = process.env.AI_AUTOREPLY_DEBOUNCE_MS
+  if (env === undefined || env.trim() === '') return DEFAULT_AUTOREPLY_DEBOUNCE_MS
+  const raw = Number(env)
+  if (!Number.isFinite(raw) || raw < 0) return DEFAULT_AUTOREPLY_DEBOUNCE_MS
+  return Math.min(Math.floor(raw), MAX_AUTOREPLY_DEBOUNCE_MS)
+}
+
 /**
  * Build the system prompt shared by draft + auto-reply. The account's
  * own `system_prompt` (business context / persona / tone) is appended

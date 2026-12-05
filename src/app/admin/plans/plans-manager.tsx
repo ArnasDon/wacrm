@@ -20,15 +20,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { periodPrice, priceField } from '@/lib/billing/cycle';
 import { formatMoney } from '@/lib/billing/money';
-import { BILLING_PERIODS, type BillingPeriod, type BillingPlan } from '@/lib/platform/types';
+import {
+  BILLING_PERIODS,
+  PLAN_PERIOD_PRICE_FIELDS,
+  type BillingPlan,
+} from '@/lib/platform/types';
 
 type PlanWithUsage = BillingPlan & { client_count: number };
 
-const PRICE_KEYS = [
-  'price_inr',
-  'price_usd',
+const MSG_KEYS = [
   'msg_marketing_inr',
   'msg_marketing_usd',
   'msg_utility_inr',
@@ -36,14 +38,15 @@ const PRICE_KEYS = [
   'msg_authentication_inr',
   'msg_authentication_usd',
 ] as const;
+const PRICE_KEYS = [...PLAN_PERIOD_PRICE_FIELDS, ...MSG_KEYS] as const;
 type PriceKey = (typeof PRICE_KEYS)[number];
 
 interface Draft {
   id: string | null;
   name: string;
   description: string;
-  billing_period: BillingPeriod;
   is_active: boolean;
+  /** Period prices: '' = period not offered. Message prices: '' = 0. */
   prices: Record<PriceKey, string>;
 }
 
@@ -51,7 +54,6 @@ const emptyDraft = (): Draft => ({
   id: null,
   name: '',
   description: '',
-  billing_period: 'monthly',
   is_active: true,
   prices: Object.fromEntries(PRICE_KEYS.map((k) => [k, ''])) as Record<PriceKey, string>,
 });
@@ -60,15 +62,13 @@ const toDraft = (p: BillingPlan): Draft => ({
   id: p.id,
   name: p.name,
   description: p.description ?? '',
-  billing_period: p.billing_period,
   is_active: p.is_active,
-  prices: Object.fromEntries(PRICE_KEYS.map((k) => [k, String(Number(p[k]) || 0)])) as Record<
-    PriceKey,
-    string
-  >,
+  prices: Object.fromEntries(
+    PRICE_KEYS.map((k) => [k, p[k] === null || p[k] === undefined ? '' : String(Number(p[k]))]),
+  ) as Record<PriceKey, string>,
 });
 
-/** /admin/plans — the plans you sell: subscription and per-message prices. */
+/** /admin/plans — the plans you sell: a price per period, and per-message prices. */
 export function PlansManager() {
   const t = useTranslations('Platform.plans');
   const [plans, setPlans] = useState<PlanWithUsage[] | null>(null);
@@ -97,9 +97,9 @@ export function PlansManager() {
       const payload = {
         name: draft.name,
         description: draft.description,
-        billing_period: draft.billing_period,
         is_active: draft.is_active,
-        ...Object.fromEntries(PRICE_KEYS.map((k) => [k, draft.prices[k].trim() || '0'])),
+        ...Object.fromEntries(PLAN_PERIOD_PRICE_FIELDS.map((k) => [k, draft.prices[k].trim() || null])),
+        ...Object.fromEntries(MSG_KEYS.map((k) => [k, draft.prices[k].trim() || '0'])),
       };
       const res = await fetch(draft.id ? `/api/platform/plans/${draft.id}` : '/api/platform/plans', {
         method: draft.id ? 'PATCH' : 'POST',
@@ -123,6 +123,7 @@ export function PlansManager() {
 
   const setPrice = (k: PriceKey, v: string) =>
     setDraft((d) => (d ? { ...d, prices: { ...d.prices, [k]: v } } : d));
+  const anyPeriod = draft ? PLAN_PERIOD_PRICE_FIELDS.some((k) => draft.prices[k].trim() !== '') : false;
 
   return (
     <div className="space-y-6">
@@ -155,18 +156,11 @@ export function PlansManager() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <CardTitle>{p.name}</CardTitle>
-                    <CardDescription>
-                      {t(`period.${p.billing_period}`)} · {t('clients', { count: p.client_count })}
-                    </CardDescription>
+                    <CardDescription>{t('clients', { count: p.client_count })}</CardDescription>
                   </div>
                   <div className="flex items-center gap-1">
                     {!p.is_active && <Badge variant="secondary">{t('inactive')}</Badge>}
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t('edit')}
-                      onClick={() => setDraft(toDraft(p))}
-                    >
+                    <Button variant="ghost" size="icon-sm" aria-label={t('edit')} onClick={() => setDraft(toDraft(p))}>
                       <Pencil className="h-4 w-4" />
                     </Button>
                   </div>
@@ -174,15 +168,29 @@ export function PlansManager() {
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {p.description && <p className="text-muted-foreground">{p.description}</p>}
-                <div className="flex items-baseline gap-3">
-                  <span className="text-xl font-semibold tabular-nums text-foreground">
-                    {formatMoney(p.price_inr, 'INR')}
-                  </span>
-                  <span className="text-muted-foreground">/</span>
-                  <span className="text-xl font-semibold tabular-nums text-foreground">
-                    {formatMoney(p.price_usd, 'USD')}
-                  </span>
-                </div>
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-muted-foreground">
+                      <th className="py-1 text-left font-normal">{t('subscription')}</th>
+                      <th className="py-1 text-right font-normal">INR</th>
+                      <th className="py-1 text-right font-normal">USD</th>
+                    </tr>
+                  </thead>
+                  <tbody className="tabular-nums">
+                    {BILLING_PERIODS.map((period) => {
+                      const inr = periodPrice(p, period, 'INR');
+                      const usd = periodPrice(p, period, 'USD');
+                      if (inr === null && usd === null) return null;
+                      return (
+                        <tr key={period} className="border-t border-border">
+                          <td className="py-1 text-foreground">{t(`period.${period}`)}</td>
+                          <td className="py-1 text-right">{inr === null ? '—' : formatMoney(inr, 'INR')}</td>
+                          <td className="py-1 text-right">{usd === null ? '—' : formatMoney(usd, 'USD')}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-muted-foreground">
@@ -195,12 +203,8 @@ export function PlansManager() {
                     {(['marketing', 'utility', 'authentication'] as const).map((c) => (
                       <tr key={c} className="border-t border-border">
                         <td className="py-1 text-foreground">{t(`category.${c}`)}</td>
-                        <td className="py-1 text-right">
-                          {formatMoney(p[`msg_${c}_inr`], 'INR', 4)}
-                        </td>
-                        <td className="py-1 text-right">
-                          {formatMoney(p[`msg_${c}_usd`], 'USD', 4)}
-                        </td>
+                        <td className="py-1 text-right">{formatMoney(p[`msg_${c}_inr`], 'INR', 4)}</td>
+                        <td className="py-1 text-right">{formatMoney(p[`msg_${c}_usd`], 'USD', 4)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -219,35 +223,15 @@ export function PlansManager() {
           </DialogHeader>
           {draft && (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="plan-name">{t('name')}</Label>
-                  <Input
-                    id="plan-name"
-                    value={draft.name}
-                    maxLength={80}
-                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    placeholder={t('namePlaceholder')}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>{t('billingPeriod')}</Label>
-                  <Select
-                    value={draft.billing_period}
-                    onValueChange={(v) => setDraft({ ...draft, billing_period: v as BillingPeriod })}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue>{t(`period.${draft.billing_period}`)}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {BILLING_PERIODS.map((p) => (
-                        <SelectItem key={p} value={p}>
-                          {t(`period.${p}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="plan-name">{t('name')}</Label>
+                <Input
+                  id="plan-name"
+                  value={draft.name}
+                  maxLength={80}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  placeholder={t('namePlaceholder')}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="plan-desc">{t('descriptionLabel')}</Label>
@@ -261,10 +245,24 @@ export function PlansManager() {
 
               <div className="space-y-2">
                 <p className="text-sm font-medium text-foreground">{t('subscriptionPrice')}</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <PriceInput label="INR (₹)" value={draft.prices.price_inr} onChange={(v) => setPrice('price_inr', v)} />
-                  <PriceInput label="USD ($)" value={draft.prices.price_usd} onChange={(v) => setPrice('price_usd', v)} />
-                </div>
+                <p className="text-xs text-muted-foreground">{t('subscriptionPriceHint')}</p>
+                {BILLING_PERIODS.map((period) => (
+                  <div key={period} className="grid grid-cols-[1fr_1fr_1fr] items-end gap-3">
+                    <p className="pb-2 text-sm text-foreground">{t(`period.${period}`)}</p>
+                    <PriceInput
+                      label="INR (₹)"
+                      placeholder="—"
+                      value={draft.prices[priceField(period, 'INR')]}
+                      onChange={(v) => setPrice(priceField(period, 'INR'), v)}
+                    />
+                    <PriceInput
+                      label="USD ($)"
+                      placeholder="—"
+                      value={draft.prices[priceField(period, 'USD')]}
+                      onChange={(v) => setPrice(priceField(period, 'USD'), v)}
+                    />
+                  </div>
+                ))}
               </div>
 
               <div className="space-y-2">
@@ -288,22 +286,17 @@ export function PlansManager() {
               </div>
 
               <label className="flex items-center gap-2 text-sm text-foreground">
-                <Switch
-                  checked={draft.is_active}
-                  onCheckedChange={(v) => setDraft({ ...draft, is_active: v })}
-                />
+                <Switch checked={draft.is_active} onCheckedChange={(v) => setDraft({ ...draft, is_active: v })} />
                 {t('activeLabel')}
               </label>
-              {!draft.is_active && (
-                <p className="text-xs text-muted-foreground">{t('inactiveHint')}</p>
-              )}
+              {!draft.is_active && <p className="text-xs text-muted-foreground">{t('inactiveHint')}</p>}
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" disabled={saving} onClick={() => setDraft(null)}>
               {t('cancel')}
             </Button>
-            <Button disabled={saving || !draft?.name.trim()} onClick={() => void save()}>
+            <Button disabled={saving || !draft?.name.trim() || !anyPeriod} onClick={() => void save()}>
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('save')}
             </Button>
@@ -318,15 +311,17 @@ function PriceInput({
   label,
   value,
   onChange,
+  placeholder = '0',
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  placeholder?: string;
 }) {
   return (
     <div className="space-y-1">
       <Label className="text-xs text-muted-foreground">{label}</Label>
-      <Input inputMode="decimal" value={value} placeholder="0" onChange={(e) => onChange(e.target.value)} />
+      <Input inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }

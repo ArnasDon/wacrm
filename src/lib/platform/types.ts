@@ -1,5 +1,78 @@
 /** Client-safe types and constants for the platform admin page. */
 
+// ---- Promo codes (migration 065) --------------------------------------
+
+/** Who may use a code: first subscription, renewals, or both. */
+export type PromoAppliesTo = 'new' | 'renewal' | 'both';
+export const PROMO_APPLIES_TO: readonly PromoAppliesTo[] = ['new', 'renewal', 'both'];
+
+export interface PromoCode {
+  id: string;
+  code: string;
+  description: string | null;
+  percent_off: number;
+  applies_to: PromoAppliesTo;
+  /** Null = every plan. */
+  plan_ids: string[] | null;
+  max_redemptions: number | null;
+  redemption_count: number;
+  expires_at: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+/** billing_quote() (066): what paying for a plan and period costs now. */
+export interface PlanQuote {
+  ok: boolean;
+  /** On failure: plan_not_found, period_not_offered, renew_not_open or promo_<reason>. */
+  reason?: string;
+  /** For renew_not_open: when the renewal window opens. */
+  opens_at?: string;
+  mode?: 'subscribe' | 'renew';
+  stage?: 'new' | 'renewal';
+  currency?: 'INR' | 'USD';
+  plan_name?: string;
+  period?: BillingPeriod;
+  price?: number;
+  discount?: number;
+  total?: number;
+  promo_code?: string;
+  percent_off?: number;
+}
+
+/** Failure reasons from billing_quote / billing_assign_plan → Api.billing key. */
+export const BILLING_REASON_KEYS: Record<string, string> = {
+  promo_not_found: 'promoNotFound',
+  promo_expired: 'promoExpired',
+  promo_used_up: 'promoUsedUp',
+  promo_not_for_plan: 'promoNotForPlan',
+  promo_already_used: 'promoAlreadyUsed',
+  promo_new_only: 'promoNewOnly',
+  promo_renewal_only: 'promoRenewalOnly',
+  plan_not_found: 'invalidPlan',
+  period_not_offered: 'periodNotOffered',
+  renew_not_open: 'renewNotOpen',
+  insufficient_balance: 'insufficientBalance',
+};
+
+/** One gateway (or free) payment for a plan (066). */
+export interface Payment {
+  id: string;
+  purpose: 'subscribe' | 'renew';
+  plan_name: string | null;
+  billing_period: BillingPeriod;
+  currency: 'INR' | 'USD';
+  price: number;
+  discount: number;
+  amount: number;
+  promo_code: string | null;
+  percent_off: number | null;
+  provider: string;
+  status: 'created' | 'paid' | 'failed';
+  created_at: string;
+  paid_at: string | null;
+}
+
 /** One row of platform_list_accounts(), as the API returns it. */
 export interface PlatformAccountRow {
   account_id: string;
@@ -41,17 +114,27 @@ export const SUSPEND_REASON_MAX = 500;
 
 export type BillingCurrency = 'INR' | 'USD';
 export const BILLING_CURRENCIES: readonly BillingCurrency[] = ['INR', 'USD'];
-export type PlanStatus = 'none' | 'active' | 'expired';
-export type BillingPeriod = 'monthly' | 'quarterly' | 'yearly';
-export const BILLING_PERIODS: readonly BillingPeriod[] = ['monthly', 'quarterly', 'yearly'];
+export type PlanStatus = 'none' | 'active' | 'grace' | 'expired';
+export type BillingPeriod = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
+export const BILLING_PERIODS: readonly BillingPeriod[] = ['monthly', 'quarterly', 'half_yearly', 'yearly'];
 
-export interface BillingPlan {
+/** The per-period price columns of billing_plans (066); null = not offered. */
+export const PLAN_PERIOD_PRICE_FIELDS = [
+  'price_1m_inr',
+  'price_1m_usd',
+  'price_3m_inr',
+  'price_3m_usd',
+  'price_6m_inr',
+  'price_6m_usd',
+  'price_12m_inr',
+  'price_12m_usd',
+] as const;
+export type PlanPeriodPriceField = (typeof PLAN_PERIOD_PRICE_FIELDS)[number];
+
+export interface BillingPlan extends Record<PlanPeriodPriceField, number | null> {
   id: string;
   name: string;
   description: string | null;
-  billing_period: BillingPeriod;
-  price_inr: number;
-  price_usd: number;
   msg_marketing_inr: number;
   msg_marketing_usd: number;
   msg_utility_inr: number;
@@ -85,6 +168,12 @@ export interface AccountBillingSummary {
   current_period_start: string | null;
   current_period_end: string | null;
   auto_renew: boolean;
+  billing_period: BillingPeriod | null;
+  grace_until: string | null;
+  cancel_at_period_end: boolean;
+  first_subscribed_at: string | null;
+  billing_phone: string | null;
+  exempt: boolean;
 }
 
 // ---- Admin dashboard (migration 064) ------------------------------------
@@ -114,6 +203,7 @@ export interface PlatformOverview {
     whatsapp_connected: number;
     plan_active: number;
     plan_expired: number;
+    plan_grace: number;
     renewing_7d: number;
   };
   messages: { incoming: number; outgoing: number };
@@ -162,4 +252,5 @@ export interface PlatformAccountDetail {
   };
   billing: AccountBillingSummary;
   transactions: WalletTransaction[];
+  payments: Payment[];
 }

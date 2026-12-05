@@ -33,11 +33,20 @@ export async function GET(
       return NextResponse.json({ error: t('platform.notFound') }, { status: 404 })
     }
 
-    const [detail, txns] = await Promise.all([
+    const [detail, txns, pays] = await Promise.all([
       admin.rpc('platform_account_detail', { p_account_id: id }),
       admin
         .from('wallet_transactions')
         .select('id, created_at, kind, amount, balance_after, currency, description, reference')
+        .eq('account_id', id)
+        .order('created_at', { ascending: false })
+        .limit(RECENT_TRANSACTIONS),
+      // Gateway payments (066); empty before that migration.
+      admin
+        .from('payments')
+        .select(
+          'id, purpose, plan_name, billing_period, currency, price, discount, amount, promo_code, percent_off, provider, status, created_at, paid_at',
+        )
         .eq('account_id', id)
         .order('created_at', { ascending: false })
         .limit(RECENT_TRANSACTIONS),
@@ -61,6 +70,12 @@ export async function GET(
           ...x,
           amount: Number(x.amount),
           balance_after: Number(x.balance_after),
+        })),
+        payments: (pays.error ? [] : (pays.data ?? [])).map((p) => ({
+          ...p,
+          price: Number(p.price),
+          discount: Number(p.discount),
+          amount: Number(p.amount),
         })),
       },
     })

@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Building2, LayoutDashboard, LogOut, Package, ShieldCheck } from 'lucide-react';
+import { Building2, LayoutDashboard, LogOut, Package, ShieldCheck, TicketPercent } from 'lucide-react';
 
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,7 @@ const NAV = [
   { href: '/admin', labelKey: 'navDashboard', icon: LayoutDashboard, exact: true },
   { href: '/admin/clients', labelKey: 'navClients', icon: Building2, exact: false },
   { href: '/admin/plans', labelKey: 'navPlans', icon: Package, exact: false },
+  { href: '/admin/promos', labelKey: 'navPromos', icon: TicketPercent, exact: false },
 ] as const;
 
 function AdminNav({ className }: { className?: string }) {

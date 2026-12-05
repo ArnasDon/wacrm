@@ -1,5 +1,6 @@
 // ============================================================
-// PUT /api/platform/accounts/[id]/plan   { plan_id: uuid | null, charge?: boolean }
+// PUT /api/platform/accounts/[id]/plan
+//   { plan_id: uuid | null, period?: monthly|quarterly|half_yearly|yearly, charge?: boolean, code?: string }
 //
 // Put a client on a plan (a new period starts now), or take them off
 // one (plan_id null: unmetered again). With `charge` (the default) the
@@ -12,7 +13,7 @@
 import { NextResponse } from 'next/server'
 
 import { toErrorResponse } from '@/lib/auth/account'
-import { requirePlatformAdmin } from '@/lib/platform/admin'
+import { BILLING_REASON_KEYS, requirePlatformAdmin } from '@/lib/platform/admin'
 import { isUuid, parsePlanAssignment } from '@/lib/billing/validate'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
@@ -45,8 +46,10 @@ export async function PUT(
     const { data, error } = await admin.rpc('billing_assign_plan', {
       p_account_id: id,
       p_plan_id: parsed.value.planId,
+      p_period: parsed.value.period,
       p_charge: parsed.value.charge,
       p_admin: userId,
+      p_code: parsed.value.code,
     })
     if (error) {
       console.error('[PUT /api/platform/accounts/[id]/plan] rpc error:', error)
@@ -54,7 +57,10 @@ export async function PUT(
     }
     const row = Array.isArray(data) ? data[0] : data
     if (!row?.ok) {
-      const [key, status] = REASON_STATUS[row?.reason as string] ?? ['billing.updateFailed', 500]
+      const reason = row?.reason as string
+      const [key, status] =
+        REASON_STATUS[reason] ??
+        (BILLING_REASON_KEYS[reason] ? [`billing.${BILLING_REASON_KEYS[reason]}`, 400] : ['billing.updateFailed', 500])
       return NextResponse.json({ error: t(key) }, { status })
     }
     return NextResponse.json({ ok: true })

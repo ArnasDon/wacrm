@@ -9,6 +9,8 @@ import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { AccountSuspended } from "@/components/layout/account-suspended";
 import { BillingAlert } from "@/components/layout/billing-alert";
+import { Paywall } from "@/components/billing/paywall";
+import { BillingStateProvider, useBillingState } from "@/hooks/use-billing-state";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 
@@ -18,6 +20,7 @@ import { BrowserNotificationsListener } from "@/components/notifications/browser
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading, accountStatus } = useAuth();
+  const { state: billing, loading: billingLoading } = useBillingState();
   const router = useRouter();
   const t = useTranslations("DashboardShell");
 
@@ -32,7 +35,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     }
   }, [user, loading, router]);
 
-  if (loading) {
+  if (loading || (user && billingLoading)) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -44,6 +47,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) return null;
+
+  // No plan yet (just signed up) or the plan expired: pick and pay for
+  // a plan before using the CRM (migration 066). Billing that failed to
+  // load never locks anyone out.
+  if (billing?.ready && billing.needsPayment) return <Paywall />;
 
   // The platform admin suspended this account: every query would be
   // refused, so show why instead of an empty app.
@@ -73,10 +81,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   );
 }
 
+function WithBilling({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <BillingStateProvider enabled={Boolean(user)}>{children}</BillingStateProvider>;
+}
+
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <DashboardShellInner>{children}</DashboardShellInner>
+      <WithBilling>
+        <DashboardShellInner>{children}</DashboardShellInner>
+      </WithBilling>
     </AuthProvider>
   );
 }

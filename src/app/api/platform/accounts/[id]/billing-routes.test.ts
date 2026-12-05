@@ -100,21 +100,39 @@ describe('POST /api/platform/accounts/[id]/wallet', () => {
 describe('PUT /api/platform/accounts/[id]/plan', () => {
   it('assigns a plan, charging by default', async () => {
     rpcResult = { data: [{ ok: true, reason: null }], error: null };
-    const res = await planPUT(req({ plan_id: PLAN }), ctx());
+    const res = await planPUT(req({ plan_id: PLAN, period: 'half_yearly' }), ctx());
     expect(res.status).toBe(200);
     expect(rpcCalls[0]).toEqual({
       fn: 'billing_assign_plan',
-      args: { p_account_id: ACCT, p_plan_id: PLAN, p_charge: true, p_admin: 'admin-1' },
+      args: {
+        p_account_id: ACCT,
+        p_plan_id: PLAN,
+        p_period: 'half_yearly',
+        p_charge: true,
+        p_admin: 'admin-1',
+        p_code: null,
+      },
     });
   });
 
   it('maps the database reasons to statuses', async () => {
+    const body = { plan_id: PLAN, period: 'monthly' };
     rpcResult = { data: [{ ok: false, reason: 'insufficient_balance' }], error: null };
-    expect((await planPUT(req({ plan_id: PLAN }), ctx())).status).toBe(409);
+    expect((await planPUT(req(body), ctx())).status).toBe(409);
     rpcResult = { data: [{ ok: false, reason: 'plan_not_found' }], error: null };
-    expect((await planPUT(req({ plan_id: PLAN }), ctx())).status).toBe(400);
+    expect((await planPUT(req(body), ctx())).status).toBe(400);
+    rpcResult = { data: [{ ok: false, reason: 'period_not_offered' }], error: null };
+    expect((await planPUT(req(body), ctx())).status).toBe(400);
+    rpcResult = { data: [{ ok: false, reason: 'promo_new_only' }], error: null };
+    expect((await planPUT(req(body), ctx())).status).toBe(400);
     rpcResult = { data: [{ ok: false, reason: 'account_not_found' }], error: null };
-    expect((await planPUT(req({ plan_id: PLAN }), ctx())).status).toBe(404);
+    expect((await planPUT(req(body), ctx())).status).toBe(404);
+  });
+
+  it('needs a period when assigning, not when removing', async () => {
+    expect((await planPUT(req({ plan_id: PLAN }), ctx())).status).toBe(400);
+    rpcResult = { data: [{ ok: true, reason: null }], error: null };
+    expect((await planPUT(req({ plan_id: null }), ctx())).status).toBe(200);
   });
 });
 

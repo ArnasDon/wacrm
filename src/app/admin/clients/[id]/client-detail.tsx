@@ -27,10 +27,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAuth } from '@/hooks/use-auth';
 import { getDateLocale } from '@/i18n/date-locale';
 import { formatMoney } from '@/lib/billing/money';
+import { offeredPeriods, periodPrice } from '@/lib/billing/cycle';
 import {
   BILLING_CURRENCIES,
   SUSPEND_REASON_MAX,
   type BillingCurrency,
+  type BillingPeriod,
   type BillingPlan,
   type PlatformAccountDetail,
 } from '@/lib/platform/types';
@@ -58,6 +60,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function ClientDetail({ accountId }: { accountId: string }) {
   const t = useTranslations('Platform');
   const tb = useTranslations('Platform.billing');
+  const tp = useTranslations('Billing.period');
   const fmt = useFormatter();
   const dateLocale = getDateLocale(useLocale());
   const { accountId: ownAccountId } = useAuth();
@@ -75,6 +78,8 @@ export function ClientDetail({ accountId }: { accountId: string }) {
   const [note, setNote] = useState('');
   const [planChoice, setPlanChoice] = useState<string>('');
   const [chargePlan, setChargePlan] = useState(true);
+  const [planCode, setPlanCode] = useState('');
+  const [periodChoice, setPeriodChoice] = useState<BillingPeriod | ''>('');
 
   const load = useCallback(async () => {
     const [d, p] = await Promise.all([
@@ -139,6 +144,7 @@ export function ClientDetail({ accountId }: { accountId: string }) {
   }
 
   const { account, owner, members, whatsapp, counts, billing, transactions } = detail;
+  const payments = detail.payments ?? [];
   const cur = billing.currency;
   const isOwn = account.id === ownAccountId;
   const fmtDate = (iso: string | null) => (iso ? format(new Date(iso), 'PP', { locale: dateLocale }) : '—');
@@ -149,7 +155,14 @@ export function ClientDetail({ accountId }: { accountId: string }) {
   const n = (v: number) => fmt.number(Number(v) || 0);
   const activePlans = plans.filter((p) => p.is_active || p.id === billing.plan_id);
   const chosenPlan = plans.find((p) => p.id === planChoice) ?? null;
-  const chosenPrice = chosenPlan ? (cur === 'USD' ? chosenPlan.price_usd : chosenPlan.price_inr) : 0;
+  const chosenPeriods = chosenPlan ? offeredPeriods(chosenPlan, cur) : [];
+  const chosenPeriod: BillingPeriod | null =
+    periodChoice && chosenPeriods.includes(periodChoice)
+      ? periodChoice
+      : billing.billing_period && chosenPeriods.includes(billing.billing_period)
+        ? billing.billing_period
+        : (chosenPeriods[0] ?? null);
+  const chosenPrice = chosenPlan && chosenPeriod ? (periodPrice(chosenPlan, chosenPeriod, cur) ?? 0) : 0;
 
   return (
     <div className="space-y-6">
@@ -358,6 +371,10 @@ export function ClientDetail({ accountId }: { accountId: string }) {
                 ? tb('noPlanDesc')
                 : billing.plan_status === 'expired'
                   ? tb('expiredDesc', { plan: billing.plan_name ?? '—', date: fmtDate(billing.current_period_end) })
+                  : billing.plan_status === 'grace'
+                    ? tb('graceDesc', { plan: billing.plan_name ?? '—', date: fmtDate(billing.grace_until) })
+                    : billing.cancel_at_period_end
+                      ? tb('cancellingDesc', { plan: billing.plan_name ?? '—', date: fmtDate(billing.current_period_end) })
                   : tb('activeDesc', {
                       plan: billing.plan_name ?? '—',
                       date: fmtDate(billing.current_period_end),
@@ -365,6 +382,13 @@ export function ClientDetail({ accountId }: { accountId: string }) {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {(billing.billing_phone || billing.exempt) && (
+              <p className="text-sm text-muted-foreground">
+                {billing.exempt
+                  ? tb('exempt')
+                  : tb('billingPhone', { phone: `+${billing.billing_phone}` })}
+              </p>
+            )}
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1.5">
                 <Label className="text-muted-foreground">{tb('choosePlan')}</Label>
@@ -377,21 +401,58 @@ export function ClientDetail({ accountId }: { accountId: string }) {
                   <SelectContent>
                     {activePlans.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
-                        {p.name} · {formatMoney(cur === 'USD' ? p.price_usd : p.price_inr, cur)}
+                        {p.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
+              {chosenPlan && (
+                <div className="space-y-1.5">
+                  <Label className="text-muted-foreground">{tb('choosePeriod')}</Label>
+                  <Select
+                    value={chosenPeriod ?? ''}
+                    onValueChange={(v) => setPeriodChoice(String(v ?? '') as BillingPeriod)}
+                  >
+                    <SelectTrigger className="w-56">
+                      <SelectValue>
+                        {chosenPeriod
+                          ? `${tp(chosenPeriod)} · ${formatMoney(chosenPrice, cur)}`
+                          : tb('noPeriods')}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {chosenPeriods.map((per) => (
+                        <SelectItem key={per} value={per}>
+                          {tp(per)} · {formatMoney(periodPrice(chosenPlan, per, cur) ?? 0, cur)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-plan-code" className="text-muted-foreground">
+                  {tb('promoCode')}
+                </Label>
+                <Input
+                  id="admin-plan-code"
+                  value={planCode}
+                  maxLength={32}
+                  className="w-40 font-mono uppercase"
+                  placeholder={tb('promoOptional')}
+                  onChange={(e) => setPlanCode(e.target.value.toUpperCase().replace(/\s/g, ''))}
+                />
+              </div>
               <Button
-                disabled={busy || !planChoice}
+                disabled={busy || !planChoice || !chosenPeriod}
                 onClick={() =>
                   void run(
                     `/api/platform/accounts/${account.id}/plan`,
                     'PUT',
-                    { plan_id: planChoice, charge: chargePlan },
+                    { plan_id: planChoice, period: chosenPeriod, charge: chargePlan, code: planCode || undefined },
                     tb('planSaved'),
-                  )
+                  ).then((ok) => ok && setPlanCode(''))
                 }
               >
                 {billing.plan_id === planChoice && billing.plan_status === 'active'
@@ -482,6 +543,48 @@ export function ClientDetail({ accountId }: { accountId: string }) {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Gateway payments (066) */}
+      {payments.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{tb('paymentsTitle')}</CardTitle>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tb('when')}</TableHead>
+                  <TableHead>{tb('details')}</TableHead>
+                  <TableHead>{tb('paymentStatus')}</TableHead>
+                  <TableHead className="text-right">{tb('amount')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {payments.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {fmtDateTime(p.paid_at ?? p.created_at)}
+                    </TableCell>
+                    <TableCell>
+                      {p.plan_name} · {tp(p.billing_period)} · {p.provider}
+                      {p.promo_code && (
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          ({p.promo_code}, −{p.percent_off}%)
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={p.status === 'paid' ? 'default' : 'secondary'}>{p.status}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{formatMoney(p.amount, p.currency)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Ledger */}
       <Card>

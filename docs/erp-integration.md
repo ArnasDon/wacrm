@@ -115,6 +115,15 @@ review request should not go out then. So delivery queues a row in
 `erp_review_queue` (migration 052), due `review_delay_days` later, and
 `GET /api/erp/review/cron` drains it.
 
+**Who sends them (since Dec 2026):** the CRM process itself, every 15
+minutes between 09:00 and 20:00 India time (`startReviewSender` in
+`src/lib/erp/review-drain.ts`, started with the ERP pull). The GitHub
+Actions schedule below stopped firing on 14 Oct 2026 without any error
+and requests piled up for seven weeks, so it is now only a backup; the
+route and the timer can both run, because a row is claimed before it
+is sent. A request more than 3 days past its day (`REVIEW_LATE_DAYS`)
+is marked `skipped` as too late instead of being sent.
+
 The delay is a per-account setting, edited at **Settings → Automatic
 messages**.
 

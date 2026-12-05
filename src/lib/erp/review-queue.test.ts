@@ -9,7 +9,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { resolveReviewUrl, reviewOrderKey } from './review-queue';
+import {
+  inShopHours,
+  resolveReviewUrl,
+  REVIEW_LATE_DAYS,
+  reviewLateCutoff,
+  reviewOrderKey,
+  skipLateReviewRequests,
+} from './review-queue';
 
 describe('reviewOrderKey', () => {
   it('prefers the bill number', () => {
@@ -72,5 +79,58 @@ describe('resolveReviewUrl', () => {
 
   it('trims, so a stray space is not mistaken for a link', () => {
     expect(resolveReviewUrl(`  ${STORE}  `, ACCOUNT)).toBe(STORE);
+  });
+});
+
+describe('inShopHours', () => {
+  // India is UTC+5:30, so 09:00 IST is 03:30 UTC and 20:00 IST is 14:30 UTC.
+  it('is open from 09:00 India time', () => {
+    expect(inShopHours(new Date('2026-12-05T03:29:00Z'))).toBe(false);
+    expect(inShopHours(new Date('2026-12-05T03:30:00Z'))).toBe(true);
+  });
+  it('closes at 20:00 India time', () => {
+    expect(inShopHours(new Date('2026-12-05T14:29:00Z'))).toBe(true);
+    expect(inShopHours(new Date('2026-12-05T14:30:00Z'))).toBe(false);
+  });
+  it('never at night', () => {
+    expect(inShopHours(new Date('2026-12-05T20:00:00Z'))).toBe(false); // 01:30 IST
+  });
+});
+
+describe('too-late review requests', () => {
+  it('counts back REVIEW_LATE_DAYS from now', () => {
+    const now = new Date('2026-12-05T06:00:00Z');
+    expect(reviewLateCutoff(now).toISOString()).toBe(
+      new Date(now.getTime() - REVIEW_LATE_DAYS * 86_400_000).toISOString(),
+    );
+  });
+
+  it('marks only pending rows older than the cutoff as skipped, with the reason', async () => {
+    // A tiny stand-in for the Supabase query builder: records the filters.
+    const calls: Record<string, unknown> = {};
+    const chain = {
+      update(v: unknown) { calls.update = v; return chain; },
+      eq(k: string, v: unknown) { calls[`eq:${k}`] = v; return chain; },
+      lt(k: string, v: unknown) { calls[`lt:${k}`] = v; return chain; },
+      select() { return Promise.resolve({ data: [{ id: 'a' }, { id: 'b' }], error: null }); },
+    };
+    const db = { from(t: string) { calls.table = t; return chain; } };
+    const now = new Date('2026-12-05T06:00:00Z');
+    const n = await skipLateReviewRequests(db as never, now);
+    expect(n).toBe(2);
+    expect(calls.table).toBe('erp_review_queue');
+    expect(calls['eq:status']).toBe('pending');
+    expect(calls['lt:due_at']).toBe(reviewLateCutoff(now).toISOString());
+    expect((calls.update as { status: string; detail: string }).status).toBe('skipped');
+    expect((calls.update as { detail: string }).detail).toMatch(/too late/);
+  });
+
+  it('drops nothing (and does not throw) when the update fails', async () => {
+    const chain = {
+      update() { return chain; }, eq() { return chain; }, lt() { return chain; },
+      select() { return Promise.resolve({ data: null, error: { message: 'boom' } }); },
+    };
+    const db = { from() { return chain; } };
+    expect(await skipLateReviewRequests(db as never)).toBe(0);
   });
 });

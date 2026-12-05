@@ -7,10 +7,14 @@
 
 import { pullConfig, startErpPull } from './lib/erp/pull';
 import { reportDeliveryFailures } from './lib/erp/delivery-report';
+import { startReviewSender } from './lib/erp/review-drain';
 import { supabaseAdmin } from './lib/flows/admin-client';
 import { POST as handleErpEvents } from './app/api/erp/events/route';
 
 export async function startNodeJobs() {
+  // Due Google review requests, sent by this process during shop hours
+  // (the outside schedule stopped firing unnoticed in Oct 2026).
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) startReviewSender();
   const cfg = pullConfig();
   if (!cfg) return;
   // The collected batch goes through the normal webhook handler, so

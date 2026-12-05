@@ -152,6 +152,46 @@ export async function dueReviewRequests(
   return (data ?? []) as ReviewQueueRow[];
 }
 
+/** A request this many days past its day is too late to send. */
+export const REVIEW_LATE_DAYS = 3;
+
+/** The moment before which a still-pending request counts as too late. */
+export function reviewLateCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - REVIEW_LATE_DAYS * 86_400_000);
+}
+
+/**
+ * Drop the pending requests that are too late to send, all at once.
+ * They are marked `skipped` with the reason, so the status page still
+ * shows them, and are never sent. Returns how many were dropped.
+ */
+export async function skipLateReviewRequests(
+  db: SupabaseClient,
+  now: Date = new Date(),
+): Promise<number> {
+  const { data, error } = await db
+    .from('erp_review_queue')
+    .update({
+      status: 'skipped',
+      detail: `too late to ask: more than ${REVIEW_LATE_DAYS} days past its day (the review sender had not run)`,
+    })
+    .eq('status', 'pending')
+    .lt('due_at', reviewLateCutoff(now).toISOString())
+    .select('id');
+  if (error) {
+    console.warn('[erp] review late-skip failed:', error.message);
+    return 0;
+  }
+  return data?.length ?? 0;
+}
+
+/** 09:00 to 20:00 India time (UTC+5:30): when a review request may arrive. */
+export function inShopHours(now: Date = new Date()): boolean {
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  const h = ist.getUTCHours();
+  return h >= 9 && h < 20;
+}
+
 /** Record how one queued review request ended. */
 export async function settleReviewRequest(
   db: SupabaseClient,

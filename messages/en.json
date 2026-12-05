@@ -346,6 +346,9 @@
       "company": "Company",
       "allCompanies": "All companies",
       "clearAll": "Clear all",
+      "audienceLabel": "Conversation group",
+      "audienceStudents": "Students",
+      "audienceTeachers": "Teachers",
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
       "unknown": "Unknown"

@@ -87,6 +87,9 @@ export function matchesContactFilters(
 /** Which Inbox tab a conversation belongs to. */
 export type InboxAudience = "students" | "teachers";
 
+/** Tab order in the Inbox; the first is the default. */
+export const INBOX_AUDIENCES: readonly InboxAudience[] = ["students", "teachers"];
+
 /**
  * Custom field that marks a contact as school staff. Teachers, coordinators,
  * principals and deputies all carry one; students who arrive from the book
@@ -104,4 +107,23 @@ export function conversationAudience(
 ): InboxAudience {
   const role = conversation.contact?.custom_field_values?.[TEACHER_ROLE_FIELD];
   return role?.trim() ? "teachers" : "students";
+}
+
+/**
+ * Conversations with unread messages in each tab. Ignores the status, tag
+ * and search filters so a tab's badge never hides a waiting message.
+ */
+export function countUnreadByAudience(
+  conversations: Conversation[],
+): Record<InboxAudience, number> {
+  const counts: Record<InboxAudience, number> = { students: 0, teachers: 0 };
+  for (const c of conversations) {
+    if (c.unread_count > 0) counts[conversationAudience(c)] += 1;
+  }
+  return counts;
+}
+
+/** The tab remembered in browser storage, or Students for anything else. */
+export function parseStoredAudience(value: string | null): InboxAudience {
+  return value === "teachers" ? "teachers" : "students";
 }

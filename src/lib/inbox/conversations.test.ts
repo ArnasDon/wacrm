@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   conversationAudience,
+  countUnreadByAudience,
   matchesContactFilters,
+  parseStoredAudience,
   normalizeConversation,
 } from "./conversations";
 import type { Conversation } from "@/types";
@@ -208,5 +210,40 @@ describe("conversationAudience", () => {
 
   it("treats a conversation without a contact as a student", () => {
     expect(conversationAudience(makeConversation(null))).toBe("students");
+  });
+});
+
+describe("countUnreadByAudience", () => {
+  it("counts conversations with unread messages per tab, whatever their status", () => {
+    const teacher = (unread: number, status: "open" | "closed" = "open") => ({
+      ...makeConversation({ custom_field_values: { role: "מנהלת" } }),
+      unread_count: unread,
+      status,
+    });
+    const student = (unread: number) => ({
+      ...makeConversation({}),
+      unread_count: unread,
+    });
+    expect(
+      countUnreadByAudience([
+        teacher(3),
+        teacher(1, "closed"),
+        teacher(0),
+        student(2),
+        student(0),
+      ]),
+    ).toEqual({ teachers: 2, students: 1 });
+  });
+});
+
+describe("parseStoredAudience", () => {
+  it("restores a stored tab", () => {
+    expect(parseStoredAudience("teachers")).toBe("teachers");
+    expect(parseStoredAudience("students")).toBe("students");
+  });
+
+  it("falls back to students for a missing or unknown value", () => {
+    expect(parseStoredAudience(null)).toBe("students");
+    expect(parseStoredAudience("all")).toBe("students");
   });
 });

@@ -13,13 +13,19 @@ export const INBOX_FILTERS = [
 
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
 
+/**
+ * Where the inbox starts when the URL names no filter. Closed conversations
+ * reopen when the contact writes again, so Open is the working queue.
+ */
+export const DEFAULT_INBOX_FILTER: InboxFilter = "open";
+
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const EXPIRING_WITHIN_MS = 2 * 60 * 60 * 1000;
 
 export function parseInboxFilter(raw: string | null | undefined): InboxFilter {
   return (INBOX_FILTERS as readonly string[]).includes(raw ?? "")
     ? (raw as InboxFilter)
-    : "all";
+    : DEFAULT_INBOX_FILTER;
 }
 
 export function isAwaitingReply(c: Conversation): boolean {

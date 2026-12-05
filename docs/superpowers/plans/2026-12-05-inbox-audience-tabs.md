@@ -13,9 +13,9 @@
 ## Global Constraints
 
 - Teacher = `role` custom field non-blank after trim; everyone else = student.
-- Status filter initial value `open`, not persisted.
+- Status filter starts on `open` when the URL names no filter (`parseInboxFilter` fallback in `src/lib/inbox/inbox-filters.ts`); not persisted.
 - Tab persisted in `localStorage` key `wacrm.inbox.audience`, default `students`, every access in try/catch.
-- Labels in `messages/en.json` and `messages/ko.json`.
+- Labels in every `messages/*.json` (`en`, `es`, `ko`, `pt`).
 - No migration, no API change.
 
 ## Review Focus

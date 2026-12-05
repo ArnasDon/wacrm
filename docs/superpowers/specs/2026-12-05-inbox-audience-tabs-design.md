@@ -51,14 +51,16 @@ default view instead of "All".
   search box. Each tab shows the number of its conversations with unread
   messages, independent of the other filters. All other filters (status,
   tags, company, search) apply within the selected tab.
-- The status filter's initial value is `open` (was `all`); not remembered.
+- The status filter starts on `open` (was `all`) when the URL names no
+  filter (`parseInboxFilter` fallback); dashboard links such as
+  `/inbox?filter=waiting` still pick their own. Not remembered.
 - The selected tab is remembered per browser in `localStorage`
   (`wacrm.inbox.audience`), defaulting to Students; reads/writes are
   wrapped so a blocked storage falls back to Students.
 - When the active conversation changes (click, deep link from a
   notification or URL) and it belongs to the other tab, the list switches
   to that tab once; switching tabs by hand afterwards is not overridden.
-- New labels added to every shipped locale (`en`, `ko`).
+- New labels added to every shipped locale (`en`, `es`, `ko`, `pt`).
 
 ## Left to the builder / my calls
 

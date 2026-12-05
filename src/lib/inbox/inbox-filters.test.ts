@@ -24,11 +24,12 @@ function conv(id: string, patch: Partial<Conversation> = {}): Conversation {
 }
 
 describe("parseInboxFilter", () => {
-  it("accepts every known filter and falls back to all", () => {
+  it("accepts every known filter and falls back to open", () => {
     expect(parseInboxFilter("waiting")).toBe("waiting");
     expect(parseInboxFilter("expiring")).toBe("expiring");
-    expect(parseInboxFilter("bogus")).toBe("all");
-    expect(parseInboxFilter(null)).toBe("all");
+    expect(parseInboxFilter("all")).toBe("all");
+    expect(parseInboxFilter("bogus")).toBe("open");
+    expect(parseInboxFilter(null)).toBe("open");
   });
 });
 

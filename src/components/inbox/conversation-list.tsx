@@ -1,13 +1,29 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   CONVERSATION_SELECT,
+  INBOX_AUDIENCES,
+  type InboxAudience,
+  conversationAudience,
+  countUnreadByAudience,
   matchesContactFilters,
   normalizeConversations,
+  parseStoredAudience,
 } from "@/lib/inbox/conversations";
-import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
+import {
+  applyInboxFilter,
+  DEFAULT_INBOX_FILTER,
+  type InboxFilter,
+} from "@/lib/inbox/inbox-filters";
 import { cn } from "@/lib/utils";
 import { contactDisplayName } from "@/lib/contacts/display-name";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
@@ -46,13 +62,32 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
 };
 
 
+/** Per-browser memory of the last Students/Teachers tab. */
+const AUDIENCE_STORAGE_KEY = "wacrm.inbox.audience";
+
+function subscribeToStorage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+
+function readStoredAudience(): InboxAudience {
+  try {
+    return parseStoredAudience(window.localStorage.getItem(AUDIENCE_STORAGE_KEY));
+  } catch {
+    // Storage blocked (private mode, site data disabled).
+    return "students";
+  }
+}
+
+const serverAudience = (): InboxAudience => "students";
+
 export function ConversationList({
   activeConversationId,
   onSelect,
   conversations,
   onConversationsLoaded,
   resyncToken = 0,
-  initialFilter = "all",
+  initialFilter = DEFAULT_INBOX_FILTER,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
   
@@ -69,6 +104,49 @@ export function ConversationList({
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
+  // Students (contacts from the book site) and teachers (contacts with a
+  // role) never share a list. Until a tab is picked here, show the one
+  // remembered in this browser (Students on the server render, so the
+  // markup hydrates cleanly).
+  const storedAudience = useSyncExternalStore(
+    subscribeToStorage,
+    readStoredAudience,
+    serverAudience
+  );
+  const [chosenAudience, setChosenAudience] = useState<InboxAudience | null>(
+    null
+  );
+  const audience = chosenAudience ?? storedAudience;
+
+  // When a conversation becomes active from outside the list (a
+  // notification or shared link), show the tab it belongs to. Happens once
+  // per conversation, so switching tabs by hand afterwards sticks; waits
+  // until the conversation is loaded to know its tab. Adjusting state
+  // during render (not in an effect) avoids rendering the wrong tab first.
+  const [audienceSyncedForId, setAudienceSyncedForId] = useState<
+    string | null
+  >(null);
+  if (activeConversationId && activeConversationId !== audienceSyncedForId) {
+    const active = conversations.find((c) => c.id === activeConversationId);
+    if (active) {
+      setAudienceSyncedForId(activeConversationId);
+      setChosenAudience(conversationAudience(active));
+    }
+  }
+
+  const selectAudience = useCallback((next: InboxAudience) => {
+    setChosenAudience(next);
+    try {
+      window.localStorage.setItem(AUDIENCE_STORAGE_KEY, next);
+    } catch {
+      // Not remembered; the tab still switches.
+    }
+  }, []);
+
+  const unreadByAudience = useMemo(
+    () => countUnreadByAudience(conversations),
+    [conversations]
+  );
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -171,7 +249,11 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = applyInboxFilter(conversations, filter, now);
+    let result = applyInboxFilter(
+      conversations.filter((c) => conversationAudience(c) === audience),
+      filter,
+      now
+    );
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -202,7 +284,15 @@ export function ConversationList({
     }
 
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [
+    conversations,
+    audience,
+    filter,
+    now,
+    search,
+    selectedTagIds,
+    selectedCompany,
+  ]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -238,8 +328,37 @@ export function ConversationList({
     // the single pane showing; fixed 320px on desktop where it shares the
     // row with the thread + contact sidebar.
     <div className="flex h-full w-full flex-col border-r border-border bg-card lg:w-80">
-      {/* Search + Filter */}
+      {/* Audience tabs + Search + Filter */}
       <div className="space-y-2 border-b border-border p-3">
+        <div
+          role="tablist"
+          aria-label={t("audienceLabel")}
+          className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+        >
+          {INBOX_AUDIENCES.map((a) => (
+            <button
+              key={a}
+              type="button"
+              role="tab"
+              aria-selected={audience === a}
+              onClick={() => selectAudience(a)}
+              className={cn(
+                "inline-flex h-7 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors",
+                audience === a
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {a === "students" ? t("audienceStudents") : t("audienceTeachers")}
+              {unreadByAudience[a] > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                  {unreadByAudience[a]}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input

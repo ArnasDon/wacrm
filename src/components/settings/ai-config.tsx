@@ -50,6 +50,78 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai_compatible: 'your-api-key',
 };
 
+interface AiConfigValues {
+  configured: boolean;
+  provider: AiProvider;
+  model: string;
+  baseUrl: string;
+  apiKey: string;
+  keyEdited: boolean;
+  hasStoredKey: boolean;
+  embeddingsKey: string;
+  embeddingsKeyEdited: boolean;
+  hasStoredEmbeddingsKey: boolean;
+  systemPrompt: string;
+  isActive: boolean;
+  autoReplyEnabled: boolean;
+  maxPerConversation: number;
+  // Empty string = leave unassigned (shared queue).
+  handoffAgentId: string;
+}
+
+const initialAiConfigValues: AiConfigValues = {
+  configured: false,
+  provider: 'openai',
+  model: AI_PROVIDER_DEFAULT_MODEL.openai,
+  baseUrl: '',
+  apiKey: '',
+  keyEdited: false,
+  hasStoredKey: false,
+  embeddingsKey: '',
+  embeddingsKeyEdited: false,
+  hasStoredEmbeddingsKey: false,
+  systemPrompt: '',
+  isActive: false,
+  autoReplyEnabled: false,
+  maxPerConversation: 3,
+  handoffAgentId: '',
+};
+
+// Shape of a configured GET /api/ai/config response (only the fields
+// the form reads).
+interface AiConfigResponse {
+  provider: AiProvider;
+  model: string;
+  base_url?: string | null;
+  system_prompt?: string | null;
+  is_active: boolean;
+  auto_reply_enabled: boolean;
+  auto_reply_max_per_conversation?: number | null;
+  handoff_agent_id?: string | null;
+  has_key?: boolean;
+  has_embeddings_key?: boolean;
+}
+
+function aiConfigValuesFromServer(data: AiConfigResponse): AiConfigValues {
+  return {
+    configured: true,
+    provider: data.provider,
+    model: data.model,
+    baseUrl: data.base_url ?? '',
+    systemPrompt: data.system_prompt ?? '',
+    isActive: data.is_active,
+    autoReplyEnabled: data.auto_reply_enabled,
+    maxPerConversation: data.auto_reply_max_per_conversation ?? 3,
+    handoffAgentId: data.handoff_agent_id ?? '',
+    hasStoredKey: Boolean(data.has_key),
+    apiKey: data.has_key ? MASKED_KEY : '',
+    keyEdited: false,
+    hasStoredEmbeddingsKey: Boolean(data.has_embeddings_key),
+    embeddingsKey: data.has_embeddings_key ? MASKED_KEY : '',
+    embeddingsKeyEdited: false,
+  };
+}
+
 export function AiConfig() {
   const { accountId, accountRole, profileLoading } = useAuth();
   const canEdit = accountRole ? canEditSettings(accountRole) : false;
@@ -60,23 +132,30 @@ export function AiConfig() {
   const [testing, setTesting] = useState(false);
   const [removing, setRemoving] = useState(false);
 
-  const [configured, setConfigured] = useState(false);
-  const [provider, setProvider] = useState<AiProvider>('openai');
-  const [model, setModel] = useState(AI_PROVIDER_DEFAULT_MODEL.openai);
-  const [baseUrl, setBaseUrl] = useState('');
-  const [apiKey, setApiKey] = useState('');
-  const [keyEdited, setKeyEdited] = useState(false);
+  const [form, setForm] = useState<AiConfigValues>(initialAiConfigValues);
+  const {
+    configured,
+    provider,
+    model,
+    baseUrl,
+    apiKey,
+    keyEdited,
+    hasStoredKey,
+    embeddingsKey,
+    embeddingsKeyEdited,
+    hasStoredEmbeddingsKey,
+    systemPrompt,
+    isActive,
+    autoReplyEnabled,
+    maxPerConversation,
+    handoffAgentId,
+  } = form;
+  const setField = <K extends keyof AiConfigValues>(
+    key: K,
+    fieldValue: AiConfigValues[K],
+  ) => setForm((prev) => ({ ...prev, [key]: fieldValue }));
+
   const [showKey, setShowKey] = useState(false);
-  const [hasStoredKey, setHasStoredKey] = useState(false);
-  const [embeddingsKey, setEmbeddingsKey] = useState('');
-  const [embeddingsKeyEdited, setEmbeddingsKeyEdited] = useState(false);
-  const [hasStoredEmbeddingsKey, setHasStoredEmbeddingsKey] = useState(false);
-  const [systemPrompt, setSystemPrompt] = useState('');
-  const [isActive, setIsActive] = useState(false);
-  const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
-  const [maxPerConversation, setMaxPerConversation] = useState(3);
-  // Empty string = leave unassigned (shared queue).
-  const [handoffAgentId, setHandoffAgentId] = useState('');
   const [members, setMembers] = useState<AccountMember[]>([]);
 
   // Guard keyed on the account (not a bare boolean) so an in-place
@@ -95,21 +174,7 @@ export function AiConfig() {
         return;
       }
       if (data.configured) {
-        setConfigured(true);
-        setProvider(data.provider);
-        setModel(data.model);
-        setBaseUrl(data.base_url ?? '');
-        setSystemPrompt(data.system_prompt ?? '');
-        setIsActive(data.is_active);
-        setAutoReplyEnabled(data.auto_reply_enabled);
-        setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
-        setHandoffAgentId(data.handoff_agent_id ?? '');
-        setHasStoredKey(Boolean(data.has_key));
-        setApiKey(data.has_key ? MASKED_KEY : '');
-        setKeyEdited(false);
-        setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
-        setEmbeddingsKey(data.has_embeddings_key ? MASKED_KEY : '');
-        setEmbeddingsKeyEdited(false);
+        setForm(aiConfigValuesFromServer(data));
       }
     } catch {
       toast.error(t('loadFailed'));
@@ -131,13 +196,13 @@ export function AiConfig() {
   // Swap the model default when the provider changes, unless the user
   // typed a custom model.
   const handleProviderChange = (next: AiProvider) => {
-    setProvider(next);
+    setField('provider', next);
     const isDefaultModel =
       model === AI_PROVIDER_DEFAULT_MODEL.openai ||
       model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
       model === AI_PROVIDER_DEFAULT_MODEL.openai_compatible ||
       model.trim() === '';
-    if (isDefaultModel) setModel(next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
+    if (isDefaultModel) setField('model', next === 'openai_compatible' ? '' : AI_PROVIDER_DEFAULT_MODEL[next]);
   };
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
@@ -224,18 +289,22 @@ export function AiConfig() {
       if (res.ok) {
         invalidateAiAccountStatus();
         toast.success(t('removeSuccess'));
-        setConfigured(false);
-        setBaseUrl('');
-        setHasStoredKey(false);
-        setApiKey('');
-        setKeyEdited(false);
-        setHasStoredEmbeddingsKey(false);
-        setEmbeddingsKey('');
-        setEmbeddingsKeyEdited(false);
-        setIsActive(false);
-        setAutoReplyEnabled(false);
-        setSystemPrompt('');
-        setHandoffAgentId('');
+        // Provider, model and maxPerConversation are not reset here.
+        setForm((prev) => ({
+          ...prev,
+          configured: false,
+          baseUrl: '',
+          hasStoredKey: false,
+          apiKey: '',
+          keyEdited: false,
+          hasStoredEmbeddingsKey: false,
+          embeddingsKey: '',
+          embeddingsKeyEdited: false,
+          isActive: false,
+          autoReplyEnabled: false,
+          systemPrompt: '',
+          handoffAgentId: '',
+        }));
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
@@ -310,7 +379,7 @@ export function AiConfig() {
                 <Input
                   id="ai-model"
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
+                  onChange={(e) => setField('model', e.target.value)}
                   placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
                   disabled={disabled}
                 />
@@ -322,7 +391,7 @@ export function AiConfig() {
                   <Input
                     id="ai-base-url"
                     value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
+                    onChange={(e) => setField('baseUrl', e.target.value)}
                     placeholder="https://api.example.com/v1"
                     disabled={disabled}
                     autoComplete="off"
@@ -341,13 +410,12 @@ export function AiConfig() {
                     type={showKey ? 'text' : 'password'}
                     value={apiKey}
                     onChange={(e) => {
-                      setApiKey(e.target.value);
-                      setKeyEdited(true);
+                      const next = e.target.value;
+                      setForm((prev) => ({ ...prev, apiKey: next, keyEdited: true }));
                     }}
                     onFocus={() => {
                       if (!keyEdited && hasStoredKey) {
-                        setApiKey('');
-                        setKeyEdited(true);
+                        setForm((prev) => ({ ...prev, apiKey: '', keyEdited: true }));
                       }
                     }}
                     placeholder={KEY_PLACEHOLDER[provider]}
@@ -394,13 +462,20 @@ export function AiConfig() {
                 type="password"
                 value={embeddingsKey}
                 onChange={(e) => {
-                  setEmbeddingsKey(e.target.value);
-                  setEmbeddingsKeyEdited(true);
+                  const next = e.target.value;
+                  setForm((prev) => ({
+                    ...prev,
+                    embeddingsKey: next,
+                    embeddingsKeyEdited: true,
+                  }));
                 }}
                 onFocus={() => {
                   if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
-                    setEmbeddingsKey('');
-                    setEmbeddingsKeyEdited(true);
+                    setForm((prev) => ({
+                      ...prev,
+                      embeddingsKey: '',
+                      embeddingsKeyEdited: true,
+                    }));
                   }
                 }}
                 placeholder="sk-... (OpenAI)"
@@ -429,7 +504,7 @@ export function AiConfig() {
               <Textarea
                 id="ai-prompt"
                 value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
+                onChange={(e) => setField('systemPrompt', e.target.value)}
                 placeholder={t('promptPlaceholder')}
                 rows={5}
                 disabled={disabled}
@@ -447,7 +522,7 @@ export function AiConfig() {
               </div>
               <Switch
                 checked={isActive}
-                onCheckedChange={setIsActive}
+                onCheckedChange={(checked) => setField('isActive', checked)}
                 disabled={disabled}
               />
             </div>
@@ -463,7 +538,7 @@ export function AiConfig() {
               </div>
               <Switch
                 checked={autoReplyEnabled}
-                onCheckedChange={setAutoReplyEnabled}
+                onCheckedChange={(checked) => setField('autoReplyEnabled', checked)}
                 disabled={disabled || !isActive}
               />
             </div>
@@ -482,7 +557,8 @@ export function AiConfig() {
                 max={20}
                 value={maxPerConversation}
                 onChange={(e) =>
-                  setMaxPerConversation(
+                  setField(
+                    'maxPerConversation',
                     Math.min(20, Math.max(1, Number(e.target.value) || 1)),
                   )
                 }
@@ -499,7 +575,7 @@ export function AiConfig() {
               <Select
                 value={handoffAgentId || HANDOFF_QUEUE}
                 onValueChange={(v) =>
-                  setHandoffAgentId(!v || v === HANDOFF_QUEUE ? '' : v)
+                  setField('handoffAgentId', !v || v === HANDOFF_QUEUE ? '' : v)
                 }
                 disabled={disabled || !autoReplyEnabled}
               >

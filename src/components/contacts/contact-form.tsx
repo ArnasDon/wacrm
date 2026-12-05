@@ -1,16 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useReducer } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag } from '@/types';
+import type { Contact, ContactTag } from '@/types';
 import {
   findExistingContact,
   isExactMatch,
   isUniqueViolation,
-  type ExistingContact,
 } from '@/lib/contacts/dedupe';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import {
@@ -24,9 +23,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import {
+  contactFormReducer,
+  initialContactFormState,
+} from './contact-form-state';
 
 interface ContactFormProps {
   open: boolean;
@@ -52,33 +54,25 @@ export function ContactForm({
   const { accountId } = useAuth();
   const isEdit = !!contact;
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('');
-  const [saving, setSaving] = useState(false);
-
-  // Duplicate-phone detection for NEW contacts. `exact` (same digits)
-  // hard-blocks the save; a fuzzy trunk-variant match only warns. The
-  // DB unique index (migration 022) is the real backstop — this is the
-  // friendly heads-up before we get there.
-  const [dupMatch, setDupMatch] = useState<
-    { contact: ExistingContact; exact: boolean } | null
-  >(null);
-  const [checkingDup, setCheckingDup] = useState(false);
-
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [loadingTags, setLoadingTags] = useState(false);
-
+  const [state, dispatch] = useReducer(
+    contactFormReducer,
+    initialContactFormState,
+  );
+  const { name, phone, email, company } = state.values;
+  const { saving } = state;
+  const { match: dupMatch, checking: checkingDup } = state.dup;
+  const {
+    all: tags,
+    selectedIds: selectedTagIds,
+    loading: loadingTags,
+  } = state.tags;
   useEffect(() => {
     if (open) {
-      setName(contact?.name ?? '');
-      setPhone(contact?.phone ?? '');
-      setEmail(contact?.email ?? '');
-      setCompany(contact?.company ?? '');
-      setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
-      setDupMatch(null);
+      dispatch({
+        type: 'formOpened',
+        contact,
+        selectedTagIds: contactTags.map((ct) => ct.tag_id),
+      });
       fetchTags();
     }
   }, [open, contact]);
@@ -89,38 +83,31 @@ export function ContactForm({
     if (isEdit || !accountId) return;
     const value = phone.trim();
     if (!value) {
-      setDupMatch(null);
+      dispatch({ type: 'dupCleared' });
       return;
     }
-    setCheckingDup(true);
+    dispatch({ type: 'dupCheckStarted' });
     try {
       const existing = await findExistingContact(supabase, accountId, value);
-      setDupMatch(
-        existing
+      dispatch({
+        type: 'dupCheckFinished',
+        match: existing
           ? { contact: existing, exact: isExactMatch(existing, value) }
           : null,
-      );
-    } finally {
-      setCheckingDup(false);
+      });
+    } catch (err) {
+      dispatch({ type: 'dupCheckFailed' });
+      throw err;
     }
   }
 
+  // Loading flag is raised by the 'formOpened' event that precedes this.
   async function fetchTags() {
-    setLoadingTags(true);
     const { data } = await supabase
       .from('tags')
       .select('*')
       .order('name');
-    if (data) setTags(data);
-    setLoadingTags(false);
-  }
-
-  function toggleTag(tagId: string) {
-    setSelectedTagIds((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId]
-    );
+    dispatch({ type: 'tagsLoadFinished', tags: data ?? null });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -150,7 +137,7 @@ export function ContactForm({
       return;
     }
 
-    setSaving(true);
+    dispatch({ type: 'saveStarted' });
 
     try {
       const {
@@ -222,14 +209,19 @@ export function ContactForm({
             accountId,
             phone.trim(),
           );
-          if (existing) setDupMatch({ contact: existing, exact: true });
+          if (existing) {
+            dispatch({
+              type: 'dupConflictFound',
+              match: { contact: existing, exact: true },
+            });
+          }
         }
         return;
       }
       const message = err instanceof Error ? err.message : t('toastError');
       toast.error(message);
     } finally {
-      setSaving(false);
+      dispatch({ type: 'saveFinished' });
     }
   }
 
@@ -255,7 +247,7 @@ export function ContactForm({
             <Input
               id="cf-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => dispatch({ type: 'fieldChanged', key: 'name', value: e.target.value })}
               placeholder={t('namePlaceholder')}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
             />
@@ -269,8 +261,7 @@ export function ContactForm({
               id="cf-phone"
               value={phone}
               onChange={(e) => {
-                setPhone(e.target.value);
-                if (dupMatch) setDupMatch(null);
+                dispatch({ type: 'phoneChanged', phone: e.target.value });
               }}
               onBlur={checkDuplicate}
               placeholder={t('phonePlaceholder')}
@@ -317,7 +308,7 @@ export function ContactForm({
               id="cf-email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => dispatch({ type: 'fieldChanged', key: 'email', value: e.target.value })}
               placeholder={t('emailPlaceholder')}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
             />
@@ -330,7 +321,7 @@ export function ContactForm({
             <Input
               id="cf-company"
               value={company}
-              onChange={(e) => setCompany(e.target.value)}
+              onChange={(e) => dispatch({ type: 'fieldChanged', key: 'company', value: e.target.value })}
               placeholder={t('companyPlaceholder')}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
             />
@@ -355,7 +346,7 @@ export function ContactForm({
                     <button
                       key={tag.id}
                       type="button"
-                      onClick={() => toggleTag(tag.id)}
+                      onClick={() => dispatch({ type: 'tagToggled', tagId: tag.id })}
                       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
                         selected
                           ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'

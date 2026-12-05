@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useReducer, useRef, useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
   Eye,
@@ -30,35 +30,23 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from '@/components/ui/accordion';
-import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
-
-const MASKED_TOKEN = '••••••••••••••••';
-
-type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
-type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
+import {
+  MASKED_TOKEN,
+  configReducer,
+  connectionHealthReducer,
+  healthActionFromPayload,
+  initialConfigState,
+  initialConnectionHealth,
+  initialRegistrationCheck,
+  registrationCheckReducer,
+  type MetaErrorMeta,
+  type RegistrationProbe,
+} from './whatsapp-config-state';
 
 // Meta ids are decimal digit strings — mirrors the server-side check in
 // POST /api/whatsapp/config so the obvious paste mistakes get a named
 // field before a round-trip.
 const META_ID_RE = /^\d+$/;
-
-// `meta` object the config route attaches to every failed Meta call
-// (issue #505): what a user quotes to Meta support.
-type MetaErrorMeta = {
-  code: number | null;
-  subcode: number | null;
-  fbtrace_id: string | null;
-  step: string;
-  field?: string | null;
-  message?: string | null;
-};
-type MetaFailure = { message: string; meta: MetaErrorMeta | null };
-type WabaSubscription = {
-  checked: boolean;
-  subscribed: boolean | null;
-  app_id_match: boolean | null;
-  error?: string;
-};
 
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
@@ -77,19 +65,18 @@ export function WhatsAppConfig() {
   } = useAuth();
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showToken, setShowToken] = useState(false);
-  const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('unknown');
-  const [resetReason, setResetReason] = useState<ResetReason>(null);
-  const [statusMessage, setStatusMessage] = useState<string>('');
-  // Structured details of the last failed Meta call (health check or
-  // save) — rendered as small muted text under the actionable message.
-  const [statusMeta, setStatusMeta] = useState<MetaErrorMeta | null>(null);
-  const [saveFailure, setSaveFailure] = useState<MetaFailure | null>(null);
-  const [wabaSubscription, setWabaSubscription] = useState<WabaSubscription | null>(null);
+  const [configState, dispatch] = useReducer(configReducer, initialConfigState);
+  const { config, form, mirrorMedia, savingMirror, saving, saveFailure } =
+    configState;
+  const [health, dispatchHealth] = useReducer(
+    connectionHealthReducer,
+    initialConnectionHealth,
+  );
+  const { connectionStatus, resetReason, statusMessage, statusMeta, wabaSubscription } =
+    health;
   // Guards against re-hydrating the form when the load effect below
   // re-runs for reasons unrelated to actually switching accounts —
   // e.g. Supabase's onAuthStateChange fires a token refresh (new
@@ -98,14 +85,8 @@ export function WhatsAppConfig() {
   // again and overwrites whatever the user typed but hadn't saved yet.
   const loadedAccountIdRef = useRef<string | null>(null);
 
-  const [phoneNumberId, setPhoneNumberId] = useState('');
-  const [wabaId, setWabaId] = useState('');
-  const [accessToken, setAccessToken] = useState('');
-  const [verifyToken, setVerifyToken] = useState('');
-  const [pin, setPin] = useState('');
-  const [tokenEdited, setTokenEdited] = useState(false);
-  const [verifyEdited, setVerifyEdited] = useState(false);
-
+  const { phoneNumberId, wabaId, accessToken, verifyToken, pin, tokenEdited, verifyEdited } =
+    form;
   // Inbound-media mirror (issue #466). Unlike everything else on this
   // page it is NOT part of handleSave: that path insists on re-entering
   // the access token so it can re-verify with Meta, which is a silly
@@ -113,8 +94,6 @@ export function WhatsAppConfig() {
   // the row instead — RLS (migration 017) restricts whatsapp_config
   // UPDATE to admins, hence the canEditSettings gate below; without it
   // a viewer's toggle would match zero rows and appear to work.
-  const [mirrorMedia, setMirrorMedia] = useState(true);
-  const [savingMirror, setSavingMirror] = useState(false);
 
   // True once /register has succeeded on Meta's side (timestamp set
   // in the row). When false, the saved config is metadata-only and
@@ -123,17 +102,11 @@ export function WhatsAppConfig() {
   const isRegistered = Boolean(config?.registered_at);
   const lastRegistrationError = config?.last_registration_error ?? null;
 
-  const [verifyingRegistration, setVerifyingRegistration] = useState(false);
-  type RegistrationProbe = {
-    live: boolean;
-    checks: Record<string, boolean | null>;
-    errors?: string[];
-    last_registration_error?: string | null;
-    registered_at?: string | null;
-    subscribed_apps_at?: string | null;
-  };
-  const [registrationProbe, setRegistrationProbe] =
-    useState<RegistrationProbe | null>(null);
+  const [registrationCheck, dispatchRegistration] = useReducer(
+    registrationCheckReducer,
+    initialRegistrationCheck,
+  );
+  const { verifyingRegistration, registrationProbe } = registrationCheck;
 
   const webhookUrl =
     typeof window !== 'undefined'
@@ -159,64 +132,22 @@ export function WhatsAppConfig() {
         console.error('Failed to load config row:', error);
       }
 
-      if (data) {
-        setConfig(data);
-        setPhoneNumberId(data.phone_number_id || '');
-        setWabaId(data.waba_id || '');
-        setAccessToken(MASKED_TOKEN);
-        // Same treatment as the access token: the row carries the encrypted
-        // value, which is enough to know one exists. Show a mask instead of
-        // an empty box so nobody concludes the token was never saved.
-        setVerifyToken(data.verify_token ? MASKED_TOKEN : '');
-        setVerifyEdited(false);
-        setPin('');
-        setTokenEdited(false);
-        // Undefined on a row read before migration 039 — treat that as
-        // on, matching the webhook's own default.
-        setMirrorMedia(data.mirror_inbound_media !== false);
-      } else {
-        setConfig(null);
-        setPhoneNumberId('');
-        setWabaId('');
-        setAccessToken('');
-        setVerifyToken('');
-        setPin('');
-        setTokenEdited(false);
-        setVerifyEdited(false);
-        setMirrorMedia(true);
-      }
+      dispatch({ type: 'configLoaded', row: data ?? null });
       // Clear any stale probe result when reloading the row.
-      setRegistrationProbe(null);
+      dispatchRegistration({ type: 'probeCleared' });
 
       // Then verify health via the API (decrypts token + pings Meta)
       if (data) {
         try {
           const res = await fetch('/api/whatsapp/config', { method: 'GET' });
           const payload = await res.json();
-
-          if (payload.connected) {
-            setConnectionStatus('connected');
-            setResetReason(null);
-            setStatusMessage('');
-            setStatusMeta(null);
-            setWabaSubscription(payload.waba_subscription ?? null);
-          } else {
-            setConnectionStatus('disconnected');
-            setResetReason(payload.needs_reset ? 'token_corrupted' : payload.reason === 'meta_api_error' ? 'meta_api_error' : null);
-            setStatusMessage(payload.message || '');
-            setStatusMeta(payload.meta ?? null);
-            setWabaSubscription(null);
-          }
+          dispatchHealth(healthActionFromPayload(payload));
         } catch (err) {
           console.error('Health check failed:', err);
-          setConnectionStatus('disconnected');
+          dispatchHealth({ type: 'checkFailed' });
         }
       } else {
-        setConnectionStatus('disconnected');
-        setResetReason(null);
-        setStatusMessage('');
-        setStatusMeta(null);
-        setWabaSubscription(null);
+        dispatchHealth({ type: 'cleared' });
       }
     } catch (err) {
       console.error('fetchConfig error:', err);
@@ -248,21 +179,20 @@ export function WhatsAppConfig() {
     // Optimistic — the switch should feel instant; a failure rolls it
     // back rather than leaving the UI ahead of the row.
     const previous = mirrorMedia;
-    setMirrorMedia(next);
-    setSavingMirror(true);
+    dispatch({ type: 'mirrorToggleStarted', next });
     try {
       const { error } = await supabase
         .from('whatsapp_config')
         .update({ mirror_inbound_media: next })
         .eq('account_id', accountId);
       if (error) throw new Error(error.message);
-      setConfig({ ...config, mirror_inbound_media: next });
+      dispatch({ type: 'mirrorToggleSucceeded', next });
     } catch (error) {
       console.error('Failed to update media retention setting:', error);
-      setMirrorMedia(previous);
+      dispatch({ type: 'mirrorToggleFailed', previous });
       toast.error(t('mirrorInboundSaveFailed'));
     } finally {
-      setSavingMirror(false);
+      dispatch({ type: 'mirrorToggleSettled' });
     }
   }
 
@@ -285,7 +215,7 @@ export function WhatsAppConfig() {
     }
 
     try {
-      setSaving(true);
+      dispatch({ type: 'saveStarted' });
 
       // Always POST through the API — it verifies with Meta and encrypts
       // the access_token server-side with ENCRYPTION_KEY. Skipping this
@@ -316,7 +246,7 @@ export function WhatsAppConfig() {
         // with Meta. If the user didn't change the token, we need to signal
         // that. Simplest: require token re-entry if they're updating.
         toast.error(t('reenterAccessToken'));
-        setSaving(false);
+        dispatch({ type: 'saveSettled' });
         return;
       }
 
@@ -332,15 +262,17 @@ export function WhatsAppConfig() {
         // The route names the failing step and which field to check
         // (issue #505). Keep the details on screen — a toast is too
         // short-lived to copy a trace id out of.
-        setSaveFailure({
-          message: data.error || t('saveFailed'),
-          meta: data.meta ?? null,
+        dispatch({
+          type: 'saveRejected',
+          failure: {
+            message: data.error || t('saveFailed'),
+            meta: data.meta ?? null,
+          },
         });
         toast.error(data.error || t('saveFailed'), { duration: 10000 });
-        setSaving(false);
         return;
       }
-      setSaveFailure(null);
+      dispatch({ type: 'saveAccepted' });
 
       // The route now returns a structured outcome:
       //   * registered=true   → number is live, events will flow
@@ -349,9 +281,12 @@ export function WhatsAppConfig() {
       //                         and a retry path. registration_error
       //                         is human-readable from Meta.
       if (data.registered === false && data.registration_error) {
-        setSaveFailure({
-          message: t('savedButRegistrationFailed', { error: data.registration_error }),
-          meta: data.meta ?? null,
+        dispatch({
+          type: 'registrationFailedAfterSave',
+          failure: {
+            message: t('savedButRegistrationFailed', { error: data.registration_error }),
+            meta: data.meta ?? null,
+          },
         });
         toast.error(
           t('savedButRegistrationFailed', { error: data.registration_error }),
@@ -366,7 +301,7 @@ export function WhatsAppConfig() {
           t('savedRegistrationSkipped'),
           { duration: 10000 },
         );
-        setPin('');
+        dispatch({ type: 'pinCleared' });
       } else {
         toast.success(
           data.phone_info?.verified_name
@@ -376,7 +311,7 @@ export function WhatsAppConfig() {
         // Clear the PIN so subsequent saves don't accidentally
         // re-register (which would void the active subscription if
         // the PIN became stale).
-        setPin('');
+        dispatch({ type: 'pinCleared' });
       }
 
       if (accountId) await fetchConfig(accountId);
@@ -384,7 +319,7 @@ export function WhatsAppConfig() {
       console.error('Save error:', err);
       toast.error(t('saveFailed'));
     } finally {
-      setSaving(false);
+      dispatch({ type: 'saveSettled' });
     }
   }
 
@@ -393,29 +328,20 @@ export function WhatsAppConfig() {
       setTesting(true);
       const res = await fetch('/api/whatsapp/config', { method: 'GET' });
       const payload = await res.json();
+      dispatchHealth(healthActionFromPayload(payload));
 
       if (payload.connected) {
-        setConnectionStatus('connected');
-        setResetReason(null);
-        setStatusMessage('');
-        setStatusMeta(null);
-        setWabaSubscription(payload.waba_subscription ?? null);
         toast.success(
           payload.phone_info?.verified_name
             ? t('connectedTo', { name: payload.phone_info.verified_name })
             : t('apiConnectionOk')
         );
       } else {
-        setConnectionStatus('disconnected');
-        setResetReason(payload.needs_reset ? 'token_corrupted' : payload.reason === 'meta_api_error' ? 'meta_api_error' : null);
-        setStatusMessage(payload.message || '');
-        setStatusMeta(payload.meta ?? null);
-        setWabaSubscription(null);
         toast.error(payload.message || t('apiConnectionFailed'), { duration: 10000 });
       }
     } catch (err) {
       console.error('Test connection error:', err);
-      setConnectionStatus('disconnected');
+      dispatchHealth({ type: 'checkFailed' });
       toast.error(t('connectionTestFailed'));
     } finally {
       setTesting(false);
@@ -423,14 +349,13 @@ export function WhatsAppConfig() {
   }
 
   async function handleVerifyRegistration() {
-    setVerifyingRegistration(true);
-    setRegistrationProbe(null);
+    dispatchRegistration({ type: 'verifyStarted' });
     try {
       const res = await fetch('/api/whatsapp/config/verify-registration', {
         method: 'GET',
       });
       const data = (await res.json()) as RegistrationProbe;
-      setRegistrationProbe(data);
+      dispatchRegistration({ type: 'probeReceived', probe: data });
       if (data.live) {
         toast.success(t('fullyWired'));
       } else {
@@ -444,7 +369,7 @@ export function WhatsAppConfig() {
       console.error('verify-registration failed:', err);
       toast.error(t('verifyEndpointUnreachable'));
     } finally {
-      setVerifyingRegistration(false);
+      dispatchRegistration({ type: 'verifySettled' });
     }
   }
 
@@ -464,19 +389,8 @@ export function WhatsAppConfig() {
       }
 
       toast.success(t('resetDone'));
-      setConfig(null);
-      setPhoneNumberId('');
-      setWabaId('');
-      setAccessToken('');
-      setVerifyToken('');
-      setTokenEdited(false);
-      setVerifyEdited(false);
-      setConnectionStatus('disconnected');
-      setResetReason(null);
-      setStatusMessage('');
-      setStatusMeta(null);
-      setSaveFailure(null);
-      setWabaSubscription(null);
+      dispatch({ type: 'resetCompleted' });
+      dispatchHealth({ type: 'cleared' });
     } catch (err) {
       console.error('Reset error:', err);
       toast.error(t('resetFailed'));
@@ -753,7 +667,7 @@ export function WhatsAppConfig() {
               <Input
                 placeholder={t('phoneNumberIdPlaceholder')}
                 value={phoneNumberId}
-                onChange={(e) => setPhoneNumberId(e.target.value)}
+                onChange={(e) => dispatch({ type: 'fieldChanged', field: 'phoneNumberId', value: e.target.value })}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </div>
@@ -763,7 +677,7 @@ export function WhatsAppConfig() {
               <Input
                 placeholder={t('wabaIdPlaceholder')}
                 value={wabaId}
-                onChange={(e) => setWabaId(e.target.value)}
+                onChange={(e) => dispatch({ type: 'fieldChanged', field: 'wabaId', value: e.target.value })}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </div>
@@ -776,13 +690,11 @@ export function WhatsAppConfig() {
                   placeholder={t('accessTokenPlaceholder')}
                   value={accessToken}
                   onChange={(e) => {
-                    setAccessToken(e.target.value);
-                    setTokenEdited(true);
+                    dispatch({ type: 'accessTokenEdited', value: e.target.value });
                   }}
                   onFocus={() => {
                     if (accessToken === MASKED_TOKEN) {
-                      setAccessToken('');
-                      setTokenEdited(true);
+                      dispatch({ type: 'accessTokenEdited', value: '' });
                     }
                   }}
                   className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
@@ -808,13 +720,11 @@ export function WhatsAppConfig() {
                 placeholder={t('webhookVerifyTokenPlaceholder')}
                 value={verifyToken}
                 onChange={(e) => {
-                  setVerifyToken(e.target.value);
-                  setVerifyEdited(true);
+                  dispatch({ type: 'verifyTokenEdited', value: e.target.value });
                 }}
                 onFocus={() => {
                   if (verifyToken === MASKED_TOKEN) {
-                    setVerifyToken('');
-                    setVerifyEdited(true);
+                    dispatch({ type: 'verifyTokenEdited', value: '' });
                   }
                 }}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
@@ -838,7 +748,7 @@ export function WhatsAppConfig() {
                 placeholder={t('pinPlaceholder')}
                 value={pin}
                 onChange={(e) =>
-                  setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  dispatch({ type: 'fieldChanged', field: 'pin', value: e.target.value.replace(/\D/g, '').slice(0, 6) })
                 }
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
               />

@@ -267,12 +267,14 @@ function useResources(): AutomationResources {
 }
 
 function ResourcesProvider({ children }: { children: ReactNode }) {
-  const [tags, setTags] = useState<TagRecord[]>([])
-  const [members, setMembers] = useState<AccountMember[]>([])
-  const [templates, setTemplates] = useState<MessageTemplate[]>([])
-  const [customFields, setCustomFields] = useState<CustomField[]>([])
-  const [pipelines, setPipelines] = useState<PipelineOption[]>([])
-  const [stages, setStages] = useState<PipelineStageOption[]>([])
+  const [resources, setResources] = useState<AutomationResources>({
+    tags: [],
+    members: [],
+    templates: [],
+    customFields: [],
+    pipelines: [],
+    stages: [],
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -299,11 +301,15 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
             .order("position"),
         ])
       if (cancelled) return
-      setTags((tagsRes.data as TagRecord[] | null) ?? [])
-      setTemplates((templatesRes.data as MessageTemplate[] | null) ?? [])
-      setCustomFields((customFieldsRes.data as CustomField[] | null) ?? [])
-      setPipelines((pipelinesRes.data as PipelineOption[] | null) ?? [])
-      setStages((stagesRes.data as PipelineStageOption[] | null) ?? [])
+      // Functional update: the members fetch below may land first.
+      setResources((prev) => ({
+        ...prev,
+        tags: (tagsRes.data as TagRecord[] | null) ?? [],
+        templates: (templatesRes.data as MessageTemplate[] | null) ?? [],
+        customFields: (customFieldsRes.data as CustomField[] | null) ?? [],
+        pipelines: (pipelinesRes.data as PipelineOption[] | null) ?? [],
+        stages: (stagesRes.data as PipelineStageOption[] | null) ?? [],
+      }))
     })()
 
     // Members go through the API so we inherit its email-visibility
@@ -314,7 +320,8 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
         const res = await fetch("/api/account/members", { cache: "no-store" })
         if (!res.ok) return
         const json = (await res.json()) as { members?: AccountMember[] }
-        if (!cancelled) setMembers(json.members ?? [])
+        if (!cancelled)
+          setResources((prev) => ({ ...prev, members: json.members ?? [] }))
       } catch {
         // Members endpoint absent — caller falls back to raw input.
       }
@@ -326,9 +333,7 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <ResourcesContext.Provider
-      value={{ tags, members, templates, customFields, pipelines, stages }}
-    >
+    <ResourcesContext.Provider value={resources}>
       {children}
     </ResourcesContext.Provider>
   )

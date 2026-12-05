@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const rpc = vi.fn();
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({ rpc }),
+}));
+
 import {
   __resetRateLimitForTests,
+  checkMemoryRateLimit,
   checkRateLimit,
   getClientIp,
   rateLimitResponse,
@@ -8,13 +15,13 @@ import {
 
 const OPTS = { limit: 3, windowMs: 60_000 };
 
-describe("checkRateLimit", () => {
+describe("checkMemoryRateLimit", () => {
   beforeEach(() => {
     __resetRateLimitForTests();
   });
 
   it("permits the first request and decrements remaining", () => {
-    const result = checkRateLimit("user:1", OPTS);
+    const result = checkMemoryRateLimit("user:1", OPTS);
     expect(result).toMatchObject({
       success: true,
       remaining: 2,
@@ -24,20 +31,20 @@ describe("checkRateLimit", () => {
   });
 
   it("permits exactly `limit` requests then rejects the next", () => {
-    expect(checkRateLimit("user:1", OPTS).success).toBe(true);
-    expect(checkRateLimit("user:1", OPTS).success).toBe(true);
-    expect(checkRateLimit("user:1", OPTS).success).toBe(true);
-    const over = checkRateLimit("user:1", OPTS);
+    expect(checkMemoryRateLimit("user:1", OPTS).success).toBe(true);
+    expect(checkMemoryRateLimit("user:1", OPTS).success).toBe(true);
+    expect(checkMemoryRateLimit("user:1", OPTS).success).toBe(true);
+    const over = checkMemoryRateLimit("user:1", OPTS);
     expect(over.success).toBe(false);
     expect(over.remaining).toBe(0);
   });
 
   it("keeps separate counters per key", () => {
-    checkRateLimit("user:1", OPTS);
-    checkRateLimit("user:1", OPTS);
-    checkRateLimit("user:1", OPTS);
+    checkMemoryRateLimit("user:1", OPTS);
+    checkMemoryRateLimit("user:1", OPTS);
+    checkMemoryRateLimit("user:1", OPTS);
     // user:1 is at the cap, user:2 should still be unaffected.
-    const other = checkRateLimit("user:2", OPTS);
+    const other = checkMemoryRateLimit("user:2", OPTS);
     expect(other.success).toBe(true);
     expect(other.remaining).toBe(2);
   });
@@ -49,14 +56,14 @@ describe("checkRateLimit", () => {
       vi.setSystemTime(t0);
       __resetRateLimitForTests();
 
-      checkRateLimit("user:1", OPTS);
-      checkRateLimit("user:1", OPTS);
-      checkRateLimit("user:1", OPTS);
-      expect(checkRateLimit("user:1", OPTS).success).toBe(false);
+      checkMemoryRateLimit("user:1", OPTS);
+      checkMemoryRateLimit("user:1", OPTS);
+      checkMemoryRateLimit("user:1", OPTS);
+      expect(checkMemoryRateLimit("user:1", OPTS).success).toBe(false);
 
       // Jump just past the window.
       vi.setSystemTime(t0 + OPTS.windowMs + 1);
-      const refreshed = checkRateLimit("user:1", OPTS);
+      const refreshed = checkMemoryRateLimit("user:1", OPTS);
       expect(refreshed.success).toBe(true);
       expect(refreshed.remaining).toBe(2);
     } finally {
@@ -151,5 +158,46 @@ describe("getClientIp", () => {
 
   it("falls back to a constant with no proxy headers", () => {
     expect(getClientIp(req({}))).toBe("unknown");
+  });
+});
+
+describe("checkRateLimit (shared store)", () => {
+  const saved = { ...process.env };
+  beforeEach(() => {
+    __resetRateLimitForTests();
+    rpc.mockReset();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
+    delete process.env.RATE_LIMIT_STORE;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+
+  it("counts in Postgres so every instance shares one budget", async () => {
+    rpc.mockResolvedValue({ data: { allowed: false, remaining: 0, reset_ms: 1_900_000_000_000 }, error: null });
+    const r = await checkRateLimit("promo:u1", OPTS);
+    expect(rpc).toHaveBeenCalledWith("rate_limit_hit", { p_key: "promo:u1", p_limit: 3, p_window_ms: 60_000 });
+    expect(r).toEqual({ success: false, remaining: 0, reset: 1_900_000_000_000, limit: 3 });
+  });
+
+  it("falls back to in-process counting when the database fails, then skips it for a while", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "function rate_limit_hit does not exist" } });
+    expect((await checkRateLimit("k", OPTS)).success).toBe(true);
+    expect((await checkRateLimit("k", OPTS)).success).toBe(true);
+    expect((await checkRateLimit("k", OPTS)).success).toBe(true);
+    expect((await checkRateLimit("k", OPTS)).success).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays in-process without a service key or with RATE_LIMIT_STORE=memory", async () => {
+    process.env.RATE_LIMIT_STORE = "memory";
+    await checkRateLimit("k", OPTS);
+    delete process.env.RATE_LIMIT_STORE;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    __resetRateLimitForTests();
+    await checkRateLimit("k", OPTS);
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

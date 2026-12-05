@@ -9,10 +9,10 @@ import { NextRequest } from "next/server";
 // `refreshedCookies` — cookies Supabase writes via setAll() during getUser(),
 //                      i.e. the freshly *rotated* auth token. The whole point
 //                      of the test is that these must survive onto whatever
-//                      response the middleware returns — including redirects.
+//                      response the proxy returns — including redirects.
 let mockUser: { id: string } | null = null;
 // `mockAdmin` — whether platform_admins has a row for mockUser
-// (migration 063). `adminLookups` counts how often the middleware asked.
+// (migration 063). `adminLookups` counts how often the proxy asked.
 let mockAdmin = false;
 let adminLookups = 0;
 let refreshedCookies: Array<{
@@ -54,7 +54,7 @@ vi.mock("@supabase/ssr", () => ({
 }));
 
 // Imported after the mock is registered.
-const { middleware } = await import("./middleware");
+const { proxy } = await import("./proxy");
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://test.supabase.co";
@@ -73,12 +73,12 @@ const ROTATED = {
   options: { path: "/", httpOnly: true },
 };
 
-describe("middleware — refreshed auth cookies survive redirects", () => {
+describe("proxy — refreshed auth cookies survive redirects", () => {
   it("carries the rotated token when redirecting a signed-in user off /login", async () => {
     mockUser = { id: "user-1" };
     refreshedCookies = [ROTATED];
 
-    const res = await middleware(
+    const res = await proxy(
       new NextRequest("https://app.test/login"),
     );
 
@@ -97,7 +97,7 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
     // clearing a dead session); those must not be dropped on the redirect.
     refreshedCookies = [{ ...ROTATED, value: "cleared" }];
 
-    const res = await middleware(
+    const res = await proxy(
       new NextRequest("https://app.test/dashboard"),
     );
 
@@ -110,7 +110,7 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
     mockUser = { id: "user-1" };
     refreshedCookies = [ROTATED];
 
-    const res = await middleware(
+    const res = await proxy(
       new NextRequest("https://app.test/login?invite=abc123"),
     );
 
@@ -122,7 +122,7 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
     mockUser = { id: "user-1" };
     refreshedCookies = [ROTATED];
 
-    const res = await middleware(
+    const res = await proxy(
       new NextRequest("https://app.test/dashboard"),
     );
 
@@ -132,7 +132,7 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
   });
 });
 
-describe("middleware — every dashboard route requires a session", () => {
+describe("proxy — every dashboard route requires a session", () => {
   // Read the route group rather than hard-coding a list, so a new page added
   // under src/app/(dashboard)/ fails here until it is added to
   // protectedPaths. /flows, /agents and /notifications were missed that way
@@ -150,14 +150,14 @@ describe("middleware — every dashboard route requires a session", () => {
   it.each(dashboardRoutes)("redirects a signed-out visitor from %s to /login", async (route) => {
     mockUser = null;
 
-    const res = await middleware(new NextRequest(`https://app.test${route}`));
+    const res = await proxy(new NextRequest(`https://app.test${route}`));
 
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
   });
 });
 
-describe("middleware — platform admins use the separate /admin console", () => {
+describe("proxy — platform admins use the separate /admin console", () => {
   const location = (res: Response) => {
     const loc = res.headers.get("location");
     return loc ? new URL(loc).pathname : null;
@@ -166,7 +166,7 @@ describe("middleware — platform admins use the separate /admin console", () =>
   it("sends a signed-in platform admin from /login to /admin", async () => {
     mockUser = { id: "admin-1" };
     mockAdmin = true;
-    const res = await middleware(new NextRequest("https://app.test/login"));
+    const res = await proxy(new NextRequest("https://app.test/login"));
     expect(location(res)).toBe("/admin");
   });
 
@@ -174,42 +174,42 @@ describe("middleware — platform admins use the separate /admin console", () =>
     mockUser = { id: "admin-1" };
     mockAdmin = true;
     refreshedCookies = [ROTATED];
-    const res = await middleware(new NextRequest("https://app.test/dashboard"));
+    const res = await proxy(new NextRequest("https://app.test/dashboard"));
     expect(location(res)).toBe("/admin");
     expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
-    expect(location(await middleware(new NextRequest("https://app.test/settings?tab=whatsapp")))).toBe("/admin");
+    expect(location(await proxy(new NextRequest("https://app.test/settings?tab=whatsapp")))).toBe("/admin");
   });
 
   it("lets a platform admin open /admin", async () => {
     mockUser = { id: "admin-1" };
     mockAdmin = true;
-    const res = await middleware(new NextRequest("https://app.test/admin"));
+    const res = await proxy(new NextRequest("https://app.test/admin"));
     expect(res.headers.get("location")).toBeNull();
   });
 
   it("sends a regular user away from /admin to /dashboard", async () => {
     mockUser = { id: "user-1" };
-    const res = await middleware(new NextRequest("https://app.test/admin"));
+    const res = await proxy(new NextRequest("https://app.test/admin"));
     expect(location(res)).toBe("/dashboard");
   });
 
   it("sends a signed-out visitor from /admin to /login", async () => {
-    const res = await middleware(new NextRequest("https://app.test/admin"));
+    const res = await proxy(new NextRequest("https://app.test/admin"));
     expect(location(res)).toBe("/login");
     expect(adminLookups).toBe(0);
   });
 
   it("does not look up admin status for API requests or signed-out pages", async () => {
     mockUser = { id: "user-1" };
-    await middleware(new NextRequest("https://app.test/api/contacts"));
+    await proxy(new NextRequest("https://app.test/api/contacts"));
     mockUser = null;
-    await middleware(new NextRequest("https://app.test/dashboard"));
+    await proxy(new NextRequest("https://app.test/dashboard"));
     expect(adminLookups).toBe(0);
   });
 
   it("does not match paths that merely start with 'admin'", async () => {
     mockUser = { id: "user-1" };
-    const res = await middleware(new NextRequest("https://app.test/administrator"));
+    const res = await proxy(new NextRequest("https://app.test/administrator"));
     expect(res.headers.get("location")).toBeNull();
   });
 });

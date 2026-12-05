@@ -3471,5 +3471,14 @@
       "paymentNotFound": "Payment not found",
       "noActivePlan": "There is no active plan to change"
     }
+  },
+  "ErrorPages": {
+    "notFoundTitle": "Page not found",
+    "notFoundDesc": "The page you're looking for doesn't exist or has moved.",
+    "errorTitle": "Something went wrong",
+    "errorDesc": "An unexpected error occurred. Please try again; if it keeps happening, contact support.",
+    "reference": "Reference: {digest}",
+    "retry": "Try again",
+    "home": "Go to dashboard"
   }
 }

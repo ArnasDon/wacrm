@@ -3471,5 +3471,14 @@
       "paymentNotFound": "Pago no encontrado",
       "noActivePlan": "No hay un plan activo que cambiar"
     }
+  },
+  "ErrorPages": {
+    "notFoundTitle": "Página no encontrada",
+    "notFoundDesc": "La página que buscas no existe o se ha movido.",
+    "errorTitle": "Algo salió mal",
+    "errorDesc": "Se produjo un error inesperado. Inténtalo de nuevo; si sigue ocurriendo, contacta con soporte.",
+    "reference": "Referencia: {digest}",
+    "retry": "Reintentar",
+    "home": "Ir al panel"
   }
 }

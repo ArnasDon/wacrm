@@ -6,7 +6,7 @@ Do the steps in order.
 
 ## 0. Before you start
 
-- Apply every migration up to **066_billing_cycles.sql** to your Supabase
+- Apply every migration up to **067_rate_limits.sql** to your Supabase
   project (SQL Editor → paste the file → Run). The deployed app uses the
   same Supabase project as your local copy unless you create a new one.
 - Push the code to GitHub. Vercel deploys from a Git branch.
@@ -57,7 +57,25 @@ Settings → Billing. After Meta approves it, set `BILLING_NOTIFY_TEMPLATE` to
 its name.
 
 Do **not** add `WHATSAPP_TEMPLATES_DRY_RUN` in production: with it set,
-template messages are not really sent.
+template messages are not really sent. Do not set `RATE_LIMIT_STORE=memory`
+on Vercel either: rate limits are counted in Supabase (migration 067) so
+they hold across every function instance.
+
+**Variable types.** Mark `NEXT_PUBLIC_*` variables as **Config**: they are
+public by design and the browser needs them. Mark everything else
+(service-role key, encryption key, Meta app secret, cron secrets, Razorpay
+secret) as **Secret**.
+
+**Function region.** Project → **Settings → Functions → Function Region**:
+pick the region closest to your Supabase project (Supabase → Project
+Settings → General shows it; for `ap-south-1` choose Mumbai, `bom1`).
+Every page and API call talks to the database, so a distant region adds
+latency to all of them.
+
+**Check the configuration.** After each deploy, open the project's
+**Logs** and filter for `[config]`. Each new instance lists missing or
+risky settings there (for example a missing variable, or dummy payments
+still on).
 
 To make a random secret, run this in PowerShell and paste the output:
 
@@ -155,6 +173,12 @@ curl.exe -H "x-cron-secret: YOUR_SECRET" https://www.dealsbazar.in/api/billing/c
 ```
 
 It answers with counts such as `renewed`, `grace_started` and `expired`.
+
+**Uptime monitor.** Point UptimeRobot, Better Stack or a cron-job.org job
+(every 5 minutes, alert on failure) at
+`https://www.dealsbazar.in/api/health`. It answers 200 with
+`{"ok":true,...}` when the app can reach the database and 503 when it
+can't. It needs no secret and shows nothing else.
 
 ## 6. Check it works
 

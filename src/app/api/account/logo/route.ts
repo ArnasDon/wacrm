@@ -40,7 +40,7 @@ async function listAccountObjects(
 export async function POST(request: Request) {
   try {
     const ctx = await requireRole('admin');
-    const limit = checkRateLimit(`admin:logo:${ctx.userId}`, RATE_LIMITS.adminAction);
+    const limit = await checkRateLimit(`admin:logo:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
 
     const form = await request.formData().catch(() => null);
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
 export async function DELETE() {
   try {
     const ctx = await requireRole('admin');
-    const limit = checkRateLimit(`admin:logo:${ctx.userId}`, RATE_LIMITS.adminAction);
+    const limit = await checkRateLimit(`admin:logo:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
 
     const { data, error } = await ctx.supabase

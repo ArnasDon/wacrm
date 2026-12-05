@@ -1,25 +1,25 @@
 /**
- * In-memory per-key rate limiter.
+ * Per-key rate limiter (fixed window).
  *
- * Fixed-window counter (not token bucket): every identifier gets a
- * fresh N-request budget each window. Simple, allocation-light, and
- * fine for a single-instance VPS — which is how forkers of this
- * template will usually deploy.
+ * Every identifier gets a fresh N-request budget each window.
  *
- * Trade-off: a single Node process holds the Map, so horizontal scale
- * (multiple regions, multiple Hostinger nodes, Vercel serverless fan-
- * out) silently defeats the limit. If you scale beyond one instance,
- * swap the `check` implementation for Redis / Upstash / Cloudflare
- * Durable Objects keeping the same return shape. The call sites won't
- * change.
+ * `checkRateLimit` counts in Postgres (`rate_limit_hit`, migration 067)
+ * so the limit holds across every Vercel function instance: an
+ * in-process Map alone is per-instance, and serverless fan-out would
+ * silently multiply each budget. If the shared store cannot be reached
+ * (migration not applied, Supabase blip, no service-role key) it falls
+ * back to the in-process Map below for a minute and logs once, so a
+ * database hiccup never turns into 429s or 500s for real users.
  *
- * Memory: entries are ~50 bytes each. With LIGHT_SWEEP below, expired
- * keys get cleared opportunistically on every ~1 000th call, so a
- * healthy instance stays in the low-MB range even with thousands of
- * distinct users. No background timer — works in serverless edge
- * runtimes that don't keep timers alive across requests.
+ * `checkMemoryRateLimit` is the in-process counter on its own. Set
+ * `RATE_LIMIT_STORE=memory` to use only it (single-instance VPS or
+ * Docker deploys, where one process sees every request).
+ *
+ * Memory: entries are ~50 bytes each. Expired keys are cleared
+ * opportunistically on every ~1 000th call; no background timer.
  */
 
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getT } from '@/lib/i18n/translate';
 
@@ -60,7 +60,7 @@ function sweepExpired(now: number) {
   }
 }
 
-export function checkRateLimit(
+export function checkMemoryRateLimit(
   key: string,
   { limit, windowMs }: RateLimitOptions,
 ): RateLimitResult {
@@ -90,6 +90,66 @@ export function checkRateLimit(
     reset: entry.resetAt,
     limit,
   };
+}
+
+// ---- Shared store (Postgres) -------------------------------------------
+
+let sharedClient: SupabaseClient | null = null;
+/** Unix ms until which the shared store is skipped after a failure. */
+let sharedDownUntil = 0;
+const SHARED_RETRY_MS = 60_000;
+
+function sharedStore(): SupabaseClient | null {
+  if (process.env.RATE_LIMIT_STORE === 'memory') return null;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  sharedClient ??= createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return sharedClient;
+}
+
+interface SharedHit {
+  allowed: boolean;
+  remaining: number;
+  reset_ms: number;
+}
+
+/**
+ * Count one request against `key`. Shared across instances when the
+ * database is reachable, otherwise per-process (see the file header).
+ */
+export async function checkRateLimit(
+  key: string,
+  opts: RateLimitOptions,
+): Promise<RateLimitResult> {
+  const db = Date.now() < sharedDownUntil ? null : sharedStore();
+  if (!db) return checkMemoryRateLimit(key, opts);
+
+  try {
+    const { data, error } = await db.rpc('rate_limit_hit', {
+      p_key: key,
+      p_limit: opts.limit,
+      p_window_ms: opts.windowMs,
+    });
+    if (error) throw error;
+    const hit = data as SharedHit | null;
+    if (!hit || typeof hit.allowed !== 'boolean') throw new Error('unexpected rate_limit_hit result');
+    return {
+      success: hit.allowed,
+      remaining: Number(hit.remaining) || 0,
+      reset: Number(hit.reset_ms) || Date.now() + opts.windowMs,
+      limit: opts.limit,
+    };
+  } catch (err) {
+    sharedDownUntil = Date.now() + SHARED_RETRY_MS;
+    console.warn(
+      '[rate-limit] shared store unavailable, counting in-process for 60s:',
+      err instanceof Error ? err.message : err,
+    );
+    return checkMemoryRateLimit(key, opts);
+  }
 }
 
 /**
@@ -171,9 +231,8 @@ export const RATE_LIMITS = {
   /** Public REST API (`/api/v1/*`), keyed per API key. 120/min ≈ 2
    *  req/s sustained — comfortable for a polling integration or an
    *  automation firing on inbound events, while bounding a runaway
-   *  script. Like every bucket here it's per-process; a multi-
-   *  instance deploy needs the Redis swap described at the top of
-   *  this file (the per-key call sites don't change). */
+   *  script. Counted in the shared store, so the budget holds
+   *  across instances (see the top of this file). */
   publicApi: { limit: 120, windowMs: 60_000 },
   /** AI draft-reply generation, per user. 20/min is generous for an
    *  agent clicking "Draft with AI" while working a thread, and bounds
@@ -205,4 +264,6 @@ export const RATE_LIMITS = {
 export function __resetRateLimitForTests() {
   buckets.clear();
   callsSinceSweep = 0;
+  sharedClient = null;
+  sharedDownUntil = 0;
 }

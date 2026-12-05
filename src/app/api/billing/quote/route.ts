@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: t(`billing.${parsed.error}`) }, { status: 400 })
     }
     if (parsed.value.code) {
-      const limit = checkRateLimit(`billing:promo:${userId}`, RATE_LIMITS.promoCode)
+      const limit = await checkRateLimit(`billing:promo:${userId}`, RATE_LIMITS.promoCode)
       if (!limit.success) return rateLimitResponse(limit)
     }
 

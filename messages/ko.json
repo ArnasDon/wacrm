@@ -3471,5 +3471,14 @@
       "paymentNotFound": "결제를 찾을 수 없습니다",
       "noActivePlan": "변경할 활성 플랜이 없습니다"
     }
+  },
+  "ErrorPages": {
+    "notFoundTitle": "페이지를 찾을 수 없습니다",
+    "notFoundDesc": "찾으시는 페이지가 없거나 이동되었습니다.",
+    "errorTitle": "문제가 발생했습니다",
+    "errorDesc": "예기치 않은 오류가 발생했습니다. 다시 시도해 주세요. 계속 발생하면 지원팀에 문의하세요.",
+    "reference": "참조: {digest}",
+    "retry": "다시 시도",
+    "home": "대시보드로 이동"
   }
 }

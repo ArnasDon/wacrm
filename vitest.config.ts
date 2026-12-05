@@ -16,6 +16,8 @@ export default defineConfig({
       ENCRYPTION_KEY:
         "0000000000000000000000000000000000000000000000000000000000000000",
       META_APP_SECRET: "test-meta-app-secret",
+      // Route tests never reach Postgres; count rate limits in-process.
+      RATE_LIMIT_STORE: "memory",
     },
     clearMocks: true,
   },

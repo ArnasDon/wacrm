@@ -29,7 +29,7 @@ const t = getT('Api')
 export async function POST(request: Request) {
   try {
     const { userId, accountId, billingPhone, accountName, db } = await requireBillingActor('admin')
-    const limit = checkRateLimit(`billing:promo:${userId}`, RATE_LIMITS.promoCode)
+    const limit = await checkRateLimit(`billing:promo:${userId}`, RATE_LIMITS.promoCode)
     if (!limit.success) return rateLimitResponse(limit)
 
     const parsed = parseCheckoutBody(await request.json().catch(() => null))

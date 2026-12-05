@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   try {
     const { supabase, accountId, userId } = await requireRole('admin');
 
-    const limit = checkRateLimit(
+    const limit = await checkRateLimit(
       `whatsapp-admin:${userId}`,
       RATE_LIMITS.whatsappAdmin
     );

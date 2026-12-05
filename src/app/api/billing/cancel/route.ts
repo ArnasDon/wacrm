@@ -19,7 +19,7 @@ const t = getT('Api')
 export async function POST(request: Request) {
   try {
     const { userId, accountId, db } = await requireBillingActor('admin')
-    const limit = checkRateLimit(`billing:cancel:${userId}`, RATE_LIMITS.adminAction)
+    const limit = await checkRateLimit(`billing:cancel:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>

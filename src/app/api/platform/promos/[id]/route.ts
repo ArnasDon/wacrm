@@ -21,7 +21,7 @@ export async function PATCH(
 ) {
   try {
     const { userId, admin } = await requirePlatformAdmin()
-    const limit = checkRateLimit(`platform:billing:${userId}`, RATE_LIMITS.adminAction)
+    const limit = await checkRateLimit(`platform:billing:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 
     const { id } = await params

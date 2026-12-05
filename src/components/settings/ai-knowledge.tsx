@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen } from 'lucide-react';
+import {
+  Loader2,
+  Plus,
+  Trash2,
+  Pencil,
+  RefreshCw,
+  BookOpen,
+  AlertTriangle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,6 +30,32 @@ interface DocSummary {
   updated_at: string;
 }
 
+interface IndexStatus {
+  configured: boolean;
+  configuredProvider: string | null;
+  configuredModel: string | null;
+  indexProvider: string | null;
+  indexModel: string | null;
+  totalChunks: number;
+  embeddedChunks: number;
+  matchingChunks: number;
+  mismatch: boolean;
+  reindexRequired: boolean;
+  reason: string;
+}
+
+interface ReindexJob {
+  id: string;
+  status: 'running' | 'completed' | 'failed';
+  provider: string;
+  model: string;
+  total_documents: number;
+  processed_documents: number;
+  total_chunks: number;
+  processed_chunks: number;
+  error_message: string | null;
+}
+
 /** Editor target: 'new' when creating, a doc id when editing, null when closed. */
 type EditTarget = 'new' | string | null;
 
@@ -29,10 +63,12 @@ export function AiKnowledgeCard({
   accountId,
   canEdit,
   hasEmbeddingsKey,
+  refreshToken = 0,
 }: {
   accountId: string | null;
   canEdit: boolean;
   hasEmbeddingsKey: boolean;
+  refreshToken?: number;
 }) {
   const [docs, setDocs] = useState<DocSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +77,10 @@ export function AiKnowledgeCard({
   const [content, setContent] = useState('');
   const [saving, setSaving] = useState(false);
   const [reindexing, setReindexing] = useState(false);
+  const [indexStatus, setIndexStatus] = useState<IndexStatus | null>(null);
+  const [latestJob, setLatestJob] = useState<ReindexJob | null>(null);
   const loadedAccountIdRef = useRef<string | null>(null);
+  const prevJobStatusRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
 
   const fetchDocs = useCallback(async () => {
@@ -56,13 +95,51 @@ export function AiKnowledgeCard({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
+
+  const fetchIndexStatus = useCallback(async () => {
+    try {
+      const res = await fetch('/api/ai/knowledge/reindex');
+      if (!res.ok) return;
+      const data = await res.json();
+      setIndexStatus(data.indexStatus ?? null);
+      const job = (data.latestJob as ReindexJob | null) ?? null;
+      setLatestJob(job);
+
+      const prevStatus = prevJobStatusRef.current;
+      prevJobStatusRef.current = job?.status ?? null;
+      if (prevStatus === 'running' && job?.status === 'completed') {
+        toast.success(
+          t('reindexSuccess', { count: job.processed_documents }),
+        );
+      } else if (prevStatus === 'running' && job?.status === 'failed') {
+        toast.error(job.error_message ?? t('reindexFailed'));
+      }
+    } catch {
+      // Best-effort status check.
+    }
+  }, [t]);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
     loadedAccountIdRef.current = accountId;
     void fetchDocs();
-  }, [accountId, fetchDocs]);
+    void fetchIndexStatus();
+  }, [accountId, fetchDocs, fetchIndexStatus]);
+
+  useEffect(() => {
+    if (refreshToken > 0 && accountId) {
+      void fetchIndexStatus();
+    }
+  }, [refreshToken, accountId, fetchIndexStatus]);
+
+  useEffect(() => {
+    if (latestJob?.status !== 'running') return;
+    const timer = setInterval(() => {
+      void fetchIndexStatus();
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [latestJob?.status, fetchIndexStatus]);
 
   const openNew = () => {
     setEditing('new');
@@ -110,11 +187,11 @@ export function AiKnowledgeCard({
       );
       const data = await res.json();
       if (res.ok) {
-        // A 200 with `warning` means saved but indexing degraded.
         if (data.warning) toast.warning(data.warning);
         else toast.success(isNew ? t('saveSuccessNew') : t('saveSuccessUpdate'));
         cancelEdit();
         await fetchDocs();
+        await fetchIndexStatus();
       } else {
         toast.error(data.error ?? t('saveFailed'));
       }
@@ -131,6 +208,7 @@ export function AiKnowledgeCard({
       if (res.ok) {
         toast.success(t('removeSuccess'));
         setDocs((d) => d.filter((x) => x.id !== id));
+        void fetchIndexStatus();
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
@@ -145,8 +223,10 @@ export function AiKnowledgeCard({
     try {
       const res = await fetch('/api/ai/knowledge/reindex', { method: 'POST' });
       const data = await res.json();
-      if (res.ok && data.success) {
-        toast.success(t('reindexSuccess', { count: data.reindexed }));
+      if (res.ok && data.job) {
+        prevJobStatusRef.current = data.job.status;
+        setLatestJob(data.job);
+        toast.info(t('reindexStarted'));
       } else {
         toast.error(data.error ?? t('reindexFailed'));
       }
@@ -157,6 +237,8 @@ export function AiKnowledgeCard({
     }
   };
 
+  const isJobRunning = latestJob?.status === 'running';
+
   return (
     <Card>
       <CardHeader>
@@ -165,11 +247,85 @@ export function AiKnowledgeCard({
         </CardTitle>
         <CardDescription>
           {t('description', {
-            searchType: hasEmbeddingsKey ? t('semanticSearchOn') : t('keywordSearchOn')
+            searchType: hasEmbeddingsKey
+              ? t('semanticSearchOn')
+              : t('keywordSearchOn'),
           })}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {indexStatus && indexStatus.totalChunks > 0 && (
+          <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            {indexStatus.indexProvider && indexStatus.indexModel ? (
+              <span>
+                {t('activeIndexInfo', {
+                  provider: indexStatus.indexProvider,
+                  model: indexStatus.indexModel,
+                  embedded: indexStatus.embeddedChunks,
+                  total: indexStatus.totalChunks,
+                })}
+              </span>
+            ) : (
+              <span>{t('lexicalOnlyIndexInfo')}</span>
+            )}
+          </div>
+        )}
+
+        {indexStatus?.reindexRequired && !isJobRunning && (
+          <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              {indexStatus.mismatch
+                ? t('reindexRequiredMismatch')
+                : t('reindexRequiredUnembedded')}
+            </span>
+          </div>
+        )}
+
+        {isJobRunning && latestJob && (
+          <div className="space-y-1.5 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+            <div className="flex items-center justify-between font-medium text-foreground">
+              <span className="flex items-center gap-1.5">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                {t('reindexInProgress', {
+                  provider: latestJob.provider,
+                  model: latestJob.model,
+                })}
+              </span>
+              <span>
+                {t('reindexProgressCounts', {
+                  doneDocs: latestJob.processed_documents,
+                  totalDocs: latestJob.total_documents,
+                  doneChunks: latestJob.processed_chunks,
+                  totalChunks: latestJob.total_chunks,
+                })}
+              </span>
+            </div>
+            {latestJob.total_chunks > 0 && (
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full bg-primary transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round(
+                        (latestJob.processed_chunks / latestJob.total_chunks) *
+                          100,
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {latestJob?.status === 'failed' && latestJob.error_message && (
+          <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {t('reindexLastFailed', { error: latestJob.error_message })}
+          </div>
+        )}
+
         {loading ? (
           <div className="flex items-center py-4 text-sm text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('loading')}
@@ -177,9 +333,7 @@ export function AiKnowledgeCard({
         ) : (
           <>
             {docs.length === 0 && editing === null && (
-              <p className="text-sm text-muted-foreground">
-                {t('noDocs')}
-              </p>
+              <p className="text-sm text-muted-foreground">{t('noDocs')}</p>
             )}
 
             {docs.length > 0 && (
@@ -260,13 +414,13 @@ export function AiKnowledgeCard({
                   </Button>
                   {hasEmbeddingsKey && docs.length > 0 && (
                     <Button
-                      variant="ghost"
+                      variant={indexStatus?.reindexRequired ? 'default' : 'ghost'}
                       size="sm"
                       onClick={reindex}
-                      disabled={reindexing}
+                      disabled={reindexing || isJobRunning}
                       title={t('reindexTooltip')}
                     >
-                      {reindexing ? (
+                      {reindexing || isJobRunning ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       ) : (
                         <RefreshCw className="mr-2 h-4 w-4" />

@@ -1,4 +1,4 @@
-import type { AiProvider } from './types'
+import type { AiProvider, EmbeddingProvider } from './types'
 
 // ============================================================
 // Tunables + prompt scaffold for the AI reply assistant.
@@ -15,6 +15,17 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   anthropic: 'claude-haiku-4-5-20251001',
   openai_compatible: 'meta/llama-3.3-70b-instruct',
 }
+
+export const EMBEDDING_PROVIDER_DEFAULT_MODEL: Record<EmbeddingProvider, string> = {
+  openai: 'text-embedding-3-small',
+  nvidia: 'nvidia/llama-3.2-nv-embedqa-1b-v2',
+  openai_compatible: 'text-embedding-3-small',
+}
+
+export const MAX_EMBEDDING_BATCH_SIZE = 96
+export const MAX_EMBEDDING_INPUTS_PER_CALL = 2048
+export const MAX_EMBEDDING_INPUT_CHARS = 32_000
+export const EMBEDDING_MAX_RETRIES = 2
 
 /**
  * Sentinel the model is instructed to emit (in auto-reply mode) when it

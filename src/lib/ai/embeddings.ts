@@ -1,29 +1,29 @@
-import { AiError } from './types'
-import { aiRequestTimeoutMs } from './defaults'
+import {
+  AiError,
+  EMBEDDING_DIMENSIONS,
+  isEmbeddingProvider,
+  type EmbeddingConfig,
+  type EmbeddingInputType,
+} from './types'
+import {
+  EMBEDDING_MAX_RETRIES,
+  MAX_EMBEDDING_BATCH_SIZE,
+  MAX_EMBEDDING_INPUTS_PER_CALL,
+  MAX_EMBEDDING_INPUT_CHARS,
+  aiRequestTimeoutMs,
+} from './defaults'
+import { getEmbeddingAdapter } from './providers/embeddings'
 import { providerHttpError, toNetworkError } from './providers/shared'
 
-// ============================================================
-// Embeddings (OpenAI-compatible).
-//
-// Used for the knowledge base's optional semantic-search path: embed
-// each chunk at ingest, and embed the query at retrieval. Anthropic has
-// no embeddings endpoint, so this is always OpenAI's — the account
-// supplies a (possibly separate) embeddings key. 1536-dim
-// text-embedding-3-small matches the `vector(1536)` column in
-// migration 030.
-// ============================================================
-
-const OPENAI_EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings'
-
 export const EMBEDDING_MODEL = 'text-embedding-3-small'
-export const EMBEDDING_DIMENSIONS = 1536
+export { EMBEDDING_DIMENSIONS }
 
-// OpenAI accepts an array input; keep batches modest so a big re-index
-// stays under request-size limits and partial failures are cheap.
-const BATCH_SIZE = 96
+const DEFAULT_RETRY_DELAY_MS = 250
 
-interface EmbeddingResponse {
-  data?: { embedding?: number[]; index?: number }[]
+export interface EmbedTextsOptions {
+  inputType?: EmbeddingInputType
+  maxRetries?: number
+  retryDelayMs?: number
 }
 
 /** Format a vector for a pgvector column / RPC param: `[0.1,0.2,...]`.
@@ -33,66 +33,185 @@ export function toVectorLiteral(embedding: number[]): string {
   return `[${embedding.join(',')}]`
 }
 
+/** Strip secrets and cap length before surfacing or persisting provider errors. */
+export function sanitizeEmbeddingError(
+  message: string,
+  apiKey?: string,
+): string {
+  let clean = message
+  if (apiKey && apiKey.trim()) {
+    clean = clean.split(apiKey.trim()).join('[REDACTED]')
+  }
+  clean = clean
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\b(?:sk|nvapi)-[A-Za-z0-9._-]{8,}\b/g, '[REDACTED]')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+  if (clean.length > 240) {
+    clean = `${clean.slice(0, 237)}...`
+  }
+  return clean || 'Embedding request failed.'
+}
+
+function validateEmbeddingConfigAndInputs(
+  config: EmbeddingConfig,
+  inputs: string[],
+): void {
+  if (!isEmbeddingProvider(config.provider)) {
+    throw new AiError(
+      `Unsupported embedding provider: ${String(config.provider)}`,
+      { code: 'unsupported_provider', status: 400 },
+    )
+  }
+  if (!config.apiKey || !config.apiKey.trim()) {
+    throw new AiError('Embeddings API key is required.', {
+      code: 'missing_api_key',
+      status: 400,
+    })
+  }
+  if (!config.model || !config.model.trim()) {
+    throw new AiError('Embeddings model is required.', {
+      code: 'missing_model',
+      status: 400,
+    })
+  }
+  if (config.dimensions !== EMBEDDING_DIMENSIONS) {
+    throw new AiError(
+      `Embedding dimensions must be fixed at ${EMBEDDING_DIMENSIONS}.`,
+      { code: 'invalid_dimensions', status: 400 },
+    )
+  }
+  if (inputs.length > MAX_EMBEDDING_INPUTS_PER_CALL) {
+    throw new AiError(
+      `Too many embedding inputs in one call (max ${MAX_EMBEDDING_INPUTS_PER_CALL}).`,
+      { code: 'input_too_large', status: 400 },
+    )
+  }
+  for (let i = 0; i < inputs.length; i += 1) {
+    if (typeof inputs[i] !== 'string') {
+      throw new AiError('Embedding input must be a string.', {
+        code: 'invalid_input',
+        status: 400,
+      })
+    }
+    if (inputs[i].length > MAX_EMBEDDING_INPUT_CHARS) {
+      throw new AiError(
+        `Embedding input #${i + 1} exceeds the ${MAX_EMBEDDING_INPUT_CHARS}-character limit.`,
+        { code: 'input_too_large', status: 400 },
+      )
+    }
+  }
+}
+
+function isRetryableError(err: AiError, status?: number): boolean {
+  if (
+    err.code === 'rate_limited' ||
+    err.code === 'timeout' ||
+    err.code === 'network_error'
+  ) {
+    return true
+  }
+  return typeof status === 'number' && status >= 500 && status < 600
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve()
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 /**
- * Embed a list of strings, preserving input order. Batched; throws
- * `AiError` on provider/network failure so callers can decide whether
- * to degrade (retrieval) or surface (ingest).
+ * Embed a list of strings using the configured provider adapter, preserving
+ * input order. Validates endpoints immediately before outbound requests,
+ * batches requests, retries transient errors, and enforces 1536-dim finite
+ * vectors.
  */
 export async function embedTexts(
-  apiKey: string,
+  config: EmbeddingConfig,
   inputs: string[],
+  opts: EmbedTextsOptions = {},
 ): Promise<number[][]> {
   if (inputs.length === 0) return []
+  validateEmbeddingConfigAndInputs(config, inputs)
+
+  const adapter = getEmbeddingAdapter(config.provider)
   const timeoutMs = aiRequestTimeoutMs()
+  const maxRetries = Math.max(0, opts.maxRetries ?? EMBEDDING_MAX_RETRIES)
+  const retryDelayMs = Math.max(0, opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS)
+  const model = config.model.trim()
+  const apiKey = config.apiKey.trim()
   const out: number[][] = []
 
-  for (let start = 0; start < inputs.length; start += BATCH_SIZE) {
-    const batch = inputs.slice(start, start + BATCH_SIZE)
+  for (
+    let start = 0;
+    start < inputs.length;
+    start += MAX_EMBEDDING_BATCH_SIZE
+  ) {
+    const batch = inputs.slice(start, start + MAX_EMBEDDING_BATCH_SIZE)
+    const payload = adapter.buildPayload({
+      model,
+      input: batch,
+      dimensions: config.dimensions,
+      inputType: opts.inputType,
+      sendDimensions: config.sendDimensions,
+    })
 
-    let res: Response
-    try {
-      res = await fetch(OPENAI_EMBEDDINGS_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ model: EMBEDDING_MODEL, input: batch }),
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-    } catch (err) {
-      throw toNetworkError(err)
-    }
+    let attempt = 0
+    while (true) {
+      // Validate endpoint immediately before every outbound fetch (blocks SSRF / DNS changes).
+      const endpointUrl = await adapter.resolveEndpoint(config.baseUrl)
 
-    if (!res.ok) {
-      throw await providerHttpError('OpenAI embeddings', res)
-    }
-
-    const data = (await res.json().catch(() => null)) as EmbeddingResponse | null
-    const rows = data?.data
-    if (!rows || rows.length !== batch.length) {
-      throw new AiError('Embeddings response was malformed.', {
-        code: 'embeddings_malformed',
-      })
-    }
-
-    // Sort by index so order matches the input batch regardless of how
-    // the provider returns them. Require a real numeric index — defaulting
-    // a missing one to 0 would silently misalign chunks with their
-    // vectors (chunk N gets chunk M's embedding), so fail loud instead.
-    if (rows.some((r) => typeof r.index !== 'number')) {
-      throw new AiError('Embeddings response was missing result indices.', {
-        code: 'embeddings_malformed',
-      })
-    }
-    const ordered = [...rows].sort((a, b) => a.index! - b.index!)
-    for (const r of ordered) {
-      if (!Array.isArray(r.embedding)) {
-        throw new AiError('Embeddings response missing a vector.', {
-          code: 'embeddings_malformed',
+      let res: Response
+      try {
+        res = await fetch(endpointUrl, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: adapter.buildHeaders(apiKey),
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
         })
+      } catch (err) {
+        const netErr = toNetworkError(err)
+        const sanitized = new AiError(
+          sanitizeEmbeddingError(netErr.message, apiKey),
+          { code: netErr.code, status: netErr.status },
+        )
+        if (attempt < maxRetries && isRetryableError(sanitized)) {
+          attempt += 1
+          await sleep(retryDelayMs * attempt)
+          continue
+        }
+        throw sanitized
       }
-      out.push(r.embedding)
+
+      if (res.status >= 300 && res.status < 400) {
+        throw new AiError(
+          `${adapter.label} attempted an unsafe redirect.`,
+          { code: 'unsafe_redirect', status: 400 },
+        )
+      }
+
+      if (!res.ok) {
+        const httpErr = await providerHttpError(adapter.label, res)
+        const sanitized = new AiError(
+          sanitizeEmbeddingError(httpErr.message, apiKey),
+          { code: httpErr.code, status: httpErr.status },
+        )
+        if (attempt < maxRetries && isRetryableError(sanitized, res.status)) {
+          attempt += 1
+          await sleep(retryDelayMs * attempt)
+          continue
+        }
+        throw sanitized
+      }
+
+      const data = await res.json().catch(() => null)
+      const vectors = adapter.parseResponse(
+        data,
+        batch.length,
+        config.dimensions,
+      )
+      out.push(...vectors)
+      break
     }
   }
 

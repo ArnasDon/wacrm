@@ -5,7 +5,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadEmbeddingsKey } from '@/lib/ai/config'
+import { loadEmbeddingsConfig } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 
@@ -70,15 +70,14 @@ export async function POST(request: Request) {
       )
     }
 
-    const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabase,
-      accountId,
-    )
+    const { config: embeddingConfig, index, corrupt } =
+      await loadEmbeddingsConfig(supabase, accountId)
+    let ingestResult
     try {
-      await ingestDocument(
+      ingestResult = await ingestDocument(
         supabase,
         accountId,
-        { embeddingsApiKey },
+        { embeddingConfig, index },
         doc.id,
         content,
       )
@@ -101,6 +100,14 @@ export async function POST(request: Request) {
         id: doc.id,
         warning:
           'Saved with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key).',
+      })
+    }
+    if (ingestResult.reindexRequired && ingestResult.reason === 'model_changed') {
+      return NextResponse.json({
+        success: true,
+        id: doc.id,
+        warning:
+          'Saved with keyword search only — your embedding provider or model changed. Run Reindex to migrate the knowledge base.',
       })
     }
     return NextResponse.json({ success: true, id: doc.id })

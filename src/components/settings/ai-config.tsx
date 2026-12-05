@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Sparkles, CheckCircle2, Trash2, Eye, EyeOff } from 'lucide-react';
+import {
+  Loader2,
+  Sparkles,
+  CheckCircle2,
+  Trash2,
+  Eye,
+  EyeOff,
+  Database,
+  AlertTriangle,
+} from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canEditSettings } from '@/lib/auth/roles';
 import { Button } from '@/components/ui/button';
@@ -26,9 +35,21 @@ import {
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
-import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
-import { NVIDIA_NIM_BASE_URL, isNvidiaBaseUrl } from '@/lib/ai/base-url';
-import type { AiProvider } from '@/lib/ai/types';
+import {
+  AI_PROVIDER_DEFAULT_MODEL,
+  EMBEDDING_PROVIDER_DEFAULT_MODEL,
+} from '@/lib/ai/defaults';
+import {
+  NVIDIA_NIM_BASE_URL,
+  canReuseChatCredentials,
+  isNvidiaBaseUrl,
+  normalizeOpenAiBaseUrl,
+} from '@/lib/ai/base-url';
+import {
+  EMBEDDING_DIMENSIONS,
+  type AiProvider,
+  type EmbeddingProvider,
+} from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
@@ -48,6 +69,12 @@ const PRESET_LABEL: Record<ProviderPreset, string> = {
   openai_compatible: 'OpenAI-compatible (Custom)',
 };
 
+const EMBEDDING_PRESET_LABEL: Record<EmbeddingProvider, string> = {
+  openai: 'OpenAI',
+  nvidia: 'NVIDIA NIM',
+  openai_compatible: 'OpenAI-compatible (Custom)',
+};
+
 const PRESET_DEFAULT_MODEL: Record<ProviderPreset, string> = {
   openai: AI_PROVIDER_DEFAULT_MODEL.openai,
   anthropic: AI_PROVIDER_DEFAULT_MODEL.anthropic,
@@ -62,8 +89,24 @@ const KEY_PLACEHOLDER: Record<ProviderPreset, string> = {
   openai_compatible: 'sk-...',
 };
 
+const EMBEDDING_KEY_PLACEHOLDER: Record<EmbeddingProvider, string> = {
+  openai: 'sk-...',
+  nvidia: 'nvapi-...',
+  openai_compatible: 'sk-...',
+};
+
 function presetToProvider(preset: ProviderPreset): AiProvider {
   return preset === 'nvidia' ? 'openai_compatible' : preset;
+}
+
+function comparableEmbBaseUrl(
+  provider: EmbeddingProvider,
+  baseUrl: string,
+): string | null {
+  if (provider === 'openai') return null;
+  const trimmed = baseUrl.trim();
+  if (trimmed) return normalizeOpenAiBaseUrl(trimmed);
+  return provider === 'nvidia' ? NVIDIA_NIM_BASE_URL : null;
 }
 
 export function AiConfig() {
@@ -74,6 +117,7 @@ export function AiConfig() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [testingEmbeddings, setTestingEmbeddings] = useState(false);
   const [removing, setRemoving] = useState(false);
 
   const [configured, setConfigured] = useState(false);
@@ -84,21 +128,34 @@ export function AiConfig() {
   const [keyEdited, setKeyEdited] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [hasStoredKey, setHasStoredKey] = useState(false);
+
+  // Independent embedding configuration state
+  const [embeddingsProvider, setEmbeddingsProvider] =
+    useState<EmbeddingProvider>('openai');
+  const [embeddingsModel, setEmbeddingsModel] = useState(
+    EMBEDDING_PROVIDER_DEFAULT_MODEL.openai,
+  );
+  const [embeddingsBaseUrl, setEmbeddingsBaseUrl] = useState('');
+  const [embeddingsSendDimensions, setEmbeddingsSendDimensions] = useState(false);
   const [embeddingsKey, setEmbeddingsKey] = useState('');
   const [embeddingsKeyEdited, setEmbeddingsKeyEdited] = useState(false);
+  const [showEmbeddingsKey, setShowEmbeddingsKey] = useState(false);
   const [hasStoredEmbeddingsKey, setHasStoredEmbeddingsKey] = useState(false);
+  const [reuseChatKey, setReuseChatKey] = useState(false);
+
+  // Current active index metadata from DB
+  const [indexProvider, setIndexProvider] = useState<string | null>(null);
+  const [indexModel, setIndexModel] = useState<string | null>(null);
+  const [indexBaseUrl, setIndexBaseUrl] = useState<string | null>(null);
+  const [kbRefreshToken, setKbRefreshToken] = useState(0);
+
   const [systemPrompt, setSystemPrompt] = useState('');
   const [isActive, setIsActive] = useState(false);
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [maxPerConversation, setMaxPerConversation] = useState(3);
-  // Empty string = leave unassigned (shared queue).
   const [handoffAgentId, setHandoffAgentId] = useState('');
   const [members, setMembers] = useState<AccountMember[]>([]);
 
-  // Guard keyed on the account (not a bare boolean) so an in-place
-  // account switch — ownership transfer, multi-account membership —
-  // refetches instead of showing the previous account's config. Mirrors
-  // the loadedAccountIdRef pattern in whatsapp-config.tsx.
   const loadedAccountIdRef = useRef<string | null>(null);
 
   const fetchConfig = useCallback(async () => {
@@ -113,7 +170,8 @@ export function AiConfig() {
       if (data.configured) {
         setConfigured(true);
         const loadedProvider = data.provider as AiProvider;
-        const loadedBaseUrl = typeof data.base_url === 'string' ? data.base_url : '';
+        const loadedBaseUrl =
+          typeof data.base_url === 'string' ? data.base_url : '';
         setBaseUrl(loadedBaseUrl);
         setPreset(
           loadedProvider === 'openai_compatible'
@@ -131,29 +189,46 @@ export function AiConfig() {
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
         setKeyEdited(false);
+
+        const loadedEmbProvider = (data.embeddings_provider ??
+          'openai') as EmbeddingProvider;
+        setEmbeddingsProvider(loadedEmbProvider);
+        setEmbeddingsModel(
+          typeof data.embeddings_model === 'string' && data.embeddings_model
+            ? data.embeddings_model
+            : EMBEDDING_PROVIDER_DEFAULT_MODEL[loadedEmbProvider],
+        );
+        setEmbeddingsBaseUrl(
+          typeof data.embeddings_base_url === 'string'
+            ? data.embeddings_base_url
+            : loadedEmbProvider === 'nvidia'
+              ? NVIDIA_NIM_BASE_URL
+              : '',
+        );
         setHasStoredEmbeddingsKey(Boolean(data.has_embeddings_key));
+        setEmbeddingsSendDimensions(Boolean(data.embeddings_send_dimensions));
         setEmbeddingsKey(data.has_embeddings_key ? MASKED_KEY : '');
         setEmbeddingsKeyEdited(false);
+        setReuseChatKey(false);
+
+        setIndexProvider(data.embeddings_index_provider ?? null);
+        setIndexModel(data.embeddings_index_model ?? null);
+        setIndexBaseUrl(data.embeddings_index_base_url ?? null);
       }
     } catch {
       toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
     loadedAccountIdRef.current = accountId;
     void fetchConfig();
-    // Members populate the handoff-target picker. Best-effort — on an
-    // older deployment without the endpoint the picker just shows the
-    // queue option.
     void fetchAccountMembers().then(setMembers);
   }, [accountId, fetchConfig]);
 
-  // Swap the model default + base URL when the provider preset changes,
-  // unless the user typed a custom model.
   const handlePresetChange = (next: ProviderPreset) => {
     setPreset(next);
     if (next === 'nvidia') {
@@ -164,25 +239,84 @@ export function AiConfig() {
       setBaseUrl('');
     }
     const isDefaultModel =
-      Object.values(PRESET_DEFAULT_MODEL).includes(model) || model.trim() === '';
+      Object.values(PRESET_DEFAULT_MODEL).includes(model) ||
+      model.trim() === '';
     if (isDefaultModel) setModel(PRESET_DEFAULT_MODEL[next]);
+  };
+
+  const handleEmbeddingsProviderChange = (next: EmbeddingProvider) => {
+    setEmbeddingsProvider(next);
+    setReuseChatKey(false);
+    if (next === 'nvidia') {
+      setEmbeddingsBaseUrl(NVIDIA_NIM_BASE_URL);
+    } else if (next === 'openai_compatible') {
+      if (isNvidiaBaseUrl(embeddingsBaseUrl)) setEmbeddingsBaseUrl('');
+    } else {
+      setEmbeddingsBaseUrl('');
+    }
+    const isDefaultEmbModel =
+      Object.values(EMBEDDING_PROVIDER_DEFAULT_MODEL).includes(
+        embeddingsModel,
+      ) || embeddingsModel.trim() === '';
+    if (isDefaultEmbModel) {
+      setEmbeddingsModel(EMBEDDING_PROVIDER_DEFAULT_MODEL[next]);
+      setEmbeddingsSendDimensions(next === 'nvidia');
+    }
   };
 
   const provider = presetToProvider(preset);
   const usesCustomBaseUrl = provider === 'openai_compatible';
+  const embeddingsUsesBaseUrl =
+    embeddingsProvider === 'nvidia' ||
+    embeddingsProvider === 'openai_compatible';
+
+  const chatReuseCompatible = canReuseChatCredentials({
+    chatProvider: provider,
+    chatBaseUrl: usesCustomBaseUrl ? baseUrl : null,
+    embeddingsProvider,
+    embeddingsBaseUrl: embeddingsUsesBaseUrl ? embeddingsBaseUrl : null,
+  });
+
+  useEffect(() => {
+    if (!chatReuseCompatible && reuseChatKey) {
+      setReuseChatKey(false);
+    }
+  }, [chatReuseCompatible, reuseChatKey]);
+
+  const effectiveEmbBaseUrl = comparableEmbBaseUrl(
+    embeddingsProvider,
+    embeddingsBaseUrl,
+  );
+  const pendingIndexMismatch =
+    Boolean(indexProvider && indexModel) &&
+    (indexProvider !== embeddingsProvider ||
+      indexModel !== embeddingsModel.trim() ||
+      comparableEmbBaseUrl(
+        indexProvider as EmbeddingProvider,
+        indexBaseUrl ?? '',
+      ) !== effectiveEmbBaseUrl);
 
   const keyPayload = () => (keyEdited ? apiKey.trim() : undefined);
 
-  // undefined = leave unchanged; '' typed = null (clear); text = set.
-  const embeddingsKeyPayload = () =>
-    embeddingsKeyEdited ? embeddingsKey.trim() || null : undefined;
+  const embeddingsKeyPayload = () => {
+    if (reuseChatKey) return undefined;
+    return embeddingsKeyEdited ? embeddingsKey.trim() || null : undefined;
+  };
 
   const buildBody = () => ({
     provider,
     base_url: usesCustomBaseUrl ? baseUrl.trim() : null,
     model: model.trim(),
     api_key: keyPayload(),
+    embeddings_provider: embeddingsProvider,
+    embeddings_model: embeddingsModel.trim(),
+    embeddings_base_url: embeddingsUsesBaseUrl
+      ? embeddingsBaseUrl.trim() || null
+      : null,
+    embeddings_dimensions: EMBEDDING_DIMENSIONS,
+    embeddings_send_dimensions: embeddingsSendDimensions,
     embeddings_api_key: embeddingsKeyPayload(),
+    reuse_chat_api_key: reuseChatKey,
     system_prompt: systemPrompt.trim() || null,
     is_active: isActive,
     auto_reply_enabled: autoReplyEnabled,
@@ -217,6 +351,49 @@ export function AiConfig() {
     }
   };
 
+  const handleTestEmbeddings = async () => {
+    if (embeddingsProvider === 'openai_compatible' && !embeddingsBaseUrl.trim()) {
+      toast.error(t('missingBaseUrl'));
+      return;
+    }
+    if (!embeddingsModel.trim()) {
+      toast.error(t('missingEmbeddingsModel'));
+      return;
+    }
+    setTestingEmbeddings(true);
+    try {
+      const candidateKey = reuseChatKey
+        ? keyEdited
+          ? apiKey.trim()
+          : undefined
+        : embeddingsKeyEdited
+          ? embeddingsKey.trim()
+          : undefined;
+      const res = await fetch('/api/ai/embeddings/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: embeddingsProvider,
+          model: embeddingsModel.trim(),
+          base_url: embeddingsUsesBaseUrl
+            ? embeddingsBaseUrl.trim() || null
+            : null,
+          dimensions: EMBEDDING_DIMENSIONS,
+          send_dimensions: embeddingsSendDimensions,
+          api_key: candidateKey,
+          reuse_chat_api_key: reuseChatKey && !candidateKey,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) toast.success(t('testEmbeddingsSuccess'));
+      else toast.error(data.error ?? t('testRejected'));
+    } catch {
+      toast.error(t('testNetworkError'));
+    } finally {
+      setTestingEmbeddings(false);
+    }
+  };
+
   const handleSave = async () => {
     if (usesCustomBaseUrl && !baseUrl.trim()) {
       toast.error(t('missingBaseUrl'));
@@ -230,6 +407,15 @@ export function AiConfig() {
       toast.error(t('missingApiKey'));
       return;
     }
+    if (embeddingsProvider === 'openai_compatible' && !embeddingsBaseUrl.trim()) {
+      toast.error(t('missingEmbeddingsBaseUrl'));
+      return;
+    }
+    if (!embeddingsModel.trim()) {
+      toast.error(t('missingEmbeddingsModel'));
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch('/api/ai/config', {
@@ -240,7 +426,11 @@ export function AiConfig() {
       const data = await res.json();
       if (res.ok) {
         toast.success(t('saveSuccess'));
+        if (data.reindex_required) {
+          toast.warning(t('reindexRequiredAfterSave'));
+        }
         await fetchConfig();
+        setKbRefreshToken((n) => n + 1);
       } else {
         toast.error(data.error ?? t('saveFailed'));
       }
@@ -264,10 +454,19 @@ export function AiConfig() {
         setHasStoredKey(false);
         setApiKey('');
         setKeyEdited(false);
+        setEmbeddingsProvider('openai');
+        setEmbeddingsModel(EMBEDDING_PROVIDER_DEFAULT_MODEL.openai);
+        setEmbeddingsBaseUrl('');
+        setEmbeddingsSendDimensions(false);
+        setHasStoredEmbeddingsKey(false);
+        setEmbeddingsKey('');
+        setEmbeddingsKeyEdited(false);
+        setReuseChatKey(false);
         setIsActive(false);
         setAutoReplyEnabled(false);
         setSystemPrompt('');
         setHandoffAgentId('');
+        setKbRefreshToken((n) => n + 1);
       } else {
         const data = await res.json();
         toast.error(data.error ?? t('removeFailed'));
@@ -282,13 +481,17 @@ export function AiConfig() {
   if (loading || profileLoading) {
     return (
       <div className="flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('loadFailed')} {/* Re-using label or a global one, wait, loading is better. Let's use useTranslations from overview or just hardcode Loading... actually I should add loading to aiConfig */}
-        {/* Wait, I didn't add loading to aiConfig. I'll just use loading. */}
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> {t('loading')}
       </div>
     );
   }
 
   const disabled = !canEdit || saving;
+  const effectiveHasEmbeddingsKey = reuseChatKey
+    ? hasStoredKey || (keyEdited && apiKey.trim().length > 0)
+    : embeddingsKeyEdited
+      ? embeddingsKey.trim().length > 0
+      : hasStoredEmbeddingsKey;
 
   return (
     <div>
@@ -309,9 +512,7 @@ export function AiConfig() {
             <CardTitle className="flex items-center gap-2 text-base">
               <Sparkles className="h-4 w-4 text-primary" /> {t('providerAndKey')}
             </CardTitle>
-            <CardDescription>
-              {t('encryptionNotice')}
-            </CardDescription>
+            <CardDescription>{t('encryptionNotice')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -417,47 +618,219 @@ export function AiConfig() {
                 </Button>
               </div>
             </div>
+          </CardContent>
+        </Card>
 
-            <div className="space-y-2">
-              <Label htmlFor="ai-embeddings-key">
-                {t('embeddingsKey')}{' '}
-                <span className="font-normal text-muted-foreground">
-                  {t('optionalSemanticSearch')}
-                </span>
-              </Label>
-              <Input
-                id="ai-embeddings-key"
-                type="password"
-                value={embeddingsKey}
-                onChange={(e) => {
-                  setEmbeddingsKey(e.target.value);
-                  setEmbeddingsKeyEdited(true);
-                }}
-                onFocus={() => {
-                  if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
-                    setEmbeddingsKey('');
-                    setEmbeddingsKeyEdited(true);
-                  }
-                }}
-                placeholder="sk-... (OpenAI)"
-                disabled={disabled}
-                autoComplete="off"
-              />
-              <p className="text-xs text-muted-foreground">
-                {t('embeddingsHint', {
-                  sameKeyText: provider === 'openai' ? t('sameKeyText') : '',
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between gap-2 text-base">
+              <span className="flex items-center gap-2">
+                <Database className="h-4 w-4 text-primary" />{' '}
+                {t('embeddingsSectionTitle')}
+              </span>
+              <span className="rounded-md border border-border bg-muted/50 px-2 py-0.5 text-xs font-normal text-muted-foreground">
+                {t('embeddingsFixedDimensions', {
+                  dimensions: EMBEDDING_DIMENSIONS,
                 })}
-              </p>
+              </span>
+            </CardTitle>
+            <CardDescription>{t('embeddingsSectionDesc')}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>{t('embeddingsProvider')}</Label>
+                <Select
+                  value={embeddingsProvider}
+                  onValueChange={(v) =>
+                    handleEmbeddingsProviderChange(v as EmbeddingProvider)
+                  }
+                  disabled={disabled}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="openai">
+                      {EMBEDDING_PRESET_LABEL.openai}
+                    </SelectItem>
+                    <SelectItem value="nvidia">
+                      {EMBEDDING_PRESET_LABEL.nvidia}
+                    </SelectItem>
+                    <SelectItem value="openai_compatible">
+                      {EMBEDDING_PRESET_LABEL.openai_compatible}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="ai-embeddings-model">
+                  {t('embeddingsModel')}
+                </Label>
+                <Input
+                  id="ai-embeddings-model"
+                  value={embeddingsModel}
+                  onChange={(e) => setEmbeddingsModel(e.target.value)}
+                  placeholder={EMBEDDING_PROVIDER_DEFAULT_MODEL[embeddingsProvider]}
+                  disabled={disabled}
+                />
+              </div>
             </div>
+
+            {embeddingsUsesBaseUrl && (
+              <div className="space-y-2">
+                <Label htmlFor="ai-embeddings-base-url">
+                  {t('embeddingsBaseUrl')}
+                </Label>
+                <Input
+                  id="ai-embeddings-base-url"
+                  type="url"
+                  value={embeddingsBaseUrl}
+                  onChange={(e) => setEmbeddingsBaseUrl(e.target.value)}
+                  placeholder={t('baseUrlPlaceholder')}
+                  disabled={disabled}
+                  autoComplete="off"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('embeddingsBaseUrlHint')}
+                </p>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  {t('embeddingsSendDimensions', {
+                    dimensions: EMBEDDING_DIMENSIONS,
+                  })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t('embeddingsSendDimensionsDesc', {
+                    dimensions: EMBEDDING_DIMENSIONS,
+                  })}
+                </p>
+              </div>
+              <Switch
+                checked={embeddingsSendDimensions}
+                onCheckedChange={setEmbeddingsSendDimensions}
+                disabled={disabled}
+              />
+            </div>
+
+            {chatReuseCompatible && (
+              <div className="flex items-center justify-between gap-4 rounded-md border border-border p-3">
+                <div>
+                  <p className="text-sm font-medium text-foreground">
+                    {t('reuseChatKey')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('reuseChatKeyDesc')}
+                  </p>
+                </div>
+                <Switch
+                  checked={reuseChatKey}
+                  onCheckedChange={setReuseChatKey}
+                  disabled={disabled}
+                />
+              </div>
+            )}
+
+            {!reuseChatKey && (
+              <div className="space-y-2">
+                <Label htmlFor="ai-embeddings-key">
+                  {t('embeddingsKey')}{' '}
+                  <span className="font-normal text-muted-foreground">
+                    {t('optionalSemanticSearch')}
+                  </span>
+                </Label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      id="ai-embeddings-key"
+                      type={showEmbeddingsKey ? 'text' : 'password'}
+                      value={embeddingsKey}
+                      onChange={(e) => {
+                        setEmbeddingsKey(e.target.value);
+                        setEmbeddingsKeyEdited(true);
+                      }}
+                      onFocus={() => {
+                        if (!embeddingsKeyEdited && hasStoredEmbeddingsKey) {
+                          setEmbeddingsKey('');
+                          setEmbeddingsKeyEdited(true);
+                        }
+                      }}
+                      placeholder={EMBEDDING_KEY_PLACEHOLDER[embeddingsProvider]}
+                      disabled={disabled}
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEmbeddingsKey((s) => !s)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      tabIndex={-1}
+                    >
+                      {showEmbeddingsKey ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={handleTestEmbeddings}
+                    disabled={disabled || testingEmbeddings}
+                  >
+                    {testingEmbeddings ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="mr-2 h-4 w-4" />
+                    )}
+                    {t('testEmbeddings')}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t('embeddingsKeyHint')}
+                </p>
+              </div>
+            )}
+
+            {reuseChatKey && (
+              <div className="flex justify-end">
+                <Button
+                  variant="outline"
+                  onClick={handleTestEmbeddings}
+                  disabled={disabled || testingEmbeddings}
+                >
+                  {testingEmbeddings ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="mr-2 h-4 w-4" />
+                  )}
+                  {t('testEmbeddings')}
+                </Button>
+              </div>
+            )}
+
+            {pendingIndexMismatch && (
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  {t('embeddingsMismatchNotice', {
+                    indexProvider: indexProvider ?? '',
+                    indexModel: indexModel ?? '',
+                  })}
+                </span>
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle className="text-base">{t('behaviour')}</CardTitle>
-            <CardDescription>
-              {t('behaviourDesc')}
-            </CardDescription>
+            <CardDescription>{t('behaviourDesc')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
@@ -560,11 +933,8 @@ export function AiConfig() {
         <AiKnowledgeCard
           accountId={accountId}
           canEdit={canEdit}
-          hasEmbeddingsKey={
-            embeddingsKeyEdited
-              ? embeddingsKey.trim().length > 0
-              : hasStoredEmbeddingsKey
-          }
+          hasEmbeddingsKey={effectiveHasEmbeddingsKey}
+          refreshToken={kbRefreshToken}
         />
 
         <div className="flex items-center justify-between">

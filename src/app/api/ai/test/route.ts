@@ -87,6 +87,17 @@ export async function POST(request: Request) {
         autoReplyMaxPerConversation: 3,
         handoffAgentId: null,
         embeddingsApiKey: null,
+        embeddingsProvider: 'openai',
+        embeddingsModel: 'text-embedding-3-small',
+        embeddingsBaseUrl: null,
+        embeddingsDimensions: 1536,
+        embeddingsSendDimensions: false,
+        embeddingsIndex: {
+          provider: null,
+          model: null,
+          baseUrl: null,
+          indexedAt: null,
+        },
       })
     } catch (err) {
       if (err instanceof AiError) {

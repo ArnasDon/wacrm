@@ -14,6 +14,37 @@ export function isAiProvider(value: unknown): value is AiProvider {
   return typeof value === 'string' && (AI_PROVIDERS as readonly string[]).includes(value)
 }
 
+export const EMBEDDING_PROVIDERS = ['openai', 'nvidia', 'openai_compatible'] as const
+export type EmbeddingProvider = (typeof EMBEDDING_PROVIDERS)[number]
+export type EmbeddingInputType = 'passage' | 'query'
+
+export const EMBEDDING_DIMENSIONS = 1536 as const
+
+export function isEmbeddingProvider(value: unknown): value is EmbeddingProvider {
+  return (
+    typeof value === 'string' &&
+    (EMBEDDING_PROVIDERS as readonly string[]).includes(value)
+  )
+}
+
+export interface EmbeddingConfig {
+  provider: EmbeddingProvider
+  model: string
+  baseUrl: string | null
+  apiKey: string
+  dimensions: typeof EMBEDDING_DIMENSIONS
+  /** When true, include `dimensions: 1536` in the provider request body
+   *  (for Matryoshka / tunable models whose default size differs). */
+  sendDimensions?: boolean
+}
+
+export interface EmbeddingIndexState {
+  provider: EmbeddingProvider | null
+  model: string | null
+  baseUrl: string | null
+  indexedAt: string | null
+}
+
 /**
  * Account AI setup, decrypted and ready to use. Produced by
  * `loadAiConfig` — `apiKey` is the plaintext BYO provider key
@@ -34,10 +65,16 @@ export interface AiConfig {
    *  agent's `auth.users.id`, or null to leave it unassigned (drop into
    *  the shared queue). */
   handoffAgentId: string | null
-  /** Optional OpenAI-compatible key for embeddings. When set, the
+  /** Optional provider-agnostic key for embeddings. When set, the
    *  knowledge base is embedded and semantic retrieval turns on; when
    *  null, retrieval falls back to lexical full-text search. */
   embeddingsApiKey: string | null
+  embeddingsProvider: EmbeddingProvider
+  embeddingsModel: string
+  embeddingsBaseUrl: string | null
+  embeddingsDimensions: typeof EMBEDDING_DIMENSIONS
+  embeddingsSendDimensions: boolean
+  embeddingsIndex: EmbeddingIndexState
 }
 
 /** A single conversation turn in the shape both providers accept. */

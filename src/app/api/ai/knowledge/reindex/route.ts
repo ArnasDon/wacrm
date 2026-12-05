@@ -1,79 +1,109 @@
-import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { NextResponse, after } from 'next/server'
+import {
+  getCurrentAccount,
+  requireRole,
+  toErrorResponse,
+} from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadEmbeddingsKey } from '@/lib/ai/config'
-import { ingestDocument } from '@/lib/ai/knowledge'
+import { loadEmbeddingsConfig } from '@/lib/ai/config'
+import { getKnowledgeIndexStatus } from '@/lib/ai/knowledge'
+import {
+  executeReindexJob,
+  getLatestReindexJob,
+  startReindexJob,
+} from '@/lib/ai/reindex'
+import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { AiError } from '@/lib/ai/types'
+
+export const maxDuration = 60
+
+/**
+ * GET /api/ai/knowledge/reindex  (any member)
+ *
+ * Returns current knowledge-base index provider/model status (including
+ * whether reindexing is required) and the latest tracked reindex job.
+ */
+export async function GET() {
+  try {
+    const { supabase, accountId } = await getCurrentAccount()
+    const { config, index } = await loadEmbeddingsConfig(supabase, accountId)
+    const [indexStatus, latestJob] = await Promise.all([
+      getKnowledgeIndexStatus(supabase, accountId, config, index),
+      getLatestReindexJob(supabase, accountId),
+    ])
+    return NextResponse.json({ indexStatus, latestJob })
+  } catch (err) {
+    return toErrorResponse(err)
+  }
+}
 
 /**
  * POST /api/ai/knowledge/reindex  (admin+)
  *
- * Re-chunk and re-embed every document in the account. The main use is
- * after adding an embeddings key: existing documents were stored
- * lexical-only, and this backfills their vectors so semantic search
- * turns on. Also recovers documents whose indexing failed earlier.
+ * Starts a tracked, staged reindex job using the account's configured
+ * embedding provider/model/key. Prevents conflicting concurrent runs,
+ * embeds batches into staging inside `after()`, and commits atomically
+ * only when all documents succeed.
  */
 export async function POST() {
   try {
     const { supabase, accountId, userId } = await requireRole('admin')
-    const limit = checkRateLimit(`ai-kb-reindex:${userId}`, RATE_LIMITS.adminAction)
+    const limit = checkRateLimit(
+      `ai-kb-reindex:${userId}`,
+      RATE_LIMITS.adminAction,
+    )
     if (!limit.success) return rateLimitResponse(limit)
 
-    const { data: docs, error } = await supabase
-      .from('ai_knowledge_documents')
-      .select('id, content')
-      .eq('account_id', accountId)
-    if (error) {
-      console.error('[ai/knowledge/reindex] fetch error:', error)
-      return NextResponse.json(
-        { error: 'Failed to load documents' },
-        { status: 500 },
-      )
-    }
-
-    const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabase,
-      accountId,
-    )
-    // The whole point of Reindex is usually to backfill embeddings — so
-    // if a key is configured but can't be decrypted, don't quietly do a
-    // lexical-only pass and report success. Stop and tell the admin.
+    const { config, corrupt } = await loadEmbeddingsConfig(supabase, accountId)
     if (corrupt) {
       return NextResponse.json(
         {
-          success: false,
-          reindexed: 0,
           error:
-            'Your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key in Settings → AI Assistant). Nothing was reindexed.',
+            'Your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key in Settings → AI Assistant).',
+          code: 'key_decrypt_failed',
         },
-        { status: 200 },
+        { status: 400 },
+      )
+    }
+    if (!config) {
+      return NextResponse.json(
+        {
+          error:
+            'Configure an embeddings key in Settings → AI Assistant before reindexing.',
+          code: 'missing_embeddings_key',
+        },
+        { status: 400 },
       )
     }
 
-    let reindexed = 0
-    for (const doc of docs ?? []) {
-      try {
-        await ingestDocument(supabase, accountId, { embeddingsApiKey }, doc.id, doc.content)
-        reindexed += 1
-      } catch (err) {
-        // One bad document (e.g. a mid-run embeddings rate-limit) should
-        // not abort the whole batch.
-        const message = err instanceof AiError ? err.message : String(err)
-        console.error(`[ai/knowledge/reindex] doc ${doc.id} failed:`, message)
-        return NextResponse.json(
-          {
-            success: false,
-            reindexed,
-            total: (docs ?? []).length,
-            error: `Reindexed ${reindexed}, then hit an error: ${message}`,
-          },
-          { status: 200 },
-        )
-      }
-    }
+    const { job, docsWithChunks } = await startReindexJob(supabase, {
+      accountId,
+      userId,
+      embeddingConfig: config,
+    })
 
-    return NextResponse.json({ success: true, reindexed })
+    const adminDb = supabaseAdmin()
+    after(async () => {
+      try {
+        await executeReindexJob(adminDb, {
+          jobId: job.id,
+          accountId,
+          embeddingConfig: config,
+          docsWithChunks,
+        })
+      } catch (err) {
+        console.error('[ai/knowledge/reindex] background job failed:', err)
+      }
+    })
+
+    return NextResponse.json({ success: true, started: true, job }, { status: 202 })
   } catch (err) {
+    if (err instanceof AiError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.status },
+      )
+    }
     return toErrorResponse(err)
   }
 }

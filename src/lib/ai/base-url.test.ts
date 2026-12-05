@@ -2,6 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
   NVIDIA_NIM_BASE_URL,
   buildChatCompletionsUrl,
+  buildEmbeddingsUrl,
+  canReuseChatCredentials,
   isNvidiaBaseUrl,
   normalizeOpenAiBaseUrl,
 } from './base-url'
@@ -11,8 +13,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe('normalizeOpenAiBaseUrl & buildChatCompletionsUrl', () => {
-  it('strips trailing slashes and /chat/completions suffix', () => {
+describe('normalizeOpenAiBaseUrl & URL builders', () => {
+  it('strips trailing slashes, /chat/completions, and /embeddings suffixes', () => {
     expect(normalizeOpenAiBaseUrl('https://integrate.api.nvidia.com/v1/')).toBe(
       NVIDIA_NIM_BASE_URL,
     )
@@ -20,8 +22,14 @@ describe('normalizeOpenAiBaseUrl & buildChatCompletionsUrl', () => {
       normalizeOpenAiBaseUrl('https://integrate.api.nvidia.com/v1/chat/completions'),
     ).toBe(NVIDIA_NIM_BASE_URL)
     expect(
+      normalizeOpenAiBaseUrl('https://integrate.api.nvidia.com/v1/embeddings/'),
+    ).toBe(NVIDIA_NIM_BASE_URL)
+    expect(
       buildChatCompletionsUrl('https://integrate.api.nvidia.com/v1/chat/completions/'),
     ).toBe('https://integrate.api.nvidia.com/v1/chat/completions')
+    expect(
+      buildEmbeddingsUrl('https://integrate.api.nvidia.com/v1/embeddings/'),
+    ).toBe('https://integrate.api.nvidia.com/v1/embeddings')
   })
 
   it('recognizes NVIDIA NIM base URLs', () => {
@@ -29,6 +37,65 @@ describe('normalizeOpenAiBaseUrl & buildChatCompletionsUrl', () => {
     expect(isNvidiaBaseUrl('https://integrate.api.nvidia.com/v1/')).toBe(true)
     expect(isNvidiaBaseUrl('https://api.groq.com/openai/v1')).toBe(false)
     expect(isNvidiaBaseUrl(null)).toBe(false)
+  })
+})
+
+describe('canReuseChatCredentials', () => {
+  it('disallows reuse for Anthropic', () => {
+    expect(
+      canReuseChatCredentials({
+        chatProvider: 'anthropic',
+        chatBaseUrl: null,
+        embeddingsProvider: 'openai',
+        embeddingsBaseUrl: null,
+      }),
+    ).toBe(false)
+  })
+
+  it('allows OpenAI chat key reuse only for OpenAI embeddings', () => {
+    expect(
+      canReuseChatCredentials({
+        chatProvider: 'openai',
+        chatBaseUrl: null,
+        embeddingsProvider: 'openai',
+        embeddingsBaseUrl: null,
+      }),
+    ).toBe(true)
+    expect(
+      canReuseChatCredentials({
+        chatProvider: 'openai',
+        chatBaseUrl: null,
+        embeddingsProvider: 'nvidia',
+        embeddingsBaseUrl: null,
+      }),
+    ).toBe(false)
+  })
+
+  it('allows NVIDIA / OpenAI-compatible reuse only when base URLs match', () => {
+    expect(
+      canReuseChatCredentials({
+        chatProvider: 'openai_compatible',
+        chatBaseUrl: 'https://integrate.api.nvidia.com/v1/',
+        embeddingsProvider: 'nvidia',
+        embeddingsBaseUrl: null,
+      }),
+    ).toBe(true)
+    expect(
+      canReuseChatCredentials({
+        chatProvider: 'openai_compatible',
+        chatBaseUrl: 'https://api.example.com/v1',
+        embeddingsProvider: 'openai_compatible',
+        embeddingsBaseUrl: 'https://api.example.com/v1/',
+      }),
+    ).toBe(true)
+    expect(
+      canReuseChatCredentials({
+        chatProvider: 'openai_compatible',
+        chatBaseUrl: 'https://api.example.com/v1',
+        embeddingsProvider: 'openai_compatible',
+        embeddingsBaseUrl: 'https://other.example.com/v1',
+      }),
+    ).toBe(false)
   })
 })
 

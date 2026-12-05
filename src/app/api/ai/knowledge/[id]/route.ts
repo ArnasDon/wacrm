@@ -5,7 +5,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadEmbeddingsKey } from '@/lib/ai/config'
+import { loadEmbeddingsConfig } from '@/lib/ai/config'
 import { ingestDocument } from '@/lib/ai/knowledge'
 import { AiError } from '@/lib/ai/types'
 
@@ -77,12 +77,17 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
     if (content !== undefined) {
-      const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-        supabase,
-        accountId,
-      )
+      const { config: embeddingConfig, index, corrupt } =
+        await loadEmbeddingsConfig(supabase, accountId)
+      let ingestResult
       try {
-        await ingestDocument(supabase, accountId, { embeddingsApiKey }, id, content)
+        ingestResult = await ingestDocument(
+          supabase,
+          accountId,
+          { embeddingConfig, index },
+          id,
+          content,
+        )
       } catch (err) {
         const message = err instanceof AiError ? err.message : 'indexing failed'
         console.error('[ai/knowledge/[id] PATCH] ingest error:', err)
@@ -99,6 +104,13 @@ export async function PATCH(request: Request, { params }: Params) {
           success: true,
           warning:
             'Updated with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key).',
+        })
+      }
+      if (ingestResult.reindexRequired && ingestResult.reason === 'model_changed') {
+        return NextResponse.json({
+          success: true,
+          warning:
+            'Updated with keyword search only — your embedding provider or model changed. Run Reindex to migrate the knowledge base.',
         })
       }
     }

@@ -136,11 +136,19 @@ export async function dispatchInboundToAiReply(
       knowledge,
     })
 
-    const { text, handoff, usage } = await generateReply({
+    let { text, handoff, usage } = await generateReply({
       config,
       systemPrompt,
       messages,
     })
+
+    // WhatsApp caps text messages at 4096 characters — Meta rejects
+    // anything longer outright (HTTP 400) and the customer gets nothing.
+    // Trim an over-long reply instead of losing it entirely (seen
+    // 2026-12-07: a 4742-char reply to "Hi" failed to send).
+    if (text.length > 4096) {
+      text = `${text.slice(0, 4095).trimEnd()}…`
+    }
 
     console.log(`[ai auto-reply] Generation result for conv ${conversationId}:`, {
       text: text ? `len:${text.length}` : 'null',

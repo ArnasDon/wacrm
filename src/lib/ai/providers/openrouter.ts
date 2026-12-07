@@ -102,9 +102,12 @@ export async function generateOpenRouter(args: ProviderArgs): Promise<ProviderRe
       .join('')
   } else if (typeof choice?.text === 'string') {
     text = choice.text
-  } else if (typeof choice?.message?.reasoning === 'string') {
-    text = choice.message.reasoning
-  }
+}
+  // NOTE: never fall back to `message.reasoning` as the reply text.
+  // Reasoning models (e.g. Nemotron) put their chain-of-thought there;
+  // sending it means the customer receives the model's thinking instead
+  // of an answer — and it can run far past WhatsApp's 4096-char limit.
+  // With no content, fall through to the empty-response error below.
 
   if (!text || !text.trim()) {
     const finishReason = choice?.finish_reason ? ` (finish_reason: ${choice.finish_reason})` : ''

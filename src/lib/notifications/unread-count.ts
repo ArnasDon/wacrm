@@ -2,10 +2,14 @@ import type { Notification } from "@/types";
 
 export type UnreadCountChange = { kind: "delta"; delta: number } | { kind: "refetch" };
 
+type NotificationRow = Omit<Partial<Notification>, "read_at"> & {
+  read_at?: string | null;
+};
+
 type NotificationChange = {
   eventType: "INSERT" | "UPDATE" | "DELETE";
-  new: Partial<Notification>;
-  old: Partial<Notification>;
+  new: NotificationRow;
+  old: NotificationRow;
 };
 
 const NO_CHANGE: UnreadCountChange = { kind: "delta", delta: 0 };
@@ -23,5 +27,9 @@ export function unreadCountChange(
   if (change.eventType === "INSERT") {
     return change.new.read_at ? NO_CHANGE : { kind: "delta", delta: 1 };
   }
-  return change.new.read_at ? { kind: "delta", delta: -1 } : NO_CHANGE;
+  const before = change.old.read_at;
+  const after = change.new.read_at;
+  if (before === undefined || after === undefined) return { kind: "refetch" };
+  if (Boolean(before) === Boolean(after)) return NO_CHANGE;
+  return { kind: "delta", delta: after ? -1 : 1 };
 }

@@ -28,6 +28,16 @@ export const HANDOFF_SENTINEL = '[[HANDOFF]]'
  *  bounds token spend on the caller's own key. */
 export const MAX_OUTPUT_TOKENS = 1024
 
+/**
+ * Token budget for the settings validation ping only ("Test key" button
+ * and the post-save check in POST /api/ai/config). Reasoning models can
+ * spend the reply budget on chain-of-thought before emitting any
+ * content, so the ping gets more headroom than a normal reply — with
+ * 1024 it truncates with finish_reason: length and no content at all.
+ * Normal WhatsApp replies still use MAX_OUTPUT_TOKENS.
+ */
+export const VALIDATION_MAX_OUTPUT_TOKENS = 4096
+
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const DEFAULT_CONTEXT_MESSAGE_LIMIT = 20
 

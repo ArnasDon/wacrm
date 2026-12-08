@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
@@ -15,23 +15,129 @@ import {
   DollarSign,
   StickyNote,
   Plus,
+  Camera,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { format } from "date-fns";
+import { toast } from "sonner";
 
 interface ContactSidebarProps {
   contact: Contact | null;
+  onUpdateContact?: (contact: Contact) => void;
 }
 
-export function ContactSidebar({ contact }: ContactSidebarProps) {
-  const { accountId } = useAuth();
+export function ContactSidebar({ contact, onUpdateContact }: ContactSidebarProps) {
+  const { user, accountId } = useAuth();
   const [copied, setCopied] = useState(false);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [notes, setNotes] = useState<ContactNote[]>([]);
   const [tags, setTags] = useState<(Tag & { contact_tag_id: string })[]>([]);
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !contact || !user) return;
+
+    // Limit to 2MB to align with avatars bucket config
+    const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+    const ALLOWED_MIME = new Set([
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif",
+    ]);
+
+    if (!ALLOWED_MIME.has(file.type)) {
+      toast.error("Unsupported image type", {
+        description: "Use PNG, JPG, WebP, or GIF.",
+      });
+      return;
+    }
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast.error("Image is too large", {
+        description: "Maximum size is 2 MB.",
+      });
+      return;
+    }
+
+    setUploadingAvatar(true);
+    const supabase = createClient();
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      // First path segment MUST match user.id to satisfy RLS policy on the avatars bucket
+      const path = `${user.id}/contact-${contact.id}-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(path, file, {
+          cacheControl: "3600",
+          upsert: true,
+          contentType: file.type,
+        });
+
+      if (uploadError) {
+        throw new Error(`Upload failed: ${uploadError.message}`);
+      }
+
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from("avatars").getPublicUrl(path);
+
+      // Update contacts table
+      const { error: updateError } = await supabase
+        .from("contacts")
+        .update({ avatar_url: publicUrl })
+        .eq("id", contact.id);
+
+      if (updateError) {
+        throw new Error(`Failed to save contact avatar: ${updateError.message}`);
+      }
+
+      toast.success("Profile picture updated!");
+      if (onUpdateContact) {
+        onUpdateContact({ ...contact, avatar_url: publicUrl });
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to upload avatar.");
+    } finally {
+      setUploadingAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!contact) return;
+    setUploadingAvatar(true);
+    const supabase = createClient();
+    try {
+      const { error: updateError } = await supabase
+        .from("contacts")
+        .update({ avatar_url: null })
+        .eq("id", contact.id);
+
+      if (updateError) {
+        throw new Error(`Failed to remove avatar: ${updateError.message}`);
+      }
+
+      toast.success("Profile picture removed");
+      if (onUpdateContact) {
+        onUpdateContact({ ...contact, avatar_url: undefined });
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to remove avatar.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
@@ -132,7 +238,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         <div className="p-4">
           {/* Contact Info */}
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground">
+            <div className="group relative flex h-16 w-16 cursor-pointer items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground overflow-hidden">
               {contact.avatar_url ? (
                 <img
                   src={contact.avatar_url}
@@ -142,7 +248,38 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
               ) : (
                 initials
               )}
+              
+              {/* Hover Edit Overlay */}
+              <div
+                onClick={handleAvatarClick}
+                className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
+                title="Change profile picture"
+              >
+                {uploadingAvatar ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-white" />
+                ) : (
+                  <Camera className="h-5 w-5 text-white" />
+                )}
+              </div>
+              
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={handleFileChange}
+              />
             </div>
+            {contact.avatar_url && (
+              <button
+                type="button"
+                onClick={handleRemoveAvatar}
+                disabled={uploadingAvatar}
+                className="mt-1 text-[10px] text-muted-foreground hover:text-red-400 transition-colors"
+              >
+                Remove photo
+              </button>
+            )}
             <h3 className="mt-3 text-sm font-semibold text-foreground">
               {displayName}
             </h3>

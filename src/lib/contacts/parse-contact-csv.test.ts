@@ -70,4 +70,35 @@ describe('parseContactCsv', () => {
       ],
     });
   });
+
+  it('parses custom columns into customFields', () => {
+    const csv = `phone,name,amount,due_date
++15551234567,Alice,1500,2026-07-31
++15559876543,Bob,,`;
+
+    expect(parseContactCsv(csv)).toEqual({
+      hasTagsColumn: false,
+      hasCompanyColumn: false,
+      rows: [
+        {
+          phone: '+15551234567',
+          name: 'Alice',
+          email: undefined,
+          company: undefined,
+          tagNames: [],
+          customFields: {
+            amount: '1500',
+            due_date: '2026-07-31',
+          },
+        },
+        {
+          phone: '+15559876543',
+          name: 'Bob',
+          email: undefined,
+          company: undefined,
+          tagNames: [],
+        },
+      ],
+    });
+  });
 });

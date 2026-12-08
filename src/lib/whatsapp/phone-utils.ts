@@ -26,9 +26,45 @@ export function phonesMatch(phone1: string, phone2: string): boolean {
   const n1 = normalizePhone(phone1)
   const n2 = normalizePhone(phone2)
   if (n1 === n2) return true
-  if (n1.length >= 8 && n2.length >= 8) {
-    return n1.slice(-8) === n2.slice(-8)
+  if (!n1 || !n2) return false
+
+  // Avoid matching very short inputs
+  if (n1.length < 7 || n2.length < 7) return false
+
+  const [shorter, longer] = n1.length <= n2.length ? [n1, n2] : [n2, n1]
+
+  // 1. Suffix match (e.g. 4155551212 matches +14155551212)
+  // Check if longer number ends with shorter number, but only if:
+  // - The prefix is 1 to 3 digits (valid country-code lengths)
+  // - The shorter number has a safe length (>= 8 digits) to avoid false matching short series
+  if (longer.endsWith(shorter) && shorter.length >= 8) {
+    const prefixLen = longer.length - shorter.length
+    if (prefixLen >= 1 && prefixLen <= 3) {
+      return true
+    }
   }
+
+  // 2. Trunk prefix tolerance (e.g. Lithuanian "370063949836" vs "37063949836")
+  // Check if both start with the same country code (1 to 3 digits) and the national parts differ only by a single leading '0'.
+  for (const ccLen of [1, 2, 3]) {
+    if (n1.length > ccLen && n2.length > ccLen) {
+      const cc1 = n1.slice(0, ccLen)
+      const cc2 = n2.slice(0, ccLen)
+      if (cc1 === cc2) {
+        let national1 = n1.slice(ccLen)
+        let national2 = n2.slice(ccLen)
+        if (national1.startsWith('0') && !national2.startsWith('0')) {
+          national1 = national1.slice(1)
+        } else if (national2.startsWith('0') && !national1.startsWith('0')) {
+          national2 = national2.slice(1)
+        }
+        if (national1 === national2) {
+          return true
+        }
+      }
+    }
+  }
+
   return false
 }
 

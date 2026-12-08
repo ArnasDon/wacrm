@@ -216,6 +216,7 @@ export interface Message {
    * cue (renders with a "↩ button reply" affordance).
    */
   interactive_reply_id?: string;
+  error_message?: string;
 }
 
 export type ReactionActor = 'customer' | 'agent';

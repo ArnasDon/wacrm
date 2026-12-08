@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { Contact, MessageTemplate } from '@/types';
+import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -17,7 +18,13 @@ export interface AudienceConfig {
   type: 'all' | 'tags' | 'custom_field' | 'csv';
   tagIds?: string[];
   customField?: CustomFieldFilter;
-  csvContacts?: { phone: string; name?: string }[];
+  csvContacts?: {
+    phone: string;
+    name?: string;
+    email?: string;
+    company?: string;
+    customFields?: Record<string, string>;
+  }[];
   /** Contacts carrying any of these tags are subtracted from the result. */
   excludeTagIds?: string[];
 }
@@ -32,7 +39,8 @@ export interface AudienceConfig {
 export type VariableMapping =
   | { type: 'static'; value: string }
   | { type: 'field'; value: string }
-  | { type: 'custom_field'; value: string };
+  | { type: 'custom_field'; value: string }
+  | { type: 'csv_column'; value: string };
 
 interface BroadcastPayload {
   name: string;
@@ -88,6 +96,13 @@ export function resolveVariables(
   variables: Record<string, VariableMapping>,
   contact: Contact,
   customValues?: Map<string, string>,
+  csvRow?: {
+    phone: string;
+    name?: string;
+    email?: string;
+    company?: string;
+    customFields?: Record<string, string>;
+  },
 ): string[] {
   // Keys are typically "1","2",... — numeric-aware sort keeps
   // {{1}} before {{10}}.
@@ -100,20 +115,34 @@ export function resolveVariables(
 
   return keys.map((key) => {
     const v = variables[key];
-    if (v.type === 'static') return v.value;
+    let resolved = '';
 
-    if (v.type === 'field') {
+    if (v.type === 'static') {
+      resolved = v.value;
+    } else if (v.type === 'field') {
       const fieldMap: Record<string, string | undefined> = {
-        name: contact.name,
-        phone: contact.phone,
-        email: contact.email,
-        company: contact.company,
+        name: contact.name ?? undefined,
+        phone: contact.phone ?? undefined,
+        email: contact.email ?? undefined,
+        company: contact.company ?? undefined,
       };
-      return fieldMap[v.value] ?? '';
+      resolved = fieldMap[v.value] ?? '';
+    } else if (v.type === 'custom_field') {
+      resolved = customValues?.get(v.value) ?? '';
+    } else if (v.type === 'csv_column') {
+      if (csvRow) {
+        if (v.value === 'phone') resolved = csvRow.phone;
+        else if (v.value === 'name') resolved = csvRow.name ?? '';
+        else if (v.value === 'email') resolved = csvRow.email ?? '';
+        else if (v.value === 'company') resolved = csvRow.company ?? '';
+        else resolved = csvRow.customFields?.[v.value] ?? '';
+      }
     }
 
-    // custom_field
-    return customValues?.get(v.value) ?? '';
+    // Meta API rejects empty string template parameters with #131008
+    // "Required parameter is missing". Fallback to a single space to
+    // prevent delivery failures.
+    return resolved.trim() === '' ? ' ' : resolved;
   });
 }
 
@@ -218,7 +247,13 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
    */
   async function upsertCsvContacts(
     supabase: ReturnType<typeof createClient>,
-    csvRows: { phone: string; name?: string }[],
+    csvRows: {
+      phone: string;
+      name?: string;
+      email?: string;
+      company?: string;
+      customFields?: Record<string, string>;
+    }[],
   ): Promise<Contact[]> {
     if (csvRows.length === 0) return [];
 
@@ -233,38 +268,58 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       throw new Error('Your profile is not linked to an account.');
     }
 
-    // De-duplicate by phone within the CSV (users can paste duplicates).
-    const uniqueByPhone = new Map<string, { phone: string; name?: string }>();
+    // De-duplicate by normalized phone within the CSV (users can paste duplicates/different formats).
+    const uniqueByPhone = new Map<
+      string,
+      {
+        phone: string;
+        name?: string;
+        email?: string;
+        company?: string;
+        customFields?: Record<string, string>;
+      }
+    >();
     for (const row of csvRows) {
-      if (row.phone) uniqueByPhone.set(row.phone, row);
+      if (row.phone) {
+        const norm = normalizePhone(row.phone);
+        if (norm && !uniqueByPhone.has(norm)) {
+          uniqueByPhone.set(norm, row);
+        }
+      }
     }
-    const phones = [...uniqueByPhone.keys()];
+    const normalizedPhones = [...uniqueByPhone.keys()];
+    if (normalizedPhones.length === 0) return [];
 
-    // Single round-trip lookup of existing contacts by phone.
+    // Single round-trip lookup of existing contacts by normalized phone under this account.
     const { data: existing, error: lookupErr } = await supabase
       .from('contacts')
       .select('*')
-      .eq('user_id', user.id)
-      .in('phone', phones);
+      .eq('account_id', accountId)
+      .in('phone_normalized', normalizedPhones);
     if (lookupErr) {
       throw new Error(`Failed to look up CSV contacts: ${lookupErr.message}`);
     }
 
-    const byPhone = new Map<string, Contact>();
+    const byNormalizedPhone = new Map<string, Contact>();
     for (const c of (existing ?? []) as Contact[]) {
-      if (c.phone) byPhone.set(c.phone, c);
+      if (c.phone_normalized) byNormalizedPhone.set(c.phone_normalized, c);
     }
 
     // Insert only missing contacts, in one batch per 200 rows (PostgREST
     // has a default payload cap — 200 keeps individual requests small).
-    const missing = phones
-      .filter((p) => !byPhone.has(p))
-      .map((phone) => ({
-        user_id: user.id,
-        account_id: accountId,
-        phone,
-        name: uniqueByPhone.get(phone)?.name ?? null,
-      }));
+    const missing = normalizedPhones
+      .filter((norm) => !byNormalizedPhone.has(norm))
+      .map((norm) => {
+        const row = uniqueByPhone.get(norm)!;
+        return {
+          user_id: user.id,
+          account_id: accountId,
+          phone: row.phone,
+          name: row.name ?? null,
+          email: row.email ?? null,
+          company: row.company ?? null,
+        };
+      });
 
     const INSERT_CHUNK = 200;
     for (let i = 0; i < missing.length; i += INSERT_CHUNK) {
@@ -277,13 +332,13 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         throw new Error(`Failed to create CSV contacts: ${insertErr.message}`);
       }
       for (const c of (inserted ?? []) as Contact[]) {
-        if (c.phone) byPhone.set(c.phone, c);
+        if (c.phone_normalized) byNormalizedPhone.set(c.phone_normalized, c);
       }
     }
 
-    // Preserve input order so analytics roughly matches the CSV order.
-    return phones
-      .map((p) => byPhone.get(p))
+    // Preserve input order.
+    return normalizedPhones
+      .map((norm) => byNormalizedPhone.get(norm))
       .filter((c): c is Contact => Boolean(c));
   }
 
@@ -454,22 +509,47 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const messageParams =
         isMediaHeader && headerMediaUrl ? { headerMediaUrl } : undefined;
 
+      const csvContactsByPhone = new Map<
+        string,
+        {
+          phone: string;
+          name?: string;
+          email?: string;
+          company?: string;
+          customFields?: Record<string, string>;
+        }
+      >();
+      if (payload.audience.type === 'csv' && payload.audience.csvContacts) {
+        for (const row of payload.audience.csvContacts) {
+          if (row.phone) {
+            const norm = normalizePhone(row.phone);
+            if (norm) csvContactsByPhone.set(norm, row);
+          }
+        }
+      }
+
       for (let i = 0; i < recipients.length; i += SEND_BATCH_SIZE) {
         const batch = recipients.slice(i, i + SEND_BATCH_SIZE);
 
         const apiRecipients = batch
           .filter((r) => r.contact?.phone)
-          .map((r) => ({
-            phone: r.contact!.phone as string,
-            params: r.contact
-              ? resolveVariables(
-                  payload.variables,
-                  r.contact,
-                  customValueIndex.get(r.contact.id),
-                )
-              : [],
-            ...(messageParams ? { messageParams } : {}),
-          }));
+          .map((r) => {
+            const phone = r.contact!.phone as string;
+            const normPhone = normalizePhone(phone);
+            const csvRow = csvContactsByPhone.get(normPhone);
+            return {
+              phone,
+              params: r.contact
+                ? resolveVariables(
+                    payload.variables,
+                    r.contact,
+                    customValueIndex.get(r.contact.id),
+                    csvRow,
+                  )
+                : [],
+              ...(messageParams ? { messageParams } : {}),
+            };
+          });
 
         if (apiRecipients.length === 0) continue;
 

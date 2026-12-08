@@ -354,15 +354,31 @@ async function handleStatusUpdate(status: {
   status: string
   timestamp: string
   recipient_id: string
+  errors?: Array<{
+    code: number
+    title: string
+    message: string
+    error_data?: {
+      details?: string
+    }
+  }>
 }) {
   // 1) Mirror onto messages (legacy behavior) — Meta's status values
   //    already match the CHECK constraint on messages.status. No
   //    `.select()`: message_id is NOT unique (migration 009 — Meta ids
   //    repeat across numbers), so this updates 0..N rows and must not
   //    assume a single row.
+  const updatePayload: Record<string, any> = { status: status.status }
+
+  if (status.status === 'failed' && status.errors && status.errors.length > 0) {
+    const err = status.errors[0]
+    const details = err.error_data?.details || err.message || err.title
+    updatePayload.error_message = `${err.code}: ${details}`
+  }
+
   const { error: msgErr } = await supabaseAdmin()
     .from('messages')
-    .update({ status: status.status })
+    .update(updatePayload)
     .eq('message_id', status.id)
 
   if (msgErr) {

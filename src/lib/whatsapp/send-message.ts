@@ -384,6 +384,53 @@ export async function sendMessageToConversation(
       .eq('id', contact.id);
   }
 
+  // Resolve template text dynamically if none was provided (e.g. from the public API v1).
+  let resolvedContentText = contentText || null;
+  if (messageType === 'template' && templateRow) {
+    let bodyParams: string[] = [];
+    if (templateParams && templateParams.length > 0) {
+      bodyParams = templateParams;
+    } else if (templateMessageParams && typeof templateMessageParams === 'object') {
+      const tmpObj = templateMessageParams as Record<string, unknown>;
+      if (Array.isArray(tmpObj.body)) {
+        bodyParams = tmpObj.body.filter((p): p is string => typeof p === 'string');
+      }
+    }
+    
+    const renderedBody = templateRow.body_text.replace(/\{\{(\d+)\}\}/g, (_, raw) => {
+      const idx = Number(raw) - 1;
+      return bodyParams[idx] ?? `{{${raw}}}`;
+    });
+
+    let renderedHeader = '';
+    if (templateRow.header_type === 'text' && templateRow.header_content) {
+      let headerTextVal = '';
+      if (templateMessageParams && typeof templateMessageParams === 'object') {
+        const tmpObj = templateMessageParams as Record<string, unknown>;
+        if (typeof tmpObj.headerText === 'string') {
+          headerTextVal = tmpObj.headerText;
+        }
+      }
+      renderedHeader = templateRow.header_content.replace(/\{\{1\}\}/g, headerTextVal);
+    }
+
+    resolvedContentText = renderedHeader
+      ? `${renderedHeader}\n\n${renderedBody}`
+      : renderedBody;
+  }
+
+  let resolvedMediaUrl = mediaUrl || null;
+  if (messageType === 'template') {
+    let sendMediaUrl = '';
+    if (templateMessageParams && typeof templateMessageParams === 'object') {
+      const tmpObj = templateMessageParams as Record<string, unknown>;
+      if (typeof tmpObj.headerMediaUrl === 'string') {
+        sendMediaUrl = tmpObj.headerMediaUrl;
+      }
+    }
+    resolvedMediaUrl = sendMediaUrl || (templateRow?.header_media_url) || null;
+  }
+
   // Persist the sent message. Field names MUST match the messages
   // schema (see 001_initial_schema.sql).
   const { data: messageRecord, error: msgError } = await db
@@ -392,8 +439,8 @@ export async function sendMessageToConversation(
       conversation_id: conversationId,
       sender_type: 'agent',
       content_type: messageType,
-      content_text: contentText || null,
-      media_url: mediaUrl || null,
+      content_text: resolvedContentText,
+      media_url: resolvedMediaUrl,
       template_name: templateName || null,
       message_id: waMessageId,
       status: 'sent',
@@ -414,7 +461,7 @@ export async function sendMessageToConversation(
   await db
     .from('conversations')
     .update({
-      last_message_text: contentText || `[${messageType}]`,
+      last_message_text: resolvedContentText || `[${messageType}]`,
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })

@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
 
-type VariableType = 'static' | 'field' | 'custom_field';
+type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';
 
 interface VariableMapping {
   type: VariableType;
@@ -25,11 +25,20 @@ interface Step3Props {
   template: MessageTemplate;
   variables: Record<string, VariableMapping>;
   onUpdate: (variables: Record<string, VariableMapping>) => void;
-  /** Media URL for an IMAGE/VIDEO/DOCUMENT header, when the template has one. */
   headerMediaUrl: string;
   onHeaderMediaUrlChange: (url: string) => void;
   onNext: () => void;
   onBack: () => void;
+  audience?: {
+    type: 'all' | 'tags' | 'custom_field' | 'csv';
+    csvContacts?: {
+      phone: string;
+      name?: string;
+      email?: string;
+      company?: string;
+      customFields?: Record<string, string>;
+    }[];
+  };
 }
 
 const MEDIA_HEADER_TYPES = ['image', 'video', 'document'] as const;
@@ -75,7 +84,25 @@ export function Step3Personalize({
   onHeaderMediaUrlChange,
   onNext,
   onBack,
+  audience,
 }: Step3Props) {
+  const csvColumns = useMemo(() => {
+    if (audience?.type !== 'csv' || !audience.csvContacts || audience.csvContacts.length === 0) {
+      return [];
+    }
+    const cols = new Set<string>();
+    const firstRow = audience.csvContacts[0];
+    if (firstRow.phone) cols.add('phone');
+    if (firstRow.name) cols.add('name');
+    if (firstRow.email) cols.add('email');
+    if (firstRow.company) cols.add('company');
+
+    if (firstRow.customFields) {
+      Object.keys(firstRow.customFields).forEach((k) => cols.add(k));
+    }
+    return Array.from(cols);
+  }, [audience]);
+
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
   const [firstContact, setFirstContact] = useState<Contact | null>(null);
@@ -132,6 +159,82 @@ export function Step3Personalize({
     if (!matches) return [];
     return [...new Set(matches)].sort();
   }, [template.body_text]);
+
+  // Load saved options for this template on mount or template change
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const key = `broadcast_template_settings_${template.id}`;
+    const saved = localStorage.getItem(key);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved) as {
+          variables?: Record<string, VariableMapping>;
+          headerMediaUrl?: string;
+        };
+        
+        // Restore variable mappings
+        const updated = { ...variables };
+        let hasNewData = false;
+
+        placeholders.forEach((placeholder) => {
+          const pKey = placeholder.replace(/^\{\{|\}\}$/g, '');
+          if ((!updated[pKey] || !updated[pKey].value) && parsed.variables?.[pKey]) {
+            updated[pKey] = parsed.variables[pKey];
+            hasNewData = true;
+          }
+        });
+
+        if (hasNewData) {
+          onUpdate(updated);
+        }
+
+        // Restore header media URL if present and currently empty
+        if (parsed.headerMediaUrl && !headerMediaUrl) {
+          onHeaderMediaUrlChange(parsed.headerMediaUrl);
+        }
+      } catch (err) {
+        console.error('Failed to load saved template settings:', err);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [template.id]);
+
+  // Save variable mappings and headerMediaUrl to localStorage when they change
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const key = `broadcast_template_settings_${template.id}`;
+    const toSaveVars: Record<string, VariableMapping> = {};
+
+    placeholders.forEach((placeholder) => {
+      const pKey = placeholder.replace(/^\{\{|\}\}$/g, '');
+      if (variables[pKey]) {
+        toSaveVars[pKey] = variables[pKey];
+      }
+    });
+
+    interface SavedTemplateSettings {
+      variables?: Record<string, VariableMapping>;
+      headerMediaUrl?: string;
+    }
+    let settings: SavedTemplateSettings = {};
+    const existing = localStorage.getItem(key);
+    if (existing) {
+      try {
+        settings = JSON.parse(existing) as SavedTemplateSettings;
+      } catch {}
+    }
+
+    settings.variables = toSaveVars;
+    if (headerMediaUrl) {
+      settings.headerMediaUrl = headerMediaUrl;
+    }
+
+    localStorage.setItem(key, JSON.stringify(settings));
+  }, [variables, headerMediaUrl, template.id, placeholders]);
+
+
 
   // Templates with an IMAGE/VIDEO/DOCUMENT header need a media URL at
   // send time — Meta requires the media component on every delivery and
@@ -190,11 +293,41 @@ export function Step3Personalize({
    * Substitute placeholders using the first real contact where
    * possible. Placeholders keyed by "{{N}}" map to variable key "N".
    */
+  const activePreviewContact = useMemo(() => {
+    if (audience?.type === 'csv' && audience?.csvContacts && audience.csvContacts.length > 0) {
+      const firstRow = audience.csvContacts[0];
+      return {
+        id: 'csv-preview',
+        user_id: '',
+        account_id: '',
+        name: firstRow.name ?? null,
+        phone: firstRow.phone ?? null,
+        email: firstRow.email ?? null,
+        company: firstRow.company ?? null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+    }
+    return firstContact;
+  }, [audience, firstContact]);
+
+  const activePreviewCustomValues = useMemo(() => {
+    if (audience?.type === 'csv' && audience?.csvContacts && audience.csvContacts.length > 0) {
+      const firstRow = audience.csvContacts[0];
+      const map = new Map<string, string>();
+      if (firstRow.customFields) {
+        for (const [key, val] of Object.entries(firstRow.customFields)) {
+          map.set(key, val);
+        }
+      }
+      return map;
+    }
+    return firstContactCustomValues;
+  }, [audience, firstContactCustomValues]);
+
   const previewText = useMemo(() => {
-    const contact = firstContact ?? SAMPLE_CONTACT;
-    const customValues = firstContact
-      ? firstContactCustomValues
-      : new Map<string, string>();
+    const contact = activePreviewContact ?? SAMPLE_CONTACT;
+    const customValues = activePreviewCustomValues;
 
     let text = template.body_text;
     for (const placeholder of placeholders) {
@@ -207,14 +340,23 @@ export function Step3Personalize({
           replacement = mapping.value;
         } else if (mapping.type === 'field' && mapping.value) {
           const fieldMap: Record<string, string | undefined> = {
-            name: contact.name,
-            phone: contact.phone,
-            email: contact.email,
-            company: contact.company,
+            name: contact.name ?? undefined,
+            phone: contact.phone ?? undefined,
+            email: contact.email ?? undefined,
+            company: contact.company ?? undefined,
           };
           replacement = fieldMap[mapping.value] ?? placeholder;
         } else if (mapping.type === 'custom_field' && mapping.value) {
           replacement = customValues.get(mapping.value) || placeholder;
+        } else if (mapping.type === 'csv_column' && mapping.value) {
+          const firstRow = audience?.csvContacts?.[0];
+          if (firstRow) {
+            if (mapping.value === 'phone') replacement = firstRow.phone;
+            else if (mapping.value === 'name') replacement = firstRow.name ?? placeholder;
+            else if (mapping.value === 'email') replacement = firstRow.email ?? placeholder;
+            else if (mapping.value === 'company') replacement = firstRow.company ?? placeholder;
+            else replacement = firstRow.customFields?.[mapping.value] ?? placeholder;
+          }
         }
       }
       text = text.replaceAll(placeholder, replacement);
@@ -224,12 +366,13 @@ export function Step3Personalize({
     template.body_text,
     variables,
     placeholders,
-    firstContact,
-    firstContactCustomValues,
+    activePreviewContact,
+    activePreviewCustomValues,
+    audience,
   ]);
 
-  const previewLabel = firstContact
-    ? firstContact.name || firstContact.phone
+  const previewLabel = activePreviewContact
+    ? activePreviewContact.name || activePreviewContact.phone
     : 'sample data';
 
   return (
@@ -337,6 +480,9 @@ export function Step3Personalize({
                         <SelectItem value="custom_field">
                           Custom Field
                         </SelectItem>
+                        {audience?.type === 'csv' && (
+                          <SelectItem value="csv_column">CSV Column</SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
@@ -356,7 +502,7 @@ export function Step3Personalize({
                       />
                     ) : mapping.type === 'field' ? (
                       <Select
-                        value={mapping.value || undefined}
+                        value={mapping.value}
                         onValueChange={(val) =>
                           updateVariable(key, { value: val || '' })
                         }
@@ -372,9 +518,27 @@ export function Step3Personalize({
                           ))}
                         </SelectContent>
                       </Select>
+                    ) : mapping.type === 'csv_column' ? (
+                      <Select
+                        value={mapping.value}
+                        onValueChange={(val) =>
+                          updateVariable(key, { value: val || '' })
+                        }
+                      >
+                        <SelectTrigger className="w-full border-border bg-muted text-foreground">
+                          <SelectValue placeholder="Select CSV column..." />
+                        </SelectTrigger>
+                        <SelectContent className="border-border bg-popover">
+                          {csvColumns.map((col) => (
+                            <SelectItem key={col} value={col}>
+                              {col}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     ) : (
                       <Select
-                        value={mapping.value || undefined}
+                        value={mapping.value}
                         onValueChange={(val) =>
                           updateVariable(key, { value: val || '' })
                         }

@@ -32,6 +32,9 @@ import {
   Download,
   ChevronDown,
   Trash2,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -141,6 +144,9 @@ function downloadBlob(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
+type SortKey = 'contact' | 'phone' | 'email' | 'company' | 'status' | 'sent' | 'delivered' | 'read' | 'error';
+type SortOrder = 'asc' | 'desc';
+
 export default function BroadcastDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -155,6 +161,9 @@ export default function BroadcastDetailPage() {
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortOrder, setSortOrder] = useState<SortOrder>('asc');
 
   useEffect(() => {
     async function fetchData() {
@@ -188,19 +197,93 @@ export default function BroadcastDetailPage() {
     fetchData();
   }, [broadcastId]);
 
-  const filteredRecipients = useMemo(
-    () =>
+  const handleSort = (field: SortKey) => {
+    if (sortKey === field) {
+      if (sortOrder === 'asc') {
+        setSortOrder('desc');
+      } else {
+        setSortKey(null);
+      }
+    } else {
+      setSortKey(field);
+      setSortOrder('asc');
+    }
+  };
+
+  const filteredRecipients = useMemo(() => {
+    const filtered =
       statusFilter === 'all'
         ? recipients
-        : recipients.filter((r) => r.status === statusFilter),
-    [recipients, statusFilter],
-  );
+        : recipients.filter((r) => r.status === statusFilter);
+
+    if (!sortKey) return filtered;
+
+    return [...filtered].sort((a, b) => {
+      let valA: string | number | null = '';
+      let valB: string | number | null = '';
+
+      switch (sortKey) {
+        case 'contact':
+          valA = a.contact?.name ?? '';
+          valB = b.contact?.name ?? '';
+          break;
+        case 'phone':
+          valA = a.contact?.phone ?? '';
+          valB = b.contact?.phone ?? '';
+          break;
+        case 'email':
+          valA = a.contact?.email ?? '';
+          valB = b.contact?.email ?? '';
+          break;
+        case 'company':
+          valA = a.contact?.company ?? '';
+          valB = b.contact?.company ?? '';
+          break;
+        case 'status':
+          valA = a.status ?? '';
+          valB = b.status ?? '';
+          break;
+        case 'sent':
+          valA = a.sent_at ?? '';
+          valB = b.sent_at ?? '';
+          break;
+        case 'delivered':
+          valA = a.delivered_at ?? '';
+          valB = b.delivered_at ?? '';
+          break;
+        case 'read':
+          valA = a.read_at ?? '';
+          valB = b.read_at ?? '';
+          break;
+        case 'error':
+          valA = a.error_message ?? '';
+          valB = b.error_message ?? '';
+          break;
+      }
+
+      if (valA === valB) return 0;
+      if (valA === null || valA === undefined || valA === '') return 1;
+      if (valB === null || valB === undefined || valB === '') return -1;
+
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        return sortOrder === 'asc'
+          ? valA.localeCompare(valB, undefined, { sensitivity: 'base', numeric: true })
+          : valB.localeCompare(valA, undefined, { sensitivity: 'base', numeric: true });
+      } else {
+        return sortOrder === 'asc'
+          ? (valA < valB ? -1 : valA > valB ? 1 : 0)
+          : (valA > valB ? -1 : valA < valB ? 1 : 0);
+      }
+    });
+  }, [recipients, statusFilter, sortKey, sortOrder]);
 
   function handleExport() {
     if (!broadcast) return;
     const header = [
       'Contact',
       'Phone',
+      'Email',
+      'Company',
       'Status',
       'Sent At',
       'Delivered At',
@@ -211,6 +294,8 @@ export default function BroadcastDetailPage() {
     const rows = recipients.map((r) => [
       r.contact?.name ?? '',
       r.contact?.phone ?? '',
+      r.contact?.email ?? '',
+      r.contact?.company ?? '',
       r.status,
       r.sent_at ?? '',
       r.delivered_at ?? '',
@@ -470,13 +555,159 @@ export default function BroadcastDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow className="border-border hover:bg-transparent">
-                  <TableHead className="text-muted-foreground">Contact</TableHead>
-                  <TableHead className="text-muted-foreground">Phone</TableHead>
-                  <TableHead className="text-muted-foreground">Status</TableHead>
-                  <TableHead className="text-muted-foreground">Sent</TableHead>
-                  <TableHead className="text-muted-foreground">Delivered</TableHead>
-                  <TableHead className="text-muted-foreground">Read</TableHead>
-                  <TableHead className="text-muted-foreground">Error</TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('contact')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Contact
+                      {sortKey === 'contact' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('phone')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Phone
+                      {sortKey === 'phone' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('email')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Email
+                      {sortKey === 'email' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('company')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Company
+                      {sortKey === 'company' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('status')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Status
+                      {sortKey === 'status' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('sent')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Sent
+                      {sortKey === 'sent' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('delivered')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Delivered
+                      {sortKey === 'delivered' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('read')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Read
+                      {sortKey === 'read' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
+                  <TableHead
+                    className="cursor-pointer select-none text-muted-foreground hover:text-foreground group"
+                    onClick={() => handleSort('error')}
+                  >
+                    <div className="flex items-center gap-1">
+                      Error
+                      {sortKey === 'error' ? (
+                        sortOrder === 'asc' ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-foreground shrink-0" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 shrink-0" />
+                      )}
+                    </div>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -489,6 +720,12 @@ export default function BroadcastDetailPage() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {recipient.contact?.phone ?? '-'}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {recipient.contact?.email ?? '-'}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {recipient.contact?.company ?? '-'}
                       </TableCell>
                       <TableCell>
                         <span

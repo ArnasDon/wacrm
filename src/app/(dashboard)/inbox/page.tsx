@@ -377,6 +377,28 @@ export default function InboxPage() {
     };
   }, []);
 
+  const handleUpdateContact = useCallback((updatedContact: Contact) => {
+    setActiveContact(updatedContact);
+    
+    // Update the contact nested inside activeConversation if matching
+    setActiveConversation((prev) => {
+      if (prev && prev.contact && prev.contact.id === updatedContact.id) {
+        return { ...prev, contact: updatedContact };
+      }
+      return prev;
+    });
+
+    // Update the contact inside the conversations list
+    setConversations((prev) =>
+      prev.map((c) => {
+        if (c.contact && c.contact.id === updatedContact.id) {
+          return { ...c, contact: updatedContact };
+        }
+        return c;
+      })
+    );
+  }, []);
+
   /**
    * Manual refresh trigger for the thread-header refresh button.
    * Bumps the same resyncToken the reconnect / visibility paths use,
@@ -619,7 +641,7 @@ export default function InboxPage() {
             toggle — which is itself desktop-only — never affects it. */}
         {contactPanelOpen && (
           <div className="hidden lg:block">
-            <ContactSidebar contact={activeContact} />
+            <ContactSidebar contact={activeContact} onUpdateContact={handleUpdateContact} />
           </div>
         )}
       </div>

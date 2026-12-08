@@ -65,11 +65,15 @@ export async function GET() {
 /**
  * POST /api/ai/config  (admin+)
  *
- * Upsert the account's AI config. Validates the key with the provider
- * before persisting (mirrors the WhatsApp config verifying with Meta
- * first), then stores the key AES-256-GCM-encrypted. When `api_key` is
- * omitted the existing stored key is reused (the form sends it only
- * when the user re-enters it).
+ * Upsert the account's AI config. The key is stored AES-256-GCM-encrypted.
+ * When `api_key` is omitted the existing stored key is reused (the form
+ * sends it only when the user re-enters it). When the credentials that
+ * affect reachability changed (new key, provider, model or base URL),
+ * the config is validated with the provider AFTER persisting; a failed
+ * ping does not block the save — it is returned as `validationWarning`
+ * so the settings form can show it. (Validating before the upsert made
+ * the model field unchangeable whenever the provider returned an
+ * empty/truncated reply, which free-tier models do intermittently.)
  */
 export async function POST(request: Request) {
   try {
@@ -181,6 +185,7 @@ export async function POST(request: Request) {
     // reachability actually changed. A save that just flips a toggle or
     // edits the system prompt on an existing, already-validated config
     // skips the call — no wasted token/latency on the account's key.
+    // The check itself runs after the upsert below (see there).
     const credentialsChanged =
       !existing ||
       rawKey !== '' ||
@@ -188,34 +193,10 @@ export async function POST(request: Request) {
       model !== existing.model ||
       baseUrl !== (existing.base_url ?? null)
 
-    if (credentialsChanged) {
-      try {
-        await validateAiCredentials({
-          provider,
-          model,
-          apiKey: apiKeyPlain,
-          baseUrl,
-          systemPrompt,
-          isActive,
-          autoReplyEnabled,
-          autoReplyMaxPerConversation: maxPer,
-          handoffAgentId: null,
-          embeddingsApiKey: null,
-        })
-      } catch (err) {
-        if (err instanceof AiError) {
-          return NextResponse.json(
-            { error: err.message, code: err.code },
-            { status: 400 },
-          )
-        }
-        console.error('[ai/config POST] validation error:', err)
-        return bad(t('ai.validateWithProviderFailed'))
-      }
-    }
-
     // Validate a new embeddings key before storing (a cheap 1-input
-    // embed), same "verify before save" discipline as the chat key.
+    // embed). The embeddings key keeps verify-before-save: it only feeds
+    // semantic KB search, and a bad key must not be stored. (The chat
+    // key no longer blocks on validation — see the post-save check below.)
     if (rawEmbeddingsKey) {
       try {
         await embedTexts(rawEmbeddingsKey, ['ping'])
@@ -278,7 +259,47 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ success: true })
+    // Live check AFTER persisting: when the credentials that affect
+    // reachability changed, ping the provider with the saved config.
+    // A failed ping is advisory only — the config is already stored and
+    // the reason is returned as `validationWarning` for the settings
+    // form to show. Blocking the save on this ping made the model field
+    // unchangeable whenever the provider returned an empty/truncated
+    // reply, which free-tier models do intermittently.
+    let validationWarning: string | undefined
+    if (credentialsChanged) {
+      try {
+        await validateAiCredentials({
+          provider,
+          model,
+          apiKey: apiKeyPlain,
+          baseUrl,
+          systemPrompt,
+          isActive,
+          autoReplyEnabled,
+          autoReplyMaxPerConversation: maxPer,
+          handoffAgentId: null,
+          embeddingsApiKey: null,
+        })
+      } catch (err) {
+        if (err instanceof AiError) {
+          console.error(
+            '[ai/config POST] validation failed:',
+            err.message,
+            `(code: ${err.code})`,
+          )
+          validationWarning = err.message
+        } else {
+          console.error('[ai/config POST] validation error:', err)
+          validationWarning = t('ai.validateWithProviderFailed')
+        }
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      ...(validationWarning ? { validationWarning } : {}),
+    })
   } catch (err) {
     return toErrorResponse(err)
   }

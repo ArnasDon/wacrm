@@ -37,7 +37,7 @@ interface OpenRouterResponse {
  * in `generateReply`).
  */
 export async function generateOpenRouter(args: ProviderArgs): Promise<ProviderResult> {
-  const { apiKey, model, systemPrompt, messages, timeoutMs } = args
+  const { apiKey, model, systemPrompt, messages, timeoutMs, maxTokens } = args
 
   const formattedMessages: { role: string; content: string }[] = []
   if (systemPrompt && systemPrompt.trim()) {
@@ -62,7 +62,9 @@ export async function generateOpenRouter(args: ProviderArgs): Promise<ProviderRe
       body: JSON.stringify({
         model: model.trim(),
         messages: formattedMessages,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        // Validation pings pass a larger budget (VALIDATION_MAX_OUTPUT_TOKENS)
+        // so reasoning models don't truncate; normal replies use the cap.
+        max_tokens: maxTokens ?? MAX_OUTPUT_TOKENS,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     })

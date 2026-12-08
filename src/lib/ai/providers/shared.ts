@@ -15,6 +15,12 @@ export interface ProviderArgs {
   timeoutMs: number
   /** Custom OpenAI-compatible base URL; omitted for native providers. */
   baseUrl?: string | null
+  /**
+   * Override the reply token cap for this call. Used by the settings
+   * validation ping so reasoning models get more headroom; when omitted
+   * the provider uses MAX_OUTPUT_TOKENS.
+   */
+  maxTokens?: number
 }
 
 /**

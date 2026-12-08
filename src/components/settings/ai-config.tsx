@@ -207,6 +207,12 @@ export function AiConfig() {
       const data = await res.json();
       if (res.ok) {
         toast.success(t('saveSuccess'));
+        // The server persists first and validates after: a failed live
+        // check no longer blocks the save, it is reported here so the
+        // admin knows the new model/key didn't verify with the provider.
+        if (typeof data.validationWarning === 'string' && data.validationWarning) {
+          toast.warning(data.validationWarning);
+        }
         await fetchConfig();
       } else {
         toast.error(data.error ?? t('saveFailed'));
@@ -297,7 +303,7 @@ export function AiConfig() {
                     </SelectItem>
                     <SelectItem value="openrouter">
                       {PROVIDER_LABEL.openrouter}
-                      </SelectItem>
+                    </SelectItem>
                     <SelectItem value="openai_compatible">
                       {t('providerOpenAiCompatible')}
                     </SelectItem>

@@ -17,6 +17,12 @@ export interface GenerateArgs {
   systemPrompt: string
   /** Recent conversation turns, oldest first. */
   messages: ChatMessage[]
+  /**
+   * Override the reply token cap for this call. Only the settings
+   * validation ping sets it (see VALIDATION_MAX_OUTPUT_TOKENS); normal
+   * replies omit it and providers use MAX_OUTPUT_TOKENS.
+   */
+  maxTokens?: number
 }
 
 /**
@@ -25,7 +31,7 @@ export interface GenerateArgs {
  * of the raw text. Throws `AiError` on any provider/network failure.
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
-  const { config, systemPrompt, messages } = args
+  const { config, systemPrompt, messages, maxTokens } = args
   const timeoutMs = aiRequestTimeoutMs()
   const providerArgs = {
     apiKey: config.apiKey,
@@ -34,6 +40,7 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     messages,
     timeoutMs,
     baseUrl: config.baseUrl,
+    maxTokens,
   }
 
   let result: { text: string; usage: AiUsage | null }

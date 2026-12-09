@@ -77,3 +77,8 @@ jobs:
             supabase/migrations/064_explicit_api_grants.sql \
             supabase/ci/new-project-grants-after.sql \
             | docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1
+
+      - name: Check tenant write boundaries
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/tenant-write-checks.sql

@@ -189,6 +189,9 @@ BEGIN
   ) <> 2 THEN
     RAISE EXCEPTION 'contacts referral columns are missing — migration 063 did not apply';
   END IF;
+  IF to_regclass('public.uq_automation_pending_wait_per_contact_step') IS NULL THEN
+    RAISE EXCEPTION 'uq_automation_pending_wait_per_contact_step is missing — migration 065 did not apply';
+  END IF;
 
   RAISE NOTICE 'schema verification passed';
 END

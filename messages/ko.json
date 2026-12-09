@@ -2669,6 +2669,7 @@
       "pausedWhileWaiting": "대기 중에 자동화가 일시 중지되었습니다",
       "stepRemovedWhileWaiting": "이 실행이 대기하던 단계가 삭제되었거나 분기 밖으로 이동되었습니다",
       "scheduleWaitFailed": "대기를 예약할 수 없습니다: {message}",
+      "supersededByNewerRun": "같은 연락처에 대한 이 자동화의 최신 실행으로 대체되었습니다",
       "destinationNotAllowed": "send_webhook: 허용되지 않는 대상입니다",
       "webhookStatus": "웹훅이 {status}을(를) 반환했습니다",
       "conversationNotInAccount": "대화가 이 계정에 속하지 않습니다",

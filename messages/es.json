@@ -2669,6 +2669,7 @@
       "pausedWhileWaiting": "automatización pausada durante la espera",
       "stepRemovedWhileWaiting": "el paso en el que esperaba esta ejecución se eliminó o salió de su rama",
       "scheduleWaitFailed": "no se pudo programar la espera: {message}",
+      "supersededByNewerRun": "reemplazada por una ejecución más reciente de esta automatización para el mismo contacto",
       "destinationNotAllowed": "send_webhook: destino no permitido",
       "webhookStatus": "el webhook devolvió {status}",
       "conversationNotInAccount": "la conversación no pertenece a esta cuenta",

@@ -68,6 +68,15 @@ docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 wacrm
   Attachment Storage; attachments received while it's off become
   unviewable once Meta drops them. Files over 16 MB (the bucket's
   limit) are never copied.
+- The `avatars`, `flow-media` and `chat-media` buckets are private
+  (migration 069). The app serves their files through
+  `GET /api/media/<bucket>/<path>`, which checks that the signed-in user
+  belongs to the account that owns the file and redirects to a signed
+  URL valid for 15 minutes. Media sent to WhatsApp gets a signed URL
+  valid for 24 hours, created when the message is sent, so
+  `SUPABASE_SERVICE_ROLE_KEY` must be set. Don't switch these buckets
+  back to public in the Supabase dashboard: anyone with a link could
+  then read every customer attachment.
 - Nothing inside the container is scheduled. If you use automation
   Wait steps or flows, point an external scheduler at
   `GET /api/automations/cron` and `GET /api/flows/cron` on this

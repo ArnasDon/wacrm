@@ -148,6 +148,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
+        accountId: input.accountId,
         templateName: input.templateName,
         language: input.language,
         template: templateRow ?? undefined,

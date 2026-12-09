@@ -2603,7 +2603,9 @@
       "accountUnresolved": "Could not resolve your account."
     },
     "media": {
-      "noAttachment": "This message has no attachment."
+      "noAttachment": "This message has no attachment.",
+      "foreignObject": "This attachment belongs to another account.",
+      "signFailed": "Could not prepare the attachment for sending."
     },
     "ai": {
       "timeout": "The AI provider took too long to respond.",
@@ -2990,7 +2992,8 @@
     },
     "media": {
       "idRequired": "Media ID is required",
-      "fetchFailed": "Failed to fetch media"
+      "fetchFailed": "Failed to fetch media",
+      "notFound": "Media not found"
     },
     "react": {
       "idEmojiRequired": "message_id and emoji are required",

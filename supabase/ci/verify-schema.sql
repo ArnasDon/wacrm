@@ -203,6 +203,39 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'deals_enforce_pipeline_account') THEN
     RAISE EXCEPTION 'deals_enforce_pipeline_account trigger is missing — migration 068 did not apply';
   END IF;
+  IF (
+    SELECT COUNT(*) FROM storage.buckets
+    WHERE id IN ('avatars', 'flow-media', 'chat-media')
+  ) <> 3 THEN
+    RAISE EXCEPTION 'the avatars, flow-media and chat-media bucket rows are not all present';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM storage.buckets
+    WHERE id IN ('avatars', 'flow-media', 'chat-media')
+      AND public IS DISTINCT FROM FALSE
+  ) THEN
+    RAISE EXCEPTION 'a media bucket is still public — migration 069 did not apply';
+  END IF;
+  IF public.storage_media_proxy_url(
+       'https://ci.example.supabase.co/storage/v1/object/public/chat-media/account-11111111-2222-3333-4444-555555555555/1700000000000-photo.png'
+     ) IS DISTINCT FROM
+       '/api/media/chat-media/account-11111111-2222-3333-4444-555555555555/1700000000000-photo.png'
+     OR public.storage_media_proxy_url('https://cdn.example.com/photo.png')
+       IS DISTINCT FROM 'https://cdn.example.com/photo.png' THEN
+    RAISE EXCEPTION 'storage_media_proxy_url does not rewrite public bucket URLs — migration 069 did not apply';
+  END IF;
+  IF (
+    SELECT COUNT(DISTINCT tgrelid) FROM pg_trigger
+    WHERE tgname = 'normalize_storage_media_urls'
+      AND tgrelid IN (
+        'public.messages'::regclass,
+        'public.profiles'::regclass,
+        'public.message_templates'::regclass,
+        'public.flow_nodes'::regclass
+      )
+  ) <> 4 THEN
+    RAISE EXCEPTION 'normalize_storage_media_urls triggers are missing — migration 069 did not apply';
+  END IF;
 
   RAISE NOTICE 'schema verification passed';
 END

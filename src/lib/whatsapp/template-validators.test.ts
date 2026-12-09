@@ -109,6 +109,21 @@ describe('validateHeader', () => {
       }),
     ).not.toThrow();
   });
+  it('image header accepts an uploaded media route URL', () => {
+    expect(() =>
+      validateHeader({
+        header_type: 'image',
+        header_media_url:
+          '/api/media/chat-media/account-11111111-2222-3333-4444-555555555555/1-img.jpg',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateHeader({
+        header_type: 'image',
+        header_media_url: '/api/media/chat-media/../img.jpg',
+      }),
+    ).toThrow(/valid URL/);
+  });
   it('image header rejects a non-URL string', () => {
     expect(() =>
       validateHeader({

@@ -109,7 +109,7 @@ function buildHeaderComponent(
 
   // image / video / document — Meta requires the media component on
   // every send. Prefer the caller's explicit override; fall back to the
-  // template's stored public URL.
+  // template's stored URL.
   //
   // NOTE: `template.header_handle` is intentionally NOT used here. It's a
   // Resumable-Upload handle that's only valid as the *creation-time*

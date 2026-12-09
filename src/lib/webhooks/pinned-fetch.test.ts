@@ -194,7 +194,7 @@ describe('DNS rebinding after the up-front check (GHSA-4439-gv39-j8j4)', () => {
       header_media_url: `http://${REBIND_HOST}:${port}/img.png`,
     } as Parameters<typeof ensureMediaHeaderHandle>[0]
 
-    await expect(ensureMediaHeaderHandle(payload, 'tok')).rejects.toThrow()
+    await expect(ensureMediaHeaderHandle(payload, 'tok', 'acct-1')).rejects.toThrow()
 
     expect(rebinding.lookups).toBeGreaterThanOrEqual(1)
     expect(connections).toBe(0)

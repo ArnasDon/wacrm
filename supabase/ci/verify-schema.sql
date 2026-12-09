@@ -182,6 +182,13 @@ BEGIN
   IF to_regprocedure('public.filter_contacts_by_tags(uuid[],text,integer,integer)') IS NOT NULL THEN
     RAISE EXCEPTION 'the four-argument filter_contacts_by_tags still exists — migration 062 did not drop it';
   END IF;
+  IF (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'contacts'
+      AND column_name IN ('referral_source', 'referral_received_at')
+  ) <> 2 THEN
+    RAISE EXCEPTION 'contacts referral columns are missing — migration 063 did not apply';
+  END IF;
 
   RAISE NOTICE 'schema verification passed';
 END

@@ -35,10 +35,41 @@ describe("unreadCountChange", () => {
   it("decrements when a current-account notification is marked read", () => {
     expect(
       unreadCountChange(
-        { eventType: "UPDATE", new: { account_id: ACCOUNT, read_at: "2026-10-16T00:00:00Z" }, old: {} },
+        {
+          eventType: "UPDATE",
+          new: { account_id: ACCOUNT, read_at: "2026-10-16T00:00:00Z" },
+          old: { read_at: null },
+        },
         ACCOUNT,
       ),
     ).toEqual({ kind: "delta", delta: -1 });
+  });
+
+  it("keeps the count unchanged when an already-read notification is updated", () => {
+    const readAt = "2026-10-16T00:00:00Z";
+    expect(
+      unreadCountChange(
+        {
+          eventType: "UPDATE",
+          new: { account_id: ACCOUNT, read_at: readAt },
+          old: { read_at: readAt },
+        },
+        ACCOUNT,
+      ),
+    ).toEqual({ kind: "delta", delta: 0 });
+  });
+
+  it("refetches instead of decrementing when the old read status is unavailable", () => {
+    expect(
+      unreadCountChange(
+        {
+          eventType: "UPDATE",
+          new: { account_id: ACCOUNT, read_at: "2026-10-16T00:00:00Z" },
+          old: { id: "n1" },
+        },
+        ACCOUNT,
+      ),
+    ).toEqual({ kind: "refetch" });
   });
 
   it("ignores a read update from another account", () => {

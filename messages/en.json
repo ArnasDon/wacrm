@@ -330,7 +330,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
+      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account.",
+      "openConversationFailed": "Couldn't open the conversation. Refresh the inbox and try again."
     },
     "conversationList": {
       "searchPlaceholder": "Search conversations...",
@@ -348,7 +349,8 @@
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "newMessage": "New message"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -511,6 +513,26 @@
       "bodyVarLabel": "Body {var}",
       "urlButtonVarLabel": "URL button \"{text}\" — value for {var}"
     },
+    "newConversation": {
+      "title": "New message",
+      "description": "Choose a contact. If you already have a conversation with them, it opens. Otherwise, send an approved template to start one.",
+      "searchPlaceholder": "Search by name or phone",
+      "loadFailed": "Couldn't load contacts",
+      "loadFailedHint": "Check your connection and try again.",
+      "retry": "Try again",
+      "noContacts": "No contacts yet",
+      "noContactsHint": "Add or import contacts on the Contacts page, then come back here.",
+      "noMatches": "No contacts match your search",
+      "noMatchesHint": "Try a different name or phone number.",
+      "limitHint": "Showing up to {limit} contacts. Search to narrow the list.",
+      "unnamed": "Unnamed contact",
+      "cancel": "Cancel",
+      "lookupFailed": "Couldn't check for an existing conversation. Try again.",
+      "sending": "Sending template…",
+      "sent": "Template \"{name}\" sent",
+      "sendFailed": "Couldn't send the template: {reason}",
+      "networkError": "network error"
+    },
     "sidebar": {
       "contactInfo": "Contact info",
       "tags": "Tags",
@@ -535,6 +557,10 @@
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
     }
+  },
+  "PhoneCountrySelect": {
+    "label": "Phone country",
+    "allCountries": "All countries"
   },
   "Contacts": {
     "page": {
@@ -1014,6 +1040,8 @@
         "searchTags": "Search tags...",
         "noTagsFound": "No tags found.",
         "excludeTags": "Exclude Tags (Optional)",
+        "countryTitle": "Phone country",
+        "countryDesc": "Only include contacts whose phone number starts with this calling code. +1 covers the US, Canada and other North American numbers. Contacts without a phone number are left out.",
         "searchExcludeTags": "Search tags to exclude...",
         "field": "Field",
         "selectField": "Select a field...",
@@ -1067,7 +1095,8 @@
         "fieldMap": {
           "name": "Name",
           "phone": "Phone",
-          "email": "Email"
+          "email": "Email",
+          "company": "Company"
         },
         "sampleName": "John Doe",
         "sampleCompany": "Acme Corp"
@@ -1669,7 +1698,17 @@
       "removeDialogDesc": "Remove <bold>{name}</bold> from the account? They'll be signed out of this account and given a fresh personal account on their next sign-in. Their login isn't deleted.",
       "cancel": "Cancel",
       "removing": "Removing...",
-      "removeBtn": "Remove member"
+      "removeBtn": "Remove member",
+      "thisAccount": "this account",
+      "leaveTitle": "Leave this account",
+      "leaveDescription": "Stop being a member of this account. You'll keep your login and continue in your own personal account.",
+      "ownerCannotLeave": "As the owner, you can't leave this account. Transfer ownership to another member first.",
+      "leaveBtn": "Leave account",
+      "leaveDialogTitle": "Leave {account}?",
+      "leaveDialogDesc": "You'll lose access to this account's conversations, contacts and settings right away, and conversations assigned to you will be unassigned. You'll continue in your own personal account. To come back, an admin has to invite you again.",
+      "leaving": "Leaving...",
+      "leaveFailed": "Failed to leave the account",
+      "leftToast": "You left {account}"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -2049,7 +2088,33 @@
       "active": "Active",
       "accentColor": "Accent color",
       "useTheme": "Use {name} theme",
-      "themeId": "Theme id: {id}"
+      "themeId": "Theme id: {id}",
+      "modes": {
+        "light": "light",
+        "dark": "dark"
+      },
+      "themes": {
+        "violet": {
+          "name": "Violet",
+          "tagline": "The default — confident, slightly playful."
+        },
+        "emerald": {
+          "name": "Emerald",
+          "tagline": "Growth-coded, nods at messaging without copying WhatsApp green."
+        },
+        "cobalt": {
+          "name": "Cobalt",
+          "tagline": "Clean B2B-SaaS blue — calm and product-y."
+        },
+        "amber": {
+          "name": "Amber",
+          "tagline": "Warm and friendly — feels good for SMB teams."
+        },
+        "rose": {
+          "name": "Rose",
+          "tagline": "Bold and modern — D2C, creator-economy, lifestyle."
+        }
+      }
     },
     "security": {
       "title": "Login & security",
@@ -2330,6 +2395,10 @@
     "haveAccount": "I already have an account"
   },
   "Notifications": {
+    "assignedTitle": "New conversation assigned",
+    "assignedBody": "{actor} assigned you a conversation with {contact}",
+    "unknownActor": "Someone",
+    "unknownContact": "a contact",
     "title": "Notifications",
     "description": "Conversations other teammates assign to you show up here.",
     "markAllRead": "Mark all as read",
@@ -2421,6 +2490,20 @@
       "createDeals": "create deals",
       "sendMessages": "send messages"
     }
+  },
+  "Presence": {
+    "online": "Online — active now",
+    "away": "Away — idle",
+    "offline": "Offline — last seen {time}",
+    "unknown": "a while ago",
+    "justNow": "just now",
+    "minutesAgo": "{count, plural, =1 {# minute ago} other {# minutes ago}}",
+    "hoursAgo": "{count, plural, =1 {# hour ago} other {# hours ago}}",
+    "daysAgo": "{count, plural, =1 {# day ago} other {# days ago}}"
+  },
+  "Handoff": {
+    "summary": "🤖 AI agent handed off {count, plural, =0 {without replying} =1 {after # reply} other {after # replies}}.",
+    "lastMessage": " Last customer message: “{message}”"
   },
   "Metadata": {
     "description": "Self-hostable CRM template for WhatsApp."
@@ -2795,7 +2878,11 @@
       "nameTooLong": "Account name must be {max} characters or fewer",
       "updateFailed": "Failed to update account",
       "transferFailed": "Failed to transfer ownership",
-      "newOwnerInvalid": "'newOwnerUserId' must be a valid UUID"
+      "newOwnerInvalid": "'newOwnerUserId' must be a valid UUID",
+      "leave": {
+        "ownerCannotLeave": "The account owner cannot leave; transfer ownership first",
+        "failed": "Failed to leave the account"
+      }
     },
     "invitations": {
       "redeemFailed": "Failed to redeem invitation",

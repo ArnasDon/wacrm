@@ -529,22 +529,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
     // scope. The cron endpoint will pick it up later.
     if (step.step_type === 'wait') {
       const cfg = step.step_config as WaitStepConfig
-      const ms = waitMs(cfg)
-      const { error: waitErr } = await db.from('automation_pending_executions').insert({
-        automation_id: args.automation.id,
-        // Tenancy: account_id required NOT NULL post-017.
-        account_id: args.automation.account_id,
-        user_id: args.automation.user_id,
-        contact_id: args.contactId,
-        log_id: args.logId,
-        parent_step_id: args.parentStepId,
-        branch: args.branch,
-        next_step_position: step.position + 1,
-        parked_step_id: step.id,
-        context: args.context,
-        run_at: new Date(Date.now() + ms).toISOString(),
-        status: 'pending',
-      })
+      const waitErr = await parkForWait(step, args, new Date(Date.now() + waitMs(cfg)))
       if (waitErr) {
         errorMessage = tErr('scheduleWaitFailed', { message: waitErr.message })
         results.push({
@@ -692,6 +677,52 @@ async function runResumed(args: ExecuteArgs): Promise<void> {
   if (outcome === 'failed' && owner !== null) {
     await setLogStatus(args.logId, 'failed')
   }
+}
+
+const UNIQUE_VIOLATION = '23505'
+
+async function parkForWait(
+  step: AutomationStep,
+  args: ExecuteArgs,
+  runAt: Date,
+): Promise<{ message: string } | null> {
+  const db = supabaseAdmin()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (args.contactId) {
+      const { data: retired, error: supErr } = await db
+        .from('automation_pending_executions')
+        .update({ status: 'superseded' })
+        .eq('account_id', args.automation.account_id)
+        .eq('automation_id', args.automation.id)
+        .eq('contact_id', args.contactId)
+        .eq('parked_step_id', step.id)
+        .eq('status', 'pending')
+        .select('log_id')
+      if (supErr) return supErr
+      for (const row of (retired ?? []) as { log_id: string | null }[]) {
+        if (row.log_id !== args.logId) {
+          await setLogError(row.log_id, tErr('supersededByNewerRun'))
+        }
+      }
+    }
+    const { error } = await db.from('automation_pending_executions').insert({
+      automation_id: args.automation.id,
+      account_id: args.automation.account_id,
+      user_id: args.automation.user_id,
+      contact_id: args.contactId,
+      log_id: args.logId,
+      parent_step_id: args.parentStepId,
+      branch: args.branch,
+      next_step_position: step.position + 1,
+      parked_step_id: step.id,
+      context: args.context,
+      run_at: runAt.toISOString(),
+      status: 'pending',
+    })
+    const lostRace = (error as { code?: string } | null)?.code === UNIQUE_VIOLATION
+    if (!error || !lostRace || attempt === 1) return error
+  }
+  return null
 }
 
 function waitsForReply(step: AutomationStep): boolean {

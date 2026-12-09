@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/lib/webhooks/pinned-fetch', () => ({
+  pinnedFetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
+  isBlockedDestinationError: () => false,
+}));
+
 // Stub the Meta resumable upload so the helper is tested in isolation.
 vi.mock('./meta-api', () => ({
   uploadResumableMedia: vi.fn(async () => ({ handle: 'HANDLE123' })),

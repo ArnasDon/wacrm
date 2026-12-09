@@ -87,8 +87,25 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
   return parseContactRows(text.trim().split(/\r?\n/).filter(line => line.trim()).map(parseCsvLine));
 }
 
+/**
+ * Excel writes ";" instead of "," where the decimal separator is a comma
+ * (pt-BR, es, most of Europe), and some exports use tabs. Pick the one the
+ * header line uses most, outside quotes; "," when there is none.
+ */
+function detectDelimiter(header: string): string {
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
+  let inQuotes = false;
+  for (const char of header) {
+    if (char === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && char in counts) counts[char]++;
+  }
+  let best = ',';
+  for (const d of [';', '\t']) if (counts[d] > counts[best]) best = d;
+  return best;
+}
+
 /** Simple CSV line parse (handles quoted fields). */
-function parseCsvLine(line: string): string[] {
+function parseCsvLine(line: string, delimiter = ','): string[] {
   const values: string[] = [];
   let current = '';
   let inQuotes = false;
@@ -96,7 +113,7 @@ function parseCsvLine(line: string): string[] {
   for (const char of line) {
     if (char === '"') {
       inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
+    } else if (char === delimiter && !inQuotes) {
       values.push(current.trim());
       current = '';
     } else {

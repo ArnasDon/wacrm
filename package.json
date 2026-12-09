@@ -46,15 +46,15 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@xyflow/react": "^12.12.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "linkify-react": "^4.4.0",
     "linkifyjs": "^4.4.0",
-    "lucide-react": "^1.70.0",
-    "next": "16.3.8",
+    "lucide-react": "^1.77.0",
+    "next": "16.4.6",
     "next-intl": "^4.14.9",
     "opus-recorder": "^8.0.5",
     "react": "19.2.4",
@@ -74,11 +74,12 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "shadcn": "^4.24.1",
     "tailwindcss": "^4",
     "typescript": "^6",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "postcss": "^8.5.10",
@@ -92,8 +93,8 @@
     "brace-expansion@^1.0.0": "^1.1.21",
     "brace-expansion@^5.0.0": "^5.0.12",
     "proxy-addr": "^2.0.8",
-    "@modelcontextprotocol/sdk": "^1.31.0",
     "undici": "^7.29.1",
-    "source-map-js": "^1.2.2"
+    "source-map-js": "^1.2.2",
+    "cross-spawn": "^7.1.2"
   }
 }

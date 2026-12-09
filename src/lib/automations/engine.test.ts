@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
+vi.mock("@/lib/webhooks/pinned-fetch", () => ({
+  pinnedFetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
+  isBlockedDestinationError: () => false,
+}));
+
 // Shared mock state for the service-role client. Lives in a hoisted block
 // so the vi.mock factory below can close over it.
 const h = vi.hoisted(() => ({
@@ -19,6 +24,7 @@ const h = vi.hoisted(() => ({
     pending: [] as Record<string, unknown>[],
     pendingUpdateError: null as { message: string } | null,
     pendingInsertError: null as { message: string } | null,
+    pendingInsertErrorsOnce: [] as { message: string; code?: string }[],
   },
 }));
 
@@ -54,6 +60,9 @@ vi.mock("./admin-client", () => {
     if (table === "automation_pending_executions") {
       if (type === "insert" && state.pendingInsertError) {
         return { data: null, error: state.pendingInsertError };
+      }
+      if (type === "insert" && state.pendingInsertErrorsOnce.length > 0) {
+        return { data: null, error: state.pendingInsertErrorsOnce.shift() };
       }
       if (type === "insert") {
         const row = {
@@ -105,7 +114,7 @@ vi.mock("./admin-client", () => {
     if (table === "automation_logs") {
       if (type === "insert") {
         state.logInserts.push(ops.payload as Record<string, unknown>);
-        return { data: { id: "log1" }, error: null };
+        return { data: { id: `log${state.logInserts.length}` }, error: null };
       }
       if (type === "update") {
         state.logUpdates.push(ops.payload as Record<string, unknown>);
@@ -198,6 +207,7 @@ beforeEach(() => {
   h.state.pending = [];
   h.state.pendingUpdateError = null;
   h.state.pendingInsertError = null;
+  h.state.pendingInsertErrorsOnce = [];
   vi.clearAllMocks();
 });
 
@@ -1152,6 +1162,61 @@ describe("wait_for_reply", () => {
       expect(statuses.at(-1)).toBe("failed");
       expect(h.state.logUpdates).toContainEqual(
         expect.objectContaining({ error_message: "could not schedule the wait: db down" }),
+      );
+    });
+
+    it("keeps one pending time wait per contact and step, timed from the latest trigger (issue #772)", async () => {
+      h.state.steps = waitInBranch();
+      await trigger("Hii");
+      await trigger("Hii");
+
+      expect(h.state.pending.map((r) => r.status)).toEqual(["superseded", "pending"]);
+      expect(h.state.pending[0].log_id).not.toBe(h.state.pending[1].log_id);
+      expect(h.state.logUpdates).toContainEqual({
+        error_message: "superseded by a newer run of this automation for the same contact",
+      });
+      expect(await claimPendingExecution("p1")).toBe(false);
+    });
+
+    it("keeps separate time waits for different contacts", async () => {
+      h.state.steps = waitInBranch();
+      await trigger("Hii");
+      await runAutomationsForTrigger({
+        accountId: ACCOUNT,
+        triggerType: "new_message_received",
+        contactId: "c2",
+        context: { message_text: "Hii", conversation_id: "conv1" },
+      });
+
+      expect(h.state.pending.map((r) => [r.contact_id, r.status])).toEqual([
+        ["c1", "pending"],
+        ["c2", "pending"],
+      ]);
+    });
+
+    it("retries once when a concurrent run parked the same wait first", async () => {
+      h.state.steps = waitInBranch();
+      h.state.pendingInsertErrorsOnce = [{ message: "duplicate key", code: "23505" }];
+
+      await trigger("Hii");
+
+      expect(h.state.pending.map((r) => r.status)).toEqual(["pending"]);
+      const statuses = h.state.logUpdates.filter((u) => "status" in u).map((u) => u.status);
+      expect(statuses).not.toContain("failed");
+    });
+
+    it("fails the log when the wait keeps colliding", async () => {
+      h.state.steps = waitInBranch();
+      h.state.pendingInsertErrorsOnce = [
+        { message: "duplicate key", code: "23505" },
+        { message: "duplicate key", code: "23505" },
+      ];
+
+      await trigger("Hii");
+
+      expect(h.state.pending).toHaveLength(0);
+      expect(h.state.logUpdates).toContainEqual(
+        expect.objectContaining({ error_message: "could not schedule the wait: duplicate key" }),
       );
     });
 

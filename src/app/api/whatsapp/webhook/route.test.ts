@@ -39,6 +39,8 @@ const h = vi.hoisted(() => ({
     /** Patches applied to an existing `contacts` row. */
     contactUpdates: [] as Record<string, unknown>[],
     whatsappConfigLookups: [] as { columns: string; value: unknown }[],
+    configRegisteredAt: '2026-01-01T00:00:00.000Z' as string | null,
+    configUpdates: [] as { patch: Record<string, unknown>; filters: [string, string, unknown][] }[],
     /** broadcast_recipients row the status webhook targets. */
     broadcastRecipient: null as { id: string; status: string } | null,
     /** Patches applied to that broadcast_recipients row. */
@@ -67,9 +69,11 @@ vi.mock('@supabase/supabase-js', () => ({
                 return Promise.resolve({
                   data: [
                     {
+                      id: 'cfg-1',
                       account_id: 'acc-1',
                       user_id: 'user-1',
                       access_token: 'enc',
+                      registered_at: h.state.configRegisteredAt,
                       mirror_inbound_media: h.state.mirrorInboundMedia,
                     },
                   ],
@@ -77,6 +81,16 @@ vi.mock('@supabase/supabase-js', () => ({
                 })
               },
             }),
+            update: (patch: Record<string, unknown>) => {
+              const filters: [string, string, unknown][] = []
+              h.state.configUpdates.push({ patch, filters })
+              const chain = {
+                eq: (column: string, value: unknown) => (filters.push(['eq', column, value]), chain),
+                is: (column: string, value: unknown) => (filters.push(['is', column, value]), chain),
+                then: (resolve: (r: { error: null }) => unknown) => resolve({ error: null }),
+              }
+              return chain
+            },
           }
         case 'conversations':
           // findOrCreateConversation: select().eq().eq().order().limit()
@@ -163,6 +177,10 @@ vi.mock('@supabase/supabase-js', () => ({
                     maybeSingle: () =>
                       Promise.resolve({ data: null, error: null }),
                   }),
+                  is: () => ({
+                    select: () =>
+                      Promise.resolve({ data: [{ id: 'contact-1' }], error: null }),
+                  }),
                 }),
               }
             },
@@ -225,9 +243,6 @@ vi.mock('@supabase/supabase-js', () => ({
             h.state.storageUploads.push({ bucket, path, options })
             return Promise.resolve({ error: h.state.storageUploadError })
           },
-          getPublicUrl: (path: string) => ({
-            data: { publicUrl: `https://cdn.test/${bucket}/${path}` },
-          }),
         }
       },
     },
@@ -379,6 +394,8 @@ beforeEach(() => {
   h.state.contactInserts = []
   h.state.contactUpdates = []
   h.state.whatsappConfigLookups = []
+  h.state.configRegisteredAt = '2026-01-01T00:00:00.000Z'
+  h.state.configUpdates = []
   h.state.broadcastRecipient = null
   h.state.recipientUpdates = []
   mockFindExistingContact.mockResolvedValue({
@@ -441,6 +458,32 @@ describe('inbound webhook: idempotent insert (#367)', () => {
     expect(h.runAutomationsForTrigger).not.toHaveBeenCalled()
     expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
     expect(h.dispatchWebhookEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('inbound webhook: registration inferred from delivery (#775)', () => {
+  it('marks a number registered when Meta delivers its first message and wacrm never registered it', async () => {
+    h.state.configRegisteredAt = null
+
+    await runWebhook()
+
+    expect(h.state.configUpdates).toHaveLength(1)
+    expect(h.state.configUpdates[0].patch).toMatchObject({
+      status: 'connected',
+      last_registration_error: null,
+    })
+    expect(typeof h.state.configUpdates[0].patch.registered_at).toBe('string')
+    expect(h.state.configUpdates[0].filters).toEqual([
+      ['eq', 'id', 'cfg-1'],
+      ['is', 'registered_at', null],
+    ])
+    expect(h.state.upsertCalls).toHaveLength(1)
+  })
+
+  it('leaves an already registered number alone', async () => {
+    await runWebhook()
+
+    expect(h.state.configUpdates).toHaveLength(0)
   })
 })
 
@@ -593,7 +636,7 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
     )
     expect(h.state.upsertCalls[0].row).toMatchObject({
       media_url:
-        'https://cdn.test/chat-media/account-acc-1/inbound/1234567890123456-image-1700000000.jpg',
+        '/api/media/chat-media/account-acc-1/inbound/1234567890123456-image-1700000000.jpg',
       // Meta's MIME type used to be discarded outright (`void mediaType`).
       media_type: 'image/jpeg',
     })
@@ -932,6 +975,53 @@ describe('inbound webhook: contact name backfill (#519 regression guard)', () =>
     ])
 
     expect(h.state.contactUpdates[0]).toMatchObject({ name: 'ada' })
+  })
+})
+
+describe('inbound webhook: Click-to-WhatsApp referral source (#725)', () => {
+  const REFERRAL_MESSAGE = {
+    ...TEXT_MESSAGE,
+    referral: {
+      source_type: 'ad',
+      source_id: '120200000000000',
+      source_url: 'https://fb.me/3cr4Wqqkv',
+      headline: 'Spring sale',
+      ctwa_clid: 'ARAkLkA8rmlFeiCktEJQ',
+    },
+  }
+
+  it('stores the referral as the first-touch source', async () => {
+    await runWebhook(REFERRAL_MESSAGE)
+
+    expect(h.state.contactUpdates).toContainEqual({
+      referral_source: {
+        source_type: 'ad',
+        source_id: '120200000000000',
+        source_url: 'https://fb.me/3cr4Wqqkv',
+        headline: 'Spring sale',
+        ctwa_clid: 'ARAkLkA8rmlFeiCktEJQ',
+      },
+      referral_received_at: '2023-11-14T22:13:20.000Z',
+    })
+  })
+
+  it('leaves an existing first-touch source alone', async () => {
+    mockFindExistingContact.mockResolvedValue({
+      id: 'contact-1',
+      name: 'Ada',
+      phone: '15551230000',
+      referral_source: { source_type: 'post', headline: 'Earlier post' },
+    })
+
+    await runWebhook(REFERRAL_MESSAGE)
+
+    expect(h.state.contactUpdates).toHaveLength(0)
+  })
+
+  it('writes nothing for a message without a referral', async () => {
+    await runWebhook()
+
+    expect(h.state.contactUpdates).toHaveLength(0)
   })
 })
 

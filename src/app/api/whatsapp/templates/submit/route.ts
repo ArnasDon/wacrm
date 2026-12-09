@@ -3,10 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ForbiddenError,
   UnauthorizedError,
-  requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
-import { decrypt } from '@/lib/whatsapp/encryption'
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api'
 import {
   validateTemplatePayload,
@@ -15,7 +13,13 @@ import {
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import {
+  isTemplatesDryRun,
+  loadWabaCredentials,
+  readTemplatePayload,
+  requireTemplateAdmin,
+  templatePayloadColumns,
+} from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -37,14 +41,7 @@ function buildTemplateRow(
     name: payload.name,
     category: payload.category,
     language: payload.language,
-    header_type: payload.header_type ?? null,
-    header_content: payload.header_content ?? null,
-    header_media_url: payload.header_media_url ?? null,
-    header_handle: payload.header_handle ?? null,
-    body_text: payload.body_text,
-    footer_text: payload.footer_text ?? null,
-    buttons: payload.buttons ?? null,
-    sample_values: payload.sample_values ?? null,
+    ...templatePayloadColumns(payload),
     status: extras.status,
     meta_template_id: extras.metaTemplateId,
     submission_error: extras.submissionError,
@@ -119,23 +116,14 @@ async function saveTemplateRow(
  */
 export async function POST(request: Request) {
   try {
-    // Message templates are settings-class data: `canEditSettings` and the
-    // message_templates_insert/update RLS policies (migration 017) both
-    // require 'admin'. Resolving account_id off the profile only proved
-    // membership, so a viewer or agent could push a template to Meta for
-    // approval — an external side effect RLS can't roll back — before the
-    // local upsert was refused.
-    const { supabase, accountId, userId } = await requireRole('admin')
+    // Admin-only, checked before Meta is called: RLS can't undo a submission.
+    const auth = await requireTemplateAdmin()
+    if (!auth.ok) return auth.response
+    const { supabase, accountId, userId } = auth.ctx
 
-    const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
-    if (!limit.success) return rateLimitResponse(limit)
-
-    let payload: TemplatePayload
-    try {
-      payload = (await request.json()) as TemplatePayload
-    } catch {
-      return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
-    }
+    const body = await readTemplatePayload(request)
+    if (!body.ok) return body.response
+    const payload = body.payload
 
     if (payload.category === 'Authentication') {
       return NextResponse.json(
@@ -177,9 +165,7 @@ export async function POST(request: Request) {
     }
     const existingDraftId = existing?.id ?? null
 
-    const dryRun =
-      process.env.WHATSAPP_TEMPLATES_DRY_RUN === 'true' ||
-      process.env.WHATSAPP_TEMPLATES_DRY_RUN === '1'
+    const dryRun = isTemplatesDryRun()
 
     let metaTemplateId: string
     let metaStatus: string
@@ -188,31 +174,9 @@ export async function POST(request: Request) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
       metaStatus = 'PENDING'
     } else {
-      const { data: config, error: configError } = await supabase
-        .from('whatsapp_config')
-        .select('*')
-        .eq('account_id', accountId)
-        .single()
-      if (configError || !config) {
-        return NextResponse.json(
-          {
-            error:
-              t('common.whatsappNotConfiguredConnect'),
-          },
-          { status: 400 },
-        )
-      }
-      if (!config.waba_id) {
-        return NextResponse.json(
-          {
-            error:
-              t('common.wabaIdMissing'),
-          },
-          { status: 400 },
-        )
-      }
-
-      const accessToken = decrypt(config.access_token)
+      const creds = await loadWabaCredentials(supabase, accountId)
+      if (!creds.ok) return creds.response
+      const { wabaId, accessToken } = creds
 
       // Media headers (image/video/document) need a Resumable-Upload
       // handle (Meta rejects a plain URL at creation). Derive it from
@@ -220,7 +184,7 @@ export async function POST(request: Request) {
       // an actionable message (missing META_APP_ID, unreachable URL,
       // wrong type/size).
       try {
-        await ensureMediaHeaderHandle(payload, accessToken)
+        await ensureMediaHeaderHandle(payload, accessToken, accountId)
       } catch (e) {
         return NextResponse.json(
           { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },
@@ -231,7 +195,7 @@ export async function POST(request: Request) {
       const metaPayload = buildMetaTemplatePayload(payload)
       try {
         const meta = await submitMessageTemplate({
-          wabaId: config.waba_id,
+          wabaId,
           accessToken,
           payload: metaPayload,
         })

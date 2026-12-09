@@ -343,7 +343,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® no está conectado. Ve a Configuración para conectar tu cuenta."
+      "whatsappNotConnected": "WhatsApp® no está conectado. Ve a Configuración para conectar tu cuenta.",
+      "openConversationFailed": "No se pudo abrir la conversación. Actualiza la bandeja de entrada e inténtalo de nuevo."
     },
     "conversationList": {
       "searchPlaceholder": "Buscar conversaciones...",
@@ -361,7 +362,8 @@
       "clearAll": "Limpiar todo",
       "noConversations": "No se encontraron conversaciones",
       "noMessagesYet": "Aún no hay mensajes",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "newMessage": "Nuevo mensaje"
     },
     "messageThread": {
       "backToConversations": "Volver a las conversaciones",
@@ -524,6 +526,26 @@
       "bodyVarLabel": "Cuerpo {var}",
       "urlButtonVarLabel": "Botón de URL \"{text}\": valor para {var}"
     },
+    "newConversation": {
+      "title": "Nuevo mensaje",
+      "description": "Elige un contacto. Si ya tienes una conversación con él, se abrirá. Si no, envía una plantilla aprobada para iniciarla.",
+      "searchPlaceholder": "Buscar por nombre o teléfono",
+      "loadFailed": "No se pudieron cargar los contactos",
+      "loadFailedHint": "Revisa tu conexión e inténtalo de nuevo.",
+      "retry": "Intentar de nuevo",
+      "noContacts": "Aún no hay contactos",
+      "noContactsHint": "Añade o importa contactos en la página Contactos y vuelve aquí.",
+      "noMatches": "Ningún contacto coincide con tu búsqueda",
+      "noMatchesHint": "Prueba con otro nombre o número de teléfono.",
+      "limitHint": "Se muestran hasta {limit} contactos. Busca para acotar la lista.",
+      "unnamed": "Contacto sin nombre",
+      "cancel": "Cancelar",
+      "lookupFailed": "No se pudo comprobar si ya existe una conversación. Inténtalo de nuevo.",
+      "sending": "Enviando plantilla…",
+      "sent": "Plantilla \"{name}\" enviada",
+      "sendFailed": "No se pudo enviar la plantilla: {reason}",
+      "networkError": "error de red"
+    },
     "sidebar": {
       "contactInfo": "Información del contacto",
       "tags": "Etiquetas",
@@ -548,6 +570,10 @@
       "updateError": "No se pudo actualizar el asistente de IA.",
       "networkError": "No se pudo conectar con el servidor."
     }
+  },
+  "PhoneCountrySelect": {
+    "label": "País del teléfono",
+    "allCountries": "Todos los países"
   },
   "Contacts": {
     "page": {
@@ -653,6 +679,12 @@
       "contactInfo": "Información del contacto",
       "unnamed": "Desconocido",
       "contactDetailsDesc": "Datos del contacto",
+      "referral": {
+        "cameFrom": "Llegó desde:",
+        "ad": "Anuncio",
+        "post": "Publicación",
+        "other": "Referencia"
+      },
       "name": "Nombre",
       "phone": "Teléfono",
       "email": "Correo electrónico",
@@ -1021,6 +1053,8 @@
         "searchTags": "Buscar etiquetas...",
         "noTagsFound": "No se encontraron etiquetas.",
         "excludeTags": "Excluir etiquetas (opcional)",
+        "countryTitle": "País del teléfono",
+        "countryDesc": "Incluye solo los contactos cuyo número de teléfono empieza por este prefijo internacional. +1 abarca Estados Unidos, Canadá y otros números de Norteamérica. Los contactos sin número de teléfono quedan fuera.",
         "searchExcludeTags": "Buscar etiquetas para excluir...",
         "field": "Campo",
         "selectField": "Selecciona un campo...",
@@ -1074,7 +1108,8 @@
         "fieldMap": {
           "name": "Nombre",
           "phone": "Teléfono",
-          "email": "Correo"
+          "email": "Correo",
+          "company": "Empresa"
         },
         "sampleName": "Juan Pérez",
         "sampleCompany": "Empresa Ejemplo S.A."
@@ -1676,7 +1711,17 @@
       "removeDialogDesc": "¿Quitar a <bold>{name}</bold> de la cuenta? Se cerrará su sesión en esta cuenta y recibirá una cuenta personal nueva en su próximo inicio de sesión. Su acceso no se elimina.",
       "cancel": "Cancelar",
       "removing": "Quitando...",
-      "removeBtn": "Quitar miembro"
+      "removeBtn": "Quitar miembro",
+      "thisAccount": "esta cuenta",
+      "leaveTitle": "Salir de esta cuenta",
+      "leaveDescription": "Deja de ser miembro de esta cuenta. Conservarás tu inicio de sesión y continuarás en tu propia cuenta personal.",
+      "ownerCannotLeave": "Como propietario, no puedes salir de esta cuenta. Primero transfiere la propiedad a otro miembro.",
+      "leaveBtn": "Salir de la cuenta",
+      "leaveDialogTitle": "¿Salir de {account}?",
+      "leaveDialogDesc": "Perderás de inmediato el acceso a las conversaciones, contactos y ajustes de esta cuenta, y las conversaciones asignadas a ti quedarán sin asignar. Continuarás en tu propia cuenta personal. Para volver, un administrador tendrá que invitarte de nuevo.",
+      "leaving": "Saliendo...",
+      "leaveFailed": "No se pudo salir de la cuenta",
+      "leftToast": "Saliste de {account}"
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -2586,7 +2631,9 @@
       "accountUnresolved": "No se pudo identificar tu cuenta."
     },
     "media": {
-      "noAttachment": "Este mensaje no tiene archivo adjunto."
+      "noAttachment": "Este mensaje no tiene archivo adjunto.",
+      "foreignObject": "Este archivo adjunto pertenece a otra cuenta.",
+      "signFailed": "No se pudo preparar el archivo adjunto para enviarlo."
     },
     "ai": {
       "timeout": "El proveedor de IA tardó demasiado en responder.",
@@ -2652,6 +2699,7 @@
       "pausedWhileWaiting": "automatización pausada durante la espera",
       "stepRemovedWhileWaiting": "el paso en el que esperaba esta ejecución se eliminó o salió de su rama",
       "scheduleWaitFailed": "no se pudo programar la espera: {message}",
+      "supersededByNewerRun": "reemplazada por una ejecución más reciente de esta automatización para el mismo contacto",
       "destinationNotAllowed": "send_webhook: destino no permitido",
       "webhookStatus": "el webhook devolvió {status}",
       "conversationNotInAccount": "la conversación no pertenece a esta cuenta",
@@ -2861,7 +2909,11 @@
       "nameTooLong": "El nombre de la cuenta debe tener {max} caracteres o menos",
       "updateFailed": "Error al actualizar la cuenta",
       "transferFailed": "Error al transferir la propiedad",
-      "newOwnerInvalid": "newOwnerUserId debe ser un UUID válido"
+      "newOwnerInvalid": "newOwnerUserId debe ser un UUID válido",
+      "leave": {
+        "ownerCannotLeave": "El propietario de la cuenta no puede salir; primero transfiere la propiedad",
+        "failed": "No se pudo salir de la cuenta"
+      }
     },
     "invitations": {
       "redeemFailed": "Error al aceptar la invitación",
@@ -2968,7 +3020,8 @@
     },
     "media": {
       "idRequired": "El ID del archivo multimedia es obligatorio",
-      "fetchFailed": "Error al obtener el archivo multimedia"
+      "fetchFailed": "Error al obtener el archivo multimedia",
+      "notFound": "Archivo multimedia no encontrado"
     },
     "react": {
       "idEmojiRequired": "message_id y emoji son obligatorios",

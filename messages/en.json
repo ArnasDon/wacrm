@@ -343,7 +343,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account."
+      "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account.",
+      "openConversationFailed": "Couldn't open the conversation. Refresh the inbox and try again."
     },
     "conversationList": {
       "searchPlaceholder": "Search conversations...",
@@ -361,7 +362,8 @@
       "clearAll": "Clear all",
       "noConversations": "No conversations found",
       "noMessagesYet": "No messages yet",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "newMessage": "New message"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -524,6 +526,26 @@
       "bodyVarLabel": "Body {var}",
       "urlButtonVarLabel": "URL button \"{text}\" — value for {var}"
     },
+    "newConversation": {
+      "title": "New message",
+      "description": "Choose a contact. If you already have a conversation with them, it opens. Otherwise, send an approved template to start one.",
+      "searchPlaceholder": "Search by name or phone",
+      "loadFailed": "Couldn't load contacts",
+      "loadFailedHint": "Check your connection and try again.",
+      "retry": "Try again",
+      "noContacts": "No contacts yet",
+      "noContactsHint": "Add or import contacts on the Contacts page, then come back here.",
+      "noMatches": "No contacts match your search",
+      "noMatchesHint": "Try a different name or phone number.",
+      "limitHint": "Showing up to {limit} contacts. Search to narrow the list.",
+      "unnamed": "Unnamed contact",
+      "cancel": "Cancel",
+      "lookupFailed": "Couldn't check for an existing conversation. Try again.",
+      "sending": "Sending template…",
+      "sent": "Template \"{name}\" sent",
+      "sendFailed": "Couldn't send the template: {reason}",
+      "networkError": "network error"
+    },
     "sidebar": {
       "contactInfo": "Contact info",
       "tags": "Tags",
@@ -548,6 +570,10 @@
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
     }
+  },
+  "PhoneCountrySelect": {
+    "label": "Phone country",
+    "allCountries": "All countries"
   },
   "Contacts": {
     "page": {
@@ -653,6 +679,12 @@
       "contactInfo": "Contact Information",
       "unnamed": "Unknown",
       "contactDetailsDesc": "Contact details",
+      "referral": {
+        "cameFrom": "Came from:",
+        "ad": "Ad",
+        "post": "Post",
+        "other": "Referral"
+      },
       "name": "Name",
       "phone": "Phone",
       "email": "Email",
@@ -1021,6 +1053,8 @@
         "searchTags": "Search tags...",
         "noTagsFound": "No tags found.",
         "excludeTags": "Exclude Tags (Optional)",
+        "countryTitle": "Phone country",
+        "countryDesc": "Only include contacts whose phone number starts with this calling code. +1 covers the US, Canada and other North American numbers. Contacts without a phone number are left out.",
         "searchExcludeTags": "Search tags to exclude...",
         "field": "Field",
         "selectField": "Select a field...",
@@ -1074,7 +1108,8 @@
         "fieldMap": {
           "name": "Name",
           "phone": "Phone",
-          "email": "Email"
+          "email": "Email",
+          "company": "Company"
         },
         "sampleName": "John Doe",
         "sampleCompany": "Acme Corp"
@@ -1676,7 +1711,17 @@
       "removeDialogDesc": "Remove <bold>{name}</bold> from the account? They'll be signed out of this account and given a fresh personal account on their next sign-in. Their login isn't deleted.",
       "cancel": "Cancel",
       "removing": "Removing...",
-      "removeBtn": "Remove member"
+      "removeBtn": "Remove member",
+      "thisAccount": "this account",
+      "leaveTitle": "Leave this account",
+      "leaveDescription": "Stop being a member of this account. You'll keep your login and continue in your own personal account.",
+      "ownerCannotLeave": "As the owner, you can't leave this account. Transfer ownership to another member first.",
+      "leaveBtn": "Leave account",
+      "leaveDialogTitle": "Leave {account}?",
+      "leaveDialogDesc": "You'll lose access to this account's conversations, contacts and settings right away, and conversations assigned to you will be unassigned. You'll continue in your own personal account. To come back, an admin has to invite you again.",
+      "leaving": "Leaving...",
+      "leaveFailed": "Failed to leave the account",
+      "leftToast": "You left {account}"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -2586,7 +2631,9 @@
       "accountUnresolved": "Could not resolve your account."
     },
     "media": {
-      "noAttachment": "This message has no attachment."
+      "noAttachment": "This message has no attachment.",
+      "foreignObject": "This attachment belongs to another account.",
+      "signFailed": "Could not prepare the attachment for sending."
     },
     "ai": {
       "timeout": "The AI provider took too long to respond.",
@@ -2652,6 +2699,7 @@
       "pausedWhileWaiting": "automation paused while waiting",
       "stepRemovedWhileWaiting": "the step this run was waiting at was removed or moved out of its branch",
       "scheduleWaitFailed": "could not schedule the wait: {message}",
+      "supersededByNewerRun": "superseded by a newer run of this automation for the same contact",
       "destinationNotAllowed": "send_webhook: destination not allowed",
       "webhookStatus": "webhook returned {status}",
       "conversationNotInAccount": "conversation does not belong to this account",
@@ -2861,7 +2909,11 @@
       "nameTooLong": "Account name must be {max} characters or fewer",
       "updateFailed": "Failed to update account",
       "transferFailed": "Failed to transfer ownership",
-      "newOwnerInvalid": "'newOwnerUserId' must be a valid UUID"
+      "newOwnerInvalid": "'newOwnerUserId' must be a valid UUID",
+      "leave": {
+        "ownerCannotLeave": "The account owner cannot leave; transfer ownership first",
+        "failed": "Failed to leave the account"
+      }
     },
     "invitations": {
       "redeemFailed": "Failed to redeem invitation",
@@ -2968,7 +3020,8 @@
     },
     "media": {
       "idRequired": "Media ID is required",
-      "fetchFailed": "Failed to fetch media"
+      "fetchFailed": "Failed to fetch media",
+      "notFound": "Media not found"
     },
     "react": {
       "idEmojiRequired": "message_id and emoji are required",

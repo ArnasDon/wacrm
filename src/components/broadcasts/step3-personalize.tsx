@@ -16,6 +16,8 @@ import {
 import { ArrowLeft, ArrowRight, ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
+import { CONTACT_VARIABLE_FIELDS, contactVariableValue } from '@/lib/broadcast-variables';
+import { isSendableMediaUrl } from '@/lib/storage/media-ref';
 
 type VariableType = 'static' | 'field' | 'custom_field';
 
@@ -41,21 +43,6 @@ type MediaHeaderType = (typeof MEDIA_HEADER_TYPES)[number];
 function isMediaHeaderType(value: unknown): value is MediaHeaderType {
   return MEDIA_HEADER_TYPES.includes(value as MediaHeaderType);
 }
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const u = new URL(value);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-const contactFields = [
-  { value: 'name', labelKey: 'name' },
-  { value: 'phone', labelKey: 'phone' },
-  { value: 'email', labelKey: 'email' },
-];
 
 const SAMPLE_CONTACT: Contact = {
   id: 'sample',
@@ -159,7 +146,7 @@ export function Step3Personalize({
     if (!mediaHeaderType) return null;
     const value = headerMediaUrl.trim();
     if (!value) return 'missing';
-    if (!isValidHttpUrl(value)) return 'invalid';
+    if (!isSendableMediaUrl(value)) return 'invalid';
     return null;
   }, [mediaHeaderType, headerMediaUrl]);
 
@@ -214,13 +201,7 @@ export function Step3Personalize({
         if (mapping.type === 'static' && mapping.value) {
           replacement = mapping.value;
         } else if (mapping.type === 'field' && mapping.value) {
-          const fieldMap: Record<string, string | undefined> = {
-            name: contact.name,
-            phone: contact.phone,
-            email: contact.email,
-            company: contact.company,
-          };
-          replacement = fieldMap[mapping.value] ?? placeholder;
+          replacement = contactVariableValue(contact, mapping.value) ?? placeholder;
         } else if (mapping.type === 'custom_field' && mapping.value) {
           replacement = customValues.get(mapping.value) || placeholder;
         }
@@ -368,9 +349,9 @@ export function Step3Personalize({
                           <SelectValue placeholder={t('personalize.selectContactField')} />
                         </SelectTrigger>
                         <SelectContent className="border-border bg-popover">
-                          {contactFields.map((field) => (
-                            <SelectItem key={field.value} value={field.value}>
-                              {t(`personalize.fieldMap.${field.labelKey}`)}
+                          {CONTACT_VARIABLE_FIELDS.map((field) => (
+                            <SelectItem key={field} value={field}>
+                              {t(`personalize.fieldMap.${field}`)}
                             </SelectItem>
                           ))}
                         </SelectContent>

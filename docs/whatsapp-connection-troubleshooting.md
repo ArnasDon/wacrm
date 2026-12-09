@@ -18,9 +18,9 @@ wacrm shows for each.
 | `subscribe_waba` | `POST /{waba_id}/subscribed_apps` | the WABA is subscribed to your Meta App, so webhooks are delivered |
 
 The first four failures stop the save; nothing is written until the
-cause is fixed. A `register` failure still saves the credentials (so
-you can retry with only the PIN) and shows the reason in the
-*Registration status* banner.
+cause is fixed. A `register` failure still saves the configuration
+and shows the reason in the *Registration status* banner. To retry a
+save from this screen, re-enter the Access Token and the correct PIN.
 
 **Test API Connection** re-runs `verify_number` with the stored token
 and, when a WABA ID is on file, reads `GET /{waba_id}/subscribed_apps`
@@ -174,12 +174,20 @@ If the server cannot reach `graph.facebook.com` at all:
 1. Click **Test API Connection**. If it says *"The WhatsApp Business
    Account is not subscribed to this app"*, re-enter the token and save
    again — the save subscribes the WABA.
-2. Check the *Registration status* banner. *Not registered* means
-   `/register` never succeeded for this number; enter the two-step PIN
-   and save.
-3. Click **Verify with Meta** for a per-check breakdown
+2. Click **Verify with Meta** for a per-check breakdown
    (`phone_metadata_ok`, `waba_subscribed_to_app`,
-   `locally_marked_registered`).
+   `locally_marked_registered`). Meta can accept the credentials and
+   show a subscribed WABA even when wacrm has no saved registration
+   timestamp for the number.
+3. If *Not registered* is the only failing check on a production number,
+   find its six-digit two-step verification PIN in WhatsApp Manager. In
+   wacrm, re-enter the Access Token, enter the PIN, and click **Save
+   Configuration**. Meta's Developer Console test numbers are
+   pre-registered. Leave the PIN blank for those numbers and use a test
+   message to check delivery. When the first customer message arrives,
+   wacrm records the number as registered and the *Not registered*
+   banner goes away, because Meta only delivers messages to a
+   registered number.
 4. Confirm the webhook itself: in the Meta App → WhatsApp →
    Configuration, the callback URL must be `https://<your host>/api/whatsapp/webhook`,
    the verify token must match the one saved here, and the `messages`

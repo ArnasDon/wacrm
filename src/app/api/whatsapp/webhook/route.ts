@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
+import { markRegisteredFromInbound } from '@/lib/whatsapp/registration-from-inbound'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
@@ -14,6 +15,7 @@ import {
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { reopenClosedConversation } from '@/lib/conversations/reopen'
 import { claimFirstInboundMessage } from '@/lib/conversations/first-inbound'
+import { captureReferralSource } from '@/lib/contacts/referral-source'
 import {
   verifyMetaWebhookSignature,
   verifyTokenMatches,
@@ -106,6 +108,7 @@ interface WhatsAppMessage {
    * afterwards, so this reason is the only thing there is to keep.
    */
   errors?: MetaError[]
+  referral?: unknown
 }
 
 /**
@@ -396,6 +399,10 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       const config = configRows[0]
 
+      if (!config.registered_at) {
+        await markRegisteredFromInbound(supabaseAdmin(), config.id)
+      }
+
       const decryptedAccessToken = decrypt(config.access_token)
 
       for (let i = 0; i < value.messages.length; i++) {
@@ -627,6 +634,15 @@ async function processMessage(
   )
   if (!contactOutcome) return
   const contactRecord = contactOutcome.contact
+
+  if (message.referral && !contactRecord.referral_source) {
+    await captureReferralSource(
+      supabaseAdmin(),
+      contactRecord.id,
+      message.referral,
+      message.timestamp
+    )
+  }
 
   // Find or create conversation
   const convResult = await findOrCreateConversation(
@@ -999,7 +1015,7 @@ async function parseMessageContent(
   // receipt, so the `/api/whatsapp/media/<id>` proxy URL we used to
   // store is a pointer with an expiry date on it — every inbound
   // attachment silently became "Photo unavailable" a month later.
-  // Mirroring stores a durable public URL instead.
+  // Mirroring stores a durable URL instead.
   //
   // The mirror is strictly best-effort. `mirrorInboundMedia` swallows
   // its own failures and returns null, and we fall back to the proxy

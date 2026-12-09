@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server'
 import {
   ForbiddenError,
   UnauthorizedError,
-  requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
 import { decrypt } from '@/lib/whatsapp/encryption'
@@ -10,14 +9,16 @@ import {
   deleteMessageTemplate,
   editMessageTemplate,
 } from '@/lib/whatsapp/meta-api'
-import {
-  validateTemplatePayload,
-  type TemplatePayload,
-} from '@/lib/whatsapp/template-validators'
+import { validateTemplatePayload } from '@/lib/whatsapp/template-validators'
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
 import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
 import { canEditTemplateCategory } from '@/lib/whatsapp/template-category-edit'
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import {
+  isTemplatesDryRun as isDryRun,
+  readTemplatePayload,
+  requireTemplateAdmin,
+  templatePayloadColumns,
+} from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -53,41 +54,39 @@ const EDITABLE_STATUSES = new Set(['APPROVED', 'REJECTED', 'PAUSED'])
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function isDryRun(): boolean {
-  return (
-    process.env.WHATSAPP_TEMPLATES_DRY_RUN === 'true' ||
-    process.env.WHATSAPP_TEMPLATES_DRY_RUN === '1'
-  )
-}
+type TemplateIdContext = { params: Promise<{ id: string }> }
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
-  try {
-    const { id } = await context.params
-    if (!UUID_RE.test(id)) {
-      return NextResponse.json(
+async function readTemplateId(
+  context: TemplateIdContext,
+): Promise<{ ok: true; id: string } | { ok: false; response: NextResponse }> {
+  const { id } = await context.params
+  if (!UUID_RE.test(id)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
         { error: t('templates.invalidId') },
         { status: 400 },
-      )
+      ),
     }
-    // Editing a template pushes a component replacement to Meta before
-    // anything is written locally, so the role has to be checked here.
-    const { supabase, accountId, userId } = await requireRole('admin')
+  }
+  return { ok: true, id }
+}
 
-    const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
-    if (!limit.success) return rateLimitResponse(limit)
+export async function PATCH(request: Request, context: TemplateIdContext) {
+  try {
+    const parsedId = await readTemplateId(context)
+    if (!parsedId.ok) return parsedId.response
+    const { id } = parsedId
+    // Edits reach Meta before the local write, so check the role first.
+    const auth = await requireTemplateAdmin()
+    if (!auth.ok) return auth.response
+    const { supabase, accountId } = auth.ctx
 
-    let payload: TemplatePayload
-    try {
-      payload = (await request.json()) as TemplatePayload
-    } catch {
-      return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
-    }
+    const body = await readTemplatePayload(request)
+    if (!body.ok) return body.response
+    const payload = body.payload
 
-    // RLS handles ownership, but we need the existing row to read
-    // meta_template_id and status — fetch explicitly.
+    // Need meta_template_id and status from the existing row.
     const { data: existing, error: lookupErr } = await supabase
       .from('message_templates')
       .select('id, name, status, category, meta_template_id, language')
@@ -162,7 +161,7 @@ export async function PATCH(
       // handle on every edit (Meta replaces components wholesale). Derive
       // from header_media_url.
       try {
-        await ensureMediaHeaderHandle(payload, accessToken)
+        await ensureMediaHeaderHandle(payload, accessToken, accountId)
       } catch (e) {
         return NextResponse.json(
           { error: e instanceof Error ? e.message : t('templates.headerUploadFailed') },
@@ -197,14 +196,7 @@ export async function PATCH(
       .from('message_templates')
       .update({
         category: payload.category,
-        header_type: payload.header_type ?? null,
-        header_content: payload.header_content ?? null,
-        header_media_url: payload.header_media_url ?? null,
-        header_handle: payload.header_handle ?? null,
-        body_text: payload.body_text,
-        footer_text: payload.footer_text ?? null,
-        buttons: payload.buttons ?? null,
-        sample_values: payload.sample_values ?? null,
+        ...templatePayloadColumns(payload),
         status: 'PENDING',
         submission_error: null,
         rejection_reason: null,
@@ -244,24 +236,15 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  _request: Request,
-  context: { params: Promise<{ id: string }> },
-) {
+export async function DELETE(_request: Request, context: TemplateIdContext) {
   try {
-    const { id } = await context.params
-    if (!UUID_RE.test(id)) {
-      return NextResponse.json(
-        { error: t('templates.invalidId') },
-        { status: 400 },
-      )
-    }
-    // Deleting removes the template on Meta first; same reasoning as
-    // the PATCH handler above.
-    const { supabase, accountId, userId } = await requireRole('admin')
-
-    const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
-    if (!limit.success) return rateLimitResponse(limit)
+    const parsedId = await readTemplateId(context)
+    if (!parsedId.ok) return parsedId.response
+    const { id } = parsedId
+    // Deletes on Meta first, so check the role first (as in PATCH).
+    const auth = await requireTemplateAdmin()
+    if (!auth.ok) return auth.response
+    const { supabase, accountId } = auth.ctx
 
     const { data: existing, error: lookupErr } = await supabase
       .from('message_templates')

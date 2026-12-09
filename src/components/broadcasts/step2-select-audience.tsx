@@ -8,6 +8,7 @@ import { parseContactFile, ContactFileError, CONTACT_FILE_ACCEPT, CONTACT_TEMPLA
 import { parseBroadcastContacts } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
+import { PhoneCountrySelect } from '@/components/contacts/phone-country-select';
 import { toast } from 'sonner';
 import {
   Users,
@@ -19,6 +20,7 @@ import {
   ArrowRight,
   ArrowLeft,
   X,
+  Globe,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -452,6 +454,25 @@ export function Step2SelectAudience({
           />
         </div>
       )}
+
+      <div className="rounded-xl border border-border bg-card/50 p-4">
+        <div className="mb-1 flex items-center gap-2">
+          <Globe className="h-4 w-4 text-primary" />
+          <p className="text-sm font-medium text-foreground">
+            {t('selectAudience.countryTitle')}
+          </p>
+        </div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          {t('selectAudience.countryDesc')}
+        </p>
+        <PhoneCountrySelect
+          value={audience.countryCode ?? null}
+          onChange={(next) =>
+            onUpdate({ ...audience, countryCode: next ?? undefined })
+          }
+          className="w-full bg-muted sm:w-72"
+        />
+      </div>
 
       {/* Exclude list — applies regardless of audience type */}
       <div className="rounded-xl border border-border bg-card/50 p-4">

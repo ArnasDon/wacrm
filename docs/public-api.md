@@ -140,7 +140,10 @@ curl -X POST https://your-crm.example.com/api/v1/messages \
 
 `type` is `text` (default), `template`, or a media kind (`image` /
 `video` / `document` / `audio`). Media needs `media_url` (and optional
-`filename`); `text` doubles as the caption. `template` needs a
+`filename`); `text` doubles as the caption. `media_url` is either a
+public `https` URL or an `/api/media/…` URL from one of your own
+messages; the latter is sent to Meta as a signed link valid for 24
+hours. `template` needs a
 `template` object:
 
 ```jsonc
@@ -187,12 +190,28 @@ or phone) and `?tag=<tagId>`.
       "id": "…", "phone": "+14155550123", "name": "Jane Doe",
       "email": null, "company": "Acme", "avatar_url": null,
       "tags": [{ "id": "…", "name": "vip", "color": "#3b82f6" }],
+      "referral_source": {
+        "source_type": "ad", "source_id": "…",
+        "source_url": "https://fb.me/…", "headline": "Spring sale",
+        "ctwa_clid": "…"
+      },
+      "referral_received_at": "…",
       "created_at": "…", "updated_at": "…"
     }
   ],
   "meta": { "next_cursor": "…" }
 }
 ```
+
+`referral_source` is the contact's first-touch lead source: the
+`referral` object Meta attaches to the first inbound message that came
+from a Click-to-WhatsApp ad or a post. Only the first one is kept, so
+later referrals never overwrite it. Possible keys are `source_type`
+(`ad` or `post`), `source_id`, `source_url`, `headline`, `body`,
+`media_type`, `image_url`, `video_url`, `thumbnail_url` and `ctwa_clid`;
+absent ones are omitted. `referral_received_at` is when that message
+was sent. Both are `null` for contacts that did not arrive through a
+referral, and both are read-only.
 
 ### `POST /api/v1/contacts`
 
@@ -231,6 +250,13 @@ Paginated. Each message includes its `direction` (`inbound` /
 `outbound`), `status` (delivery state), `whatsapp_message_id`, and
 `content_*`. The conversation is verified to belong to your account
 first (`404` otherwise).
+
+Attachments stored by wacrm have a `media_url` of the form
+`/api/media/<bucket>/<path>`, relative to your deployment. The storage
+buckets are private, so fetch it from your deployment with the same
+`Authorization: Bearer …` header (scope `messages:read`). The response
+is a `302` redirect to a signed Supabase Storage URL that expires after
+15 minutes. Media belonging to another account returns `404`.
 
 ### `POST /api/v1/broadcasts`
 

@@ -8,6 +8,7 @@ import {
   type ProviderArgs,
 } from './shared'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
+import { isBlockedDestinationError, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -25,6 +26,13 @@ function allowedPrivateHosts(): Set<string> {
       .map(normalizeHost)
       .filter(Boolean),
   )
+}
+
+function blockedUrlError(): AiError {
+  return new AiError(t('ai.compatBlockedUrl', { envVar: PRIVATE_HOST_ALLOWLIST_ENV }), {
+    code: 'blocked_url',
+    status: 400,
+  })
 }
 
 export function normalizeOpenAiCompatibleBaseUrl(baseUrl: string): string {
@@ -106,16 +114,11 @@ export async function generateOpenAiCompatible(
     deliverable = false
   }
 
-  if (!deliverable) {
-    throw new AiError(t('ai.compatBlockedUrl', { envVar: PRIVATE_HOST_ALLOWLIST_ENV }), {
-      code: 'blocked_url',
-      status: 400,
-    })
-  }
+  if (!deliverable) throw blockedUrlError()
 
   let res: Response
   try {
-    res = await fetch(endpoint, {
+    res = await pinnedFetch(endpoint, {
       method: 'POST',
       redirect: 'manual',
       headers: {
@@ -129,8 +132,9 @@ export async function generateOpenAiCompatible(
         [options.maxTokensField ?? 'max_tokens']: MAX_OUTPUT_TOKENS,
       }),
       signal: AbortSignal.timeout(timeoutMs),
-    })
+    }, { allowPrivateHosts: allowedPrivateHosts() })
   } catch (err) {
+    if (isBlockedDestinationError(err)) throw blockedUrlError()
     throw toNetworkError(err)
   }
 

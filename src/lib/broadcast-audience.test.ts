@@ -47,6 +47,11 @@ function cappedPostgrest(tables: Record<string, Row[]>) {
           filters.push((row) => row[col] !== value);
           return builder;
         },
+        like(col: string, pattern: string) {
+          const prefix = pattern.replace(/%$/, '');
+          filters.push((row) => String(row[col] ?? '').startsWith(prefix));
+          return builder;
+        },
         ilike(col: string, pattern: string) {
           const needle = pattern.replace(/%/g, '').toLowerCase();
           filters.push((row) =>

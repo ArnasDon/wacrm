@@ -25,6 +25,19 @@ describe('parseListParams', () => {
     expect(parseListParams(req('?limit=10.9')).limit).toBe(10);
   });
 
+  it('retains at least one row when a positive fractional limit floors to zero', () => {
+    const { limit } = parseListParams(req('?limit=0.5'));
+    const first = {
+      created_at: '2026-01-01T00:00:00Z',
+      id: '11111111-1111-4111-8111-111111111111',
+    };
+    const second = { ...first, id: '22222222-2222-4222-8222-222222222222' };
+    expect(buildPage([first, second], limit)).toEqual({
+      items: [first],
+      nextCursor: encodeCursor(first),
+    });
+  });
+
   it('falls back to default on non-positive / NaN limit', () => {
     expect(parseListParams(req('?limit=0')).limit).toBe(DEFAULT_LIMIT);
     expect(parseListParams(req('?limit=-5')).limit).toBe(DEFAULT_LIMIT);

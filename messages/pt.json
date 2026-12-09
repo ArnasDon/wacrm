@@ -330,7 +330,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta."
+      "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta.",
+      "openConversationFailed": "Não foi possível abrir a conversa. Atualize a caixa de entrada e tente novamente."
     },
     "conversationList": {
       "searchPlaceholder": "Buscar conversas...",
@@ -348,7 +349,8 @@
       "clearAll": "Limpar tudo",
       "noConversations": "Nenhuma conversa encontrada",
       "noMessagesYet": "Nenhuma mensagem ainda",
-      "unknown": "Desconhecido"
+      "unknown": "Desconhecido",
+      "newMessage": "Nova mensagem"
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",
@@ -510,6 +512,26 @@
       "headerVarLabel": "Cabeçalho {var}",
       "bodyVarLabel": "Corpo {var}",
       "urlButtonVarLabel": "Botão de URL \"{text}\" — valor para {var}"
+    },
+    "newConversation": {
+      "title": "Nova mensagem",
+      "description": "Escolha um contato. Se você já tiver uma conversa com ele, ela será aberta. Caso contrário, envie um modelo aprovado para iniciá-la.",
+      "searchPlaceholder": "Pesquisar por nome ou telefone",
+      "loadFailed": "Não foi possível carregar os contatos",
+      "loadFailedHint": "Verifique sua conexão e tente novamente.",
+      "retry": "Tentar novamente",
+      "noContacts": "Ainda não há contatos",
+      "noContactsHint": "Adicione ou importe contatos na página Contatos e volte aqui.",
+      "noMatches": "Nenhum contato corresponde à sua pesquisa",
+      "noMatchesHint": "Tente outro nome ou número de telefone.",
+      "limitHint": "Mostrando até {limit} contatos. Pesquise para refinar a lista.",
+      "unnamed": "Contato sem nome",
+      "cancel": "Cancelar",
+      "lookupFailed": "Não foi possível verificar se já existe uma conversa. Tente novamente.",
+      "sending": "Enviando modelo…",
+      "sent": "Modelo \"{name}\" enviado",
+      "sendFailed": "Não foi possível enviar o modelo: {reason}",
+      "networkError": "erro de rede"
     },
     "sidebar": {
       "contactInfo": "Informações do contato",
@@ -1067,7 +1089,8 @@
         "fieldMap": {
           "name": "Nome",
           "phone": "Telefone",
-          "email": "E-mail"
+          "email": "E-mail",
+          "company": "Empresa"
         },
         "sampleName": "João Silva",
         "sampleCompany": "Empresa Exemplo Ltda."
@@ -1669,7 +1692,17 @@
       "removeDialogDesc": "Remover <bold>{name}</bold> da conta? A pessoa será desconectada desta conta e receberá uma nova conta pessoal no próximo login. O login dela não é excluído.",
       "cancel": "Cancelar",
       "removing": "Removendo...",
-      "removeBtn": "Remover membro"
+      "removeBtn": "Remover membro",
+      "thisAccount": "esta conta",
+      "leaveTitle": "Sair desta conta",
+      "leaveDescription": "Deixe de ser membro desta conta. Você mantém seu login e continua na sua própria conta pessoal.",
+      "ownerCannotLeave": "Como proprietário, você não pode sair desta conta. Transfira a propriedade para outro membro primeiro.",
+      "leaveBtn": "Sair da conta",
+      "leaveDialogTitle": "Sair de {account}?",
+      "leaveDialogDesc": "Você perderá imediatamente o acesso às conversas, contatos e configurações desta conta, e as conversas atribuídas a você ficarão sem responsável. Você continuará na sua própria conta pessoal. Para voltar, um administrador precisará convidá-lo novamente.",
+      "leaving": "Saindo...",
+      "leaveFailed": "Não foi possível sair da conta",
+      "leftToast": "Você saiu de {account}"
     },
     "invite": {
       "inviteCreated": "Convite criado",
@@ -2839,7 +2872,11 @@
       "nameTooLong": "O nome da conta deve ter no máximo {max} caracteres",
       "updateFailed": "Falha ao atualizar a conta",
       "transferFailed": "Falha ao transferir a propriedade",
-      "newOwnerInvalid": "newOwnerUserId deve ser um UUID válido"
+      "newOwnerInvalid": "newOwnerUserId deve ser um UUID válido",
+      "leave": {
+        "ownerCannotLeave": "O proprietário da conta não pode sair; transfira a propriedade primeiro",
+        "failed": "Não foi possível sair da conta"
+      }
     },
     "invitations": {
       "redeemFailed": "Falha ao aceitar o convite",

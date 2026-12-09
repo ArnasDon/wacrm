@@ -1,8 +1,13 @@
-# wacrm — CRM Template for WhatsApp
+# wacrm — open-source WhatsApp CRM
 
-> Self-hostable CRM template for WhatsApp® — shared inbox, contacts,
-> sales pipelines, broadcasts, and no-code automations. Fork it, brand
-> it, host it.
+> Free, MIT-licensed, self-hosted CRM for WhatsApp® — shared inbox,
+> contacts, sales pipelines, broadcasts, and no-code automations on the
+> official WhatsApp Business API. Fork it, brand it, host it.
+
+**Website and docs: [wacrm.tech](https://wacrm.tech)** ·
+[Docs](https://wacrm.tech/docs) ·
+[Compare with Kommo, Trengo, Chatwoot and others](https://wacrm.tech/alternatives) ·
+[Guides](https://wacrm.tech/blog)
 
 <p align="center">
   <a href="https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST">
@@ -16,10 +21,32 @@
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase)](https://supabase.com)
 [![Stars](https://img.shields.io/github/stars/ArnasDon/wacrm?style=social)](https://github.com/ArnasDon/wacrm/stargazers)
 
-The marketing site and self-host docs live in a separate repo:
-[ArnasDon/wacrm-site](https://github.com/ArnasDon/wacrm-site)
-([wacrm.tech](https://wacrm.tech)). This repo is the product —
-clone or fork it to run your own CRM.
+This repo is the product — clone or fork it to run your own CRM. The
+website, self-host docs and comparison guides are at
+[wacrm.tech](https://wacrm.tech).
+
+> **Not to be confused with** the WACRM Chrome extension, the WACRM
+> Shopify app or wacrm.net. Those are separate products with a similar
+> name; this project is the open-source one at wacrm.tech.
+
+## How wacrm compares
+
+| | wacrm | Hosted WhatsApp CRMs (Kommo, Trengo, respond.io, WATI) |
+|---|---|---|
+| Licence | MIT, free | Proprietary subscription |
+| Where your data lives | Your own Supabase project | The vendor's cloud |
+| Per-seat fees | None | Usually per seat or per plan tier |
+| WhatsApp connection | Official Business API (Cloud API) | Official Business API |
+| Public API | Included | Often limited to higher plans |
+
+Detailed, sourced head-to-heads, including where each competitor is
+the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo) ·
+[vs Trengo](https://wacrm.tech/blog/wacrm-vs-trengo) ·
+[vs Chatwoot](https://wacrm.tech/blog/wacrm-vs-chatwoot) ·
+[vs respond.io](https://wacrm.tech/blog/wacrm-vs-respond-io) ·
+[vs WATI](https://wacrm.tech/blog/wacrm-vs-wati) ·
+[vs Interakt](https://wacrm.tech/blog/wacrm-vs-interakt) ·
+[best open-source WhatsApp CRMs](https://wacrm.tech/blog/best-open-source-whatsapp-crm)
 
 ## What you get out of the box
 
@@ -147,8 +174,7 @@ Full walkthrough with screenshots:
 
 Full self-host documentation — Supabase migrations, WhatsApp Business
 API config, and production deploy — lives at
-**[wacrm.tech/docs](https://wacrm.tech/docs)**
-(source: [ArnasDon/wacrm-site](https://github.com/ArnasDon/wacrm-site)).
+**[wacrm.tech/docs](https://wacrm.tech/docs)**.
 
 Key pages:
 - [Getting started](https://wacrm.tech/docs/getting-started)

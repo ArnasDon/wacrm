@@ -10,12 +10,12 @@
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import { metaApiBase } from './meta-version'
 import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
 
-const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
+const META_API_BASE = metaApiBase()
 
 export interface MetaSendResult {
   messageId: string
@@ -377,6 +377,52 @@ function recipientFields(to: string): Record<string, unknown> {
     : { recipient_type: 'individual', to }
 }
 
+/** POST to `/messages`; throws `MetaApiError` on non-2xx. */
+async function postToMessagesEndpoint(
+  phoneNumberId: string,
+  accessToken: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  return response
+}
+
+interface PostMessageArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  /** Meta message type; the payload is sent under the key of the same name. */
+  type: string
+  payload: unknown
+  contextMessageId?: string
+}
+
+/** Wrap `payload` in Meta's message envelope, send it, return the message id. */
+async function postMessage(args: PostMessageArgs): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, type, payload, contextMessageId } = args
+  const body: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type,
+    [type]: payload,
+  }
+  if (contextMessageId) body.context = { message_id: contextMessageId }
+  const response = await postToMessagesEndpoint(phoneNumberId, accessToken, body)
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 export interface SendTextMessageArgs {
   phoneNumberId: string
   accessToken: string
@@ -395,29 +441,14 @@ export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, text, contextMessageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'text',
-    text: { body: text },
-  }
-  if (contextMessageId) {
-    body.context = { message_id: contextMessageId }
-  }
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: { body: text },
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 export type MediaKind = 'image' | 'video' | 'document' | 'audio'
@@ -453,36 +484,20 @@ export async function sendMediaMessage(
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
-  // Audio accepts neither caption nor filename per Meta's spec — adding
-  // either yields a 400. image/video/document accept a caption; only
-  // document accepts a filename.
+  // Meta 400s on audio captions/filenames; only documents take a filename.
   const media: Record<string, unknown> = { link }
   if (caption && kind !== 'audio') media.caption = caption
   if (kind === 'document' && filename) media.filename = filename
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: kind,
-    [kind]: media,
-  }
-  if (contextMessageId) body.context = { message_id: contextMessageId }
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: media,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 import type { MessageTemplate } from '@/types'
@@ -547,7 +562,6 @@ export async function sendTemplateMessage(
     messageParams,
     contextMessageId,
   } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
   const templatePayload: Record<string, unknown> = {
     name: templateName,
@@ -577,29 +591,14 @@ export async function sendTemplateMessage(
     ]
   }
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'template',
-    template: templatePayload,
-  }
-  if (contextMessageId) {
-    body.context = { message_id: contextMessageId }
-  }
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: templatePayload,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 // ============================================================
@@ -840,25 +839,13 @@ export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
   const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      ...recipientFields(to),
-      type: 'reaction',
-      reaction: { message_id: targetMessageId, emoji },
-    }),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    type: 'reaction',
+    payload: { message_id: targetMessageId, emoji },
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 // ============================================================
@@ -891,23 +878,12 @@ export async function sendTypingIndicator(
   args: SendTypingIndicatorArgs
 ): Promise<void> {
   const { phoneNumberId, accessToken, messageId } = args
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      status: 'read',
-      message_id: messageId,
-      typing_indicator: { type: 'text' },
-    }),
+  await postToMessagesEndpoint(phoneNumberId, accessToken, {
+    messaging_product: 'whatsapp',
+    status: 'read',
+    message_id: messageId,
+    typing_indicator: { type: 'text' },
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
 }
 
 // ============================================================
@@ -1015,28 +991,14 @@ export async function sendInteractiveButtons(
   if (headerText) interactive.header = { type: 'text', text: headerText }
   if (footerText) interactive.footer = { text: footerText }
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'interactive',
-    interactive,
-  }
-  if (contextMessageId) body.context = { message_id: contextMessageId }
-
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: interactive,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 export interface InteractiveListRow {
@@ -1146,28 +1108,14 @@ export async function sendInteractiveList(
   if (headerText) interactive.header = { type: 'text', text: headerText }
   if (footerText) interactive.footer = { text: footerText }
 
-  const body: Record<string, unknown> = {
-    messaging_product: 'whatsapp',
-    ...recipientFields(to),
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
     type: 'interactive',
-    interactive,
-  }
-  if (contextMessageId) body.context = { message_id: contextMessageId }
-
-  const url = `${META_API_BASE}/${phoneNumberId}/messages`
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify(body),
+    payload: interactive,
+    contextMessageId,
   })
-  if (!response.ok) {
-    await throwMetaError(response, `Meta API error: ${response.status}`)
-  }
-  const data = await response.json()
-  return { messageId: data.messages[0].id }
 }
 
 function validateInteractiveBody(bodyText: string): void {

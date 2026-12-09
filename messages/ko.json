@@ -330,7 +330,8 @@
   },
   "Inbox": {
     "page": {
-      "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요."
+      "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요.",
+      "openConversationFailed": "대화를 열 수 없습니다. 받은편지함을 새로고침한 후 다시 시도하세요."
     },
     "conversationList": {
       "searchPlaceholder": "대화 검색...",
@@ -348,7 +349,8 @@
       "clearAll": "모두 지우기",
       "noConversations": "대화를 찾을 수 없습니다",
       "noMessagesYet": "아직 메시지가 없습니다",
-      "unknown": "알 수 없음"
+      "unknown": "알 수 없음",
+      "newMessage": "새 메시지"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -510,6 +512,26 @@
       "headerVarLabel": "헤더 {var}",
       "bodyVarLabel": "본문 {var}",
       "urlButtonVarLabel": "URL 버튼 \"{text}\" — {var} 값"
+    },
+    "newConversation": {
+      "title": "새 메시지",
+      "description": "연락처를 선택하세요. 이미 대화가 있으면 해당 대화가 열립니다. 없으면 승인된 템플릿을 보내 대화를 시작하세요.",
+      "searchPlaceholder": "이름 또는 전화번호로 검색",
+      "loadFailed": "연락처를 불러올 수 없습니다",
+      "loadFailedHint": "연결 상태를 확인한 후 다시 시도하세요.",
+      "retry": "다시 시도",
+      "noContacts": "아직 연락처가 없습니다",
+      "noContactsHint": "연락처 페이지에서 연락처를 추가하거나 가져온 후 다시 오세요.",
+      "noMatches": "검색과 일치하는 연락처가 없습니다",
+      "noMatchesHint": "다른 이름이나 전화번호로 검색해 보세요.",
+      "limitHint": "최대 {limit}개의 연락처를 표시합니다. 검색으로 목록을 좁히세요.",
+      "unnamed": "이름 없는 연락처",
+      "cancel": "취소",
+      "lookupFailed": "기존 대화를 확인할 수 없습니다. 다시 시도하세요.",
+      "sending": "템플릿 전송 중…",
+      "sent": "템플릿 \"{name}\" 전송됨",
+      "sendFailed": "템플릿을 보낼 수 없습니다: {reason}",
+      "networkError": "네트워크 오류"
     },
     "sidebar": {
       "contactInfo": "연락처 정보",
@@ -1067,7 +1089,8 @@
         "fieldMap": {
           "name": "이름",
           "phone": "전화번호",
-          "email": "이메일"
+          "email": "이메일",
+          "company": "회사"
         },
         "sampleName": "홍길동",
         "sampleCompany": "예시 주식회사"
@@ -1669,7 +1692,17 @@
       "removeDialogDesc": "<bold>{name}</bold>을(를) 이 계정에서 제거하시겠습니까? 이 계정에서 로그아웃되며 다음 로그인 시 새로운 개인 계정이 발급됩니다. 로그인 정보 자체는 삭제되지 않습니다.",
       "cancel": "취소",
       "removing": "제거 중...",
-      "removeBtn": "멤버 제거"
+      "removeBtn": "멤버 제거",
+      "thisAccount": "이 계정",
+      "leaveTitle": "이 계정에서 나가기",
+      "leaveDescription": "이 계정의 멤버에서 빠집니다. 로그인은 유지되며 개인 계정에서 계속 사용할 수 있습니다.",
+      "ownerCannotLeave": "소유자는 이 계정에서 나갈 수 없습니다. 먼저 다른 멤버에게 소유권을 이전하세요.",
+      "leaveBtn": "계정에서 나가기",
+      "leaveDialogTitle": "{account}에서 나가시겠습니까?",
+      "leaveDialogDesc": "이 계정의 대화, 연락처, 설정에 대한 접근 권한을 즉시 잃게 되며, 나에게 배정된 대화는 배정 해제됩니다. 이후에는 개인 계정에서 계속 사용하게 됩니다. 다시 돌아오려면 관리자가 다시 초대해야 합니다.",
+      "leaving": "나가는 중...",
+      "leaveFailed": "계정에서 나가지 못했습니다",
+      "leftToast": "{account}에서 나갔습니다"
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
@@ -2839,7 +2872,11 @@
       "nameTooLong": "계정 이름은 {max}자 이하여야 합니다",
       "updateFailed": "계정을 업데이트하지 못했습니다",
       "transferFailed": "소유권을 이전하지 못했습니다",
-      "newOwnerInvalid": "newOwnerUserId는 유효한 UUID여야 합니다"
+      "newOwnerInvalid": "newOwnerUserId는 유효한 UUID여야 합니다",
+      "leave": {
+        "ownerCannotLeave": "계정 소유자는 나갈 수 없습니다. 먼저 소유권을 이전하세요",
+        "failed": "계정에서 나가지 못했습니다"
+      }
     },
     "invitations": {
       "redeemFailed": "초대를 수락하지 못했습니다",

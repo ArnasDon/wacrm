@@ -39,6 +39,8 @@ const h = vi.hoisted(() => ({
     /** Patches applied to an existing `contacts` row. */
     contactUpdates: [] as Record<string, unknown>[],
     whatsappConfigLookups: [] as { columns: string; value: unknown }[],
+    configRegisteredAt: '2026-01-01T00:00:00.000Z' as string | null,
+    configUpdates: [] as { patch: Record<string, unknown>; filters: [string, string, unknown][] }[],
     /** broadcast_recipients row the status webhook targets. */
     broadcastRecipient: null as { id: string; status: string } | null,
     /** Patches applied to that broadcast_recipients row. */
@@ -67,9 +69,11 @@ vi.mock('@supabase/supabase-js', () => ({
                 return Promise.resolve({
                   data: [
                     {
+                      id: 'cfg-1',
                       account_id: 'acc-1',
                       user_id: 'user-1',
                       access_token: 'enc',
+                      registered_at: h.state.configRegisteredAt,
                       mirror_inbound_media: h.state.mirrorInboundMedia,
                     },
                   ],
@@ -77,6 +81,16 @@ vi.mock('@supabase/supabase-js', () => ({
                 })
               },
             }),
+            update: (patch: Record<string, unknown>) => {
+              const filters: [string, string, unknown][] = []
+              h.state.configUpdates.push({ patch, filters })
+              const chain = {
+                eq: (column: string, value: unknown) => (filters.push(['eq', column, value]), chain),
+                is: (column: string, value: unknown) => (filters.push(['is', column, value]), chain),
+                then: (resolve: (r: { error: null }) => unknown) => resolve({ error: null }),
+              }
+              return chain
+            },
           }
         case 'conversations':
           // findOrCreateConversation: select().eq().eq().order().limit()
@@ -383,6 +397,8 @@ beforeEach(() => {
   h.state.contactInserts = []
   h.state.contactUpdates = []
   h.state.whatsappConfigLookups = []
+  h.state.configRegisteredAt = '2026-01-01T00:00:00.000Z'
+  h.state.configUpdates = []
   h.state.broadcastRecipient = null
   h.state.recipientUpdates = []
   mockFindExistingContact.mockResolvedValue({
@@ -445,6 +461,32 @@ describe('inbound webhook: idempotent insert (#367)', () => {
     expect(h.runAutomationsForTrigger).not.toHaveBeenCalled()
     expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
     expect(h.dispatchWebhookEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('inbound webhook: registration inferred from delivery (#775)', () => {
+  it('marks a number registered when Meta delivers its first message and wacrm never registered it', async () => {
+    h.state.configRegisteredAt = null
+
+    await runWebhook()
+
+    expect(h.state.configUpdates).toHaveLength(1)
+    expect(h.state.configUpdates[0].patch).toMatchObject({
+      status: 'connected',
+      last_registration_error: null,
+    })
+    expect(typeof h.state.configUpdates[0].patch.registered_at).toBe('string')
+    expect(h.state.configUpdates[0].filters).toEqual([
+      ['eq', 'id', 'cfg-1'],
+      ['is', 'registered_at', null],
+    ])
+    expect(h.state.upsertCalls).toHaveLength(1)
+  })
+
+  it('leaves an already registered number alone', async () => {
+    await runWebhook()
+
+    expect(h.state.configUpdates).toHaveLength(0)
   })
 })
 

@@ -184,7 +184,10 @@ If the server cannot reach `graph.facebook.com` at all:
    wacrm, re-enter the Access Token, enter the PIN, and click **Save
    Configuration**. Meta's Developer Console test numbers are
    pre-registered. Leave the PIN blank for those numbers and use a test
-   message to check delivery.
+   message to check delivery. When the first customer message arrives,
+   wacrm records the number as registered and the *Not registered*
+   banner goes away, because Meta only delivers messages to a
+   registered number.
 4. Confirm the webhook itself: in the Meta App → WhatsApp →
    Configuration, the callback URL must be `https://<your host>/api/whatsapp/webhook`,
    the verify token must match the one saved here, and the `messages`

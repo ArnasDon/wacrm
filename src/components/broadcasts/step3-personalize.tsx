@@ -16,6 +16,7 @@ import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
 import { CONTACT_VARIABLE_FIELDS, contactVariableValue } from '@/lib/broadcast-variables';
+import { isSendableMediaUrl } from '@/lib/storage/media-ref';
 
 type VariableType = 'static' | 'field' | 'custom_field';
 
@@ -40,15 +41,6 @@ type MediaHeaderType = (typeof MEDIA_HEADER_TYPES)[number];
 
 function isMediaHeaderType(value: unknown): value is MediaHeaderType {
   return MEDIA_HEADER_TYPES.includes(value as MediaHeaderType);
-}
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const u = new URL(value);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
 }
 
 const SAMPLE_CONTACT: Contact = {
@@ -153,7 +145,7 @@ export function Step3Personalize({
     if (!mediaHeaderType) return null;
     const value = headerMediaUrl.trim();
     if (!value) return 'missing';
-    if (!isValidHttpUrl(value)) return 'invalid';
+    if (!isSendableMediaUrl(value)) return 'invalid';
     return null;
   }, [mediaHeaderType, headerMediaUrl]);
 

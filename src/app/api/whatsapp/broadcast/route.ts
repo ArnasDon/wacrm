@@ -192,6 +192,7 @@ export async function POST(request: Request) {
             phoneNumberId: config.phone_number_id,
             accessToken,
             to: variant,
+            accountId,
             templateName: template_name,
             language: resolvedTemplate.language,
             template: templateRow ?? undefined,

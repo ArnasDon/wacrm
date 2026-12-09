@@ -1015,7 +1015,7 @@ async function parseMessageContent(
   // receipt, so the `/api/whatsapp/media/<id>` proxy URL we used to
   // store is a pointer with an expiry date on it — every inbound
   // attachment silently became "Photo unavailable" a month later.
-  // Mirroring stores a durable public URL instead.
+  // Mirroring stores a durable URL instead.
   //
   // The mirror is strictly best-effort. `mirrorInboundMedia` swallows
   // its own failures and returns null, and we fall back to the proxy

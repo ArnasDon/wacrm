@@ -2603,7 +2603,9 @@
       "accountUnresolved": "No se pudo identificar tu cuenta."
     },
     "media": {
-      "noAttachment": "Este mensaje no tiene archivo adjunto."
+      "noAttachment": "Este mensaje no tiene archivo adjunto.",
+      "foreignObject": "Este archivo adjunto pertenece a otra cuenta.",
+      "signFailed": "No se pudo preparar el archivo adjunto para enviarlo."
     },
     "ai": {
       "timeout": "El proveedor de IA tardó demasiado en responder.",
@@ -2990,7 +2992,8 @@
     },
     "media": {
       "idRequired": "El ID del archivo multimedia es obligatorio",
-      "fetchFailed": "Error al obtener el archivo multimedia"
+      "fetchFailed": "Error al obtener el archivo multimedia",
+      "notFound": "Archivo multimedia no encontrado"
     },
     "react": {
       "idEmojiRequired": "message_id y emoji son obligatorios",

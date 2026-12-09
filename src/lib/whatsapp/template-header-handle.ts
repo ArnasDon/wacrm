@@ -4,6 +4,7 @@ import type { TemplatePayload } from '@/lib/whatsapp/template-validators'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
+import { resolveMetaMediaLink } from '@/lib/storage/media-access'
 
 /**
  * Meta requires an `example.header_handle` (from the Resumable Upload
@@ -29,6 +30,7 @@ const unreachableMessage = () => t('headerUrlUnreachable')
 export async function ensureMediaHeaderHandle(
   payload: TemplatePayload,
   accessToken: string,
+  accountId: string,
 ): Promise<void> {
   const kind = payload.header_type
   if (!isMediaHeaderKind(kind)) return
@@ -48,7 +50,8 @@ export async function ensureMediaHeaderHandle(
   // link-local / reserved address. Same guard as the two other
   // outbound-fetch call sites (see lib/webhooks/ssrf.ts) — matching the
   // unreachable-host message keeps the failure from being an oracle.
-  if (!(await isDeliverableUrl(payload.header_media_url))) {
+  const sampleUrl = await resolveMetaMediaLink(payload.header_media_url, accountId)
+  if (!(await isDeliverableUrl(sampleUrl))) {
     throw new Error(unreachableMessage())
   }
 
@@ -56,7 +59,7 @@ export async function ensureMediaHeaderHandle(
   // a manually-pasted public link).
   let res: Response
   try {
-    res = await pinnedFetch(payload.header_media_url, {
+    res = await pinnedFetch(sampleUrl, {
       // Do NOT follow redirects — a public URL could 3xx-bounce to an
       // internal address, defeating the guard above. Bound the request so
       // a hung host can't tie up the template-submit handler.

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
   getSubscribedApps,
@@ -33,27 +33,15 @@ const t = getT('Api')
  * what the UI badges on.
  */
 export async function GET() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
-  if (authError || !user) {
-    return NextResponse.json({ error: t('common.unauthorized') }, { status: 401 })
-  }
+  const session = await getSessionUser()
+  if (!session.ok) return session.response
+  const { supabase, user } = session
 
   const limit = checkRateLimit(`whatsapp-admin:${user.id}`, RATE_LIMITS.whatsappAdmin)
   if (!limit.success) return rateLimitResponse(limit)
 
-  // whatsapp_config is one-row-per-account post-017. Resolve the
-  // caller's account_id so a teammate who joined an existing account
-  // sees the same registration state as the admin who set it up.
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  const accountId = profile?.account_id as string | undefined
+  // whatsapp_config is per account (017), so teammates see the same state.
+  const accountId = await resolveProfileAccountId(supabase, user.id)
   if (!accountId) {
     return NextResponse.json({
       live: false,

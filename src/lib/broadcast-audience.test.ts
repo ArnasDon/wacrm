@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   countAudience,
   resolveAudienceContacts,
+  previewCsvAudienceContacts,
   type AudienceConfig,
 } from './broadcast-audience';
 import type { Contact } from '@/types';
@@ -127,6 +128,65 @@ function tagRows(contactRows: Row[], tagId: string, prefix: string): Row[] {
 }
 
 const noCsv = async (): Promise<Contact[]> => [];
+
+describe('manual recipient selection', () => {
+  it('previews saved spreadsheet contacts and excludes tagged contacts without writing', async () => {
+    const saved = { id: 'saved-contact', phone: '+91 98765-43210', phone_normalized: '919876543210', name: 'Saved name', email: 'saved@example.com' };
+    const { db } = cappedPostgrest({ contacts: [saved], contact_tags: [{ id: 'tag-row', contact_id: saved.id, tag_id: 'optout' }] });
+    const csvContacts = [{ phone: '+919876543210' }, { phone: '+919876543211', name: 'New contact' }];
+    const preview = await previewCsvAudienceContacts(db, csvContacts);
+    expect(preview[0]).toEqual(saved);
+    expect(preview[1].name).toBe('New contact');
+    const audience: AudienceConfig = { type: 'csv', csvContacts, excludeTagIds: ['optout'] };
+    expect(await countAudience(db, audience)).toBe(1);
+    const result = await resolveAudienceContacts(db, audience, (rows) => previewCsvAudienceContacts(db, rows));
+    expect(result.map((contact) => contact.phone)).toEqual(['+919876543211']);
+  });
+
+  it('does not pass deselected uploaded contacts to the write resolver', async () => {
+    const { db } = cappedPostgrest({});
+    const calls: string[][] = [];
+    await resolveAudienceContacts(db, { type: 'csv', csvContacts: [{ phone: '+919876543210' }], excludedRecipients: ['919876543210'] }, async (rows) => {
+      calls.push(rows.map((row) => row.phone));
+      return [];
+    });
+    expect(calls).toEqual([[]]);
+  });
+  it('matches selection keys regardless of stored phone formatting', async () => {
+    const rows = [{ id: 'contact-1', phone: '+91 98765-43210' }];
+    const { db } = cappedPostgrest({ contacts: rows });
+    const audience: AudienceConfig = { type: 'all', excludedRecipients: ['919876543210'] };
+    expect(await resolveAudienceContacts(db, audience, noCsv)).toEqual([]);
+    expect(await countAudience(db, audience)).toBe(0);
+  });
+
+  it('excludes deselected contacts from both sending and the count', async () => {
+    const rows = contacts(3);
+    const { db } = cappedPostgrest({ contacts: rows });
+    const audience: AudienceConfig = { type: 'all', excludedRecipients: [String(rows[1].phone)] };
+    const result = await resolveAudienceContacts(db, audience, noCsv);
+    expect(result.map((contact) => contact.id)).toEqual([rows[0].id, rows[2].id]);
+    expect(await countAudience(db, audience)).toBe(2);
+  });
+
+  it('applies manual selection after tag filters and tag exclusions', async () => {
+    const rows = contacts(3);
+    const { db } = cappedPostgrest({
+      contacts: rows,
+      contact_tags: [...tagRows(rows, 'included', 't'), ...tagRows([rows[0]], 'excluded', 'x')],
+    });
+    const audience: AudienceConfig = { type: 'tags', tagIds: ['included'], excludeTagIds: ['excluded'], excludedRecipients: [String(rows[1].phone)] };
+    expect((await resolveAudienceContacts(db, audience, noCsv)).map((contact) => contact.id)).toEqual([rows[2].id]);
+    expect(await countAudience(db, audience)).toBe(1);
+  });
+
+  it('allows all uploaded recipients to be deselected', async () => {
+    const { db } = cappedPostgrest({});
+    const audience: AudienceConfig = { type: 'csv', csvContacts: [{ phone: '+919876543210' }], excludedRecipients: ['+919876543210'] };
+    expect(await resolveAudienceContacts(db, audience, async (rows) => rows.map((row) => ({ ...row, id: row.phone }) as Contact))).toEqual([]);
+    expect(await countAudience(db, audience)).toBe(0);
+  });
+});
 
 describe('resolveAudienceContacts', () => {
   it('returns every contact for "all" beyond the 1000-row cap', async () => {

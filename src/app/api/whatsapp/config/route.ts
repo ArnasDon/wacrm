@@ -27,6 +27,8 @@ import {
   phoneNumberBelongsToWaba,
 } from '@/lib/whatsapp/waba-pairing'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
+import { resolveAccessTokenForSave } from '@/lib/whatsapp/access-token'
+import { isAccountRole } from '@/lib/auth/roles'
 import { resolveVerifyTokenForSave } from '@/lib/whatsapp/verify-token'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
@@ -49,10 +51,12 @@ async function resolveAccountId(
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('account_id')
+    .select('account_id, account_role')
     .eq('user_id', userId)
     .maybeSingle()
-  if (error || !data?.account_id) return null
+  if (error) throw new ForbiddenError(t('common.profileNotLinked'))
+  if (!data?.account_id) return null
+  if (!isAccountRole(data.account_role)) throw new ForbiddenError(t('common.profileNotLinked'))
   return data.account_id as string
 }
 
@@ -106,7 +110,7 @@ function metaFailure(err: unknown, step: MetaConnectStep, ctx: MetaErrorContext)
  *   { connected: false, reason: 'meta_api_error',   message: '...',
  *     meta: { code, subcode, fbtrace_id, step, field, message } }
  */
-export async function GET() {
+export async function GET(request?: Request) {
   try {
     const supabase = await createClient()
 
@@ -131,9 +135,9 @@ export async function GET() {
       )
     }
 
-    const { data: config, error: configError } = await supabase
+    const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
-      .select('phone_number_id, waba_id, access_token, status')
+      .select('id, phone_number_id, waba_id, access_token, verify_token, status, connected_at, registered_at, subscribed_apps_at, last_registration_error, mirror_inbound_media')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -141,7 +145,7 @@ export async function GET() {
       console.error('Error fetching whatsapp_config:', configError)
       return NextResponse.json(
         { connected: false, reason: 'db_error', message: t('whatsappConfig.fetchFailed') },
-        { status: 200 }
+        { status: 500 }
       )
     }
 
@@ -154,6 +158,15 @@ export async function GET() {
         },
         { status: 200 }
       )
+    }
+
+    if (request && new URL(request.url).searchParams.get('view') === 'settings') {
+      const { access_token, verify_token, ...metadata } = config
+      return NextResponse.json({
+        configured: true,
+        accountId,
+        config: { ...metadata, has_access_token: Boolean(access_token), has_verify_token: Boolean(verify_token) },
+      }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     // Try to decrypt the stored token with the current ENCRYPTION_KEY.
@@ -236,6 +249,7 @@ export async function GET() {
       waba_subscription: wabaSubscription,
     })
   } catch (error) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) return toErrorResponse(error)
     console.error('Error in WhatsApp config GET:', error)
     return NextResponse.json(
       { connected: false, reason: 'unknown', message: t('common.internalServerError') },
@@ -263,9 +277,9 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
-    const { phone_number_id, waba_id, access_token, verify_token, pin } = body
+    const { phone_number_id, waba_id, verify_token, pin } = body
 
-    if (!access_token || !phone_number_id) {
+    if (!phone_number_id || (body.access_token !== undefined && typeof body.access_token !== 'string')) {
       return NextResponse.json(
         { error: t('whatsappConfig.credentialsRequired') },
         { status: 400 }
@@ -305,6 +319,19 @@ export async function POST(request: Request) {
           { status: 400 }
         )
       }
+    }
+
+    const { data: existing, error: existingError } = await supabase
+      .from('whatsapp_config')
+      .select('id, registered_at, phone_number_id, waba_id, access_token, verify_token')
+      .eq('account_id', accountId)
+      .maybeSingle()
+    if (existingError) return NextResponse.json({ error: t('whatsappConfig.fetchFailed') }, { status: 500 })
+    let access_token: string
+    try {
+      access_token = resolveAccessTokenForSave(body.access_token, existing, phone_number_id, waba_id)
+    } catch {
+      return NextResponse.json({ error: t('whatsappConfig.credentialsRequired'), field: 'access_token' }, { status: 400 })
     }
 
     // Reject if another account has already claimed this phone_number_id.
@@ -382,18 +409,6 @@ export async function POST(request: Request) {
         )
       }
     }
-
-    // Look up any pre-existing row for this account. Two reasons: we need
-    // to know whether this number is already registered with Meta (so we
-    // can skip /register when the user didn't provide a PIN this time
-    // around), and we need the stored verify_token — the settings form
-    // never shows it, so a save that leaves the field blank must keep it
-    // rather than null it out.
-    const { data: existing } = await supabase
-      .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id, verify_token')
-      .eq('account_id', accountId)
-      .maybeSingle()
 
     // Encrypt sensitive tokens before storing
     let encryptedAccessToken: string

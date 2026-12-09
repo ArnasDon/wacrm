@@ -9,9 +9,9 @@ import {
   normalizeKey,
 } from '@/lib/contacts/dedupe';
 import {
-  parseContactCsv,
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
+import { parseContactFile, ContactFileError, CONTACT_FILE_ACCEPT, CONTACT_TEMPLATE_URL } from '@/lib/contacts/contact-file';
 import {
   assignImportedContactTags,
   resolveImportTagIds,
@@ -127,6 +127,10 @@ export function ImportModal({
   onImported,
 }: ImportModalProps) {
   const t = useTranslations('Contacts.importModal');
+  const tFile = useTranslations('ContactFiles');
+  const readSequence = useRef(0);
+  const [reading, setReading] = useState(false);
+
   const supabase = createClient();
   const { accountId, canEditSettings } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -149,6 +153,8 @@ export function ImportModal({
   } | null>(null);
 
   function reset() {
+    readSequence.current++;
+    setReading(false);
     setFile(null);
     setParsedRows([]);
     setHasTagsColumn(false);
@@ -167,43 +173,60 @@ export function ImportModal({
     const selected = e.target.files?.[0];
     if (!selected) return;
 
+    const sequence = ++readSequence.current;
+    setReading(true);
+    setParsedRows([]);
+    setHasTagsColumn(false);
+    setHasCompanyColumn(false);
+    setTagColorByKey(new Map());
     setFile(selected);
     setResult(null);
+    try {
 
-    const text = await selected.text();
-    const {
-      rows,
-      hasTagsColumn: csvHasTags,
-      hasCompanyColumn: csvHasCompany,
-    } = parseContactCsv(text);
+      const {
+        rows,
+        hasTagsColumn: csvHasTags,
+        hasCompanyColumn: csvHasCompany,
+      } = await parseContactFile(selected);
+      if (sequence !== readSequence.current) return;
 
-    if (rows.length === 0) {
-      toast.error(t('toastNoValidRows'));
-      setParsedRows([]);
-      setHasTagsColumn(false);
-      setHasCompanyColumn(false);
-      setTagColorByKey(new Map());
-      return;
-    }
-
-    setParsedRows(rows);
-    setHasTagsColumn(csvHasTags);
-    setHasCompanyColumn(csvHasCompany);
-
-    if (csvHasTags && accountId) {
-      const { data: tags } = await supabase
-        .from('tags')
-        .select('name, color')
-        .eq('account_id', accountId);
-
-      const colors = new Map<string, string>();
-      for (const tag of tags ?? []) {
-        const key = tag.name.trim().toLowerCase();
-        if (!colors.has(key)) colors.set(key, tag.color);
+      if (rows.length === 0) {
+        toast.error(t('toastNoValidRows'));
+        setParsedRows([]);
+        setHasTagsColumn(false);
+        setHasCompanyColumn(false);
+        setTagColorByKey(new Map());
+        return;
       }
-      setTagColorByKey(colors);
-    } else {
-      setTagColorByKey(new Map());
+
+      setParsedRows(rows);
+      setHasTagsColumn(csvHasTags);
+      setHasCompanyColumn(csvHasCompany);
+
+      if (csvHasTags && accountId) {
+        const { data: tags } = await supabase
+          .from('tags')
+          .select('name, color')
+          .eq('account_id', accountId);
+
+        if (sequence !== readSequence.current) return;
+        const colors = new Map<string, string>();
+        for (const tag of tags ?? []) {
+          const key = tag.name.trim().toLowerCase();
+          if (!colors.has(key)) colors.set(key, tag.color);
+        }
+        setTagColorByKey(colors);
+      } else {
+        setTagColorByKey(new Map());
+      }
+    } catch (error) {
+      if (sequence === readSequence.current) {
+        setParsedRows([]);
+        toast.error(tFile(error instanceof ContactFileError ? error.code : 'invalidWorkbook'));
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    } finally {
+      if (sequence === readSequence.current) setReading(false);
     }
   }
 
@@ -448,7 +471,10 @@ export function ImportModal({
             />
           </DialogHeader>
 
+          <p className="text-xs leading-relaxed text-muted-foreground">{tFile('instructions')}</p>
+          <a href={CONTACT_TEMPLATE_URL} download className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">{tFile('downloadSample')}</a>
           <div
+            aria-busy={reading}
             role="button"
             tabIndex={0}
             onClick={() => fileInputRef.current?.click()}
@@ -475,7 +501,7 @@ export function ImportModal({
                   {truncateFilename(file.name)}
                 </p>
                 <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                  {t('rowsReady', { count: parsedRows.length })}
+                  {reading ? tFile('reading') : t('rowsReady', { count: parsedRows.length })}
                 </span>
               </>
             ) : (
@@ -487,7 +513,7 @@ export function ImportModal({
                   {t('uploadDropzone')}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {t('uploadHint')}
+                  {tFile('limits')}
                 </p>
               </>
             )}
@@ -496,7 +522,7 @@ export function ImportModal({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept={CONTACT_FILE_ACCEPT}
             onChange={handleFileChange}
             className="hidden"
           />
@@ -678,7 +704,7 @@ export function ImportModal({
           {!result && (
             <Button
               type="button"
-              disabled={parsedRows.length === 0 || importing}
+              disabled={parsedRows.length === 0 || importing || reading}
               onClick={handleImport}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >

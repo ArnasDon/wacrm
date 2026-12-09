@@ -53,14 +53,14 @@ the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo) ·
 - **Shared inbox** on the official WhatsApp Business API — multiple
   agents working one number, per-conversation assignment, status, and
   notes.
-- **Contacts + tags + custom fields**, CSV import, deduplication.
+- **Contacts + tags + custom fields**, CSV/XLSX import with separate country-code columns, downloadable XLSX sample, deduplication.
 - **Sales pipelines** (Kanban) with deals linked to conversations.
 - **Broadcasts** with Meta-approved templates, delivery + read
   tracking, per-recipient variable substitution.
 - **No-code automations** — triggers on inbound messages, new
   contacts, keywords, or schedule; conditional branches, waits,
   tags, webhooks. Visual builder.
-- **AI reply assistant** — bring your own OpenAI or Anthropic key
+- **AI reply assistant** — bring your own OpenAI, Anthropic, OpenRouter, Azure, or Bedrock key
   (stored encrypted; no per-seat AI fee, your data stays yours).
   One-click AI-drafted replies in the inbox, plus an optional
   auto-reply bot with a per-conversation cap and clean human handoff.
@@ -170,6 +170,16 @@ Full walkthrough with screenshots:
 > (Vercel, Railway, your own VPS). Hostinger is recommended, not
 > required._
 
+## Local database setup
+
+On Windows PowerShell, use "Copy-Item .env.local.example .env.local".
+Keep this file in the project root (not src), replace the example values
+with your existing project credentials, and restart the dev server.
+Never put the service-role key in NEXT_PUBLIC_SUPABASE_ANON_KEY.
+Missing public Supabase settings show setup guidance; API requests
+return HTTP 503 with server_not_configured instead of a runtime crash.
+For local testing on port 3003, run "npm.cmd run dev -- --port 3003".
+
 ## Documentation
 
 Full self-host documentation — Supabase migrations, WhatsApp Business
@@ -192,6 +202,8 @@ Key pages:
 - [Auth emails](./docs/auth-emails.md) — what Supabase must allow so
   confirmation and password-reset links come back to *your* domain
   instead of `localhost:3000`, and how `/auth/callback` handles them
+
+- [AI provider connections](./docs/ai-providers.md) - fields, cloud authentication, and database migration
 
 ## Stack
 

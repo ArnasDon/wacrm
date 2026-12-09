@@ -68,6 +68,28 @@ beforeEach(() => {
 })
 
 describe('POST /api/ai/test stored key reuse', () => {
+  it.each([
+    ['openrouter', null, null],
+    ['azure_ai', 'https://demo.openai.azure.com', 'https://demo.openai.azure.com/openai/v1'],
+    ['amazon_bedrock', 'https://bedrock-runtime.us-east-1.amazonaws.com', 'https://bedrock-runtime.us-east-1.amazonaws.com'],
+  ])('tests a fresh key against %s without saving', async (provider, endpoint, normalized) => {
+    const res = await post({ provider, model: 'my-model', base_url: endpoint, api_key: 'fresh-key' })
+    expect(res.status).toBe(200)
+    expect(h.validateCalls).toEqual([{ provider, apiKey: 'fresh-key', baseUrl: normalized }])
+    expect(JSON.stringify(res.body)).not.toContain('fresh-key')
+  })
+
+  it('tests a saved cloud key using its saved endpoint', async () => {
+    h.stored = { provider: 'azure_ai', base_url: 'https://demo.openai.azure.com/openai/v1', api_key: 'enc-key' }
+    expect((await post({ provider: 'azure_ai', model: 'my-model' })).status).toBe(200)
+    expect(h.validateCalls).toEqual([{ provider: 'azure_ai', apiKey: 'plain:enc-key', baseUrl: 'https://demo.openai.azure.com/openai/v1' }])
+  })
+
+  it('rejects cloud endpoints on a non-provider hostname before testing the key', async () => {
+    const res = await post({ provider: 'azure_ai', model: 'my-model', base_url: 'https://evil.test', api_key: 'fresh-key' })
+    expect(res.status).toBe(400)
+    expect(h.validateCalls).toHaveLength(0)
+  })
   it('reuses the stored key against the stored endpoint', async () => {
     const res = await post({ provider: 'openai_compatible', model: 'm', base_url: 'https://8.8.8.8/v1/' })
     expect(res.status).toBe(200)

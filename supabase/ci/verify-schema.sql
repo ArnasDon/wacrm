@@ -193,6 +193,17 @@ BEGIN
     RAISE EXCEPTION 'uq_automation_pending_wait_per_contact_step is missing — migration 065 did not apply';
   END IF;
 
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'messages' AND policyname = 'messages_modify') THEN
+    RAISE EXCEPTION 'messages_modify still exists — migration 066 did not apply';
+  END IF;
+  IF has_table_privilege('authenticated', 'public.whatsapp_config', 'UPDATE')
+     OR has_table_privilege('authenticated', 'public.whatsapp_config', 'INSERT') THEN
+    RAISE EXCEPTION 'authenticated can still write whatsapp_config directly — migration 067 did not apply';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'deals_enforce_pipeline_account') THEN
+    RAISE EXCEPTION 'deals_enforce_pipeline_account trigger is missing — migration 068 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

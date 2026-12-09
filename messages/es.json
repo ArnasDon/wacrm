@@ -1061,7 +1061,8 @@
         "fieldMap": {
           "name": "Nombre",
           "phone": "Teléfono",
-          "email": "Correo"
+          "email": "Correo",
+          "company": "Empresa"
         },
         "sampleName": "Juan Pérez",
         "sampleCompany": "Empresa Ejemplo S.A."

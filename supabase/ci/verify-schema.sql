@@ -176,6 +176,12 @@ BEGIN
      NOT LIKE '%detach_member_to_personal_account%' THEN
     RAISE EXCEPTION 'remove_account_member does not use the shared detach helper — migration 061 did not apply';
   END IF;
+  IF to_regprocedure('public.filter_contacts_by_tags(uuid[],text,integer,integer,text)') IS NULL THEN
+    RAISE EXCEPTION 'public.filter_contacts_by_tags with p_phone_pattern is missing — migration 062 did not apply';
+  END IF;
+  IF to_regprocedure('public.filter_contacts_by_tags(uuid[],text,integer,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'the four-argument filter_contacts_by_tags still exists — migration 062 did not drop it';
+  END IF;
 
   RAISE NOTICE 'schema verification passed';
 END

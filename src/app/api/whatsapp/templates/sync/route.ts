@@ -4,6 +4,7 @@ import {
   UnauthorizedError,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { metaApiBase } from '@/lib/whatsapp/meta-version'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
 import {
@@ -27,8 +28,7 @@ const t = getT('Api')
  * they remain visible so the user can notice drift and clean up.
  */
 
-const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
+const META_API_BASE = metaApiBase()
 
 interface MetaButton {
   type: string

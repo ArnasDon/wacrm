@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import {
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings as SettingsIcon,
+  User,
+} from "lucide-react";
 import {
   Avatar,
   AvatarFallback,
@@ -41,11 +48,19 @@ interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
    *  hamburger button is hidden on lg+. */
   onOpenSidebar?: () => void;
+  /** Desktop-only: whether the sidebar is collapsed to its icon rail. */
+  sidebarCollapsed?: boolean;
+  /** Desktop-only: toggles the collapsed rail. Button is hidden below lg. */
+  onToggleSidebarCollapsed?: () => void;
 }
 
 import { useTranslations } from "next-intl";
 
-export function Header({ onOpenSidebar }: HeaderProps) {
+export function Header({
+  onOpenSidebar,
+  sidebarCollapsed = false,
+  onToggleSidebarCollapsed,
+}: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
@@ -67,6 +82,21 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           className="flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
         >
           <Menu className="h-5 w-5" />
+        </button>
+        {/* Collapse / expand — desktop only, where the sidebar is static. */}
+        <button
+          type="button"
+          onClick={onToggleSidebarCollapsed}
+          aria-label={t(sidebarCollapsed ? "expandSidebar" : "collapseSidebar")}
+          aria-pressed={sidebarCollapsed}
+          title={t(sidebarCollapsed ? "expandSidebar" : "collapseSidebar")}
+          className="-ml-2 hidden h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="h-4 w-4" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" />
+          )}
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
           {t(titleKey as string)}

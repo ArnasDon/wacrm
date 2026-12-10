@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { countAudience } from '@/lib/broadcast-audience';
+import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { AudiencePreview } from './audience-preview';
 import { parseContactFile, ContactFileError, CONTACT_FILE_ACCEPT, CONTACT_TEMPLATE_URL } from '@/lib/contacts/contact-file';
 import { parseBroadcastContacts } from '@/lib/broadcast-csv';
@@ -31,15 +32,6 @@ interface CustomFieldFilter {
   fieldId: string;
   operator: CustomFieldOperator;
   value: string;
-}
-
-interface AudienceConfig {
-  type: AudienceType;
-  tagIds?: string[];
-  customField?: CustomFieldFilter;
-  csvContacts?: { phone: string; name?: string }[];
-  excludeTagIds?: string[];
-  excludedRecipients?: string[];
 }
 
 interface Step2Props {
@@ -108,6 +100,7 @@ export function Step2SelectAudience({
   const csvInputRef = useRef<HTMLInputElement>(null);
   const csvSequence = useRef(0);
   const [readingFile, setReadingFile] = useState(false);
+  const [uploadCountry, setUploadCountry] = useState('91');
   const tFile = useTranslations('ContactFiles');
   useEffect(() => { csvSequence.current++; setReadingFile(false); }, [audience.type]);
 
@@ -164,6 +157,7 @@ export function Step2SelectAudience({
         csvContacts: audience.csvContacts,
         excludeTagIds: audience.excludeTagIds,
         excludedRecipients: audience.excludedRecipients,
+        countryCode: audience.countryCode,
       });
     } catch {
       count = null;
@@ -178,6 +172,7 @@ export function Step2SelectAudience({
     audience.csvContacts,
     audience.excludeTagIds,
     audience.excludedRecipients,
+    audience.countryCode,
   ]);
 
   useEffect(() => {
@@ -192,7 +187,7 @@ export function Step2SelectAudience({
     setReadingFile(true);
     onUpdate({ ...audience, csvContacts: undefined });
     try {
-      const result = parseBroadcastContacts(await parseContactFile(selected));
+      const result = parseBroadcastContacts(await parseContactFile(selected, uploadCountry));
       if (sequence !== csvSequence.current) return;
 
       if (!result.ok) {
@@ -421,7 +416,8 @@ export function Step2SelectAudience({
             </p>
           </div>
 
-          <a href={CONTACT_TEMPLATE_URL} download className="inline-flex min-h-10 items-center text-sm font-medium text-primary underline underline-offset-4">{tFile('downloadSample')}</a>
+          <PhoneCountrySelect value={uploadCountry} onChange={next => { csvSequence.current++; setReadingFile(false); setPickedCsvName(null); onUpdate({ ...audience, csvContacts: [] }); setUploadCountry(next ?? '91'); }} />
+          <a href={`${CONTACT_TEMPLATE_URL}?countryCode=${uploadCountry}`} download className="inline-flex min-h-10 items-center text-sm font-medium text-primary underline underline-offset-4">{tFile('downloadSample')}</a>
           <button
             aria-busy={readingFile}
             type="button"
@@ -455,6 +451,7 @@ export function Step2SelectAudience({
         </div>
       )}
 
+      {audience.type !== 'csv' && (
       <div className="rounded-xl border border-border bg-card/50 p-4">
         <div className="mb-1 flex items-center gap-2">
           <Globe className="h-4 w-4 text-primary" />
@@ -473,6 +470,7 @@ export function Step2SelectAudience({
           className="w-full bg-muted sm:w-72"
         />
       </div>
+      )}
 
       {/* Exclude list — applies regardless of audience type */}
       <div className="rounded-xl border border-border bg-card/50 p-4">

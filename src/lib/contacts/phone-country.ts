@@ -119,7 +119,7 @@ export interface PhoneCountryOption {
 
 export function phoneCountryOptions(locale: string): PhoneCountryOption[] {
   const displayNames = createRegionNames(locale);
-  return PHONE_COUNTRIES.map((country) => ({
+  return PHONE_COUNTRIES.filter((country) => country.callingCode === '91').map((country) => ({
     callingCode: country.callingCode,
     label: `${country.regions
       .map((region) => regionName(region, displayNames))

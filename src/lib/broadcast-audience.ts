@@ -25,6 +25,7 @@ export interface CsvAudienceRow {
 
 export interface AudienceConfig {
   type: AudienceType;
+  countryCode?: string;
   tagIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
@@ -204,7 +205,7 @@ export async function resolveAudienceContacts(
   }
   if (audience.type === 'csv') {
     if (!audience.csvContacts) return [];
-    const rows = audience.csvContacts.filter((row) => !deselected.has(audienceRecipientKey({ phone: row.phone, id: row.phone })));
+    const rows = csvRowsInCountry(audience).filter((row) => !deselected.has(audienceRecipientKey({ phone: row.phone, id: row.phone })));
     return (await resolveCsv(rows)).filter(keep);
   }
 
@@ -222,6 +223,7 @@ export async function countAudience(
   db: SupabaseClient,
   audience: AudienceConfig,
 ): Promise<number | null> {
+  if (hasUnknownCountry(audience)) return 0;
   if (audience.excludedRecipients?.length || (audience.type === 'csv' && audience.excludeTagIds?.length)) {
     return (await resolveAudienceContacts(db, audience, (rows) => previewCsvAudienceContacts(db, rows))).length;
   }

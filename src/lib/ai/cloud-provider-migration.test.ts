@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { AI_PROVIDERS } from './types'
 
-const migration = readFileSync(new URL('../../../supabase/migrations/061_ai_cloud_providers.sql', import.meta.url), 'utf8')
+const migration = readFileSync(new URL('../../../supabase/migrations/070_ai_cloud_providers.sql', import.meta.url), 'utf8')
 
 describe('cloud provider database migration', () => {
   it.each(AI_PROVIDERS)('permits %s in configuration and usage logging', (provider) => {

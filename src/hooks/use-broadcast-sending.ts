@@ -338,6 +338,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             customField: payload.audience.customField,
             excludeTagIds: payload.audience.excludeTagIds,
             excludedRecipients: payload.audience.excludedRecipients,
+            countryCode: payload.audience.countryCode,
           },
           status: 'sending',
           total_recipients: contacts.length,

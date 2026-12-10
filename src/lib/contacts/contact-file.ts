@@ -1,4 +1,4 @@
-import { parseContactCsv, parseContactRows, type ParseContactCsvResult } from './parse-contact-csv';
+import { combineImportPhone, parseContactCsv, parseContactRows, type ParseContactCsvResult } from './parse-contact-csv';
 
 export const CONTACT_FILE_ACCEPT = '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const MAX_CONTACT_FILE_BYTES = 5 * 1024 * 1024;
@@ -29,7 +29,7 @@ function cellText(value: unknown): string {
   return '';
 }
 
-export async function parseContactFile(file: ImportFile): Promise<ParseContactCsvResult> {
+export async function parseContactFile(file: ImportFile, countryCode?: string): Promise<ParseContactCsvResult> {
   if (file.size > MAX_CONTACT_FILE_BYTES) throw new ContactFileError('fileTooLarge');
   const extension = file.name.split('.').pop()?.toLowerCase();
   let result: ParseContactCsvResult;
@@ -50,5 +50,6 @@ export async function parseContactFile(file: ImportFile): Promise<ParseContactCs
     throw new ContactFileError('unsupportedFile');
   }
   if (result.rows.length > MAX_CONTACT_FILE_ROWS) throw new ContactFileError('tooManyRows');
+  if (countryCode) result.rows = result.rows.map(row => ({ ...row, phone: row.phone.startsWith('+') ? row.phone : combineImportPhone(row.phone, countryCode) }));
   return result;
 }

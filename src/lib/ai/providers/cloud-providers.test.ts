@@ -5,6 +5,10 @@ import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { normalizeAiBaseUrl } from './endpoints'
 
 vi.mock('@/lib/webhooks/ssrf', () => ({ isDeliverableUrl: vi.fn(async () => true) }))
+vi.mock('@/lib/webhooks/pinned-fetch', () => ({
+  pinnedFetch: (url: string, init: RequestInit) => globalThis.fetch(url, init),
+  isBlockedDestinationError: () => false,
+}))
 
 function config(provider: AiProvider, baseUrl: string | null = null): AiConfig {
   return { provider, baseUrl, apiKey: 'test-secret', model: 'my-model', systemPrompt: null, isActive: true,

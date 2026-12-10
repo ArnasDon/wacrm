@@ -170,3 +170,22 @@ const saved = new Map(existing.map((contact) => [audienceRecipientKey(contact), 
   model permissions/billing, browser integration, and WhatsApp delivery are unverified.
 - See docs/ai-providers.md for setup fields, the migration requirement, and optional
   OpenAI embeddings behavior independent of the selected chat provider.
+
+## December 10, 2026 merged-release validation
+
+- Corrected inconsistent country-filter types and propagation, CSV delimiter
+  parsing, and the WhatsApp profile membership check lost during the merge.
+- Updated service-role/pinned-fetch test doubles without weakening runtime
+  credential or SSRF restrictions. Dependencies now match the pulled lockfile.
+- Resolved duplicate migration version 061 by moving cloud providers to 070;
+  production history review and migration execution remain pending.
+- Full suite: 1,988 tests across 183 files pass. Typecheck, production build,
+  focused lint and whitespace checks pass. Both production-only and full npm
+  audits currently report zero known vulnerabilities, superseding the older
+  dependency counts recorded for the previous lockfile.
+- Headed Chrome production smoke passes login, responsive rendering,
+  forgot-password navigation, protected redirects, unauthenticated settings
+  rejection and XLSX sample download, with no console/network failures.
+- No Git push, AWS deployment, production migration or authenticated customer
+  messaging test was performed. See docs/release-validation.md for evidence
+  and docs/production-release.md for deployment steps and remaining checks.

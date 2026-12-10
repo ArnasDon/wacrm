@@ -8,7 +8,7 @@ import {
   CONVERSATION_SELECT,
   normalizeConversation,
 } from "@/lib/inbox/conversations";
-import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
+import type { Conversation, Message, Contact, ConversationStatus, ConversationLeadStage } from "@/types";
 import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
@@ -592,6 +592,16 @@ function InboxPageInner() {
     [activeConversation]
   );
 
+  const handleLeadStageChange = useCallback(
+    (conversationId: string, stage: ConversationLeadStage) => {
+      setConversations((previous) => previous.map((conversation) =>
+        conversation.id === conversationId ? { ...conversation, lead_stage: stage } : conversation));
+      setActiveConversation((previous) => previous?.id === conversationId
+        ? { ...previous, lead_stage: stage } : previous);
+    },
+    []
+  );
+
   const handleAssignChange = useCallback(
     (conversationId: string, assignedAgentId: string | null) => {
       setConversations((prev) =>
@@ -670,6 +680,7 @@ function InboxPageInner() {
           )}
         >
           <MessageThread
+            onNewConversation={handleOpenNewConversation}
             conversation={activeConversation}
             contact={activeContact}
             messages={messages}
@@ -678,6 +689,7 @@ function InboxPageInner() {
             onNewMessage={handleNewMessage}
             onUpdateMessage={handleUpdateMessage}
             onStatusChange={handleStatusChange}
+            onLeadStageChange={handleLeadStageChange}
             onAssignChange={handleAssignChange}
             onBack={handleCloseConversation}
             resyncToken={resyncToken}

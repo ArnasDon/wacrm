@@ -55,7 +55,7 @@ export function ContactForm({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('');
+  const [location, setLocation] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Duplicate-phone detection for NEW contacts. `exact` (same digits)
@@ -76,7 +76,7 @@ export function ContactForm({
       setName(contact?.name ?? '');
       setPhone(contact?.phone ?? '');
       setEmail(contact?.email ?? '');
-      setCompany(contact?.company ?? '');
+      setLocation(contact?.location ?? '');
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       setDupMatch(null);
       fetchTags();
@@ -169,7 +169,7 @@ export function ContactForm({
             name: name.trim() || null,
             phone: phone.trim(),
             email: email.trim() || null,
-            company: company.trim() || null,
+            location: location.trim() || null,
             updated_at: new Date().toISOString(),
           })
           .eq('id', contactId);
@@ -183,7 +183,7 @@ export function ContactForm({
             name: name.trim() || null,
             phone: phone.trim(),
             email: email.trim() || null,
-            company: company.trim() || null,
+            location: location.trim() || null,
           })
           .select('id')
           .single();
@@ -311,7 +311,7 @@ export function ContactForm({
 
           <div className="space-y-2">
             <Label htmlFor="cf-email" className="text-muted-foreground">
-              {t('emailLabel')}
+              {t('emailOptionalLabel')}
             </Label>
             <Input
               id="cf-email"
@@ -324,14 +324,14 @@ export function ContactForm({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="cf-company" className="text-muted-foreground">
-              {t('companyLabel')}
+            <Label htmlFor="cf-location" className="text-muted-foreground">
+              {t('locationLabel')}
             </Label>
             <Input
-              id="cf-company"
-              value={company}
-              onChange={(e) => setCompany(e.target.value)}
-              placeholder={t('companyPlaceholder')}
+              id="cf-location"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder={t('locationPlaceholder')}
               className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
             />
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertCircle, ChevronRight, Loader2, Search } from "lucide-react";
@@ -45,6 +46,7 @@ export function NewConversationDialog({
   onConversationReady,
 }: NewConversationDialogProps) {
   const t = useTranslations("Inbox.newConversation");
+  const tContacts = useTranslations("Contacts.page");
   const { accountId } = useAuth();
 
   const [search, setSearch] = useState("");
@@ -148,7 +150,7 @@ export function NewConversationDialog({
         onOpenChange={handleOpenChange}
         onOpenChangeComplete={handleOpenChangeComplete}
       >
-        <DialogContent className="border-border bg-popover sm:max-w-md">
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden border-border bg-popover sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">
               {t("title")}
@@ -169,7 +171,7 @@ export function NewConversationDialog({
             />
           </div>
 
-          <div className="max-h-[50vh] min-h-32 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {status === "loading" ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -228,7 +230,11 @@ export function NewConversationDialog({
             </p>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border pt-3">
+            <Link href="/contacts" onClick={() => handleOpenChange(false)}
+              className="inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary">
+              {tContacts("title")}
+            </Link>
             <Button
               variant="outline"
               onClick={() => handleOpenChange(false)}
@@ -241,6 +247,7 @@ export function NewConversationDialog({
       </Dialog>
 
       <TemplatePicker
+        recipient={templateContact}
         open={templateContact !== null}
         onOpenChange={(next) => {
           if (!next) setTemplateContact(null);

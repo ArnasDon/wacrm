@@ -23,7 +23,7 @@ export function AudiencePreview({ audience, onUpdate, onReadyChange }: AudienceP
   const [error, setError] = useState(false);
   const [search, setSearch] = useState('');
   const [retry, setRetry] = useState(0);
-  const { type, tagIds, customField, csvContacts, excludeTagIds } = audience;
+  const { type, tagIds, customField, csvContacts, excludeTagIds, countryCode } = audience;
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +35,7 @@ export function AudiencePreview({ audience, onUpdate, onReadyChange }: AudienceP
       if (!accountId) return;
       try {
         const db = createClient();
-        const result = await resolveAudienceContacts(db, { type, tagIds, customField, csvContacts, excludeTagIds }, (rows) => previewCsvAudienceContacts(db, rows));
+        const result = await resolveAudienceContacts(db, { type, tagIds, customField, csvContacts, excludeTagIds, countryCode }, (rows) => previewCsvAudienceContacts(db, rows));
         if (!cancelled) { setContacts(result); onReadyChange(true); }
       } catch {
         if (!cancelled) { setContacts([]); setError(true); }
@@ -45,7 +45,7 @@ export function AudiencePreview({ audience, onUpdate, onReadyChange }: AudienceP
     }
     void loadRecipients();
     return () => { cancelled = true; };
-  }, [accountId, type, tagIds, customField, csvContacts, excludeTagIds, retry, onReadyChange]);
+  }, [accountId, type, tagIds, customField, csvContacts, excludeTagIds, countryCode, retry, onReadyChange]);
 
   const excluded = new Set((audience.excludedRecipients ?? []).map((key) => key.startsWith('+') ? key.replace(/\D/g, '') : key));
   const visible = useMemo(() => {

@@ -25,6 +25,11 @@ describe('parseTagCell', () => {
 });
 
 describe('parseContactCsv', () => {
+  it('imports name-first rows with location and optional email', () => {
+    const result = parseContactCsv('name,phone,email,location,tags\nAsha,9876543210,,Mumbai,VIP');
+    expect(result.rows[0]).toMatchObject({ name: 'Asha', phone: '9876543210', location: 'Mumbai', tagNames: ['VIP'] });
+    expect(result.rows[0].email).toBeUndefined();
+  });
   it('combines separate country-code and phone columns', () => {
     const result = parseContactCsv('country_code,phone,name\n+91,9876543210,Asha\n1,2025550123,Sam');
     expect(result.rows.map(row => row.phone)).toEqual(['+919876543210', '+12025550123']);

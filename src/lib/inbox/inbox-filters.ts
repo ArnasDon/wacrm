@@ -1,4 +1,5 @@
 import type { Conversation, ConversationStatus } from "@/types";
+import { CONVERSATION_STATUS_OPTIONS, CONVERSATION_LEAD_STAGE_OPTIONS } from "./conversation-statuses";
 
 export const INBOX_FILTERS = [
   "all",
@@ -6,9 +7,8 @@ export const INBOX_FILTERS = [
   "waiting",
   "unassigned",
   "expiring",
-  "open",
-  "pending",
-  "closed",
+  ...CONVERSATION_STATUS_OPTIONS.map((option) => option.value),
+  ...CONVERSATION_LEAD_STAGE_OPTIONS.map((option) => `lead:${option.value}` as const),
 ] as const;
 
 export type InboxFilter = (typeof INBOX_FILTERS)[number];
@@ -43,6 +43,10 @@ export function applyInboxFilter(
   filter: InboxFilter,
   now: number,
 ): Conversation[] {
+  if (filter.startsWith("lead:")) {
+    return conversations.filter((conversation) =>
+      (conversation.lead_stage ?? "pending") === filter.slice(5));
+  }
   switch (filter) {
     case "all":
       return conversations;

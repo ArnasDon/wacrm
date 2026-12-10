@@ -8,10 +8,16 @@ or a set of independently running autonomous agents.
 ## Database deployment
 
 Apply the existing migrations, then
-supabase/migrations/061_ai_cloud_providers.sql to the existing CRM database
+supabase/migrations/070_ai_cloud_providers.sql to the existing CRM database
 before saving these new providers. It updates both configuration and usage-log
 provider constraints and requires endpoints for Azure, Bedrock, and compatible
 providers. It does not create a new Supabase project or require new columns.
+
+The cloud-provider migration was previously numbered 061, which conflicts with
+the upstream leave-account migration. Its release number is now 070. If an
+earlier 061 migration was already applied, inspect the production migration
+history and actual schema before deploying; do not delete or rewrite history
+to resolve the collision.
 
 Deploy the updated application after applying the migration. Automated tests
 use mocked providers/database clients and do not require cloud credentials.

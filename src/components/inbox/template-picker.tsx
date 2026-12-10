@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { MessageTemplate } from "@/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { TemplateVariableInput, type TemplateRecipient } from "./template-variable-input";
 import {
   Dialog,
   DialogContent,
@@ -35,6 +34,8 @@ export interface TemplateSendValues {
 }
 
 interface TemplatePickerProps {
+  perContact?: boolean;
+  recipient?: TemplateRecipient | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (template: MessageTemplate, values: TemplateSendValues) => void;
@@ -82,6 +83,8 @@ function collectVariableSlots(template: MessageTemplate): {
 }
 
 export function TemplatePicker({
+  recipient,
+  perContact = false,
   open,
   onOpenChange,
   onSelect,
@@ -161,7 +164,7 @@ export function TemplatePicker({
   }
 
   function confirm() {
-    if (!selected) return;
+    if (!selected || !canConfirm) return;
     const values: TemplateSendValues = { body: params };
     if (headerText.trim()) values.headerText = headerText.trim();
     if (Object.keys(buttonParams).length > 0) {
@@ -253,50 +256,24 @@ export function TemplatePicker({
           <div className="max-h-[55dvh] min-w-0 space-y-3 overflow-y-auto overscroll-contain p-1">
             <p className="text-sm font-medium [overflow-wrap:anywhere]">{selected.name}</p>
             {slots?.headerVar && (
-              <div className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {t("headerVarLabel", { var: `{{${slots.headerVar}}}` })}
-                </Label>
-                <Input
-                  value={headerText}
-                  onChange={(e) => setHeaderText(e.target.value)}
-                  placeholder={t("headerValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+                <TemplateVariableInput key={selected.id + "-header"} recipient={recipient} perContact={perContact}
+                label={t("headerVarLabel", { var: "{{" + slots.headerVar + "}}" })}
+                value={headerText} onChange={setHeaderText} placeholder={t("headerValuePlaceholder")} />
             )}
-            {slots?.bodyVars.map((v, i) => (
-              <div key={v} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">{t("bodyVarLabel", { var: `{{${v}}}` })}</Label>
-                <Input
-                  value={params[i] ?? ""}
-                  onChange={(e) => {
-                    const next = [...params];
-                    next[i] = e.target.value;
-                    setParams(next);
-                  }}
-                  placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+            {slots?.bodyVars.map((variable, index) => (
+                <TemplateVariableInput key={selected.id + "-body-" + variable} recipient={recipient} perContact={perContact}
+                label={t("bodyVarLabel", { var: "{{" + variable + "}}" })}
+                value={params[index] ?? ""} onChange={value => setParams(previous => previous.map((current, position) => position === index ? value : current))}
+                placeholder={t("bodyValuePlaceholder", { val: "{{" + variable + "}}" })} />
             ))}
-            {slots?.urlButtonSlots.map((slot) => (
-              <div key={slot.index} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
-                </Label>
-                <Input
+            {slots?.urlButtonSlots.map(slot => (
+              <div key={selected.id + "-button-" + slot.index} className="space-y-1">
+                <TemplateVariableInput recipient={recipient} perContact={perContact}
+                  label={t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
                   value={buttonParams[slot.index] ?? ""}
-                  onChange={(e) =>
-                    setButtonParams((prev) => ({
-                      ...prev,
-                      [slot.index]: e.target.value,
-                    }))
-                  }
-                  placeholder={t("urlSuffixValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-                <p className="text-[10px] text-muted-foreground break-all">
+                  onChange={value => setButtonParams(previous => ({ ...previous, [slot.index]: value }))}
+                  placeholder={t("urlSuffixValuePlaceholder")} />
+                <p className="break-all text-[10px] text-muted-foreground">
                   {t("finalUrl", { url: slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}") })}
                 </p>
               </div>

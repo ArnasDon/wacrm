@@ -189,7 +189,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             close button is hidden since the sidebar is always-visible. */}
         <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <Link href="/dashboard" onClick={onClose} className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
-            <Image src="/bookizap-crm-icon.png" alt="" width={36} height={36} unoptimized className="h-9 w-9 shrink-0 rounded-xl object-contain" />
+            <Image src="/bookizap-crm-icon.png" alt="Bookizap" width={36} height={36} unoptimized className="h-9 w-9 shrink-0 object-contain" />
             <span className="text-sm font-semibold text-foreground">
               CRM
             </span>

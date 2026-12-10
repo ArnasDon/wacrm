@@ -12,6 +12,7 @@ import {
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
 import { parseContactFile, ContactFileError, CONTACT_FILE_ACCEPT, CONTACT_TEMPLATE_URL } from '@/lib/contacts/contact-file';
+import { PhoneCountrySelect } from '@/components/contacts/phone-country-select';
 import {
   assignImportedContactTags,
   resolveImportTagIds,
@@ -128,6 +129,7 @@ export function ImportModal({
 }: ImportModalProps) {
   const t = useTranslations('Contacts.importModal');
   const tFile = useTranslations('ContactFiles');
+  const tForm = useTranslations('Contacts.form');
   const readSequence = useRef(0);
   const [reading, setReading] = useState(false);
 
@@ -143,6 +145,7 @@ export function ImportModal({
     new Map()
   );
   const [importing, setImporting] = useState(false);
+  const [phoneCountry, setPhoneCountry] = useState('91');
   const [result, setResult] = useState<{
     imported: number;
     skipped: number;
@@ -187,7 +190,7 @@ export function ImportModal({
         rows,
         hasTagsColumn: csvHasTags,
         hasCompanyColumn: csvHasCompany,
-      } = await parseContactFile(selected);
+      } = await parseContactFile(selected, phoneCountry);
       if (sequence !== readSequence.current) return;
 
       if (rows.length === 0) {
@@ -312,6 +315,7 @@ export function ImportModal({
           name: row.name || null,
           email: row.email || null,
           company: row.company || null,
+          location: row.location || null,
         }));
 
         const { data, error } = await supabase
@@ -464,7 +468,7 @@ export function ImportModal({
                   phoneCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
                   nameCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
                   emailCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
-                  companyCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
+                  locationCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
                   tagsCode: (chunks) => `<code class="rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">${chunks}</code>`,
                 })
               }}
@@ -472,7 +476,8 @@ export function ImportModal({
           </DialogHeader>
 
           <p className="text-xs leading-relaxed text-muted-foreground">{tFile('instructions')}</p>
-          <a href={CONTACT_TEMPLATE_URL} download className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">{tFile('downloadSample')}</a>
+          <PhoneCountrySelect value={phoneCountry} onChange={next => { reset(); setPhoneCountry(next ?? '91'); }} />
+          <a href={`${CONTACT_TEMPLATE_URL}?countryCode=${phoneCountry}`} download className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary underline underline-offset-4">{tFile('downloadSample')}</a>
           <div
             aria-busy={reading}
             role="button"
@@ -551,13 +556,16 @@ export function ImportModal({
                     <thead>
                       <tr className="border-b border-border bg-background/60">
                         <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
-                          {t('columns.phone')}
-                        </th>
-                        <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
                           {t('columns.name')}
                         </th>
                         <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                          {t('columns.phone')}
+                        </th>
+                        <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
                           {t('columns.email')}
+                        </th>
+                        <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
+                          {tForm('locationLabel')}
                         </th>
                         {previewHasCompany && (
                           <th className="px-3 py-2 text-left font-medium whitespace-nowrap text-muted-foreground">
@@ -577,6 +585,12 @@ export function ImportModal({
                           key={i}
                           className="bg-popover/40 transition-colors hover:bg-muted/30"
                         >
+                          <td className="px-3 py-2 text-popover-foreground">
+                            <PreviewCell
+                              value={row.name || '—'}
+                              maxWidth="max-w-[8.5rem]"
+                            />
+                          </td>
                           <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
                             <PreviewCell
                               value={row.phone}
@@ -584,16 +598,16 @@ export function ImportModal({
                               maxWidth="max-w-[7.5rem]"
                             />
                           </td>
-                          <td className="px-3 py-2 text-popover-foreground">
-                            <PreviewCell
-                              value={row.name || '—'}
-                              maxWidth="max-w-[8.5rem]"
-                            />
-                          </td>
                           <td className="px-3 py-2 text-muted-foreground">
                             <PreviewCell
                               value={row.email || '—'}
                               maxWidth="max-w-[10rem]"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-muted-foreground">
+                            <PreviewCell
+                              value={row.location || '—'}
+                              maxWidth="max-w-[8.5rem]"
                             />
                           </td>
                           {previewHasCompany && (

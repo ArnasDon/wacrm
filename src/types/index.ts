@@ -119,6 +119,7 @@ export interface Contact {
   name?: string;
   email?: string;
   company?: string;
+  location?: string | null;
   avatar_url?: string;
   referral_source?: ContactReferralSource | null;
   referral_received_at?: string | null;
@@ -171,11 +172,17 @@ export interface ContactNote {
 
 export type ConversationStatus = 'open' | 'pending' | 'closed';
 
+export type ConversationLeadStage = 'pending'
+  | 'interested_to_join' | 'interested_to_book'
+  | 'ready_to_book' | 'ready_to_join'
+  | 'booking_follow_up' | 'joining_follow_up';
+
 export interface Conversation {
   id: string;
   user_id: string;
   contact_id: string;
   status: ConversationStatus;
+  lead_stage?: ConversationLeadStage;
   assigned_agent_id?: string;
   last_message_text?: string;
   last_message_at?: string;

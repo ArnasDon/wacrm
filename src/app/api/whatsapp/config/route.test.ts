@@ -85,13 +85,14 @@ const serviceRole = vi.hoisted(() => ({ lookups: 0, accountId: '', failRead: fal
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn(() => ({
-    from: vi.fn((table: string) => {
+    from: vi.fn(() => {
       serviceRole.lookups += 1
       const b: Record<string, unknown> = {}
       let conflictLookup = false
       b.select = vi.fn(() => b)
       b.eq = vi.fn((column: string, value: string) => {
         if (column === 'account_id') serviceRole.accountId = value
+        serviceRoleConfigScopes.push([column, value])
         return b
       })
       b.neq = vi.fn(() => { conflictLookup = true; return b })
@@ -99,6 +100,16 @@ vi.mock('@supabase/supabase-js', () => ({
         data: !conflictLookup && serviceRole.accountId === 'acct-1' ? storedConfig : null,
         error: serviceRole.failRead ? { message: 'database unavailable' } : null,
       }))
+      b.insert = vi.fn((row: Record<string, unknown>) => {
+        configInserts.push(row)
+        return b
+      })
+      b.update = vi.fn((row: Record<string, unknown>) => {
+        configUpdates.push(row)
+        return b
+      })
+      b.then = (resolve: (result: unknown) => unknown) =>
+        Promise.resolve(resolve({ data: null, error: null }))
       return b
     }),
   })),

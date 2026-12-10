@@ -11,12 +11,19 @@ function file(name: string, buffer: ArrayBuffer, size = buffer.byteLength) {
 describe('contact spreadsheet files', () => {
   it('imports the real sample workbook without losing + or leading digits', async () => {
     const sample = await createContactTemplate();
-    const result = await parseContactFile(file('sample.xlsx', sample.buffer));
+    const result = await parseContactFile(file('sample.xlsx', sample.buffer), '91');
     expect(result.hasPhoneColumn).toBe(true);
     expect(result.rows).toHaveLength(2);
-    expect(result.rows[0]).toMatchObject({ phone: '+919876543210', name: 'Example Contact', tagNames: ['Sample'] });
-    expect(result.rows[1].phone).toBe('+12025550123');
+    expect(result.rows[0]).toMatchObject({ phone: '+919876543210', name: 'Example Contact', email: 'example@example.com', location: 'Mumbai', tagNames: ['Sample'] });
+    expect(result.rows[1].email).toBeUndefined();
+    expect(result.rows[1].phone).toBe('+919876543211');
     expect(parseBroadcastContacts(result)).toMatchObject({ ok: true, invalid: 0, duplicates: 0 });
+  });
+
+  it('applies the chosen upload country only to national numbers', async () => {
+    const buffer = new TextEncoder().encode('phone,name\n9876543210,Asha\n+12025550123,Sam').buffer;
+    const result = await parseContactFile(file('contacts.csv', buffer), '91');
+    expect(result.rows.map(row => row.phone)).toEqual(['+919876543210', '+12025550123']);
   });
 
   it('supports numeric country codes and phone cells in XLSX', async () => {

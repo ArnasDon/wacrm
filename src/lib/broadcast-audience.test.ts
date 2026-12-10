@@ -134,6 +134,51 @@ function tagRows(contactRows: Row[], tagId: string, prefix: string): Row[] {
 
 const noCsv = async (): Promise<Contact[]> => [];
 
+describe('country-filtered audiences', () => {
+  const india = { id: 'india', phone: '+919876543210', phone_normalized: '919876543210' };
+  const us = { id: 'us', phone: '+15551234567', phone_normalized: '15551234567' };
+
+  it('uses the same country filter for the all-user count and recipients', async () => {
+    const { db } = cappedPostgrest({ contacts: [india, us] });
+    const audience: AudienceConfig = { type: 'all', countryCode: '91' };
+    expect(await countAudience(db, audience)).toBe(1);
+    expect((await resolveAudienceContacts(db, audience, noCsv)).map((contact) => contact.id)).toEqual(['india']);
+  });
+
+  it('combines country, tags and manual exclusions for both count and send', async () => {
+    const { db } = cappedPostgrest({
+      contacts: [india, us],
+      contact_tags: tagRows([india, us], 'selected-tag', 'tag'),
+    });
+    const audience: AudienceConfig = { type: 'tags', tagIds: ['selected-tag'], countryCode: '91' };
+    expect(await countAudience(db, audience)).toBe(1);
+    expect((await resolveAudienceContacts(db, audience, noCsv)).map((contact) => contact.id)).toEqual(['india']);
+    audience.excludedRecipients = [india.phone_normalized];
+    expect(await countAudience(db, audience)).toBe(0);
+    expect(await resolveAudienceContacts(db, audience, noCsv)).toEqual([]);
+  });
+
+  it('filters spreadsheet rows before passing them to the write resolver', async () => {
+    const { db } = cappedPostgrest({});
+    const audience: AudienceConfig = { type: 'csv', countryCode: '91', csvContacts: [india, us] };
+    const received: string[] = [];
+    expect(await countAudience(db, audience)).toBe(1);
+    await resolveAudienceContacts(db, audience, async (rows) => {
+      received.push(...rows.map((row) => row.phone));
+      return [];
+    });
+    expect(received).toEqual([india.phone]);
+  });
+
+  it('rejects unknown country filters without querying contacts', async () => {
+    const { db, requests } = cappedPostgrest({ contacts: [india, us] });
+    const audience: AudienceConfig = { type: 'all', countryCode: 'invalid' };
+    expect(await countAudience(db, audience)).toBe(0);
+    expect(await resolveAudienceContacts(db, audience, noCsv)).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+});
+
 describe('manual recipient selection', () => {
   it('previews saved spreadsheet contacts and excludes tagged contacts without writing', async () => {
     const saved = { id: 'saved-contact', phone: '+91 98765-43210', phone_normalized: '919876543210', name: 'Saved name', email: 'saved@example.com' };

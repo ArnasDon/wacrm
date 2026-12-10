@@ -8,6 +8,7 @@ export interface ParsedContactRow {
   name?: string;
   email?: string;
   company?: string;
+  location?: string;
   /** Tag names from the optional `tags` column (comma/semicolon separated). */
   tagNames: string[];
 }
@@ -67,6 +68,7 @@ export function parseContactRows(table: readonly (readonly string[])[]): ParseCo
   const nameIdx = headers.indexOf('name');
   const emailIdx = headers.indexOf('email');
   const companyIdx = headers.indexOf('company');
+  const locationIdx = headers.indexOf('location');
   const tagsIdx = headers.indexOf('tags');
   const rows: ParsedContactRow[] = [];
   for (const values of table.slice(1)) {
@@ -77,6 +79,7 @@ export function parseContactRows(table: readonly (readonly string[])[]): ParseCo
       name: nameIdx >= 0 ? values[nameIdx]?.replace(/["']/g, '').trim() || undefined : undefined,
       email: emailIdx >= 0 ? values[emailIdx]?.replace(/["']/g, '').trim() || undefined : undefined,
       company: companyIdx >= 0 ? values[companyIdx]?.replace(/["']/g, '').trim() || undefined : undefined,
+      ...(locationIdx >= 0 ? { location: values[locationIdx]?.trim() || undefined } : {}),
       tagNames: tagsIdx >= 0 ? parseTagCell(values[tagsIdx]?.replace(/["']/g, '')) : [],
     });
   }
@@ -84,7 +87,9 @@ export function parseContactRows(table: readonly (readonly string[])[]): ParseCo
 }
 
 export function parseContactCsv(text: string): ParseContactCsvResult {
-  return parseContactRows(text.trim().split(/\r?\n/).filter(line => line.trim()).map(parseCsvLine));
+  const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/).filter(line => line.trim());
+  const delimiter = detectDelimiter(lines[0] ?? '');
+  return parseContactRows(lines.map(line => parseCsvLine(line, delimiter)));
 }
 
 /**

@@ -54,6 +54,8 @@
     "settings": "Settings",
     "openMenu": "Open menu",
     "openAccountMenu": "Open account menu",
+    "collapseSidebar": "Collapse sidebar",
+    "expandSidebar": "Expand sidebar",
     "defaultUser": "User",
     "defaultAvatar": "Avatar",
     "menuProfile": "Profile",

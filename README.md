@@ -4,10 +4,10 @@
 > contacts, sales pipelines, broadcasts, and no-code automations on the
 > official WhatsApp Business API. Fork it, brand it, host it.
 
-**Website and docs: [wacrm.tech](https://wacrm.tech)** ·
-[Docs](https://wacrm.tech/docs) ·
-[Compare with Kommo, Trengo, Chatwoot and others](https://wacrm.tech/alternatives) ·
-[Guides](https://wacrm.tech/blog)
+**Website and docs: [wacrm.tech](https://wacrm.tech?utm_source=github&utm_medium=readme)** ·
+[Docs](https://wacrm.tech/docs?utm_source=github&utm_medium=readme) ·
+[Compare with Kommo, Trengo, Chatwoot and others](https://wacrm.tech/alternatives?utm_source=github&utm_medium=readme) ·
+[Guides](https://wacrm.tech/blog?utm_source=github&utm_medium=readme)
 
 <p align="center">
   <a href="https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST">
@@ -20,10 +20,11 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org)
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase)](https://supabase.com)
 [![Stars](https://img.shields.io/github/stars/ArnasDon/wacrm?style=social)](https://github.com/ArnasDon/wacrm/stargazers)
+[![Deploy on Hostinger](https://img.shields.io/badge/Deploy_on-Hostinger-673DE6?logo=hostinger&logoColor=white)](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST)
 
 This repo is the product — clone or fork it to run your own CRM. The
 website, self-host docs and comparison guides are at
-[wacrm.tech](https://wacrm.tech).
+[wacrm.tech](https://wacrm.tech?utm_source=github&utm_medium=readme).
 
 > **Not to be confused with** the WACRM Chrome extension, the WACRM
 > Shopify app or wacrm.net. Those are separate products with a similar
@@ -40,13 +41,13 @@ website, self-host docs and comparison guides are at
 | Public API | Included | Often limited to higher plans |
 
 Detailed, sourced head-to-heads, including where each competitor is
-the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo) ·
-[vs Trengo](https://wacrm.tech/blog/wacrm-vs-trengo) ·
-[vs Chatwoot](https://wacrm.tech/blog/wacrm-vs-chatwoot) ·
-[vs respond.io](https://wacrm.tech/blog/wacrm-vs-respond-io) ·
-[vs WATI](https://wacrm.tech/blog/wacrm-vs-wati) ·
-[vs Interakt](https://wacrm.tech/blog/wacrm-vs-interakt) ·
-[best open-source WhatsApp CRMs](https://wacrm.tech/blog/best-open-source-whatsapp-crm)
+the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo?utm_source=github&utm_medium=readme) ·
+[vs Trengo](https://wacrm.tech/blog/wacrm-vs-trengo?utm_source=github&utm_medium=readme) ·
+[vs Chatwoot](https://wacrm.tech/blog/wacrm-vs-chatwoot?utm_source=github&utm_medium=readme) ·
+[vs respond.io](https://wacrm.tech/blog/wacrm-vs-respond-io?utm_source=github&utm_medium=readme) ·
+[vs WATI](https://wacrm.tech/blog/wacrm-vs-wati?utm_source=github&utm_medium=readme) ·
+[vs Interakt](https://wacrm.tech/blog/wacrm-vs-interakt?utm_source=github&utm_medium=readme) ·
+[best open-source WhatsApp CRMs](https://wacrm.tech/blog/best-open-source-whatsapp-crm?utm_source=github&utm_medium=readme)
 
 ## What you get out of the box
 
@@ -132,7 +133,7 @@ Dockerfile + Docker Compose setup.
   </a>
 </p>
 <p align="center">
-  <a href="https://wacrm.tech/docs/deployment-hostinger">
+  <a href="https://wacrm.tech/docs/deployment-hostinger?utm_source=github&amp;utm_medium=readme">
     <img src="https://img.shields.io/badge/Step--by--step_guide-wacrm.tech%2Fdocs-111?style=for-the-badge" alt="Step-by-step guide" height="44">
   </a>
 </p>
@@ -146,25 +147,27 @@ Kubernetes cluster.
 
 | | |
 |---|---|
-| **One-click Git deploy** | Connect your fork, push to `main`, Hostinger builds and ships it. No SSH, no Docker, no CI to wire up — this repo's own `main` deploys this way. |
+| **One-click Git deploy** | Import the repo, push to `main`, Hostinger builds and ships it. No SSH, no Docker, no CI to wire up — this repo's own `main` deploys this way. |
 | **Managed Node.js** | Next.js 16 (App Router, server actions, ISR) runs out of the box on [Premium, Business, and Cloud](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST) shared plans. You don't manage Node versions, processes, or reverse proxies. |
 | **Free SSL + free domain** | Automatic Let's Encrypt on your custom domain (or a free one included with annual plans). HTTPS is on by default — required for the WhatsApp Business webhook. |
 | **Global CDN + LiteSpeed** | Static assets cached at the edge, dynamic routes served from LiteSpeed. Snappy dashboards out of the box, no Cloudflare setup required. |
-| **Env vars + logs in hPanel** | Set `SUPABASE_*`, `WHATSAPP_*`, and `ENCRYPTION_KEY` from the panel — no `.env` on the server. Live application logs in the same UI. |
+| **Env vars + logs in hPanel** | Set the Supabase keys, `ENCRYPTION_KEY` and `META_APP_SECRET` from the panel, or import your local `.env` file there. Nothing secret goes in the repo. Live application logs in the same UI. |
 | **DDoS protection + daily backups** | Built-in, no add-ons. The webhook endpoint is a public target — having protection at the edge matters. |
 | **Cheaper than a VPS** | Plans start at a few dollars a month — order-of-magnitude less than a comparable managed Node.js host, and you don't pay extra for the database (that's Supabase). |
 | **24/7 human support** | Live chat support in 20+ languages — useful when your CRM is the thing your team relies on to talk to customers. |
 
-### The 60-second version
+### The one-minute version
 
 1. **Fork** this repo on GitHub.
-2. In **hPanel → Websites → Create**, pick **Node.js** and connect
-   your fork.
-3. Paste your Supabase + Meta env vars into hPanel.
-4. Push to `main`. Hostinger builds and serves it. Done.
+2. In **hPanel → Websites → Create site**, pick **Web App** and
+   import your fork. Hostinger detects Next.js and Node 22.
+3. Add your Supabase + Meta env vars on the **Review build settings**
+   screen.
+4. Click **Deploy**. A test deploy of `main` went live in 1 minute.
+   Every push to `main` after that redeploys.
 
 Full walkthrough with screenshots:
-**[wacrm.tech/docs/deployment-hostinger](https://wacrm.tech/docs/deployment-hostinger)**.
+**[wacrm.tech/docs/deployment-hostinger](https://wacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)**.
 
 > _Note: wacrm is MIT-licensed and runs anywhere Node.js does
 > (Vercel, Railway, your own VPS). Hostinger is recommended, not
@@ -174,16 +177,16 @@ Full walkthrough with screenshots:
 
 Full self-host documentation — Supabase migrations, WhatsApp Business
 API config, and production deploy — lives at
-**[wacrm.tech/docs](https://wacrm.tech/docs)**.
+**[wacrm.tech/docs](https://wacrm.tech/docs?utm_source=github&utm_medium=readme)**.
 
 Key pages:
-- [Getting started](https://wacrm.tech/docs/getting-started)
-- [Supabase setup](https://wacrm.tech/docs/supabase-setup)
-- [WhatsApp setup](https://wacrm.tech/docs/whatsapp-setup)
-- [Environment variables](https://wacrm.tech/docs/environment-variables)
-- [Deploy on Hostinger](https://wacrm.tech/docs/deployment-hostinger)
-- [Architecture](https://wacrm.tech/docs/architecture)
-- [Troubleshooting](https://wacrm.tech/docs/troubleshooting)
+- [Getting started](https://wacrm.tech/docs/getting-started?utm_source=github&utm_medium=readme)
+- [Supabase setup](https://wacrm.tech/docs/supabase-setup?utm_source=github&utm_medium=readme)
+- [WhatsApp setup](https://wacrm.tech/docs/whatsapp-setup?utm_source=github&utm_medium=readme)
+- [Environment variables](https://wacrm.tech/docs/environment-variables?utm_source=github&utm_medium=readme)
+- [Deploy on Hostinger](https://wacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)
+- [Architecture](https://wacrm.tech/docs/architecture?utm_source=github&utm_medium=readme)
+- [Troubleshooting](https://wacrm.tech/docs/troubleshooting?utm_source=github&utm_medium=readme)
 - [WhatsApp connection troubleshooting](./docs/whatsapp-connection-troubleshooting.md)
   — what each "Save Configuration" error means, and the Meta code /
   trace id to quote to Meta support

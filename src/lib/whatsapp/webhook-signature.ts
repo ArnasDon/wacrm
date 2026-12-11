@@ -84,3 +84,176 @@ export function verifyTokenMatches(stored: string, presented: string): boolean {
   const b = crypto.createHash('sha256').update(presented).digest()
   return crypto.timingSafeEqual(a, b)
 }
+
+export type AccountAppSecret =
+  | { kind: 'own'; secret: string }
+  | { kind: 'fallback' }
+  | { kind: 'unusable' }
+
+export type WebhookAccountSecret = {
+  accountId: string
+  phoneNumberId: string | null
+  wabaId: string | null
+  appSecret: AccountAppSecret
+}
+
+export type WebhookCandidateIds = {
+  phoneNumberIds: string[]
+  wabaIds: string[]
+}
+
+export type WebhookSecretResolver = (ids: WebhookCandidateIds) => Promise<WebhookAccountSecret[]>
+
+export type VerifyAccountWebhookArgs = {
+  rawBody: string
+  signatureHeader: string | null
+  resolveSecrets: WebhookSecretResolver
+  fallbackSecrets: readonly string[]
+}
+
+export type VerifiedWebhookEntry = Record<string, unknown>
+
+export type AccountWebhookVerification =
+  | {
+      ok: true
+      payload: Record<string, unknown> & { entry: VerifiedWebhookEntry[] }
+      accountIds: string[]
+      droppedEntries: number
+    }
+  | { ok: false; reason: 'missing_signature' | 'malformed_body' | 'signature_mismatch' }
+
+const SIGNATURE_PREFIX = 'sha256='
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+function entryPhoneNumberIds(entry: Record<string, unknown>): string[] {
+  const changes = Array.isArray(entry.changes) ? entry.changes : []
+  const ids = new Set<string>()
+  for (const change of changes) {
+    if (!isRecord(change) || !isRecord(change.value) || !isRecord(change.value.metadata)) continue
+    const id = nonEmptyString(change.value.metadata.phone_number_id)
+    if (id) ids.add(id)
+  }
+  return [...ids]
+}
+
+type ParsedEntry = {
+  entry: VerifiedWebhookEntry
+  phoneNumberIds: string[]
+  wabaId: string | null
+}
+
+function parseWebhookEntries(rawBody: string): { payload: Record<string, unknown>; entries: ParsedEntry[] } | null {
+  let payload: unknown
+  try {
+    payload = JSON.parse(rawBody)
+  } catch {
+    return null
+  }
+  if (!isRecord(payload) || !Array.isArray(payload.entry)) return null
+  const entries: ParsedEntry[] = []
+  for (const entry of payload.entry) {
+    if (!isRecord(entry)) return null
+    entries.push({ entry, phoneNumberIds: entryPhoneNumberIds(entry), wabaId: nonEmptyString(entry.id) })
+  }
+  return { payload, entries }
+}
+
+function collectWebhookCandidateIds(entries: readonly ParsedEntry[]): WebhookCandidateIds {
+  const phoneNumberIds = new Set<string>()
+  const wabaIds = new Set<string>()
+  for (const entry of entries) {
+    for (const id of entry.phoneNumberIds) phoneNumberIds.add(id)
+    if (entry.wabaId) wabaIds.add(entry.wabaId)
+  }
+  return { phoneNumberIds: [...phoneNumberIds], wabaIds: [...wabaIds] }
+}
+
+function accountsForEntry(
+  entry: ParsedEntry,
+  accounts: readonly WebhookAccountSecret[],
+): WebhookAccountSecret[] {
+  const byPhone = accounts.filter(
+    (account) => account.phoneNumberId !== null && entry.phoneNumberIds.includes(account.phoneNumberId),
+  )
+  if (byPhone.length > 0) return byPhone
+  if (!entry.wabaId) return []
+  return accounts.filter((account) => account.wabaId === entry.wabaId)
+}
+
+function matchingSecrets(
+  rawBody: string,
+  signatureHeader: string,
+  candidates: ReadonlySet<string>,
+): Set<string> {
+  const matched = new Set<string>()
+  for (const secret of candidates) {
+    if (signatureMatches(rawBody, signatureHeader, secret)) matched.add(secret)
+  }
+  return matched
+}
+
+function accountAcceptsSignature(
+  account: WebhookAccountSecret,
+  matched: ReadonlySet<string>,
+  fallbackSecrets: readonly string[],
+): boolean {
+  if (account.appSecret.kind === 'own') return matched.has(account.appSecret.secret)
+  if (account.appSecret.kind === 'unusable') return false
+  return fallbackSecrets.some((secret) => matched.has(secret))
+}
+
+function entryAcceptsSignature(
+  owners: readonly WebhookAccountSecret[],
+  matched: ReadonlySet<string>,
+  fallbackSecrets: readonly string[],
+): boolean {
+  if (owners.length === 0) return fallbackSecrets.some((secret) => matched.has(secret))
+  return owners.every((owner) => accountAcceptsSignature(owner, matched, fallbackSecrets))
+}
+
+export async function verifyAccountWebhookSignature(
+  args: VerifyAccountWebhookArgs,
+): Promise<AccountWebhookVerification> {
+  const { rawBody, signatureHeader, resolveSecrets, fallbackSecrets } = args
+  if (!signatureHeader || !signatureHeader.startsWith(SIGNATURE_PREFIX)) {
+    return { ok: false, reason: 'missing_signature' }
+  }
+
+  const parsed = parseWebhookEntries(rawBody)
+  if (!parsed) return { ok: false, reason: 'malformed_body' }
+
+  const accounts = await resolveSecrets(collectWebhookCandidateIds(parsed.entries))
+  const candidates = new Set<string>(fallbackSecrets)
+  for (const account of accounts) {
+    if (account.appSecret.kind === 'own') candidates.add(account.appSecret.secret)
+  }
+  const matched = matchingSecrets(rawBody, signatureHeader, candidates)
+  if (matched.size === 0) return { ok: false, reason: 'signature_mismatch' }
+
+  const accepted: VerifiedWebhookEntry[] = []
+  const accountIds = new Set<string>()
+  for (const entry of parsed.entries) {
+    const owners = accountsForEntry(entry, accounts)
+    if (!entryAcceptsSignature(owners, matched, fallbackSecrets)) continue
+    accepted.push(entry.entry)
+    for (const owner of owners) accountIds.add(owner.accountId)
+  }
+
+  if (accepted.length === 0 && parsed.entries.length > 0) {
+    return { ok: false, reason: 'signature_mismatch' }
+  }
+
+  return {
+    ok: true,
+    payload: { ...parsed.payload, entry: accepted },
+    accountIds: [...accountIds],
+    droppedEntries: parsed.entries.length - accepted.length,
+  }
+}

@@ -136,14 +136,14 @@ describe('parseRotationArgs', () => {
 describe('planning', () => {
   it('covers every encrypted column the app writes', () => {
     expect(ENCRYPTED_COLUMNS.map(({ table, columns }) => `${table}:${columns.join(',')}`)).toEqual([
-      'whatsapp_config:access_token,verify_token',
+      'whatsapp_config:access_token,verify_token,app_secret',
       'ai_configs:api_key,embeddings_api_key',
       'webhook_endpoints:secret',
     ])
   })
 
   it('selects the id, the account and the encrypted columns only', () => {
-    expect(selectColumns(whatsappTable)).toBe('id, account_id, access_token, verify_token')
+    expect(selectColumns(whatsappTable)).toBe('id, account_id, access_token, verify_token, app_secret')
   })
 
   it('ignores null and empty columns when reading a row', () => {

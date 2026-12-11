@@ -2,8 +2,11 @@ import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   parseAppSecrets,
+  verifyAccountWebhookSignature,
   verifyMetaWebhookSignature,
   verifyTokenMatches,
+  type WebhookAccountSecret,
+  type WebhookCandidateIds,
 } from "./webhook-signature";
 
 const SECRET = process.env.META_APP_SECRET!;
@@ -148,5 +151,202 @@ describe("verifyTokenMatches", () => {
   it("does not treat NUL padding as equal", () => {
     expect(verifyTokenMatches("abc", "\0abc")).toBe(false);
     expect(verifyTokenMatches("abc", "abc\0")).toBe(false);
+  });
+});
+
+describe("verifyAccountWebhookSignature", () => {
+  const DEPLOYMENT_SECRET = "deployment-secret";
+  const OWN_SECRET_A = "account-a-own-secret";
+  const OWN_SECRET_C = "account-c-own-secret";
+
+  const accountA: WebhookAccountSecret = {
+    accountId: "acct-a",
+    phoneNumberId: "111",
+    wabaId: "900",
+    appSecret: { kind: "own", secret: OWN_SECRET_A },
+  };
+  const accountB: WebhookAccountSecret = {
+    accountId: "acct-b",
+    phoneNumberId: "222",
+    wabaId: "901",
+    appSecret: { kind: "fallback" },
+  };
+  const accountC: WebhookAccountSecret = {
+    accountId: "acct-c",
+    phoneNumberId: "333",
+    wabaId: "902",
+    appSecret: { kind: "own", secret: OWN_SECRET_C },
+  };
+  const brokenAccount: WebhookAccountSecret = {
+    accountId: "acct-broken",
+    phoneNumberId: "444",
+    wabaId: "903",
+    appSecret: { kind: "unusable" },
+  };
+  const knownAccounts = [accountA, accountB, accountC, brokenAccount];
+
+  function messageEntry(wabaId: string, phoneNumberId: string) {
+    return {
+      id: wabaId,
+      changes: [
+        { field: "messages", value: { metadata: { phone_number_id: phoneNumberId }, messages: [] } },
+      ],
+    };
+  }
+
+  function templateEntry(wabaId: string) {
+    return { id: wabaId, changes: [{ field: "message_template_status_update", value: { event: "APPROVED" } }] };
+  }
+
+  function bodyWith(...entries: unknown[]): string {
+    return JSON.stringify({ object: "whatsapp_business_account", entry: entries });
+  }
+
+  function makeResolver(accounts: WebhookAccountSecret[] = knownAccounts) {
+    const calls: WebhookCandidateIds[] = [];
+    const resolve = async (ids: WebhookCandidateIds) => {
+      calls.push(ids);
+      return accounts.filter(
+        (account) =>
+          (account.phoneNumberId !== null && ids.phoneNumberIds.includes(account.phoneNumberId)) ||
+          (account.wabaId !== null && ids.wabaIds.includes(account.wabaId)),
+      );
+    };
+    return { resolve, calls };
+  }
+
+  async function verify(rawBody: string, secret: string | null, accounts?: WebhookAccountSecret[]) {
+    const resolver = makeResolver(accounts);
+    const result = await verifyAccountWebhookSignature({
+      rawBody,
+      signatureHeader: secret === null ? null : signedHeader(rawBody, secret),
+      resolveSecrets: resolver.resolve,
+      fallbackSecrets: [DEPLOYMENT_SECRET],
+    });
+    return { result, calls: resolver.calls };
+  }
+
+  it("accepts a delivery signed with the account's own app secret", async () => {
+    const { result } = await verify(bodyWith(messageEntry("900", "111")), OWN_SECRET_A);
+    expect(result).toMatchObject({ ok: true, accountIds: ["acct-a"], droppedEntries: 0 });
+    expect(result.ok && result.payload.entry).toHaveLength(1);
+  });
+
+  it("rejects a delivery for an account with its own secret that was signed with the deployment secret", async () => {
+    const { result } = await verify(bodyWith(messageEntry("900", "111")), DEPLOYMENT_SECRET);
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("falls back to the deployment secret for an account without its own", async () => {
+    const { result } = await verify(bodyWith(messageEntry("901", "222")), DEPLOYMENT_SECRET);
+    expect(result).toMatchObject({ ok: true, accountIds: ["acct-b"] });
+  });
+
+  it("rejects a delivery for a fallback account signed with another account's secret", async () => {
+    const { result } = await verify(bodyWith(messageEntry("901", "222")), OWN_SECRET_A);
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("rejects a delivery signed with an unknown secret", async () => {
+    const { result } = await verify(bodyWith(messageEntry("900", "111")), "attacker-secret");
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("rejects a body changed after signing", async () => {
+    const signed = bodyWith(messageEntry("900", "111"));
+    const tampered = bodyWith(messageEntry("900", "111"), messageEntry("901", "222"));
+    const result = await verifyAccountWebhookSignature({
+      rawBody: tampered,
+      signatureHeader: signedHeader(signed, OWN_SECRET_A),
+      resolveSecrets: makeResolver().resolve,
+      fallbackSecrets: [DEPLOYMENT_SECRET],
+    });
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("fails closed for an account whose stored secret cannot be decrypted", async () => {
+    const { result } = await verify(bodyWith(messageEntry("903", "444")), DEPLOYMENT_SECRET);
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("finds the account by WABA id when an entry carries no phone number", async () => {
+    const { result } = await verify(bodyWith(templateEntry("902")), OWN_SECRET_C);
+    expect(result).toMatchObject({ ok: true, accountIds: ["acct-c"] });
+    const { result: fallbackSigned } = await verify(bodyWith(templateEntry("902")), DEPLOYMENT_SECRET);
+    expect(fallbackSigned).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("keeps only the entries whose account trusts the matching secret in a mixed batch", async () => {
+    const body = bodyWith(messageEntry("900", "111"), messageEntry("901", "222"), messageEntry("902", "333"));
+    const { result } = await verify(body, OWN_SECRET_A);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.accountIds).toEqual(["acct-a"]);
+    expect(result.droppedEntries).toBe(2);
+    expect(result.payload.entry).toEqual([messageEntry("900", "111")]);
+  });
+
+  it("keeps every fallback account's entries when the deployment secret signed a mixed batch", async () => {
+    const body = bodyWith(messageEntry("900", "111"), messageEntry("901", "222"), messageEntry("999", "555"));
+    const { result } = await verify(body, DEPLOYMENT_SECRET);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.accountIds).toEqual(["acct-b"]);
+    expect(result.payload.entry).toEqual([messageEntry("901", "222"), messageEntry("999", "555")]);
+  });
+
+  it("drops an entry that mixes numbers of accounts with different secrets", async () => {
+    const mixed = {
+      id: "900",
+      changes: [
+        { field: "messages", value: { metadata: { phone_number_id: "111" } } },
+        { field: "messages", value: { metadata: { phone_number_id: "333" } } },
+      ],
+    };
+    const { result } = await verify(bodyWith(mixed), OWN_SECRET_A);
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
+  });
+
+  it("looks up every phone number and WABA id in the batch once", async () => {
+    const body = bodyWith(messageEntry("900", "111"), messageEntry("900", "111"), templateEntry("902"));
+    const { calls } = await verify(body, OWN_SECRET_A);
+    expect(calls).toEqual([{ phoneNumberIds: ["111"], wabaIds: ["900", "902"] }]);
+  });
+
+  it("rejects a missing or malformed signature header before any lookup", async () => {
+    const body = bodyWith(messageEntry("900", "111"));
+    const resolver = makeResolver();
+    for (const header of [null, "", "sha1=abc"]) {
+      const result = await verifyAccountWebhookSignature({
+        rawBody: body,
+        signatureHeader: header,
+        resolveSecrets: resolver.resolve,
+        fallbackSecrets: [DEPLOYMENT_SECRET],
+      });
+      expect(result).toEqual({ ok: false, reason: "missing_signature" });
+    }
+    expect(resolver.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["not JSON", "{oops"],
+    ["a JSON array", "[]"],
+    ["no entry list", JSON.stringify({ object: "whatsapp_business_account" })],
+    ["a non-object entry", JSON.stringify({ entry: ["x"] })],
+  ])("rejects a body that is %s without a lookup", async (_label, rawBody) => {
+    const { result, calls } = await verify(rawBody, DEPLOYMENT_SECRET);
+    expect(result).toEqual({ ok: false, reason: "malformed_body" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("rejects everything when no secret is configured anywhere", async () => {
+    const body = bodyWith(messageEntry("999", "555"));
+    const result = await verifyAccountWebhookSignature({
+      rawBody: body,
+      signatureHeader: signedHeader(body, DEPLOYMENT_SECRET),
+      resolveSecrets: makeResolver([]).resolve,
+      fallbackSecrets: [],
+    });
+    expect(result).toEqual({ ok: false, reason: "signature_mismatch" });
   });
 });

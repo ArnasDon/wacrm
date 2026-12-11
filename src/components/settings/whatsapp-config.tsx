@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   XCircle,
   Loader2,
-  ExternalLink,
   Zap,
   AlertTriangle,
   RotateCcw,
@@ -24,15 +23,22 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
+import { WhatsAppSetupChecklist } from './whatsapp-setup-checklist';
+import { WhatsAppSetupGuide } from './whatsapp-setup-guide';
 import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from '@/components/ui/accordion';
+  parseSetupChecks,
+  replaceSetupCheck,
+  type SetupCheck,
+} from '@/lib/whatsapp/setup-check-types';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 
 const MASKED_TOKEN = '••••••••••••••••';
+const CONFIG_COLUMNS =
+  'id, user_id, phone_number_id, waba_id, verify_token, status, connected_at, registered_at, subscribed_apps_at, last_registration_error, mirror_inbound_media, app_id';
+
+function generateVerifyToken(): string {
+  return crypto.randomUUID().replace(/-/g, '');
+}
 
 type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
@@ -81,7 +87,7 @@ export function WhatsAppConfig() {
   const [testing, setTesting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showToken, setShowToken] = useState(false);
-  const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
+  const [config, setConfig] = useState<Omit<WhatsAppConfigType, 'access_token'> | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('unknown');
   const [resetReason, setResetReason] = useState<ResetReason>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
@@ -105,6 +111,14 @@ export function WhatsAppConfig() {
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
   const [verifyEdited, setVerifyEdited] = useState(false);
+  const [appId, setAppId] = useState('');
+  const [appSecret, setAppSecret] = useState('');
+  const [appSecretEdited, setAppSecretEdited] = useState(false);
+  const [showAppSecret, setShowAppSecret] = useState(false);
+  const [hasAppSecret, setHasAppSecret] = useState(false);
+  const [removeAppSecret, setRemoveAppSecret] = useState(false);
+  const [setupChecks, setSetupChecks] = useState<SetupCheck[]>([]);
+  const [subscribing, setSubscribing] = useState(false);
 
   // Inbound-media mirror (issue #466). Unlike everything else on this
   // page it is NOT part of handleSave: that path insists on re-entering
@@ -151,7 +165,7 @@ export function WhatsAppConfig() {
       // remains accurate.
       const { data, error } = await supabase
         .from('whatsapp_config')
-        .select('*')
+        .select(CONFIG_COLUMNS)
         .eq('account_id', acctId)
         .maybeSingle();
 
@@ -171,6 +185,9 @@ export function WhatsAppConfig() {
         setVerifyEdited(false);
         setPin('');
         setTokenEdited(false);
+        setAppId(data.app_id || '');
+        setAppSecretEdited(false);
+        setRemoveAppSecret(false);
         // Undefined on a row read before migration 039 — treat that as
         // on, matching the webhook's own default.
         setMirrorMedia(data.mirror_inbound_media !== false);
@@ -184,6 +201,11 @@ export function WhatsAppConfig() {
         setTokenEdited(false);
         setVerifyEdited(false);
         setMirrorMedia(true);
+        setAppId('');
+        setAppSecret('');
+        setAppSecretEdited(false);
+        setHasAppSecret(false);
+        setRemoveAppSecret(false);
       }
       // Clear any stale probe result when reloading the row.
       setRegistrationProbe(null);
@@ -193,6 +215,9 @@ export function WhatsAppConfig() {
         try {
           const res = await fetch('/api/whatsapp/config', { method: 'GET' });
           const payload = await res.json();
+          const secretSaved = payload.has_app_secret === true;
+          setHasAppSecret(secretSaved);
+          setAppSecret(secretSaved ? MASKED_TOKEN : '');
 
           if (payload.connected) {
             setConnectionStatus('connected');
@@ -279,6 +304,10 @@ export function WhatsAppConfig() {
       toast.error(t('wabaIdNotNumeric'));
       return;
     }
+    if (appId.trim() && !META_ID_RE.test(appId.trim())) {
+      toast.error(t('appIdNotNumeric'));
+      return;
+    }
     if (!config && (!accessToken.trim() || !tokenEdited)) {
       toast.error(t('accessTokenRequired'));
       return;
@@ -306,7 +335,14 @@ export function WhatsAppConfig() {
         // requires it on first save or when changing numbers; for a
         // simple token rotation, leaving it blank skips re-register.
         pin: pin.trim() || null,
+        app_id: appId.trim() || null,
       };
+
+      if (removeAppSecret) {
+        payload.app_secret = null;
+      } else if (appSecretEdited && appSecret.trim() && appSecret !== MASKED_TOKEN) {
+        payload.app_secret = appSecret.trim();
+      }
 
       if (tokenEdited && accessToken !== MASKED_TOKEN && accessToken.trim()) {
         payload.access_token = accessToken.trim();
@@ -327,6 +363,7 @@ export function WhatsAppConfig() {
       });
 
       const data = await res.json();
+      setSetupChecks(parseSetupChecks(data.checks));
 
       if (!res.ok) {
         // The route names the failing step and which field to check
@@ -471,6 +508,12 @@ export function WhatsAppConfig() {
       setVerifyToken('');
       setTokenEdited(false);
       setVerifyEdited(false);
+      setAppId('');
+      setAppSecret('');
+      setAppSecretEdited(false);
+      setHasAppSecret(false);
+      setRemoveAppSecret(false);
+      setSetupChecks([]);
       setConnectionStatus('disconnected');
       setResetReason(null);
       setStatusMessage('');
@@ -489,6 +532,39 @@ export function WhatsAppConfig() {
     navigator.clipboard.writeText(webhookUrl);
     toast.success(t('webhookCopied'));
   }
+
+  function handleCopyValue(value: string) {
+    navigator.clipboard.writeText(value);
+    toast.success(t('valueCopied'));
+  }
+
+  function handleGenerateVerifyToken() {
+    setVerifyToken(generateVerifyToken());
+    setVerifyEdited(true);
+  }
+
+  async function handleSubscribeApp() {
+    setSubscribing(true);
+    try {
+      const res = await fetch('/api/whatsapp/config/subscribe', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || t('setupChecks.subscribeFailed'), { duration: 10000 });
+        return;
+      }
+      const [check] = parseSetupChecks([data.check]);
+      if (check) setSetupChecks((current) => replaceSetupCheck(current, check));
+      toast.success(t('setupChecks.subscribeDone'));
+    } catch (err) {
+      console.error('Subscribe app failed:', err);
+      toast.error(t('setupChecks.subscribeFailed'));
+    } finally {
+      setSubscribing(false);
+    }
+  }
+
+  const copyableVerifyToken =
+    verifyEdited && verifyToken.trim() && verifyToken !== MASKED_TOKEN ? verifyToken.trim() : null;
 
   if (loading) {
     return (
@@ -597,6 +673,15 @@ export function WhatsAppConfig() {
               </div>
             </div>
           </Alert>
+        )}
+
+        {setupChecks.length > 0 && (
+          <WhatsAppSetupChecklist
+            checks={setupChecks}
+            canEdit={canEditSettings}
+            subscribing={subscribing}
+            onSubscribe={handleSubscribeApp}
+          />
         )}
 
         {/* Connection Status */}
@@ -803,6 +888,69 @@ export function WhatsAppConfig() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="whatsapp-app-id" className="text-muted-foreground">{t('appId')}</Label>
+              <Input
+                id="whatsapp-app-id"
+                inputMode="numeric"
+                placeholder={t('appIdPlaceholder')}
+                value={appId}
+                onChange={(e) => setAppId(e.target.value)}
+                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              />
+              <p className="text-xs text-muted-foreground">{t('appIdHint')}</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="whatsapp-app-secret" className="text-muted-foreground">{t('appSecret')}</Label>
+              <div className="relative">
+                <Input
+                  id="whatsapp-app-secret"
+                  type={showAppSecret ? 'text' : 'password'}
+                  autoComplete="off"
+                  placeholder={t('appSecretPlaceholder')}
+                  value={appSecret}
+                  disabled={removeAppSecret}
+                  onChange={(e) => {
+                    setAppSecret(e.target.value);
+                    setAppSecretEdited(true);
+                  }}
+                  onFocus={() => {
+                    if (appSecret === MASKED_TOKEN) {
+                      setAppSecret('');
+                      setAppSecretEdited(true);
+                    }
+                  }}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAppSecret(!showAppSecret)}
+                  aria-label={t('appSecret')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {showAppSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {removeAppSecret
+                  ? t('appSecretRemoveNote')
+                  : hasAppSecret && !appSecretEdited
+                    ? t('appSecretSaved')
+                    : t('appSecretHint')}
+              </p>
+              {hasAppSecret && canEditSettings && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Switch
+                    checked={removeAppSecret}
+                    onCheckedChange={setRemoveAppSecret}
+                    aria-label={t('appSecretRemove')}
+                  />
+                  {t('appSecretRemove')}
+                </label>
+              )}
+            </div>
+
+            <div className="space-y-2">
               <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
               <Input
                 placeholder={t('webhookVerifyTokenPlaceholder')}
@@ -819,6 +967,15 @@ export function WhatsAppConfig() {
                 }}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleGenerateVerifyToken}
+                className="h-7"
+              >
+                {t('generateVerifyToken')}
+              </Button>
               <p className="text-xs text-muted-foreground">
                 {config?.verify_token && !verifyEdited
                   ? t('webhookVerifyTokenSaved')
@@ -973,99 +1130,12 @@ export function WhatsAppConfig() {
         </div>
       </div>
 
-      {/* Setup Instructions Sidebar */}
       <div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-foreground text-base">{t('setupInstructions')}</CardTitle>
-            <CardDescription className="text-muted-foreground">
-              {t('setupInstructionsDesc')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Accordion>
-              <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">1</span>
-                    {t('step1')}
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
-                    <li dangerouslySetInnerHTML={{ __html: t('step1_1') }} />
-                    <li>{t('step1_2')}</li>
-                    <li>{t('step1_3')}</li>
-                    <li>{t('step1_4')}</li>
-                  </ol>
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">2</span>
-                    {t('step2')}
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
-                    <li>{t('step2_1')}</li>
-                    <li>{t('step2_2')}</li>
-                    <li>{t('step2_3')}</li>
-                  </ol>
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">3</span>
-                    {t('step3')}
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
-                    <li>{t('step3_1')}</li>
-                    <li dangerouslySetInnerHTML={{ __html: t.raw('step3_2') }} />
-                    <li dangerouslySetInnerHTML={{ __html: t.raw('step3_3') }} />
-                    <li dangerouslySetInnerHTML={{ __html: t.raw('step3_4') }} />
-                  </ol>
-                </AccordionContent>
-              </AccordionItem>
-
-              <AccordionItem className="border-border">
-                <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline">
-                  <span className="flex items-center gap-2">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">4</span>
-                    {t('step4')}
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent className="text-muted-foreground">
-                  <ol className="list-decimal list-inside space-y-1 text-sm">
-                    <li>{t('step4_1')}</li>
-                    <li>{t('step4_2')}</li>
-                    <li dangerouslySetInnerHTML={{ __html: t.raw('step4_3') }} />
-                    <li dangerouslySetInnerHTML={{ __html: t.raw('step4_4') }} />
-                    <li>{t('step4_5')}</li>
-                  </ol>
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-
-            <div className="mt-4 pt-4 border-t border-border">
-              <a
-                href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-primary hover:text-primary/80 transition-colors"
-              >
-                <ExternalLink className="size-3.5" />
-                {t('metaDocs')}
-              </a>
-            </div>
-          </CardContent>
-        </Card>
+        <WhatsAppSetupGuide
+          webhookUrl={webhookUrl}
+          verifyToken={copyableVerifyToken}
+          onCopy={handleCopyValue}
+        />
       </div>
     </div>
     </section>

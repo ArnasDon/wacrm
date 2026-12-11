@@ -26,6 +26,19 @@ import {
   phoneNumberBelongsToWaba,
 } from '@/lib/whatsapp/waba-pairing'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
+import {
+  appCredentialsPatch,
+  effectiveAppId,
+  effectiveAppSecret,
+  parseAppCredentialsInput,
+} from '@/lib/whatsapp/app-credentials'
+import {
+  metaSetupSignal,
+  phoneInWabaCheck,
+  runSubscriptionCheck,
+  runTokenChecks,
+} from '@/lib/whatsapp/setup-checks'
+import { setupBlocksSave, type SetupCheck } from '@/lib/whatsapp/setup-check-types'
 import { resolveVerifyTokenForSave } from '@/lib/whatsapp/verify-token'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
@@ -45,6 +58,15 @@ function supabaseAdmin() {
     )
   }
   return _adminClient
+}
+
+function readStoredAppSecret(stored: string | null | undefined): string | null {
+  if (!stored) return null
+  try {
+    return decrypt(stored)
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -101,7 +123,7 @@ export async function GET() {
 
     const { data: config, error: configError } = await supabase
       .from('whatsapp_config')
-      .select('phone_number_id, waba_id, access_token, status')
+      .select('phone_number_id, waba_id, access_token, status, app_id, app_secret')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -124,6 +146,11 @@ export async function GET() {
       )
     }
 
+    const appCredentialState = {
+      app_id: config.app_id ?? null,
+      has_app_secret: Boolean(config.app_secret),
+    }
+
     // Try to decrypt the stored token with the current ENCRYPTION_KEY.
     // If this fails, the key changed (or was never consistent across envs).
     let accessToken: string
@@ -138,6 +165,7 @@ export async function GET() {
           needs_reset: true,
           message:
             t('whatsappConfig.tokenCorrupted'),
+          ...appCredentialState,
         },
         { status: 200 }
       )
@@ -162,6 +190,7 @@ export async function GET() {
           reason: 'meta_api_error',
           message: explained.summary,
           meta: metaErrorPayload(explained),
+          ...appCredentialState,
         },
         { status: 200 }
       )
@@ -181,7 +210,7 @@ export async function GET() {
     if (config.waba_id) {
       try {
         const subs = await getSubscribedApps({ wabaId: config.waba_id, accessToken })
-        const state = appSubscriptionState(subs, process.env.META_APP_ID)
+        const state = appSubscriptionState(subs, config.app_id || process.env.META_APP_ID)
         wabaSubscription = {
           checked: true,
           subscribed: state.subscribed,
@@ -202,6 +231,7 @@ export async function GET() {
       connected: true,
       phone_info: phoneInfo,
       waba_subscription: wabaSubscription,
+      ...appCredentialState,
     })
   } catch (error) {
     console.error('Error in WhatsApp config GET:', error)
@@ -264,6 +294,18 @@ export async function POST(request: Request) {
         { status: 400 }
       )
     }
+    const appCredentials = parseAppCredentialsInput(body)
+    if (!appCredentials.ok) {
+      return NextResponse.json(
+        {
+          error: appCredentials.field === 'app_id'
+            ? t('whatsappConfig.appIdDigits')
+            : t('whatsappConfig.appSecretFormat'),
+          field: appCredentials.field,
+        },
+        { status: 400 }
+      )
+    }
     const metaCtx: MetaErrorContext = { phoneNumberId: phone_number_id, wabaId: waba_id || null }
 
     if (pin !== undefined && pin !== null && pin !== '') {
@@ -313,9 +355,32 @@ export async function POST(request: Request) {
       phoneInfo = await verifyPhoneNumber({
         phoneNumberId: phone_number_id,
         accessToken: access_token,
+        signal: metaSetupSignal(),
       })
     } catch (err) {
       return metaFailure(err, 'verify_number', metaCtx)
+    }
+
+    const { data: existing } = await supabase
+      .from('whatsapp_config')
+      .select('id, registered_at, phone_number_id, verify_token, app_id, app_secret')
+      .eq('account_id', accountId)
+      .maybeSingle()
+
+    const appId = effectiveAppId(appCredentials.appId, existing?.app_id)
+    const appSecret = effectiveAppSecret(appCredentials.appSecret, () =>
+      readStoredAppSecret(existing?.app_secret),
+    )
+    const checks: SetupCheck[] = await runTokenChecks({
+      accessToken: access_token,
+      appId,
+      appSecret,
+    })
+    if (setupBlocksSave(checks)) {
+      return NextResponse.json(
+        { error: t('whatsappConfig.setupBlocked'), checks },
+        { status: 400 }
+      )
     }
 
     // The number resolves — now make sure it lives under the WABA the
@@ -328,6 +393,7 @@ export async function POST(request: Request) {
         wabaNumbers = await listWabaPhoneNumbers({
           wabaId: waba_id,
           accessToken: access_token,
+          signal: metaSetupSignal(),
         })
       } catch (err) {
         return metaFailure(err, 'waba_phone_numbers', metaCtx)
@@ -351,27 +417,21 @@ export async function POST(request: Request) {
       }
     }
 
-    // Look up any pre-existing row for this account. Two reasons: we need
-    // to know whether this number is already registered with Meta (so we
-    // can skip /register when the user didn't provide a PIN this time
-    // around), and we need the stored verify_token — the settings form
-    // never shows it, so a save that leaves the field blank must keep it
-    // rather than null it out.
-    const { data: existing } = await supabase
-      .from('whatsapp_config')
-      .select('id, registered_at, phone_number_id, verify_token')
-      .eq('account_id', accountId)
-      .maybeSingle()
+    checks.push(phoneInWabaCheck(waba_id || null))
 
     // Encrypt sensitive tokens before storing
     let encryptedAccessToken: string
     let encryptedVerifyToken: string | null
+    let encryptedAppSecret: string | null | undefined
     try {
       encryptedAccessToken = encrypt(access_token)
       encryptedVerifyToken = resolveVerifyTokenForSave(
         verify_token,
         existing?.verify_token ?? null
       )
+      encryptedAppSecret = typeof appCredentials.appSecret === 'string'
+        ? encrypt(appCredentials.appSecret)
+        : appCredentials.appSecret
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown encryption error'
       console.error('Encryption failed:', message)
@@ -454,12 +514,20 @@ export async function POST(request: Request) {
         await subscribeWabaToApp({
           wabaId: waba_id,
           accessToken: access_token,
+          signal: metaSetupSignal(),
         })
         subscribedAppsAt = new Date().toISOString()
       } catch (err) {
         return metaFailure(err, 'subscribe_waba', metaCtx)
       }
     }
+    checks.push(
+      await runSubscriptionCheck({
+        wabaId: waba_id || null,
+        accessToken: access_token,
+        appId: appId || process.env.META_APP_ID || null,
+      }),
+    )
 
     // Persist everything in one shot. If /register failed we still
     // store the credentials and the error so the UI can guide the
@@ -475,6 +543,13 @@ export async function POST(request: Request) {
       subscribed_apps_at: subscribedAppsAt ?? null,
       last_registration_error: registrationError,
       updated_at: new Date().toISOString(),
+      ...appCredentialsPatch(appCredentials.appId, encryptedAppSecret),
+    }
+    const savedAppCredentials = {
+      app_id: appId,
+      has_app_secret: encryptedAppSecret === undefined
+        ? Boolean(existing?.app_secret)
+        : encryptedAppSecret !== null,
     }
 
     if (existing) {
@@ -524,6 +599,8 @@ export async function POST(request: Request) {
         error: registrationError,
         meta: registrationMeta,
         phone_info: phoneInfo,
+        checks,
+        ...savedAppCredentials,
       })
     }
 
@@ -537,6 +614,8 @@ export async function POST(request: Request) {
       // rather than claiming the number is fully live.
       registration_skipped: registrationSkipped,
       phone_info: phoneInfo,
+      checks,
+      ...savedAppCredentials,
     })
   } catch (error) {
     if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {

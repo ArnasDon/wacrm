@@ -126,6 +126,7 @@ async function throwMetaError(response: Response, fallback: string): Promise<nev
 export interface VerifyPhoneNumberArgs {
   phoneNumberId: string
   accessToken: string
+  signal?: AbortSignal
 }
 
 /**
@@ -135,10 +136,11 @@ export interface VerifyPhoneNumberArgs {
 export async function verifyPhoneNumber(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
-  const { phoneNumberId, accessToken } = args
+  const { phoneNumberId, accessToken, signal } = args
   const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -260,6 +262,7 @@ export async function registerPhoneNumber(
 export interface SubscribeWabaToAppArgs {
   wabaId: string
   accessToken: string
+  signal?: AbortSignal
 }
 
 /**
@@ -269,11 +272,12 @@ export interface SubscribeWabaToAppArgs {
 export async function subscribeWabaToApp(
   args: SubscribeWabaToAppArgs
 ): Promise<void> {
-  const { wabaId, accessToken } = args
+  const { wabaId, accessToken, signal } = args
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
   const response = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -283,6 +287,7 @@ export async function subscribeWabaToApp(
 export interface ListWabaPhoneNumbersArgs {
   wabaId: string
   accessToken: string
+  signal?: AbortSignal
 }
 
 export interface WabaPhoneNumber {
@@ -304,13 +309,14 @@ export interface WabaPhoneNumber {
 export async function listWabaPhoneNumbers(
   args: ListWabaPhoneNumbersArgs
 ): Promise<WabaPhoneNumber[]> {
-  const { wabaId, accessToken } = args
+  const { wabaId, accessToken, signal } = args
   const out: WabaPhoneNumber[] = []
   let url: string | undefined =
     `${META_API_BASE}/${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name&limit=100`
   for (let page = 0; url && page < 5; page++) {
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
     })
     if (!response.ok) {
       await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -328,6 +334,7 @@ export async function listWabaPhoneNumbers(
 export interface GetSubscribedAppsArgs {
   wabaId: string
   accessToken: string
+  signal?: AbortSignal
 }
 
 export interface SubscribedApp {
@@ -346,16 +353,60 @@ export interface SubscribedApp {
 export async function getSubscribedApps(
   args: GetSubscribedAppsArgs
 ): Promise<SubscribedApp[]> {
-  const { wabaId, accessToken } = args
+  const { wabaId, accessToken, signal } = args
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
   }
   const data = (await response.json()) as { data?: SubscribedApp[] }
   return data.data ?? []
+}
+
+export interface DebugAccessTokenArgs {
+  inputToken: string
+  appId: string
+  appSecret: string
+  signal?: AbortSignal
+}
+
+export interface AccessTokenDebugInfo {
+  isValid: boolean
+  appId: string | null
+  expiresAtSeconds: number | null
+  scopes: string[]
+}
+
+function readDebugTokenData(raw: unknown): AccessTokenDebugInfo {
+  const data =
+    typeof raw === 'object' && raw !== null && 'data' in raw && typeof raw.data === 'object' && raw.data !== null
+      ? raw.data
+      : {}
+  const scopes = 'scopes' in data && Array.isArray(data.scopes) ? data.scopes : []
+  const expiresAt = 'expires_at' in data && typeof data.expires_at === 'number' ? data.expires_at : null
+  const appId = 'app_id' in data && typeof data.app_id === 'string' ? data.app_id : null
+  return {
+    isValid: 'is_valid' in data && data.is_valid === true,
+    appId,
+    expiresAtSeconds: expiresAt,
+    scopes: scopes.filter((scope): scope is string => typeof scope === 'string'),
+  }
+}
+
+export async function debugAccessToken(args: DebugAccessTokenArgs): Promise<AccessTokenDebugInfo> {
+  const { inputToken, appId, appSecret, signal } = args
+  const params = new URLSearchParams({ input_token: inputToken })
+  const response = await fetch(`${META_API_BASE}/debug_token?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${appId}|${appSecret}` },
+    signal,
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  return readDebugTokenData(await response.json())
 }
 
 // ============================================================

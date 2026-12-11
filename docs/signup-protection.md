@@ -40,16 +40,25 @@ are closed:
    (not used, not expired) before showing the form; an invalid or missing
    token shows the "closed" page.
 2. The form posts to `POST /api/auth/invited-signup`. That route only
-   exists while `SIGNUP_ENABLED=false`. It re-checks the invite token,
-   rate-limits by IP and by invite, and creates the user through the
-   Supabase admin API (which is not affected by the "Allow new users to
-   sign up" setting) with the email **unconfirmed**.
-3. The browser then asks Supabase to send the normal confirmation email.
-   The link returns to `/auth/callback` and on to `/join/<token>`, where
-   the invitee accepts the invitation as before.
+   exists while `SIGNUP_ENABLED=false`. It rate-limits by IP and by invite
+   (3 per hour), re-checks the invite token, and creates the user through
+   the Supabase admin API (which is not affected by the "Allow new users
+   to sign up" setting) with the email **unconfirmed**.
+3. In the same request the invite is **redeemed for that new user**: the
+   database function `redeem_invitation_for_new_user` locks the invite,
+   moves the new user into the inviting account with the invite's role,
+   marks the invite accepted and removes the empty personal account the
+   sign-up created. One invite link therefore admits exactly one new
+   user. If someone accepted the invite in the meantime, the new user is
+   deleted again and the form says the invite is no longer valid.
+4. The browser then asks Supabase to send the normal confirmation email.
+   The link returns to `/auth/callback` and on to `/dashboard`, already
+   inside the inviting account.
 
-The invite is not used up until it is accepted on `/join/<token>`, so the
-same single-use, expiring token rules apply. Creating the user requires
+If the email already belongs to an account, the route answers exactly as
+for a new one but redeems nothing, so it neither reveals which emails
+exist nor moves an existing user. That person signs in and accepts the
+invite on `/join/<token>` as usual. Creating the user needs
 `SUPABASE_SERVICE_ROLE_KEY`, which every install already has.
 
 ## Cloudflare Turnstile

@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createInvitedUser,
+  discardNewUser,
   isInvitationRedeemable,
   parseInvitedSignupInput,
+  redeemInvitationForNewUser,
 } from "./invited-signup";
 import { hashInviteToken } from "./invitations";
 
@@ -78,7 +80,10 @@ describe("isInvitationRedeemable", () => {
 });
 
 function fakeAdmin(error: { code?: string; status?: number } | null) {
-  const createUser = vi.fn(async () => ({ data: { user: null }, error }));
+  const createUser = vi.fn(async () => ({
+    data: { user: error ? null : { id: "new-user-id" } },
+    error,
+  }));
   return { client: { auth: { admin: { createUser } } } as never, createUser };
 }
 
@@ -92,7 +97,10 @@ const input = {
 describe("createInvitedUser", () => {
   it("creates an unconfirmed user carrying the full name", async () => {
     const { client, createUser } = fakeAdmin(null);
-    await expect(createInvitedUser(client, input)).resolves.toBe("created");
+    await expect(createInvitedUser(client, input)).resolves.toEqual({
+      status: "created",
+      userId: "new-user-id",
+    });
     expect(createUser).toHaveBeenCalledWith({
       email: "person@example.com",
       password: "secret-pass",
@@ -103,18 +111,59 @@ describe("createInvitedUser", () => {
 
   it("reports an existing email the same way as success to the caller", async () => {
     const { client } = fakeAdmin({ code: "email_exists", status: 422 });
-    await expect(createInvitedUser(client, input)).resolves.toBe("exists");
+    await expect(createInvitedUser(client, input)).resolves.toEqual({ status: "exists" });
   });
 
   it("surfaces a weak password", async () => {
     const { client } = fakeAdmin({ code: "weak_password", status: 422 });
-    await expect(createInvitedUser(client, input)).resolves.toBe("weak_password");
+    await expect(createInvitedUser(client, input)).resolves.toEqual({
+      status: "weak_password",
+    });
   });
 
   it("logs only the error code and status on other failures", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const { client } = fakeAdmin({ code: "unexpected_failure", status: 500 });
-    await expect(createInvitedUser(client, input)).resolves.toBe("failed");
+    await expect(createInvitedUser(client, input)).resolves.toEqual({ status: "failed" });
     expect(JSON.stringify(log.mock.calls)).not.toContain("person@example.com");
+  });
+});
+
+describe("redeemInvitationForNewUser", () => {
+  it("redeems by invite hash for the explicit new user id", async () => {
+    const { client, rpc } = fakeRpc({ data: "redeemed", error: null });
+    await expect(
+      redeemInvitationForNewUser(client, VALID_TOKEN, "new-user-id"),
+    ).resolves.toBe("redeemed");
+    expect(rpc).toHaveBeenCalledWith("redeem_invitation_for_new_user", {
+      p_token_hash: hashInviteToken(VALID_TOKEN),
+      p_user_id: "new-user-id",
+    });
+  });
+
+  it("passes through an invite that was accepted in the meantime", async () => {
+    const { client } = fakeRpc({ data: "invite_unavailable", error: null });
+    await expect(
+      redeemInvitationForNewUser(client, VALID_TOKEN, "new-user-id"),
+    ).resolves.toBe("invite_unavailable");
+  });
+
+  it.each([
+    [{ data: null, error: { code: "XX000" } }],
+    [{ data: "something-else", error: null }],
+  ])("fails closed on %j", async (result) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { client } = fakeRpc(result);
+    await expect(
+      redeemInvitationForNewUser(client, VALID_TOKEN, "new-user-id"),
+    ).resolves.toBe("failed");
+  });
+});
+
+describe("discardNewUser", () => {
+  it("deletes the auth user by id", async () => {
+    const deleteUser = vi.fn(async () => ({ data: null, error: null }));
+    await discardNewUser({ auth: { admin: { deleteUser } } } as never, "new-user-id");
+    expect(deleteUser).toHaveBeenCalledWith("new-user-id");
   });
 });

@@ -28,6 +28,7 @@ interface SignupFormProps {
 export function SignupForm({ inviteToken, mode }: SignupFormProps) {
   const t = useTranslations("SignupPage");
   const tProtection = useTranslations("SignupProtection");
+  const joinAfterConfirmToken = mode === "invite" ? null : inviteToken;
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -107,8 +108,8 @@ export function SignupForm({ inviteToken, mode }: SignupFormProps) {
     // for a session and forwards to `next` (issue #592). Supabase still
     // has to allow this origin under Authentication → URL Configuration
     // → Redirect URLs; see docs/auth-emails.md.
-    const next = inviteToken
-      ? `/join/${encodeURIComponent(inviteToken)}`
+    const next = joinAfterConfirmToken
+      ? `/join/${encodeURIComponent(joinAfterConfirmToken)}`
       : "/dashboard";
     const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
@@ -151,8 +152,8 @@ export function SignupForm({ inviteToken, mode }: SignupFormProps) {
           <CardContent>
             <Link
               href={
-                inviteToken
-                  ? `/login?invite=${encodeURIComponent(inviteToken)}`
+                joinAfterConfirmToken
+                  ? `/login?invite=${encodeURIComponent(joinAfterConfirmToken)}`
                   : "/login"
               }
             >

@@ -3,7 +3,9 @@ import { NextResponse } from "next/server";
 import { hashInviteToken } from "@/lib/auth/invitations";
 import {
   createInvitedUser,
+  discardNewUser,
   isInvitationRedeemable,
+  redeemInvitationForNewUser,
   parseInvitedSignupInput,
   type InvitedSignupInput,
 } from "@/lib/auth/invited-signup";
@@ -60,12 +62,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: t("inviteInvalid") }, { status: 403 });
   }
 
-  const result = await createInvitedUser(supabaseAdmin(), input);
-  if (result === "weak_password") {
+  const admin = supabaseAdmin();
+  const created = await createInvitedUser(admin, input);
+  if (created.status === "exists") return NextResponse.json({ ok: true });
+  if (created.status === "weak_password") {
     return NextResponse.json({ error: t("weakPassword") }, { status: 400 });
   }
-  if (result === "failed") {
+  if (created.status === "failed") {
     return NextResponse.json({ error: t("signupFailed") }, { status: 500 });
   }
-  return NextResponse.json({ ok: true });
+
+  const redeemed = await redeemInvitationForNewUser(
+    admin,
+    input.inviteToken,
+    created.userId,
+  );
+  if (redeemed === "redeemed") return NextResponse.json({ ok: true });
+
+  await discardNewUser(admin, created.userId);
+  if (redeemed === "invite_unavailable") {
+    return NextResponse.json({ error: t("inviteInvalid") }, { status: 403 });
+  }
+  return NextResponse.json({ error: t("signupFailed") }, { status: 500 });
 }

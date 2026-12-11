@@ -159,7 +159,7 @@ export const RATE_LIMITS = {
    *  the abuse surface is "spam join attempts." */
   invitationRedeem: { limit: 10, windowMs: 60_000 },
   invitedSignupIp: { limit: 5, windowMs: 600_000 },
-  invitedSignupInvite: { limit: 10, windowMs: 3_600_000 },
+  invitedSignupInvite: { limit: 3, windowMs: 3_600_000 },
   /** Admin-only account / member-management actions: create/revoke
    *  invitation, rename account, change member role, remove member,
    *  transfer ownership. 30/min per user is comfortably above any

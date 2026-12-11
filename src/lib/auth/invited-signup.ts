@@ -21,10 +21,22 @@ export type ParseResult =
   | { ok: false; field: keyof InvitedSignupInput };
 
 export type CreateInvitedUserResult =
-  | "created"
-  | "exists"
-  | "weak_password"
+  | { status: "created"; userId: string }
+  | { status: "exists" }
+  | { status: "weak_password" }
+  | { status: "failed" };
+
+export type RedeemForNewUserResult =
+  | "redeemed"
+  | "invite_unavailable"
+  | "user_not_eligible"
   | "failed";
+
+const REDEEM_RESULTS: ReadonlySet<string> = new Set([
+  "redeemed",
+  "invite_unavailable",
+  "user_not_eligible",
+]);
 
 function asTrimmedString(value: unknown): string | null {
   return typeof value === "string" ? value.trim() : null;
@@ -86,20 +98,51 @@ export async function createInvitedUser(
   admin: Pick<SupabaseClient, "auth">,
   input: InvitedSignupInput,
 ): Promise<CreateInvitedUserResult> {
-  const { error } = await admin.auth.admin.createUser({
+  const { data, error } = await admin.auth.admin.createUser({
     email: input.email,
     password: input.password,
     email_confirm: false,
     user_metadata: { full_name: input.fullName },
   });
-  if (!error) return "created";
-  if (error.code === "email_exists" || error.code === "user_already_exists") {
-    return "exists";
+  if (!error && data.user) return { status: "created", userId: data.user.id };
+  if (error?.code === "email_exists" || error?.code === "user_already_exists") {
+    return { status: "exists" };
   }
-  if (error.code === "weak_password") return "weak_password";
+  if (error?.code === "weak_password") return { status: "weak_password" };
   console.error("[invited-signup] createUser failed:", {
-    code: error.code,
-    status: error.status,
+    code: error?.code,
+    status: error?.status,
   });
-  return "failed";
+  return { status: "failed" };
+}
+
+export async function redeemInvitationForNewUser(
+  admin: Pick<SupabaseClient, "rpc">,
+  inviteToken: string,
+  userId: string,
+): Promise<RedeemForNewUserResult> {
+  const { data, error } = await admin.rpc("redeem_invitation_for_new_user", {
+    p_token_hash: hashInviteToken(inviteToken),
+    p_user_id: userId,
+  });
+  if (error) {
+    console.error("[invited-signup] redeem failed:", error.code);
+    return "failed";
+  }
+  return typeof data === "string" && REDEEM_RESULTS.has(data)
+    ? (data as RedeemForNewUserResult)
+    : "failed";
+}
+
+export async function discardNewUser(
+  admin: Pick<SupabaseClient, "auth">,
+  userId: string,
+): Promise<void> {
+  const { error } = await admin.auth.admin.deleteUser(userId);
+  if (error) {
+    console.error("[invited-signup] discarding new user failed:", {
+      code: error.code,
+      status: error.status,
+    });
+  }
 }

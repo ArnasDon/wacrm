@@ -39,11 +39,15 @@ export async function downloadMediaMessage(message: Message): Promise<void> {
     throw error;
   }
 
+  saveBlob(blob, mediaFilename(message, blob.type));
+}
+
+export function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob);
   try {
     clickAnchor({
       href: objectUrl,
-      download: mediaFilename(message, blob.type),
+      download: filename,
     });
   } finally {
     // Revoking in the same tick can cancel the download in Safari; a beat

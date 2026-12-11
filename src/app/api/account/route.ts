@@ -3,12 +3,6 @@
 //
 //   GET   — current caller's account + role. Any member.
 //   PATCH — rename the account.                  Admin+.
-//
-// Why both verbs share a route file
-//   They speak about the same singular resource (the caller's
-//   account) and reuse the same `requireRole` plumbing. Splitting
-//   them across files would duplicate the `account_id` lookup
-//   without buying anything.
 // ============================================================
 
 import { NextResponse } from "next/server";
@@ -24,6 +18,11 @@ import {
   RATE_LIMITS,
 } from "@/lib/rate-limit";
 import { getT } from "@/lib/i18n/translate";
+import {
+  adminAccountDeletionDeps,
+  deleteAccount,
+} from "@/lib/account-data/delete";
+import { confirmationMatches } from "@/lib/account-data/confirmation";
 
 const t = getT("Api");
 
@@ -100,6 +99,47 @@ export async function PATCH(request: Request) {
     }
 
     return NextResponse.json({ account: data });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const ctx = await requireRole("owner");
+
+    const limit = checkRateLimit(
+      `account:delete:${ctx.userId}`,
+      RATE_LIMITS.adminAction,
+    );
+    if (!limit.success) return rateLimitResponse(limit);
+
+    const body: unknown = await request.json().catch(() => null);
+    const confirmation =
+      typeof body === "object" && body !== null && "confirmation" in body
+        ? body.confirmation
+        : undefined;
+
+    if (!confirmationMatches(confirmation, ctx.account.name)) {
+      return NextResponse.json(
+        { error: t("account.delete.confirmationMismatch") },
+        { status: 400 },
+      );
+    }
+
+    const result = await deleteAccount(
+      { accountId: ctx.accountId, ownerUserId: ctx.userId },
+      adminAccountDeletionDeps(),
+    );
+
+    if (!result.ok) {
+      return NextResponse.json(
+        { error: t("account.delete.failed") },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({ ok: true });
   } catch (err) {
     return toErrorResponse(err);
   }

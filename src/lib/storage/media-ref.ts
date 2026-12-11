@@ -22,6 +22,10 @@ const LEGACY_PUBLIC_URL = new RegExp(
 );
 const UNSAFE_SEGMENT_CHARS = /[\\/\u0000-\u001f\u007f]/;
 
+export function accountMediaFolder(accountId: string): string {
+  return `account-${accountId}`;
+}
+
 export function isMediaBucket(value: string): value is MediaBucket {
   return (PRIVATE_MEDIA_BUCKETS as readonly string[]).includes(value);
 }

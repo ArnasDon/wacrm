@@ -1710,6 +1710,26 @@
       "leaveFailed": "Não foi possível sair da conta",
       "leftToast": "Você saiu de {account}"
     },
+    "accountData": {
+      "exportTitle": "Exportar dados da conta",
+      "exportDescription": "Baixe os contatos, conversas, mensagens, pipelines, automações, fluxos, modelos e configurações da conta em JSON. Chaves de API, tokens e outros segredos ficam de fora. Os arquivos de mídia são listados pelo caminho de armazenamento, não incluídos.",
+      "exportJson": "Baixar JSON",
+      "exportContactsCsv": "Contatos (CSV)",
+      "exporting": "Preparando…",
+      "exportFailed": "A exportação falhou. Tente novamente mais tarde.",
+      "networkError": "Erro de rede. Verifique sua conexão e tente novamente.",
+      "deleteTitle": "Excluir conta",
+      "deleteDescription": "Exclui permanentemente esta conta com seus contatos, conversas, mídia e configurações, além do seu próprio login. Os outros membros mantêm o login e passam para uma nova conta vazia. Isso não pode ser desfeito.",
+      "deleteBtn": "Excluir conta",
+      "deleteDialogTitle": "Excluir {account}?",
+      "deleteDialogDesc": "Tudo nesta conta será excluído para sempre. Exporte os dados antes se precisar de uma cópia.",
+      "deleteConfirmLabel": "Digite {account} para confirmar",
+      "deleteConfirmBtn": "Excluir permanentemente",
+      "deleting": "Excluindo…",
+      "deleteFailed": "Não foi possível excluir a conta.",
+      "deletedToast": "Conta excluída",
+      "cancel": "Cancelar"
+    },
     "invite": {
       "inviteCreated": "Convite criado",
       "inviteCreatedDesc": "Compartilhe este link com o novo colega. Ele poderá se cadastrar (ou entrar) e ingressar na conta como <bold>{role}</bold>. O link é válido por <bold>{days} {days, plural, =1 {dia} other {dias}}</bold>.",
@@ -2885,6 +2905,13 @@
       "leave": {
         "ownerCannotLeave": "O proprietário da conta não pode sair; transfira a propriedade primeiro",
         "failed": "Não foi possível sair da conta"
+      },
+      "export": {
+        "formatInvalid": "'format' deve ser json ou contacts-csv"
+      },
+      "delete": {
+        "confirmationMismatch": "Digite o nome da conta exatamente para confirmar a exclusão",
+        "failed": "Falha ao excluir a conta"
       }
     },
     "invitations": {

@@ -1710,6 +1710,26 @@
       "leaveFailed": "No se pudo salir de la cuenta",
       "leftToast": "Saliste de {account}"
     },
+    "accountData": {
+      "exportTitle": "Exportar datos de la cuenta",
+      "exportDescription": "Descarga los contactos, conversaciones, mensajes, pipelines, automatizaciones, flujos, plantillas y ajustes de la cuenta en JSON. Las claves de API, tokens y otros secretos quedan fuera. Los archivos multimedia se listan por su ruta de almacenamiento, no se incluyen.",
+      "exportJson": "Descargar JSON",
+      "exportContactsCsv": "Contactos (CSV)",
+      "exporting": "Preparando…",
+      "exportFailed": "La exportación falló. Inténtalo de nuevo más tarde.",
+      "networkError": "Error de red. Comprueba tu conexión e inténtalo de nuevo.",
+      "deleteTitle": "Eliminar cuenta",
+      "deleteDescription": "Elimina para siempre esta cuenta con sus contactos, conversaciones, archivos multimedia y ajustes, además de tu propio inicio de sesión. Los demás miembros conservan su inicio de sesión y pasan a una cuenta nueva vacía. No se puede deshacer.",
+      "deleteBtn": "Eliminar cuenta",
+      "deleteDialogTitle": "¿Eliminar {account}?",
+      "deleteDialogDesc": "Todo lo de esta cuenta se elimina para siempre. Exporta los datos antes si necesitas una copia.",
+      "deleteConfirmLabel": "Escribe {account} para confirmar",
+      "deleteConfirmBtn": "Eliminar para siempre",
+      "deleting": "Eliminando…",
+      "deleteFailed": "No se pudo eliminar la cuenta.",
+      "deletedToast": "Cuenta eliminada",
+      "cancel": "Cancelar"
+    },
     "invite": {
       "inviteCreated": "Invitación creada",
       "inviteCreatedDesc": "Comparte este enlace con tu nuevo compañero. Podrá registrarse (o iniciar sesión) y unirse a la cuenta como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
@@ -2885,6 +2905,13 @@
       "leave": {
         "ownerCannotLeave": "El propietario de la cuenta no puede salir; primero transfiere la propiedad",
         "failed": "No se pudo salir de la cuenta"
+      },
+      "export": {
+        "formatInvalid": "'format' debe ser json o contacts-csv"
+      },
+      "delete": {
+        "confirmationMismatch": "Escribe el nombre de la cuenta exactamente para confirmar la eliminación",
+        "failed": "No se pudo eliminar la cuenta"
       }
     },
     "invitations": {

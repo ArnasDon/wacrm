@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { getT } from "@/lib/i18n/translate";
-import { mediaProxyUrl, type MediaBucket } from "./media-ref";
+import { accountMediaFolder, mediaProxyUrl, type MediaBucket } from "./media-ref";
 
 const t = getT("LibErrors");
 
@@ -74,8 +74,8 @@ export function buildMediaPath(
       .replace(/[^a-zA-Z0-9_-]+/g, "_")
       .slice(0, 40) || "file";
   const dir = subfolder
-    ? `account-${accountId}/${subfolder}`
-    : `account-${accountId}`;
+    ? `${accountMediaFolder(accountId)}/${subfolder}`
+    : accountMediaFolder(accountId);
   const stamp = now === null ? "" : `${now}-`;
   return `${dir}/${stamp}${safeBase}.${ext}`;
 }

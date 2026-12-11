@@ -195,6 +195,9 @@ Key pages:
 - [Rotating the encryption key](./docs/encryption-key-rotation.md) —
   add a newer key with `ENCRYPTION_KEYS`, re-encrypt stored secrets
   with `npm run secrets:reencrypt`, then retire the old key
+- [Exporting and deleting account data](./docs/data-export-and-deletion.md)
+  — what the JSON and CSV exports contain, what they leave out, and
+  what account deletion removes (GDPR access and erasure)
 - [Auth emails](./docs/auth-emails.md) — what Supabase must allow so
   confirmation and password-reset links come back to *your* domain
   instead of `localhost:3000`, and how `/auth/callback` handles them

@@ -1710,6 +1710,26 @@
       "leaveFailed": "Failed to leave the account",
       "leftToast": "You left {account}"
     },
+    "accountData": {
+      "exportTitle": "Export account data",
+      "exportDescription": "Download the account's contacts, conversations, messages, pipelines, automations, flows, templates and settings as JSON. API keys, tokens and other secrets are left out. Media files are listed by storage path, not included.",
+      "exportJson": "Download JSON",
+      "exportContactsCsv": "Contacts (CSV)",
+      "exporting": "Preparing…",
+      "exportFailed": "Export failed. Try again later.",
+      "networkError": "Network error. Check your connection and try again.",
+      "deleteTitle": "Delete account",
+      "deleteDescription": "Permanently delete this account with its contacts, conversations, media and settings, and your own login. Other members keep their logins and move to a new empty account. This can't be undone.",
+      "deleteBtn": "Delete account",
+      "deleteDialogTitle": "Delete {account}?",
+      "deleteDialogDesc": "Everything in this account is deleted for good. Export the data first if you need a copy.",
+      "deleteConfirmLabel": "Type {account} to confirm",
+      "deleteConfirmBtn": "Delete permanently",
+      "deleting": "Deleting…",
+      "deleteFailed": "Couldn't delete the account.",
+      "deletedToast": "Account deleted",
+      "cancel": "Cancel"
+    },
     "invite": {
       "inviteCreated": "Invite created",
       "inviteCreatedDesc": "Share this link with your new teammate. They'll be able to sign up (or sign in) and join the account as <bold>{role}</bold>. The link is valid for <bold>{days} {days, plural, =1 {day} other {days}}</bold>.",
@@ -2885,6 +2905,13 @@
       "leave": {
         "ownerCannotLeave": "The account owner cannot leave; transfer ownership first",
         "failed": "Failed to leave the account"
+      },
+      "export": {
+        "formatInvalid": "'format' must be json or contacts-csv"
+      },
+      "delete": {
+        "confirmationMismatch": "Type the account name exactly to confirm deletion",
+        "failed": "Failed to delete the account"
       }
     },
     "invitations": {

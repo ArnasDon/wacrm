@@ -2328,6 +2328,21 @@
     "haveAccount": "Already have an account?",
     "signIn": "Sign in"
   },
+  "SignupProtection": {
+    "closedTitle": "Sign-ups are closed",
+    "closedDesc": "This workspace isn't accepting new accounts. If a teammate invited you, open the invite link they sent you.",
+    "backToSignIn": "Back to sign in",
+    "notAvailable": "This sign-up path isn't available.",
+    "inviteInvalid": "This invitation is no longer valid. Ask your team admin for a new link.",
+    "invalidEmail": "Enter a valid email address.",
+    "invalidPassword": "Password must be between 6 and 72 characters.",
+    "invalidFullName": "Enter your full name (up to 200 characters).",
+    "weakPassword": "That password is too weak. Choose a longer one with a mix of characters.",
+    "signupFailed": "We couldn't create your account. Try again in a moment.",
+    "captchaLabel": "Security check",
+    "captchaRequired": "Complete the security check to continue.",
+    "captchaFailed": "The security check couldn't load. Reload the page and try again."
+  },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Check your email",
     "checkEmailDesc": "We've sent a password reset link to <strong>{email}</strong>. Please check your inbox.",

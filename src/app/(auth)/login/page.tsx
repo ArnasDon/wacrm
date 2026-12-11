@@ -5,6 +5,9 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
+import { captchaOptions } from "@/lib/auth/turnstile";
+import { useTurnstile } from "@/hooks/use-turnstile";
+import { TurnstileField } from "@/components/auth/turnstile-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,6 +54,7 @@ function LoginPageInner() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const captcha = useTurnstile();
   const supabase = createClient();
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -61,11 +65,13 @@ function LoginPageInner() {
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
+      options: captchaOptions(captcha.token),
     });
 
     if (error) {
       setError(error.message);
       setLoading(false);
+      captcha.reset();
       return;
     }
 
@@ -153,9 +159,11 @@ function LoginPageInner() {
               </Link>
             </div>
 
+            <TurnstileField captcha={captcha} action="login" />
+
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || !captcha.isSatisfied}
               className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {loading ? t('signingIn') : t('signIn')}

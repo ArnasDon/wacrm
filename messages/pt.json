@@ -2328,6 +2328,21 @@
     "haveAccount": "Já tem uma conta?",
     "signIn": "Entrar"
   },
+  "SignupProtection": {
+    "closedTitle": "Cadastros encerrados",
+    "closedDesc": "Este espaço de trabalho não está aceitando novas contas. Se um colega te convidou, abra o link de convite que ele enviou.",
+    "backToSignIn": "Voltar para o login",
+    "notAvailable": "Este caminho de cadastro não está disponível.",
+    "inviteInvalid": "Este convite não é mais válido. Peça um novo link ao administrador da sua equipe.",
+    "invalidEmail": "Informe um endereço de e-mail válido.",
+    "invalidPassword": "A senha deve ter entre 6 e 72 caracteres.",
+    "invalidFullName": "Informe seu nome completo (até 200 caracteres).",
+    "weakPassword": "Essa senha é muito fraca. Escolha uma mais longa, com tipos variados de caracteres.",
+    "signupFailed": "Não foi possível criar sua conta. Tente novamente em instantes.",
+    "captchaLabel": "Verificação de segurança",
+    "captchaRequired": "Conclua a verificação de segurança para continuar.",
+    "captchaFailed": "Não foi possível carregar a verificação de segurança. Recarregue a página e tente novamente."
+  },
   "ForgotPasswordPage": {
     "checkEmailTitle": "Verifique seu e-mail",
     "checkEmailDesc": "Enviamos um link para redefinir a senha para <strong>{email}</strong>. Verifique sua caixa de entrada.",

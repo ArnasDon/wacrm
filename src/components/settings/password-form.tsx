@@ -6,6 +6,9 @@ import { Loader2, KeyRound } from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useTurnstile } from '@/hooks/use-turnstile';
+import { captchaOptions } from '@/lib/auth/turnstile';
+import { TurnstileField } from '@/components/auth/turnstile-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +26,7 @@ const MIN_PASSWORD = 8;
 export function PasswordForm() {
   const t = useTranslations('Settings.profile');
   const { profile } = useAuth();
+  const captcha = useTurnstile();
   const supabase = createClient();
 
   const [current, setCurrent] = useState('');
@@ -56,7 +60,9 @@ export function PasswordForm() {
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: profile.email,
         password: current,
+        options: captchaOptions(captcha.token),
       });
+      captcha.reset();
       if (signInError) {
         toast.error(t('currentPasswordIncorrect'));
         return;
@@ -150,10 +156,12 @@ export function PasswordForm() {
             </p>
           )}
 
+          <TurnstileField captcha={captcha} action="reauth" />
+
           <div className="flex justify-end">
             <Button
               type="submit"
-              disabled={saving || !current || !next || !confirm}
+              disabled={saving || !captcha.isSatisfied || !current || !next || !confirm}
             >
               {saving ? (
                 <>

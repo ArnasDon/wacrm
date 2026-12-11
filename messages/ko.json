@@ -2328,6 +2328,21 @@
     "haveAccount": "이미 계정이 있으신가요?",
     "signIn": "로그인"
   },
+  "SignupProtection": {
+    "closedTitle": "가입이 마감되었습니다",
+    "closedDesc": "이 워크스페이스는 새 계정을 받지 않습니다. 팀원에게 초대받았다면 받은 초대 링크를 열어 주세요.",
+    "backToSignIn": "로그인으로 돌아가기",
+    "notAvailable": "이 가입 경로는 사용할 수 없습니다.",
+    "inviteInvalid": "이 초대는 더 이상 유효하지 않습니다. 팀 관리자에게 새 링크를 요청하세요.",
+    "invalidEmail": "올바른 이메일 주소를 입력하세요.",
+    "invalidPassword": "비밀번호는 6자 이상 72자 이하여야 합니다.",
+    "invalidFullName": "이름을 입력하세요(최대 200자).",
+    "weakPassword": "비밀번호가 너무 약합니다. 여러 종류의 문자를 섞어 더 길게 입력하세요.",
+    "signupFailed": "계정을 만들지 못했습니다. 잠시 후 다시 시도하세요.",
+    "captchaLabel": "보안 확인",
+    "captchaRequired": "계속하려면 보안 확인을 완료하세요.",
+    "captchaFailed": "보안 확인을 불러오지 못했습니다. 페이지를 새로고침한 후 다시 시도하세요."
+  },
   "ForgotPasswordPage": {
     "checkEmailTitle": "이메일을 확인하세요",
     "checkEmailDesc": "<strong>{email}</strong>로 비밀번호 재설정 링크를 보냈습니다. 받은 편지함을 확인하세요.",

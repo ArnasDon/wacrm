@@ -198,6 +198,9 @@ Key pages:
 - [Auth emails](./docs/auth-emails.md) — what Supabase must allow so
   confirmation and password-reset links come back to *your* domain
   instead of `localhost:3000`, and how `/auth/callback` handles them
+- [Sign-up protection](./docs/signup-protection.md) — close
+  self-service sign-ups with `SIGNUP_ENABLED=false` (invite links keep
+  working) and add a Cloudflare Turnstile check to the auth forms
 
 ## Stack
 

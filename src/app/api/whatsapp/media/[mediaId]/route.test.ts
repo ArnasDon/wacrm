@@ -89,6 +89,11 @@ describe('GET /api/whatsapp/media/[mediaId]', () => {
     expect(await res.text()).toBe('abc')
   })
 
+  it.each(['me', '123%2F..%2Fme', 'abc'])('rejects the non-numeric media id %s', async (id) => {
+    const res = await call(id)
+    expect(res.status).toBe(400)
+  })
+
   it('forces a customer-sent HTML document to download', async () => {
     h.downloadContentType = 'text/html; charset=utf-8'
     h.metaMimeType = 'text/html'

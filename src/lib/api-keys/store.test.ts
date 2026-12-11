@@ -4,20 +4,39 @@ import { ApiError } from '@/lib/api/v1/respond';
 
 const lookup = vi.hoisted(() => ({
   result: { data: null as unknown, error: null as unknown },
+  updateResult: { error: null as unknown },
+  afterCallbacks: [] as Array<() => unknown>,
+  calls: [] as Array<[string, ...unknown[]]>,
+}));
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (callback: () => unknown) => {
+    lookup.afterCallbacks.push(callback);
+  },
 }));
 
 vi.mock('@/lib/flows/admin-client', () => ({
   supabaseAdmin: () => {
     const builder = {
       select: () => builder,
-      eq: () => builder,
+      update: (patch: unknown) => {
+        lookup.calls.push(['update', patch]);
+        return builder;
+      },
+      eq: (column: string, value: unknown) => {
+        lookup.calls.push(['eq', column, value]);
+        return builder;
+      },
       maybeSingle: async () => lookup.result,
+      then: (resolve: (value: unknown) => unknown) =>
+        Promise.resolve(lookup.updateResult).then(resolve),
     };
     return { from: () => builder };
   },
 }));
 
-const { findActiveKeyByHash } = await import('./store');
+const { findActiveKeyByHash, touchLastUsed } = await import('./store');
 
 const activeRow = {
   id: 'key-1',
@@ -31,7 +50,11 @@ const activeRow = {
 
 beforeEach(() => {
   lookup.result = { data: null, error: null };
+  lookup.updateResult = { error: null };
+  lookup.afterCallbacks = [];
+  lookup.calls = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
 describe('findActiveKeyByHash', () => {
@@ -58,5 +81,29 @@ describe('findActiveKeyByHash', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(503);
     expect((err as ApiError).code).toBe('unavailable');
+  });
+});
+
+describe('touchLastUsed', () => {
+  it('defers the bump until after the response', () => {
+    touchLastUsed('key-1', 'acct-1');
+    expect(lookup.afterCallbacks).toHaveLength(1);
+    expect(lookup.calls).toEqual([]);
+  });
+
+  it('scopes the update to the key and its account', async () => {
+    touchLastUsed('key-1', 'acct-1');
+    await lookup.afterCallbacks[0]();
+    expect(lookup.calls.filter(([kind]) => kind === 'eq')).toEqual([
+      ['eq', 'id', 'key-1'],
+      ['eq', 'account_id', 'acct-1'],
+    ]);
+  });
+
+  it('logs and swallows a failed bump', async () => {
+    lookup.updateResult = { error: { message: 'timeout' } };
+    touchLastUsed('key-1', 'acct-1');
+    await expect(lookup.afterCallbacks[0]()).resolves.toBeUndefined();
+    expect(console.warn).toHaveBeenCalled();
   });
 });

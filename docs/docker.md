@@ -31,6 +31,27 @@ is included.
 > the healthcheck don't target. Compose pins it to 3000 for that
 > reason.
 
+## Health check
+
+`GET /api/health` needs no sign-in and is never cached. It answers:
+
+```json
+{ "status": "ok", "version": "0.8.0", "checks": { "database": "ok" } }
+```
+
+- `version` is the release from `package.json`.
+- **200** when the app can reach Supabase, **503** with
+  `"status": "degraded"` and `"database": "unreachable"` when it
+  can't. The response never includes error details.
+- The database check is a single `HEAD` query with a 2-second timeout,
+  and its result is reused for 5 seconds, so frequent polling costs
+  at most one query every 5 seconds per container.
+- The Compose healthcheck uses it, so `docker compose ps` shows the
+  container as `unhealthy` while Supabase is unreachable. Compose does
+  not restart an unhealthy container on its own.
+- Point a reverse proxy health check (for example Caddy's
+  `health_uri /api/health`) or an uptime monitor at the same path.
+
 ## Build-time vs runtime variables
 
 - `NEXT_PUBLIC_*` variables are **inlined into the client bundle at

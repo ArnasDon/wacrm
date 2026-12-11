@@ -103,7 +103,7 @@ export async function requireApiKey(
     throw forbidden(`This API key is missing the '${scope}' scope`);
   }
 
-  touchLastUsed(row.id);
+  touchLastUsed(row.id, row.account_id);
 
   return {
     authType: 'api_key',

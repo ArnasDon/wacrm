@@ -168,7 +168,8 @@ export function encrypt(text: string): string {
   )
   const ciphertext = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()])
   const authTag = cipher.getAuthTag()
-  return `v${keyring.currentId}:${iv.toString('hex')}:${ciphertext.toString('hex')}:${authTag.toString('hex')}`
+  const body = `${iv.toString('hex')}:${ciphertext.toString('hex')}:${authTag.toString('hex')}`
+  return keyring.currentId === LEGACY_KEY_ID ? body : `v${keyring.currentId}:${body}`
 }
 
 export function decrypt(encryptedText: string): string {
@@ -198,9 +199,14 @@ export function decrypt(encryptedText: string): string {
   )
 }
 
-export function isLegacyFormat(encryptedText: string): boolean {
-  const parts = encryptedText.split(':')
-  if (parts.length !== 4) return true
+function gcmKeyId(parts: readonly string[]): number | null {
+  if (parts.length === 3) return LEGACY_KEY_ID
+  if (parts.length !== 4) return null
   const versionMatch = VERSION_PREFIX_PATTERN.exec(parts[0])
-  return !versionMatch || Number(versionMatch[1]) !== activeKeyring().currentId
+  return versionMatch ? Number(versionMatch[1]) : null
+}
+
+export function isLegacyFormat(encryptedText: string): boolean {
+  const keyId = gcmKeyId(encryptedText.split(':'))
+  return keyId === null || keyId !== activeKeyring().currentId
 }

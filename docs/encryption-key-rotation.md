@@ -15,10 +15,14 @@ that key, for example after it may have leaked.
 
 - The key with the **highest id** encrypts every new value. List order
   does not matter.
-- Every listed key can still decrypt. New values look like
-  `v2:<iv>:<ciphertext>:<tag>`; values written before key ids existed
-  (`<iv>:<ciphertext>:<tag>`, and the older CBC `<iv>:<ciphertext>`)
-  are read with key 1.
+- Every listed key can still decrypt. Values on key 1 keep the
+  original `<iv>:<ciphertext>:<tag>` format, so a deployment that never
+  sets `ENCRYPTION_KEYS` writes exactly what older versions wrote.
+  Keys 2 and up add a prefix: `v2:<iv>:<ciphertext>:<tag>`. Unprefixed
+  values, and the older CBC `<iv>:<ciphertext>`, are read with key 1.
+- Versions released before key rotation cannot read `v2:` values. Once
+  you move to key 2, rolling back to such a version needs the database
+  restored from before the move.
 - If both variables are set, `ENCRYPTION_KEY` is added as key 1. If
   `ENCRYPTION_KEYS` also lists a key 1, the two must match or the app
   refuses to encrypt or decrypt.
@@ -38,7 +42,9 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    environment settings). Restart the app. New saves now use key 2,
    and WhatsApp tokens move to key 2 on their own the next time they
    are used.
-2. **Re-encrypt what is already stored.** From a checkout of the same
+2. **Re-encrypt what is already stored.** The script needs Node 22.12
+   or newer (it runs TypeScript through Node's type stripping) and
+   stops with a message on older versions. From a checkout of the same
    version, with `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
    and both key variables available (the script reads `.env.local`):
 

@@ -50,10 +50,16 @@ describe("encryption", () => {
       expect(decrypt(ct)).toBe("EAAG... fake WhatsApp token");
     });
 
-    it("produces a v1-prefixed GCM value when only ENCRYPTION_KEY is set", () => {
+    it("keeps the unversioned iv:ct:tag format when only ENCRYPTION_KEY is set", () => {
       const ct = encrypt("anything");
-      expect(ct.split(":")).toHaveLength(4);
-      expect(ct.startsWith("v1:")).toBe(true);
+      expect(ct.split(":")).toHaveLength(3);
+      expect(ct).toMatch(/^[0-9a-f]{24}:[0-9a-f]+:[0-9a-f]{32}$/);
+    });
+
+    it("keeps the unversioned format when key 1 is the newest key in ENCRYPTION_KEYS", () => {
+      vi.stubEnv("ENCRYPTION_KEY", "");
+      vi.stubEnv("ENCRYPTION_KEYS", `1:${KEY_ONE}`);
+      expect(encrypt("x").split(":")).toHaveLength(3);
     });
 
     it("uses a fresh IV per encrypt so identical plaintexts produce different ciphertexts", () => {
@@ -78,39 +84,39 @@ describe("encryption", () => {
   describe("GCM authentication", () => {
     it("rejects ciphertext tampered after encryption", () => {
       const ct = encrypt("secret");
-      const [version, ivHex, ctHex, tagHex] = ct.split(":");
+      const [ivHex, ctHex, tagHex] = ct.split(":");
       // Flip a byte in the ciphertext body — auth tag will mismatch.
       const tamperedCtHex =
         (parseInt(ctHex.slice(0, 2), 16) ^ 0xff).toString(16).padStart(2, "0") +
         ctHex.slice(2);
       expect(() =>
-        decrypt(`${version}:${ivHex}:${tamperedCtHex}:${tagHex}`),
+        decrypt(`${ivHex}:${tamperedCtHex}:${tagHex}`),
       ).toThrow();
     });
 
     it("rejects a swapped auth tag", () => {
       const ct = encrypt("secret");
-      const [version, ivHex, ctHex] = ct.split(":");
+      const [ivHex, ctHex] = ct.split(":");
       const bogusTag = "00".repeat(16);
-      expect(() => decrypt(`${version}:${ivHex}:${ctHex}:${bogusTag}`)).toThrow(
+      expect(() => decrypt(`${ivHex}:${ctHex}:${bogusTag}`)).toThrow(
         DecryptionError,
       );
     });
 
     it("rejects a GCM IV of the wrong length", () => {
       const ct = encrypt("secret");
-      const [version, , ctHex, tagHex] = ct.split(":");
+      const [, ctHex, tagHex] = ct.split(":");
       const shortIv = "00".repeat(8); // 8 bytes ≠ 12
-      expect(() => decrypt(`${version}:${shortIv}:${ctHex}:${tagHex}`)).toThrow(
+      expect(() => decrypt(`${shortIv}:${ctHex}:${tagHex}`)).toThrow(
         /GCM IV length/,
       );
     });
 
     it("rejects a GCM auth tag of the wrong length", () => {
       const ct = encrypt("secret");
-      const [version, ivHex, ctHex] = ct.split(":");
+      const [ivHex, ctHex] = ct.split(":");
       const shortTag = "00".repeat(8); // 8 bytes ≠ 16
-      expect(() => decrypt(`${version}:${ivHex}:${ctHex}:${shortTag}`)).toThrow(
+      expect(() => decrypt(`${ivHex}:${ctHex}:${shortTag}`)).toThrow(
         /auth-tag length/,
       );
     });
@@ -135,13 +141,19 @@ describe("encryption", () => {
       expect(isLegacyFormat(legacy)).toBe(true);
     });
 
-    it("isLegacyFormat returns true for unversioned three-part GCM strings", () => {
-      expect(isLegacyFormat(gcmEncryptUnversioned("anything"))).toBe(true);
+    it("isLegacyFormat returns false for unversioned GCM strings while key 1 is current", () => {
+      expect(isLegacyFormat(gcmEncryptUnversioned("anything"))).toBe(false);
+      expect(isLegacyFormat(encrypt("anything"))).toBe(false);
     });
 
-    it("isLegacyFormat returns false for values on the current key", () => {
-      const modern = encrypt("anything");
-      expect(isLegacyFormat(modern)).toBe(false);
+    it("isLegacyFormat returns true for unversioned GCM strings once a newer key is current", () => {
+      vi.stubEnv("ENCRYPTION_KEYS", `2:${KEY_TWO}`);
+      expect(isLegacyFormat(gcmEncryptUnversioned("anything"))).toBe(true);
+      expect(isLegacyFormat(encrypt("anything"))).toBe(false);
+    });
+
+    it("isLegacyFormat returns true for unrecognised strings", () => {
+      expect(isLegacyFormat("v2:aa")).toBe(true);
     });
   });
 
@@ -161,9 +173,9 @@ describe("encryption", () => {
     });
 
     it("rejects non-hex characters instead of silently truncating them", () => {
-      const [version, ivHex, ctHex, tagHex] = encrypt("secret").split(":");
+      const [ivHex, ctHex, tagHex] = encrypt("secret").split(":");
       expect(() =>
-        decrypt(`${version}:${ivHex}:${ctHex}zz:${tagHex}`),
+        decrypt(`${ivHex}:${ctHex}zz:${tagHex}`),
       ).toThrow(/malformed ciphertext/);
     });
 
@@ -197,7 +209,7 @@ describe("encryption", () => {
       vi.stubEnv("ENCRYPTION_KEY", KEY_ONE);
       vi.stubEnv("ENCRYPTION_KEYS", "");
       const beforeRotation = encrypt("token");
-      expect(beforeRotation.startsWith("v1:")).toBe(true);
+      expect(beforeRotation.split(":")).toHaveLength(3);
 
       vi.stubEnv("ENCRYPTION_KEYS", `2:${KEY_TWO}`);
       const afterRotation = encrypt("token");
@@ -212,6 +224,11 @@ describe("encryption", () => {
       vi.stubEnv("ENCRYPTION_KEY", "");
       vi.stubEnv("ENCRYPTION_KEYS", `1:${KEY_ONE}, 3:${KEY_THREE} ,2:${KEY_TWO}`);
       expect(encrypt("x").startsWith("v3:")).toBe(true);
+    });
+
+    it("decrypts an explicit v1 prefix with key 1", () => {
+      const [ivHex, ctHex, tagHex] = gcmEncryptUnversioned("x").split(":");
+      expect(decrypt(`v1:${ivHex}:${ctHex}:${tagHex}`)).toBe("x");
     });
 
     it("accepts a v prefix on key ids", () => {

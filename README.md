@@ -173,6 +173,15 @@ Full walkthrough with screenshots:
 > (Vercel, Railway, your own VPS). Hostinger is recommended, not
 > required._
 
+## Deploy on ZopDay
+
+[![Deploy to ZopDay](https://zop.dev/deploytozopday-inkhard.svg)](https://zop.dev/zopday/app/deploy?repo=https://github.com/ArnasDon/wacrm&name=wacrm&port=3000&utm_source=github&utm_medium=one_click&utm_content=wacrm)
+
+Builds wacrm from its `Dockerfile` (port 3000) on ZopCloud or
+in your own AWS or GCP account. Paste your Supabase and Meta values
+into the environment variables on the deploy screen, the same ones
+listed in [`.env.local.example`](./.env.local.example).
+
 ## Documentation
 
 Full self-host documentation — Supabase migrations, WhatsApp Business

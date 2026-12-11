@@ -31,8 +31,9 @@ export async function POST(
   // flows_update policy requires `agent`, but the service-role client
   // below bypasses RLS, so enforce the role here (a viewer passes the
   // membership-only ownership check).
+  let accountId: string
   try {
-    await requireRole('agent')
+    accountId = (await requireRole('agent')).accountId
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -75,6 +76,7 @@ export async function POST(
         .from('flows')
         .select('name, trigger_type, trigger_config, entry_node_id')
         .eq('id', id)
+        .eq('account_id', accountId)
         .maybeSingle(),
       admin
         .from('flow_nodes')
@@ -113,6 +115,7 @@ export async function POST(
     .from('flows')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', id)
+    .eq('account_id', accountId)
     .select()
     .maybeSingle()
   if (error) {
@@ -128,6 +131,7 @@ export async function POST(
         end_reason: `flow_${status}`,
       })
       .eq('flow_id', id)
+      .eq('account_id', accountId)
       .eq('status', 'active')
     if (runsErr) {
       console.error('[flows] cancel active runs failed:', runsErr.message)

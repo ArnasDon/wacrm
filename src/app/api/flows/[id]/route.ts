@@ -98,8 +98,9 @@ export async function PUT(
   // Writes require at least `agent` — the RLS flows_update policy demands
   // it, but this route mutates via the service-role client which bypasses
   // RLS, so the role must be enforced here (a viewer passes ownership).
+  let accountId: string
   try {
-    await requireRole('agent')
+    accountId = (await requireRole('agent')).accountId
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -127,7 +128,7 @@ export async function PUT(
 
   const admin = supabaseAdmin()
 
-  const activeBlockers = await validateIfActive(admin, id, body)
+  const activeBlockers = await validateIfActive(admin, accountId, id, body)
   if (activeBlockers) {
     return NextResponse.json(
       { error: t('flows.cannotSaveActive'), issues: activeBlockers },
@@ -167,6 +168,7 @@ export async function PUT(
       .from('flows')
       .update({ ...flowPatch, updated_at: new Date().toISOString() })
       .eq('id', id)
+      .eq('account_id', accountId)
     if (updErr) {
       return NextResponse.json({ error: updErr.message }, { status: 500 })
     }
@@ -175,7 +177,12 @@ export async function PUT(
   // Re-fetch and return the new state — the editor uses the response
   // to reconcile its local form state.
   const [{ data: flow }, { data: nodes }] = await Promise.all([
-    admin.from('flows').select('*').eq('id', id).maybeSingle(),
+    admin
+      .from('flows')
+      .select('*')
+      .eq('id', id)
+      .eq('account_id', accountId)
+      .maybeSingle(),
     admin
       .from('flow_nodes')
       .select('*')
@@ -200,6 +207,7 @@ function isValidFallbackPolicy(policy: unknown): boolean {
 
 async function validateIfActive(
   admin: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
   flowId: string,
   body: PutBody,
 ): Promise<ReturnType<typeof validateFlowForActivation> | null> {
@@ -207,6 +215,7 @@ async function validateIfActive(
     .from('flows')
     .select('name, status, trigger_type, trigger_config, entry_node_id')
     .eq('id', flowId)
+    .eq('account_id', accountId)
     .maybeSingle()
   if (!current || current.status !== 'active') return null
 
@@ -242,8 +251,9 @@ export async function DELETE(
 
   // Writes require at least `agent` — see the PUT handler note. The
   // service-role client below bypasses the agent-gated flows_delete RLS.
+  let accountId: string
   try {
-    await requireRole('agent')
+    accountId = (await requireRole('agent')).accountId
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -256,7 +266,11 @@ export async function DELETE(
   // mechanism in v1, but that's intentional: deleting a flow is a
   // deliberate destructive action and the partial unique index will
   // free up the contact for new triggers immediately.
-  const { error } = await supabaseAdmin().from('flows').delete().eq('id', id)
+  const { error } = await supabaseAdmin()
+    .from('flows')
+    .delete()
+    .eq('id', id)
+    .eq('account_id', accountId)
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }

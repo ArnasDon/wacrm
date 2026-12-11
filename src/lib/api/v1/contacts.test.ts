@@ -125,8 +125,20 @@ describe('setContactTags', () => {
    * `contact_tags` calls `setContactTags` makes: the current-joins read
    * and the diff delete. Records which tag ids were removed.
    */
-  function fakeContactTagsDb(currentTagIds: string[]) {
+  function fakeContactTagsDb(currentTagIds: string[], ownerAccountId = 'acc') {
     const removed: string[] = [];
+    const contacts = {
+      select: () => ({
+        eq: () => ({
+          eq: (_col: string, accountId: string) => ({
+            maybeSingle: async () => ({
+              data: accountId === ownerAccountId ? { id: 'c1' } : null,
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    };
     const builder = {
       select: () => ({
         eq: async () => ({
@@ -145,6 +157,7 @@ describe('setContactTags', () => {
     };
     const db = {
       from: (table: string) => {
+        if (table === 'contacts') return contacts;
         expect(table).toBe('contact_tags');
         return builder;
       },
@@ -169,6 +182,16 @@ describe('setContactTags', () => {
       added: true,
       dispatched: false,
     });
+  });
+
+  it('refuses a contact from another account before touching its tags', async () => {
+    const { db, removed } = fakeContactTagsDb(['tag-c'], 'other-account');
+
+    await expect(setContactTags(db, 'acc', 'user', 'c1', [])).rejects.toMatchObject({
+      status: 404,
+    });
+    expect(removed).toEqual([]);
+    expect(addContactTagAndDispatch).not.toHaveBeenCalled();
   });
 
   it('only attaches the requested tags and removes unrelated ones (#560)', async () => {

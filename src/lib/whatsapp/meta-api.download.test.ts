@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { downloadMedia, getMediaUrl, MediaTooLargeError } from './meta-api'
+import { downloadMedia, getMediaUrl, MediaTooLargeError, openMediaStream } from './meta-api'
 
 const TOKEN = 'secret-token'
 const CDN = 'https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1'
@@ -91,6 +91,146 @@ describe('downloadMedia', () => {
     await expect(
       downloadMedia({ downloadUrl: CDN, accessToken: TOKEN, maxBytes: 100 }),
     ).rejects.toBeInstanceOf(MediaTooLargeError)
+  })
+})
+
+function chunkedBody(chunks: string[], onCancel: () => void = () => {}) {
+  const encoder = new TextEncoder()
+  let index = 0
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (index >= chunks.length) {
+        controller.close()
+        return
+      }
+      controller.enqueue(encoder.encode(chunks[index]))
+      index += 1
+    },
+    cancel: onCancel,
+  })
+}
+
+describe('openMediaStream', () => {
+  it('streams from a Meta CDN host with the bearer token and no redirect following', async () => {
+    const fetchMock = stubFetch([
+      new Response('abc', {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg', 'content-length': '3' },
+      }),
+    ])
+
+    const media = await openMediaStream({ downloadUrl: CDN, accessToken: TOKEN })
+
+    expect(media.contentType).toBe('image/jpeg')
+    expect(media.contentLength).toBe(3)
+    expect(await new Response(media.stream).text()).toBe('abc')
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [URL, RequestInit]
+    expect(url.hostname).toBe('lookaside.fbsbx.com')
+    expect(init.redirect).toBe('manual')
+    expect(init.headers).toEqual({ Authorization: `Bearer ${TOKEN}` })
+    expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('never sends the token to a host outside Meta', async () => {
+    const fetchMock = stubFetch([])
+
+    await expect(
+      openMediaStream({ downloadUrl: 'https://attacker.test/collect', accessToken: TOKEN }),
+    ).rejects.toThrow(/not a Meta media host/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('re-checks the host on every redirect', async () => {
+    const fetchMock = stubFetch([
+      new Response(null, { status: 302, headers: { location: 'https://scontent.xx.fbcdn.net/v/1' } }),
+      new Response(null, { status: 302, headers: { location: 'https://attacker.test/collect' } }),
+    ])
+
+    await expect(openMediaStream({ downloadUrl: CDN, accessToken: TOKEN })).rejects.toThrow(
+      /not a Meta media host/,
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops after too many redirects', async () => {
+    const hop = () =>
+      new Response(null, { status: 302, headers: { location: 'https://lookaside.fbsbx.com/next' } })
+    const fetchMock = stubFetch([hop(), hop(), hop(), hop()])
+
+    await expect(openMediaStream({ downloadUrl: CDN, accessToken: TOKEN })).rejects.toThrow(
+      /redirect/,
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+  })
+
+  it('rejects a non-2xx response before streaming', async () => {
+    stubFetch([new Response('nope', { status: 404 })])
+
+    await expect(openMediaStream({ downloadUrl: CDN, accessToken: TOKEN })).rejects.toThrow(
+      /Media download failed: 404/,
+    )
+  })
+
+  it('rejects a declared content-length over the cap without reading the body', async () => {
+    let cancelled = false
+    stubFetch([
+      new Response(chunkedBody(['0123456789'], () => { cancelled = true }), {
+        status: 200,
+        headers: { 'content-length': '999' },
+      }),
+    ])
+
+    await expect(
+      openMediaStream({ downloadUrl: CDN, accessToken: TOKEN, maxBytes: 100 }),
+    ).rejects.toBeInstanceOf(MediaTooLargeError)
+    expect(cancelled).toBe(true)
+  })
+
+  it('errors the stream once the bytes pass the cap and cancels the upstream body', async () => {
+    let cancelled = false
+    stubFetch([
+      new Response(chunkedBody(['0123', '4567', '89'], () => { cancelled = true }), {
+        status: 200,
+      }),
+    ])
+
+    const media = await openMediaStream({ downloadUrl: CDN, accessToken: TOKEN, maxBytes: 5 })
+    expect(media.contentLength).toBeNull()
+
+    const reader = media.stream.getReader()
+    const first = await reader.read()
+    expect(new TextDecoder().decode(first.value)).toBe('0123')
+    await expect(reader.read()).rejects.toBeInstanceOf(MediaTooLargeError)
+    expect(cancelled).toBe(true)
+  })
+
+  it('passes a body exactly at the cap', async () => {
+    stubFetch([new Response(chunkedBody(['01', '234']), { status: 200 })])
+
+    const media = await openMediaStream({ downloadUrl: CDN, accessToken: TOKEN, maxBytes: 5 })
+
+    expect(await new Response(media.stream).text()).toBe('01234')
+  })
+
+  it('drops the length when the body is content-encoded', async () => {
+    stubFetch([
+      new Response('abc', {
+        status: 200,
+        headers: { 'content-length': '2', 'content-encoding': 'gzip' },
+      }),
+    ])
+
+    const media = await openMediaStream({ downloadUrl: CDN, accessToken: TOKEN })
+
+    expect(media.contentLength).toBeNull()
+  })
+
+  it('defaults the content type when Meta sends none', async () => {
+    stubFetch([new Response(new Uint8Array([1, 2]), { status: 200 })])
+
+    const media = await openMediaStream({ downloadUrl: CDN, accessToken: TOKEN })
+
+    expect(media.contentType).toBe('application/octet-stream')
   })
 })
 

@@ -1210,6 +1210,7 @@ export interface DownloadMediaArgs {
 
 export const META_MEDIA_MAX_BYTES = 100 * 1024 * 1024
 const META_MEDIA_TIMEOUT_MS = 60_000
+const META_MEDIA_STREAM_TIMEOUT_MS = 10 * 60_000
 const META_MEDIA_MAX_REDIRECTS = 3
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
@@ -1220,9 +1221,16 @@ export class MediaTooLargeError extends Error {
   }
 }
 
+function declaredContentLength(response: Response): number | null {
+  const header = response.headers.get('content-length')
+  if (header === null || header.trim() === '') return null
+  const length = Number(header)
+  return Number.isSafeInteger(length) && length >= 0 ? length : null
+}
+
 async function readBodyCapped(response: Response, maxBytes: number): Promise<Buffer> {
-  const declared = Number(response.headers.get('content-length'))
-  if (Number.isFinite(declared) && declared > maxBytes) {
+  const declared = declaredContentLength(response)
+  if (declared !== null && declared > maxBytes) {
     await response.body?.cancel()
     throw new MediaTooLargeError(maxBytes)
   }
@@ -1243,16 +1251,12 @@ async function readBodyCapped(response: Response, maxBytes: number): Promise<Buf
   return Buffer.concat(chunks, total)
 }
 
-/**
- * Fetch the binary bytes for a media URL obtained from getMediaUrl.
- * Step two of the media-proxy flow.
- */
-export async function downloadMedia(
-  args: DownloadMediaArgs
-): Promise<{ buffer: Buffer; contentType: string }> {
-  const { accessToken, maxBytes = META_MEDIA_MAX_BYTES } = args
-  const signal = AbortSignal.timeout(META_MEDIA_TIMEOUT_MS)
-  let url = parseMetaMediaUrl(args.downloadUrl)
+async function fetchMetaMedia(
+  downloadUrl: string,
+  accessToken: string,
+  signal: AbortSignal,
+): Promise<Response> {
+  let url = parseMetaMediaUrl(downloadUrl)
   for (let redirects = 0; ; redirects++) {
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -1272,9 +1276,77 @@ export async function downloadMedia(
       await response.body?.cancel()
       throw new Error(`Media download failed: ${response.status}`)
     }
-    const contentType =
-      response.headers.get('content-type') || 'application/octet-stream'
-    const buffer = await readBodyCapped(response, maxBytes)
-    return { buffer, contentType }
+    return response
+  }
+}
+
+function mediaContentType(response: Response): string {
+  return response.headers.get('content-type') || 'application/octet-stream'
+}
+
+/**
+ * Fetch the binary bytes for a media URL obtained from getMediaUrl.
+ */
+export async function downloadMedia(
+  args: DownloadMediaArgs
+): Promise<{ buffer: Buffer; contentType: string }> {
+  const { accessToken, maxBytes = META_MEDIA_MAX_BYTES } = args
+  const signal = AbortSignal.timeout(META_MEDIA_TIMEOUT_MS)
+  const response = await fetchMetaMedia(args.downloadUrl, accessToken, signal)
+  const buffer = await readBodyCapped(response, maxBytes)
+  return { buffer, contentType: mediaContentType(response) }
+}
+
+export interface MediaStream {
+  stream: ReadableStream<Uint8Array>
+  contentType: string
+  contentLength: number | null
+}
+
+function capStreamBytes(maxBytes: number): TransformStream<Uint8Array, Uint8Array> {
+  let total = 0
+  return new TransformStream({
+    transform(chunk, controller) {
+      total += chunk.byteLength
+      if (total > maxBytes) {
+        controller.error(new MediaTooLargeError(maxBytes))
+        return
+      }
+      controller.enqueue(chunk)
+    },
+  })
+}
+
+export async function openMediaStream(args: DownloadMediaArgs): Promise<MediaStream> {
+  const { accessToken, maxBytes = META_MEDIA_MAX_BYTES } = args
+  const headersDeadline = new AbortController()
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(META_MEDIA_STREAM_TIMEOUT_MS),
+    headersDeadline.signal,
+  ])
+  const headersTimer = setTimeout(
+    () => headersDeadline.abort(new DOMException('Media download timed out', 'TimeoutError')),
+    META_MEDIA_TIMEOUT_MS,
+  )
+
+  let response: Response
+  try {
+    response = await fetchMetaMedia(args.downloadUrl, accessToken, signal)
+  } finally {
+    clearTimeout(headersTimer)
+  }
+
+  const declared = declaredContentLength(response)
+  if (declared !== null && declared > maxBytes) {
+    await response.body?.cancel()
+    throw new MediaTooLargeError(maxBytes)
+  }
+
+  const body = response.body ?? new ReadableStream<Uint8Array>({ start: (controller) => controller.close() })
+
+  return {
+    stream: body.pipeThrough(capStreamBytes(maxBytes)),
+    contentType: mediaContentType(response),
+    contentLength: response.headers.has('content-encoding') ? null : declared,
   }
 }

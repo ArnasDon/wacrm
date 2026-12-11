@@ -55,6 +55,35 @@ docker build \
 docker run -d --env-file .env.local -e PORT=3000 -p 3000:3000 wacrm
 ```
 
+## Client IP behind a reverse proxy
+
+Per-IP rate limits (for example on invitation links) need the caller's
+real IP. A Next.js route handler can't see the socket address, so the
+app reads it from a header your proxy sets. Choose that header with
+`TRUSTED_CLIENT_IP_HEADER` in `.env.local`:
+
+| Your setup | Setting |
+|---|---|
+| Behind Cloudflare (proxied DNS) | `TRUSTED_CLIENT_IP_HEADER=cf-connecting-ip` |
+| nginx or Caddy that overwrites `X-Real-IP` | `TRUSTED_CLIENT_IP_HEADER=x-real-ip` |
+| A proxy that appends to `X-Forwarded-For` | `TRUSTED_CLIENT_IP_HEADER=x-forwarded-for` |
+
+- When it is set, only that header is read. If a request arrives
+  without it, every such request shares one `unknown` bucket rather
+  than trusting another header.
+- For `x-forwarded-for` the right-most entry is used: the one your
+  proxy appended. Entries to its left come from the client and can be
+  forged.
+- Only trust a header that your proxy always overwrites, and only when
+  the app can't be reached except through that proxy. With Cloudflare,
+  that means the origin accepts traffic from Cloudflare's IP ranges
+  only; otherwise anyone can send their own `CF-Connecting-IP`.
+- When it is unset, the app keeps the older behaviour: `X-Real-IP`,
+  then the right-most `X-Forwarded-For` entry. That works behind a
+  proxy that sets either header, but a client that reaches the app
+  directly can set them itself and dodge the limit. Set the variable
+  on any public deployment.
+
 ## Notes
 
 - Database migrations under `supabase/` are **not** run by the

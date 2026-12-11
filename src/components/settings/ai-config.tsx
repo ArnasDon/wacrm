@@ -27,7 +27,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
-import type { AiProvider } from '@/lib/ai/types';
+import { requiresAiEndpoint, type AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
@@ -39,7 +39,7 @@ const MASKED_KEY = '••••••••••••••••';
 // unassigned" choice gets a sentinel that maps to null in the payload.
 const HANDOFF_QUEUE = '__queue__';
 
-const PROVIDER_LABEL: Record<Exclude<AiProvider, 'openai_compatible'>, string> = {
+const PROVIDER_LABEL: Record<'openai' | 'anthropic', string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic (Claude)',
 };
@@ -48,6 +48,9 @@ const KEY_PLACEHOLDER: Record<AiProvider, string> = {
   openai: 'sk-...',
   anthropic: 'sk-ant-...',
   openai_compatible: 'your-api-key',
+  openrouter: 'sk-or-...',
+  azure_ai: 'your-azure-api-key',
+  amazon_bedrock: 'your-bedrock-api-key',
 };
 
 export function AiConfig() {
@@ -131,7 +134,13 @@ export function AiConfig() {
   // Swap the model default when the provider changes, unless the user
   // typed a custom model.
   const handleProviderChange = (next: AiProvider) => {
+    if (next === provider) return;
     setProvider(next);
+    setBaseUrl(next === 'amazon_bedrock' ? 'https://bedrock-runtime.us-east-1.amazonaws.com' : '');
+    setApiKey('');
+    setHasStoredKey(false);
+    setKeyEdited(false);
+    setShowKey(false);
     const isDefaultModel =
       model === AI_PROVIDER_DEFAULT_MODEL.openai ||
       model === AI_PROVIDER_DEFAULT_MODEL.anthropic ||
@@ -149,7 +158,7 @@ export function AiConfig() {
   const buildBody = () => ({
     provider,
     model: model.trim(),
-    base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
+    base_url: requiresAiEndpoint(provider) ? baseUrl.trim() : null,
     api_key: keyPayload(),
     embeddings_api_key: embeddingsKeyPayload(),
     system_prompt: systemPrompt.trim() || null,
@@ -168,7 +177,7 @@ export function AiConfig() {
         body: JSON.stringify({
           provider,
           model: model.trim(),
-          base_url: provider === 'openai_compatible' ? baseUrl.trim() : null,
+          base_url: requiresAiEndpoint(provider) ? baseUrl.trim() : null,
           api_key: keyPayload(),
         }),
       });
@@ -187,11 +196,11 @@ export function AiConfig() {
       toast.error(t('missingModel'));
       return;
     }
-    if (provider === 'openai_compatible' && !baseUrl.trim()) {
+    if (requiresAiEndpoint(provider) && !baseUrl.trim()) {
       toast.error(t('missingBaseUrl'));
       return;
     }
-    if (!configured && !keyEdited) {
+    if (!hasStoredKey && (!keyEdited || !apiKey.trim())) {
       toast.error(t('missingApiKey'));
       return;
     }
@@ -284,13 +293,13 @@ export function AiConfig() {
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>{t('provider')}</Label>
+                <Label htmlFor="ai-provider">{t('provider')}</Label>
                 <Select
                   value={provider}
                   onValueChange={(v) => handleProviderChange(v as AiProvider)}
                   disabled={disabled}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="ai-provider" aria-describedby="ai-provider-help">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -301,39 +310,49 @@ export function AiConfig() {
                     <SelectItem value="openai_compatible">
                       {t('providerOpenAiCompatible')}
                     </SelectItem>
+                    <SelectItem value="openrouter">{t('providerOpenRouter')}</SelectItem>
+                    <SelectItem value="amazon_bedrock">
+                      {t('providerAmazonBedrock')}
+                    </SelectItem>
+                    <SelectItem value="azure_ai">
+                      {t('providerAzureAi')}
+                    </SelectItem>
                   </SelectContent>
                 </Select>
+                <p id="ai-provider-help" className="text-xs text-muted-foreground">
+                  {t('providerConnectionHint')}
+                </p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="ai-model">{t('model')}</Label>
+                <Label htmlFor="ai-model">{provider === 'azure_ai' ? t('azureDeployment') : provider === 'amazon_bedrock' ? t('bedrockModel') : t('model')}</Label>
                 <Input
                   id="ai-model"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
-                  placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
+                  placeholder={AI_PROVIDER_DEFAULT_MODEL[provider] || t('model')}
                   disabled={disabled}
                 />
               </div>
 
-              {provider === 'openai_compatible' && (
+              {requiresAiEndpoint(provider) && (
                 <div className="space-y-2">
-                  <Label htmlFor="ai-base-url">{t('baseUrl')}</Label>
+                  <Label htmlFor="ai-base-url">{provider === 'amazon_bedrock' ? t('awsRegion') : provider === 'azure_ai' ? t('azureEndpoint') : t('baseUrl')}</Label>
                   <Input
                     id="ai-base-url"
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://api.example.com/v1"
+                    value={provider === 'amazon_bedrock' ? baseUrl.replace(/^https:\/\/bedrock-runtime\./, '').replace(/\.amazonaws\.com\/?$/, '') : baseUrl}
+                    onChange={(e) => setBaseUrl(provider === 'amazon_bedrock' ? (e.target.value ? 'https://bedrock-runtime.' + e.target.value.trim() + '.amazonaws.com' : '') : e.target.value)}
+                    placeholder={provider === 'amazon_bedrock' ? 'us-east-1' : provider === 'azure_ai' ? 'https://your-resource.openai.azure.com' : 'https://api.example.com/v1'}
                     disabled={disabled}
                     autoComplete="off"
                   />
-                  <p className="text-xs text-muted-foreground">{t('baseUrlHint')}</p>
+                  <p className="text-xs text-muted-foreground">{t(provider === 'amazon_bedrock' ? 'bedrockHint' : provider === 'azure_ai' ? 'azureHint' : 'baseUrlHint')}</p>
                 </div>
               )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="ai-key">{t('apiKey')}</Label>
+              <Label htmlFor="ai-key">{t(provider === 'amazon_bedrock' ? 'bedrockApiKey' : 'apiKey')}</Label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Input

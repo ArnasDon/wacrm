@@ -25,11 +25,29 @@ export interface CsvAudienceRow {
 
 export interface AudienceConfig {
   type: AudienceType;
+  countryCode?: string;
   tagIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: CsvAudienceRow[];
   excludeTagIds?: string[];
-  countryCode?: string;
+  excludedRecipients?: string[];
+}
+
+export function audienceRecipientKey(contact: Pick<Contact, 'phone' | 'id'>): string {
+  return contact.phone ? contact.phone.replace(/\D/g, '') : contact.id;
+}
+
+export async function previewCsvAudienceContacts(db: SupabaseClient, rows: CsvAudienceRow[]): Promise<Contact[]> {
+  const unique = new Map(rows.map((row) => [audienceRecipientKey({ phone: row.phone, id: row.phone }), row]));
+  const existing = await withContext('uploaded contacts', () =>
+    fetchAllInChunks<Contact, string>([...unique.keys()], (slice, from, to) =>
+      db.from('contacts').select('*').in('phone_normalized', slice).order('id').range(from, to),
+    ),
+  );
+  const saved = new Map(existing.map((contact) => [audienceRecipientKey(contact), contact]));
+  return [...unique].map(([key, row]) => saved.get(key) ?? {
+    ...row, id: row.phone, user_id: '', account_id: '', created_at: '', updated_at: '',
+  });
 }
 
 async function withContext<T>(label: string, run: () => Promise<T>): Promise<T> {
@@ -178,15 +196,16 @@ export async function resolveAudienceContacts(
 ): Promise<Contact[]> {
   if (hasUnknownCountry(audience)) return [];
   const excluded = await fetchExcludedIds(db, audience);
-  const keep = (contact: Contact) => !excluded.has(contact.id);
+  const deselected = new Set((audience.excludedRecipients ?? []).map((key) => key.startsWith('+') ? key.replace(/\D/g, '') : key));
+  const keep = (contact: Contact) => !excluded.has(contact.id) && !deselected.has(audienceRecipientKey(contact));
 
   if (audience.type === 'all') {
     const pattern = phoneCountryLikePattern(audience.countryCode);
     return (await fetchAllContacts(db, pattern)).filter(keep);
   }
   if (audience.type === 'csv') {
-    const rows = csvRowsInCountry(audience);
-    if (rows.length === 0) return [];
+    if (!audience.csvContacts) return [];
+    const rows = csvRowsInCountry(audience).filter((row) => !deselected.has(audienceRecipientKey({ phone: row.phone, id: row.phone })));
     return (await resolveCsv(rows)).filter(keep);
   }
 
@@ -197,7 +216,7 @@ export async function resolveAudienceContacts(
     (id) => !excluded.has(id) && (!inCountry || inCountry.has(id)),
   );
   if (wanted.length === 0) return [];
-  return fetchContactsByIds(db, wanted);
+  return (await fetchContactsByIds(db, wanted)).filter(keep);
 }
 
 export async function countAudience(
@@ -205,7 +224,9 @@ export async function countAudience(
   audience: AudienceConfig,
 ): Promise<number | null> {
   if (hasUnknownCountry(audience)) return 0;
-
+  if (audience.excludedRecipients?.length || (audience.type === 'csv' && audience.excludeTagIds?.length)) {
+    return (await resolveAudienceContacts(db, audience, (rows) => previewCsvAudienceContacts(db, rows))).length;
+  }
   if (audience.type === 'csv') {
     return audience.csvContacts && audience.csvContacts.length > 0
       ? csvRowsInCountry(audience).length

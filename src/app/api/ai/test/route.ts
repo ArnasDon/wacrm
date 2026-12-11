@@ -3,8 +3,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
-import { AiError, type AiProvider } from '@/lib/ai/types'
-import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
+import { AiError, isAiProvider, requiresAiEndpoint, type AiProvider } from '@/lib/ai/types'
+import { normalizeAiBaseUrl } from '@/lib/ai/providers/endpoints'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { getT } from '@/lib/i18n/translate'
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     }
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (!isAiProvider(provider)) {
       return NextResponse.json(
         { error: t('ai.providerInvalid') },
         { status: 400 },
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     let apiKeyPlain = rawKey
-    if (!apiKeyPlain || provider === 'openai_compatible') {
+    if (!apiKeyPlain || requiresAiEndpoint(provider)) {
       const { data } = await supabase
         .from('ai_configs')
         .select('api_key, provider, base_url')
@@ -57,19 +57,18 @@ export async function POST(request: Request) {
       existing = data as unknown as { api_key: string; provider: AiProvider; base_url: string | null } | null
     }
     let baseUrl: string | null = null
-    if (provider === 'openai_compatible') {
+    if (requiresAiEndpoint(provider)) {
       const candidate = baseUrlProvided
         ? requestedBaseUrl
-        : existing?.provider === 'openai_compatible'
+        : existing?.provider === provider
           ? (existing.base_url ?? '').trim()
           : ''
       if (!candidate) return NextResponse.json({ error: t('ai.baseUrlRequired'), code: 'invalid_base_url' }, { status: 400 })
       try {
-        normalizeOpenAiCompatibleBaseUrl(candidate)
+        baseUrl = normalizeAiBaseUrl(provider, candidate)
       } catch (err) {
         return NextResponse.json({ error: err instanceof AiError ? err.message : t('ai.baseUrlInvalid'), code: 'invalid_base_url' }, { status: 400 })
       }
-      baseUrl = candidate
     }
 
     if (!apiKeyPlain) {

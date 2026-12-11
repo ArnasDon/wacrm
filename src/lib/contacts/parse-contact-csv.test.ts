@@ -25,6 +25,31 @@ describe('parseTagCell', () => {
 });
 
 describe('parseContactCsv', () => {
+  it('imports name-first rows with location and optional email', () => {
+    const result = parseContactCsv('name,phone,email,location,tags\nAsha,9876543210,,Mumbai,VIP');
+    expect(result.rows[0]).toMatchObject({ name: 'Asha', phone: '9876543210', location: 'Mumbai', tagNames: ['VIP'] });
+    expect(result.rows[0].email).toBeUndefined();
+  });
+  it('combines separate country-code and phone columns', () => {
+    const result = parseContactCsv('country_code,phone,name\n+91,9876543210,Asha\n1,2025550123,Sam');
+    expect(result.rows.map(row => row.phone)).toEqual(['+919876543210', '+12025550123']);
+  });
+
+  it('accepts spaced column names and does not add a country code twice', () => {
+    const result = parseContactCsv('Country Code,Phone Number\n91,+919876543210');
+    expect(result.hasPhoneColumn).toBe(true);
+    expect(result.rows[0].phone).toBe('+919876543210');
+  });
+
+  it('rejects conflicting or malformed country codes rather than guessing', () => {
+    const result = parseContactCsv('country_code,phone\n91,+12025550123\nIndia,9876543210');
+    expect(result.rows.map(row => row.phone)).toEqual(['', '']);
+  });
+
+  it('keeps the explicit international requirement when no country column is supplied', () => {
+    expect(parseContactCsv('phone\n9876543210').rows[0].phone).toBe('9876543210');
+  });
+
   it('parses optional tags column', () => {
     const csv = `phone,name,tags
 +15551234567,Alice,"VIP, Lead"

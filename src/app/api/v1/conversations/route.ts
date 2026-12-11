@@ -27,6 +27,7 @@ export async function GET(request: Request) {
     const { limit, cursor } = parseListParams(request);
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
+    const leadStage = url.searchParams.get('lead_stage');
     const contactId = url.searchParams.get('contact_id');
     if (contactId && !isUuid(contactId)) {
       return fail('bad_request', "'contact_id' must be a contact id (UUID)", 400);
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
       .eq('account_id', ctx.accountId);
 
     if (status) query = query.eq('status', status);
+    if (leadStage) query = query.eq('lead_stage', leadStage);
     if (contactId) query = query.eq('contact_id', contactId);
 
     query = query

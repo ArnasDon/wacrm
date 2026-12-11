@@ -34,6 +34,8 @@ import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 
 const MASKED_TOKEN = '••••••••••••••••';
 
+type SharedConfig = Omit<WhatsAppConfigType, 'access_token' | 'verify_token'> & { has_access_token: boolean; has_verify_token: boolean };
+
 type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
 
@@ -77,11 +79,14 @@ export function WhatsAppConfig() {
   } = useAuth();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const currentAccountIdRef = useRef(accountId);
+  currentAccountIdRef.current = accountId;
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [showToken, setShowToken] = useState(false);
-  const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
+  const [config, setConfig] = useState<SharedConfig | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('unknown');
   const [resetReason, setResetReason] = useState<ResetReason>(null);
   const [statusMessage, setStatusMessage] = useState<string>('');
@@ -106,10 +111,7 @@ export function WhatsAppConfig() {
   const [tokenEdited, setTokenEdited] = useState(false);
   const [verifyEdited, setVerifyEdited] = useState(false);
 
-  // Inbound-media mirror (issue #466). Unlike everything else on this
-  // page it is NOT part of handleSave: that path insists on re-entering
-  // the access token so it can re-verify with Meta, which is a silly
-  // toll to pay for flipping a boolean. The switch writes straight to
+  // Inbound-media mirror (issue #466). The switch writes straight to
   // the row instead — RLS (migration 017) restricts whatsapp_config
   // UPDATE to admins, hence the canEditSettings gate below; without it
   // a viewer's toggle would match zero rows and appear to work.
@@ -143,31 +145,25 @@ export function WhatsAppConfig() {
   const fetchConfig = useCallback(async (acctId: string) => {
     setLoading(true);
     try {
-      // Load form values from Supabase (shows what's in DB).
-      // Switched from `user_id` (which would only match the row's
-      // original author) to `account_id` so every member of the
-      // account sees the same saved configuration. UNIQUE(account_id)
-      // on the table guarantees the .maybeSingle() return type
-      // remains accurate.
-      const { data, error } = await supabase
-        .from('whatsapp_config')
-        .select('*')
-        .eq('account_id', acctId)
-        .maybeSingle();
-
-      if (error) {
-        console.error('Failed to load config row:', error);
+      setLoadError('');
+      const response = await fetch('/api/whatsapp/config?view=settings', { cache: 'no-store' });
+      const payload = await response.json();
+      if (currentAccountIdRef.current !== acctId) return;
+      if (!response.ok || (payload.accountId && payload.accountId !== acctId)
+        || (!payload.configured && payload.reason !== 'no_config')) {
+        throw new Error(payload.message || payload.error || t('loadFailed'));
       }
-
+      const data: SharedConfig | null = payload.configured ? payload.config : null;
+      loadedAccountIdRef.current = acctId;
       if (data) {
         setConfig(data);
         setPhoneNumberId(data.phone_number_id || '');
         setWabaId(data.waba_id || '');
-        setAccessToken(MASKED_TOKEN);
+        setAccessToken(data.has_access_token ? MASKED_TOKEN : '');
         // Same treatment as the access token: the row carries the encrypted
         // value, which is enough to know one exists. Show a mask instead of
         // an empty box so nobody concludes the token was never saved.
-        setVerifyToken(data.verify_token ? MASKED_TOKEN : '');
+        setVerifyToken(data.has_verify_token ? MASKED_TOKEN : '');
         setVerifyEdited(false);
         setPin('');
         setTokenEdited(false);
@@ -191,8 +187,10 @@ export function WhatsAppConfig() {
       // Then verify health via the API (decrypts token + pings Meta)
       if (data) {
         try {
-          const res = await fetch('/api/whatsapp/config', { method: 'GET' });
+          const res = await fetch('/api/whatsapp/config', { method: 'GET', cache: 'no-store' });
           const payload = await res.json();
+          if (currentAccountIdRef.current !== acctId) return;
+          if (!res.ok) throw new Error(payload.message || t('loadFailed'));
 
           if (payload.connected) {
             setConnectionStatus('connected');
@@ -209,7 +207,10 @@ export function WhatsAppConfig() {
           }
         } catch (err) {
           console.error('Health check failed:', err);
-          setConnectionStatus('disconnected');
+          if (currentAccountIdRef.current === acctId) {
+            setConnectionStatus('unknown');
+            setStatusMessage(t('loadFailed'));
+          }
         }
       } else {
         setConnectionStatus('disconnected');
@@ -220,11 +221,14 @@ export function WhatsAppConfig() {
       }
     } catch (err) {
       console.error('fetchConfig error:', err);
-      toast.error(t('loadFailed'));
+      if (currentAccountIdRef.current === acctId) {
+        loadedAccountIdRef.current = null;
+        setLoadError(err instanceof Error ? err.message : t('loadFailed'));
+      }
     } finally {
-      setLoading(false);
+      if (currentAccountIdRef.current === acctId) setLoading(false);
     }
-  }, [supabase, t]);
+  }, [t]);
 
   useEffect(() => {
     // Need both the auth session (`!authLoading`) AND the profile
@@ -233,18 +237,17 @@ export function WhatsAppConfig() {
     // for the first render window and bail without ever retrying
     // once the profile arrives.
     if (authLoading || profileLoading) return;
-    if (!user || !accountId) {
+    if (!user?.id || !accountId) {
       loadedAccountIdRef.current = null;
       setLoading(false);
       return;
     }
     if (loadedAccountIdRef.current === accountId) return;
-    loadedAccountIdRef.current = accountId;
     fetchConfig(accountId);
   }, [authLoading, profileLoading, user?.id, accountId, fetchConfig]);
 
   async function handleToggleMirrorMedia(next: boolean) {
-    if (!config || !accountId || savingMirror) return;
+    if (!canEditSettings || !config || !accountId || savingMirror) return;
     // Optimistic — the switch should feel instant; a failure rolls it
     // back rather than leaving the UI ahead of the row.
     const previous = mirrorMedia;
@@ -267,6 +270,7 @@ export function WhatsAppConfig() {
   }
 
   async function handleSave() {
+    if (!canEditSettings) return;
     if (!phoneNumberId.trim()) {
       toast.error(t('phoneNumberIdRequired'));
       return;
@@ -310,14 +314,6 @@ export function WhatsAppConfig() {
 
       if (tokenEdited && accessToken !== MASKED_TOKEN && accessToken.trim()) {
         payload.access_token = accessToken.trim();
-      } else if (config) {
-        // Existing config — reuse stored encrypted token by decrypting on the
-        // server. But our POST handler requires an access_token to verify
-        // with Meta. If the user didn't change the token, we need to signal
-        // that. Simplest: require token re-entry if they're updating.
-        toast.error(t('reenterAccessToken'));
-        setSaving(false);
-        return;
       }
 
       const res = await fetch('/api/whatsapp/config', {
@@ -502,6 +498,30 @@ export function WhatsAppConfig() {
         </div>
       </section>
     );
+  }
+
+  if (loadError || !accountId) {
+    return <section className="space-y-4">
+      <SettingsPanelHead title={t('title')} description={t('description')} />
+      <Alert role="alert"><AlertDescription>{loadError || t('loadFailed')}</AlertDescription></Alert>
+      {accountId && <Button onClick={() => fetchConfig(accountId)}>{t('retryLoad')}</Button>}
+    </section>;
+  }
+
+  if (!canEditSettings) {
+    return <section className="space-y-4">
+      <SettingsPanelHead title={t('title')} description={t('sharedConnectionDesc')} />
+      <Card><CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          {connectionStatus === 'connected' ? <CheckCircle2 className="size-5 text-emerald-600" /> : <AlertTriangle className="size-5 text-amber-600" />}
+          {connectionStatus === 'connected' ? t('credentialsValid') : connectionStatus === 'unknown' ? t('loadFailed') : t('notConnected')}
+        </CardTitle>
+        <CardDescription>{config ? t('sharedManagedBy') : t('sharedDisconnectedDesc')}</CardDescription>
+      </CardHeader><CardContent className="space-y-3">
+        {statusMessage && <p className="text-sm text-muted-foreground">{statusMessage}</p>}
+        <Button variant="outline" onClick={() => fetchConfig(accountId)}>{t('retryLoad')}</Button>
+      </CardContent></Card>
+    </section>;
   }
 
   const showResetBanner = resetReason === 'token_corrupted';
@@ -820,7 +840,7 @@ export function WhatsAppConfig() {
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
               <p className="text-xs text-muted-foreground">
-                {config?.verify_token && !verifyEdited
+                {config?.has_verify_token && !verifyEdited
                   ? t('webhookVerifyTokenSaved')
                   : t('webhookVerifyTokenHint')}
               </p>
@@ -920,7 +940,7 @@ export function WhatsAppConfig() {
         <div className="flex flex-wrap gap-3">
           <Button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || !canEditSettings}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {saving ? (

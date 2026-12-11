@@ -86,6 +86,34 @@ beforeEach(() => {
 })
 
 describe('POST /api/ai/config stored key reuse', () => {
+  it.each([
+    ['openrouter', null, null],
+    ['azure_ai', 'https://demo.openai.azure.com', 'https://demo.openai.azure.com/openai/v1'],
+    ['amazon_bedrock', 'https://bedrock-runtime.us-east-1.amazonaws.com', 'https://bedrock-runtime.us-east-1.amazonaws.com'],
+  ])('validates and saves an encrypted key for %s while inactive', async (provider, endpoint, normalized) => {
+    const res = await post({ provider, model: 'deployed-model', base_url: endpoint, api_key: 'new-secret', is_active: false })
+    expect(res.status).toBe(200)
+    expect(h.validateCalls).toEqual([{ provider, apiKey: 'new-secret', baseUrl: normalized }])
+    expect(h.updates[0]).toMatchObject({ provider, base_url: normalized, api_key: 'enc:new-secret', is_active: false })
+    expect(JSON.stringify(res.body)).not.toContain('new-secret')
+  })
+
+  it('rejects a cloud endpoint change without a fresh key', async () => {
+    h.stored = { id: 'cfg-1', provider: 'azure_ai', model: 'm', base_url: 'https://demo.openai.azure.com/openai/v1', api_key: 'enc-key' }
+    const res = await post({ provider: 'azure_ai', model: 'm', base_url: 'https://other.openai.azure.com' })
+    expect(res.status).toBe(400)
+    expect(h.updates).toHaveLength(0)
+    expect(h.validateCalls).toHaveLength(0)
+  })
+
+  it('keeps a stored cloud key when enabling a previously validated provider', async () => {
+    h.stored = { id: 'cfg-1', provider: 'amazon_bedrock', model: 'm', base_url: 'https://bedrock-runtime.us-east-1.amazonaws.com', api_key: 'enc-key' }
+    const res = await post({ provider: 'amazon_bedrock', model: 'm', is_active: true })
+    expect(res.status).toBe(200)
+    expect(h.validateCalls).toHaveLength(0)
+    expect(h.updates[0]).toMatchObject({ is_active: true, provider: 'amazon_bedrock' })
+    expect(h.updates[0]).not.toHaveProperty('api_key')
+  })
   it('keeps the stored key when only non-credential fields change', async () => {
     const res = await post({
       provider: 'openai_compatible',

@@ -2,14 +2,11 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import {
-  countAudience,
-  type AudienceConfig,
-  type AudienceType,
-  type CustomFieldFilter,
-  type CustomFieldOperator,
-} from '@/lib/broadcast-audience';
-import { parseBroadcastCsv } from '@/lib/broadcast-csv';
+import { countAudience } from '@/lib/broadcast-audience';
+import type { AudienceConfig } from '@/lib/broadcast-audience';
+import { AudiencePreview } from './audience-preview';
+import { parseContactFile, ContactFileError, CONTACT_FILE_ACCEPT, CONTACT_TEMPLATE_URL } from '@/lib/contacts/contact-file';
+import { parseBroadcastContacts } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { PhoneCountrySelect } from '@/components/contacts/phone-country-select';
@@ -27,6 +24,15 @@ import {
   Globe,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+
+type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+type CustomFieldOperator = 'is' | 'is_not' | 'contains';
+
+interface CustomFieldFilter {
+  fieldId: string;
+  operator: CustomFieldOperator;
+  value: string;
+}
 
 interface Step2Props {
   audience: AudienceConfig;
@@ -86,11 +92,17 @@ export function Step2SelectAudience({
   const [loadingFields, setLoadingFields] = useState(false);
   const [estimatedCount, setEstimatedCount] = useState<number | null>(null);
   const [loadingCount, setLoadingCount] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
   // The picked file's name, shown back to the user. The parsed rows
   // themselves live on `audience.csvContacts` (owned by the wizard) so
   // they survive stepping forward and back.
   const [pickedCsvName, setPickedCsvName] = useState<string | null>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
+  const csvSequence = useRef(0);
+  const [readingFile, setReadingFile] = useState(false);
+  const [uploadCountry, setUploadCountry] = useState('91');
+  const tFile = useTranslations('ContactFiles');
+  useEffect(() => { csvSequence.current++; setReadingFile(false); }, [audience.type]);
 
   const csvCount = audience.csvContacts?.length ?? 0;
   // Only meaningful while the rows it produced are still in play —
@@ -144,6 +156,7 @@ export function Step2SelectAudience({
         customField: audience.customField,
         csvContacts: audience.csvContacts,
         excludeTagIds: audience.excludeTagIds,
+        excludedRecipients: audience.excludedRecipients,
         countryCode: audience.countryCode,
       });
     } catch {
@@ -158,6 +171,7 @@ export function Step2SelectAudience({
     audience.customField,
     audience.csvContacts,
     audience.excludeTagIds,
+    audience.excludedRecipients,
     audience.countryCode,
   ]);
 
@@ -169,33 +183,47 @@ export function Step2SelectAudience({
     const selected = e.target.files?.[0];
     if (!selected) return;
 
-    const result = parseBroadcastCsv(await selected.text());
+    const sequence = ++csvSequence.current;
+    setReadingFile(true);
+    onUpdate({ ...audience, csvContacts: undefined });
+    try {
+      const result = parseBroadcastContacts(await parseContactFile(selected, uploadCountry));
+      if (sequence !== csvSequence.current) return;
 
-    if (!result.ok) {
-      toast.error(
-        result.error === 'missing_phone_column'
-          ? t('selectAudience.errorCsvMissingPhone')
-          : t('selectAudience.errorCsvParse'),
-      );
-      // Clear the input so re-picking the same corrected file still
-      // fires `change` (the browser suppresses it for an identical value).
-      e.target.value = '';
-      setPickedCsvName(null);
-      onUpdate({ ...audience, csvContacts: undefined });
-      return;
+      if (!result.ok) {
+        toast.error(
+          result.error === 'missing_phone_column'
+            ? t('selectAudience.errorCsvMissingPhone')
+            : t('selectAudience.errorCsvParse'),
+        );
+        // Clear the input so re-picking the same corrected file still
+        // fires `change` (the browser suppresses it for an identical value).
+        e.target.value = '';
+        setPickedCsvName(null);
+        onUpdate({ ...audience, csvContacts: undefined });
+        return;
+      }
+
+      // Rows without a leading `+` and country code were refused (issue
+      // #586). Say so, or a spreadsheet export that stripped the `+` looks
+      // like a mysteriously smaller audience.
+      if (result.invalid > 0) {
+        toast.warning(
+          t('selectAudience.csvInvalidPhones', { count: result.invalid }),
+        );
+      }
+
+      setPickedCsvName(selected.name);
+      onUpdate({ ...audience, csvContacts: result.contacts });
+    } catch (error) {
+      if (sequence === csvSequence.current) {
+        toast.error(tFile(error instanceof ContactFileError ? error.code : 'invalidWorkbook'));
+        e.target.value = '';
+        setPickedCsvName(null);
+      }
+    } finally {
+      if (sequence === csvSequence.current) setReadingFile(false);
     }
-
-    // Rows without a leading `+` and country code were refused (issue
-    // #586). Say so, or a spreadsheet export that stripped the `+` looks
-    // like a mysteriously smaller audience.
-    if (result.invalid > 0) {
-      toast.warning(
-        t('selectAudience.csvInvalidPhones', { count: result.invalid }),
-      );
-    }
-
-    setPickedCsvName(selected.name);
-    onUpdate({ ...audience, csvContacts: result.contacts });
   }
 
   function toggleTag(tagId: string) {
@@ -234,7 +262,8 @@ export function Step2SelectAudience({
       audience.csvContacts.length > 0);
 
   return (
-    <div className="space-y-6">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.8fr)]">
+      <div className="min-w-0 space-y-6">
       <div>
         <h2 className="text-lg font-semibold text-foreground">{t('selectAudience.title')}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -383,11 +412,14 @@ export function Step2SelectAudience({
               {t('selectAudience.uploadCsv')}
             </p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {t('selectAudience.csvFormatDesc')}
+              {tFile('instructions')} {tFile('limits')}
             </p>
           </div>
 
+          <PhoneCountrySelect value={uploadCountry} onChange={next => { csvSequence.current++; setReadingFile(false); setPickedCsvName(null); onUpdate({ ...audience, csvContacts: [] }); setUploadCountry(next ?? '91'); }} />
+          <a href={`${CONTACT_TEMPLATE_URL}?countryCode=${uploadCountry}`} download className="inline-flex min-h-10 items-center text-sm font-medium text-primary underline underline-offset-4">{tFile('downloadSample')}</a>
           <button
+            aria-busy={readingFile}
             type="button"
             onClick={() => csvInputRef.current?.click()}
             className="group flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-muted/40 px-4 py-6 text-center transition-colors hover:border-primary/40 hover:bg-muted/70"
@@ -400,7 +432,7 @@ export function Step2SelectAudience({
               )}
             </div>
             <p className="text-sm text-foreground">
-              {csvFileName ?? t('selectAudience.uploadCsv')}
+              {readingFile ? tFile('reading') : csvFileName ?? t('selectAudience.uploadCsv')}
             </p>
             {csvCount > 0 && (
               <p className="text-xs text-primary">
@@ -412,13 +444,14 @@ export function Step2SelectAudience({
           <input
             ref={csvInputRef}
             type="file"
-            accept=".csv,text/csv"
+            accept={CONTACT_FILE_ACCEPT}
             onChange={handleCsvChange}
             className="hidden"
           />
         </div>
       )}
 
+      {audience.type !== 'csv' && (
       <div className="rounded-xl border border-border bg-card/50 p-4">
         <div className="mb-1 flex items-center gap-2">
           <Globe className="h-4 w-4 text-primary" />
@@ -437,6 +470,7 @@ export function Step2SelectAudience({
           className="w-full bg-muted sm:w-72"
         />
       </div>
+      )}
 
       {/* Exclude list — applies regardless of audience type */}
       <div className="rounded-xl border border-border bg-card/50 p-4">
@@ -508,13 +542,15 @@ export function Step2SelectAudience({
         </Button>
         <Button
           onClick={onNext}
-          disabled={!isValid}
+          disabled={!isValid || !previewReady || loadingCount || estimatedCount === null || estimatedCount === 0 || readingFile}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
+      </div>
+      <AudiencePreview audience={audience} onUpdate={onUpdate} onReadyChange={setPreviewReady} />
     </div>
   );
 }

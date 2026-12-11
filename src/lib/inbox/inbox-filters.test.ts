@@ -24,6 +24,16 @@ function conv(id: string, patch: Partial<Conversation> = {}): Conversation {
 }
 
 describe("parseInboxFilter", () => {
+  it.each([
+    "pending", "interested_to_join", "interested_to_book", "ready_to_book",
+    "ready_to_join", "booking_follow_up", "joining_follow_up",
+  ])("accepts lead stage %s", (status) => {
+    expect(parseInboxFilter(`lead:${status}`)).toBe(`lead:${status}`);
+  });
+
+  it.each(["open", "closed"])("preserves conversation filter %s", (status) => {
+    expect(parseInboxFilter(status)).toBe(status);
+  });
   it("accepts every known filter and falls back to all", () => {
     expect(parseInboxFilter("waiting")).toBe("waiting");
     expect(parseInboxFilter("expiring")).toBe("expiring");
@@ -65,6 +75,26 @@ describe("isWindowClosing", () => {
 });
 
 describe("applyInboxFilter", () => {
+  it.each([
+    "interested_to_join", "interested_to_book", "ready_to_book",
+    "ready_to_join", "booking_follow_up", "joining_follow_up",
+  ] as const)("filters lead stage %s and includes it in unassigned", (status) => {
+    const conversations = [conv("lead", { lead_stage: status }), conv("closed", { status: "closed" })];
+    expect(applyInboxFilter(conversations, `lead:${status}`, NOW).map((item) => item.id)).toEqual(["lead"]);
+    expect(applyInboxFilter(conversations, "unassigned", NOW).map((item) => item.id)).toEqual(["lead"]);
+  });
+
+  it("preserves the open-only unassigned queue", () => {
+    expect(applyInboxFilter([conv("pending", { status: "pending" })], "unassigned", NOW)).toHaveLength(0);
+  });
+
+  it("keeps lead-stage and conversation-status filtering independent", () => {
+    const closedLead = conv("closed-lead", { status: "closed", lead_stage: "ready_to_book" });
+    expect(applyInboxFilter([closedLead], "lead:ready_to_book", NOW)).toEqual([closedLead]);
+    expect(applyInboxFilter([closedLead], "open", NOW)).toEqual([]);
+    expect(applyInboxFilter([closedLead], "closed", NOW)).toEqual([closedLead]);
+    expect(applyInboxFilter([conv("default")], "lead:pending", NOW)).toHaveLength(1);
+  });
   const list = [
     conv("recent", { last_inbound_at: ago(5) }),
     conv("old", { last_inbound_at: ago(90), assigned_agent_id: "agent-1" }),

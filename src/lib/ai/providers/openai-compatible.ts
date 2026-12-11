@@ -99,8 +99,10 @@ interface OpenAiCompatibleResponse {
 
 export async function generateOpenAiCompatible(
   args: ProviderArgs,
+  options: { providerLabel?: string; headers?: Record<string, string>; maxTokensField?: 'max_tokens' | 'max_completion_tokens' } = {},
 ): Promise<ProviderResult> {
   const { apiKey, model, systemPrompt, messages, timeoutMs, baseUrl } = args
+  const providerLabel = options.providerLabel ?? 'OpenAI-compatible provider'
   const endpoint = normalizeOpenAiCompatibleBaseUrl(baseUrl ?? '')
 
   let deliverable = false
@@ -122,11 +124,12 @@ export async function generateOpenAiCompatible(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
+        ...options.headers,
       },
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: systemPrompt }, ...mergeConsecutive(messages)],
-        max_tokens: MAX_OUTPUT_TOKENS,
+        [options.maxTokensField ?? 'max_tokens']: MAX_OUTPUT_TOKENS,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     }, { allowPrivateHosts: allowedPrivateHosts() })
@@ -135,12 +138,12 @@ export async function generateOpenAiCompatible(
     throw toNetworkError(err)
   }
 
-  if (!res.ok) throw await providerHttpError('OpenAI-compatible provider', res)
+  if (!res.ok) throw await providerHttpError(providerLabel, res)
 
   const data = (await res.json().catch(() => null)) as OpenAiCompatibleResponse | null
   const text = data?.choices?.[0]?.message?.content
   if (!text || typeof text !== 'string' || !text.trim()) {
-    throw new AiError(t('ai.emptyResponse', { provider: 'OpenAI-compatible provider' }), {
+    throw new AiError(t('ai.emptyResponse', { provider: providerLabel }), {
       code: 'empty_response',
     })
   }

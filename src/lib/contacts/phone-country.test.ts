@@ -66,15 +66,9 @@ describe('phoneCountryLikePattern', () => {
 });
 
 describe('phoneCountryOptions', () => {
-  it('labels every country with its region names and calling code', () => {
+  it('offers only India with its calling code', () => {
     const options = phoneCountryOptions('en');
-    expect(options).toHaveLength(PHONE_COUNTRIES.length);
-    expect(options.find((o) => o.callingCode === '1')?.label).toBe(
-      'United States / Canada (+1)',
-    );
-    expect(options.find((o) => o.callingCode === '91')?.label).toBe(
-      'India (+91)',
-    );
+    expect(options).toEqual([{ callingCode: '91', label: 'India (+91)' }]);
   });
 
   it('sorts options by label', () => {

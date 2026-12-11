@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: vi.fn(async () => ({})),
+  requireRole: vi.fn(async () => ({ accountId: 'acct-1' })),
   toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
 }))
 
@@ -25,6 +25,7 @@ vi.mock('@/lib/supabase/server', async () => {
   }
 })
 
+import { requireRole } from '@/lib/auth/account'
 import { POST } from './route'
 
 function setStatus(status: string) {
@@ -42,9 +43,9 @@ beforeEach(() => {
   h.tables = {
     flows: [{ id: 'flow-1', account_id: 'acct-1', status: 'active' }],
     flow_runs: [
-      { id: 'run-live', flow_id: 'flow-1', status: 'active' },
-      { id: 'run-done', flow_id: 'flow-1', status: 'completed', end_reason: 'end_node' },
-      { id: 'run-other', flow_id: 'flow-2', status: 'active' },
+      { id: 'run-live', flow_id: 'flow-1', account_id: 'acct-1', status: 'active' },
+      { id: 'run-done', flow_id: 'flow-1', account_id: 'acct-1', status: 'completed', end_reason: 'end_node' },
+      { id: 'run-other', flow_id: 'flow-2', account_id: 'acct-1', status: 'active' },
     ],
   }
 })
@@ -60,5 +61,12 @@ describe('POST /api/flows/[id]/activate', () => {
     expect(runById('run-live')).toMatchObject({ status: 'cancelled', end_reason: `flow_${status}` })
     expect(runById('run-done')).toMatchObject({ status: 'completed', end_reason: 'end_node' })
     expect(runById('run-other')).toMatchObject({ status: 'active' })
+  })
+
+  it('leaves another account\'s flow and runs untouched', async () => {
+    vi.mocked(requireRole).mockResolvedValueOnce({ accountId: 'acct-2' } as never)
+    await setStatus('archived')
+    expect(h.tables.flows[0]).toMatchObject({ status: 'active' })
+    expect(runById('run-live')).toMatchObject({ status: 'active' })
   })
 })

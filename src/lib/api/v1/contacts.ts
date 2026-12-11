@@ -194,6 +194,15 @@ async function syncContactTags(
   tagNames: string[],
   removeUnrequested: boolean
 ): Promise<void> {
+  const { data: owned, error: ownErr } = await db
+    .from('contacts')
+    .select('id')
+    .eq('id', contactId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (ownErr) throw new ContactError('Failed to read contact', 500);
+  if (!owned) throw new ContactError('Contact not found', 404);
+
   const { tagIdByKey } = await resolveImportTagIds(db, {
     accountId,
     userId: auditUserId,

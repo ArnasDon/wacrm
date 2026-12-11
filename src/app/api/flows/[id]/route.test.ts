@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: vi.fn(async () => ({})),
+  requireRole: vi.fn(async () => ({ accountId: 'acct-1' })),
   toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
 }))
 
@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase/server', async () => {
   }
 })
 
+import { requireRole } from '@/lib/auth/account'
 import { PUT } from './route'
 
 const VALID_NODES = [
@@ -121,6 +122,13 @@ describe('PUT /api/flows/[id]', () => {
     expect(res.status).toBe(200)
     expect(h.rpc).not.toHaveBeenCalled()
     expect(h.tables.flows[0]).toMatchObject({ name: 'Renamed' })
+  })
+
+  it('does not update a flow that belongs to another account', async () => {
+    seed('draft')
+    vi.mocked(requireRole).mockResolvedValueOnce({ accountId: 'acct-2' } as never)
+    await put({ name: 'Hijacked' })
+    expect(h.tables.flows[0]).toMatchObject({ name: 'Welcome' })
   })
 
   it('lets a draft save an incomplete graph', async () => {

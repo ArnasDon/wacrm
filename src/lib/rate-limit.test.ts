@@ -153,3 +153,58 @@ describe("getClientIp", () => {
     expect(getClientIp(req({}))).toBe("unknown");
   });
 });
+
+describe("getClientIp with TRUSTED_CLIENT_IP_HEADER", () => {
+  const req = (headers: Record<string, string>) =>
+    new Request("https://x.test/api/invitations/t/peek", { headers });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("reads only cf-connecting-ip when that header is trusted", () => {
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", "cf-connecting-ip");
+    expect(
+      getClientIp(
+        req({
+          "cf-connecting-ip": "203.0.113.9",
+          "x-real-ip": "6.6.6.6",
+          "x-forwarded-for": "7.7.7.7",
+        }),
+      ),
+    ).toBe("203.0.113.9");
+  });
+
+  it("ignores spoofable headers when the trusted one is missing", () => {
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", "cf-connecting-ip");
+    expect(
+      getClientIp(req({ "x-real-ip": "6.6.6.6", "x-forwarded-for": "7.7.7.7" })),
+    ).toBe("unknown");
+  });
+
+  it("matches the header name case-insensitively", () => {
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", " X-Real-IP ");
+    expect(
+      getClientIp(req({ "x-real-ip": "198.51.100.4", "x-forwarded-for": "7.7.7.7" })),
+    ).toBe("198.51.100.4");
+  });
+
+  it("takes the rightmost x-forwarded-for hop and skips x-real-ip", () => {
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", "x-forwarded-for");
+    expect(
+      getClientIp(
+        req({ "x-real-ip": "6.6.6.6", "x-forwarded-for": "10.0.0.1, 198.51.100.4" }),
+      ),
+    ).toBe("198.51.100.4");
+  });
+
+  it("fails closed to a constant on a malformed header name", () => {
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", "x-real-ip, x-forwarded-for");
+    expect(getClientIp(req({ "x-real-ip": "198.51.100.4" }))).toBe("unknown");
+  });
+
+  it("keeps the default lookup when the setting is blank", () => {
+    vi.stubEnv("TRUSTED_CLIENT_IP_HEADER", "  ");
+    expect(getClientIp(req({ "x-real-ip": "203.0.113.7" }))).toBe("203.0.113.7");
+  });
+});

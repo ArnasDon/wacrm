@@ -92,23 +92,39 @@ export function checkRateLimit(
   };
 }
 
+const UNKNOWN_CLIENT_IP = 'unknown';
+const HEADER_NAME_PATTERN = /^[a-z0-9-]+$/;
+
+function rightmostHop(forwardedFor: string): string | null {
+  const hops = forwardedFor
+    .split(',')
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+  return hops[hops.length - 1] ?? null;
+}
+
+function readClientIpHeader(request: Request, header: string): string | null {
+  const value = request.headers.get(header);
+  if (!value) return null;
+  if (header === 'x-forwarded-for') return rightmostHop(value);
+  return value.trim() || null;
+}
+
 /**
  * Standard 429 response with the headers clients expect (RFC 6585 +
  * draft-ietf-httpapi-ratelimit-headers). Callers just `return` this.
  */
 export function getClientIp(request: Request): string {
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  if (forwardedFor) {
-    const hops = forwardedFor
-      .split(',')
-      .map((hop) => hop.trim())
-      .filter(Boolean);
-    const proxyAppended = hops[hops.length - 1];
-    if (proxyAppended) return proxyAppended;
+  const trustedHeader = process.env.TRUSTED_CLIENT_IP_HEADER?.trim().toLowerCase();
+  if (trustedHeader) {
+    if (!HEADER_NAME_PATTERN.test(trustedHeader)) return UNKNOWN_CLIENT_IP;
+    return readClientIpHeader(request, trustedHeader) ?? UNKNOWN_CLIENT_IP;
   }
-  return 'unknown';
+  return (
+    readClientIpHeader(request, 'x-real-ip') ??
+    readClientIpHeader(request, 'x-forwarded-for') ??
+    UNKNOWN_CLIENT_IP
+  );
 }
 
 export function rateLimitResponse(result: RateLimitResult): NextResponse {

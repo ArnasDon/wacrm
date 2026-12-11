@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
@@ -114,20 +114,20 @@ export async function POST(request: Request) {
     // must not fail or delay the draft the agent is waiting on, so:
     //  - the whole thing is wrapped (constructing the admin client throws
     //    if the service-role key is unset — that must not 500 the draft);
-    //  - it's fire-and-forget (`void`), not awaited, so the response
-    //    isn't held for a DB round-trip.
-    try {
-      void logAiUsage(supabaseAdmin(), {
-        accountId,
-        conversationId,
-        mode: 'draft',
-        provider: config.provider,
-        model: config.model,
-        usage,
-      })
-    } catch (logErr) {
-      console.error('[ai/draft] usage log skipped:', logErr)
-    }
+    after(async () => {
+      try {
+        await logAiUsage(supabaseAdmin(), {
+          accountId,
+          conversationId,
+          mode: 'draft',
+          provider: config.provider,
+          model: config.model,
+          usage,
+        })
+      } catch (logErr) {
+        console.error('[ai/draft] usage log skipped:', logErr)
+      }
+    })
 
     return NextResponse.json({ draft: text })
   } catch (err) {

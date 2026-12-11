@@ -16,7 +16,7 @@ const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>()
 const touchLastUsed = vi.fn();
 vi.mock("@/lib/api-keys/store", () => ({
   findActiveKeyByHash: (hash: string) => findActiveKeyByHash(hash),
-  touchLastUsed: (id: string) => touchLastUsed(id),
+  touchLastUsed: (id: string, accountId: string) => touchLastUsed(id, accountId),
 }));
 
 // Import AFTER the mocks are registered.
@@ -93,7 +93,7 @@ describe("requireApiKey", () => {
     expect(ctx.accountId).toBe("acct-1");
     expect(ctx.keyId).toBe("key-1");
     expect(ctx.scopes).toEqual(["messages:send"]);
-    expect(touchLastUsed).toHaveBeenCalledWith("key-1");
+    expect(touchLastUsed).toHaveBeenCalledWith("key-1", "acct-1");
   });
 
   it("accepts a bare key without the 'Bearer ' prefix", async () => {

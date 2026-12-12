@@ -40,6 +40,8 @@ function makeQuery(table: string) {
     },
     eq: (column: string, value: unknown) =>
       addFilter(column, (row) => readColumn(row, column) === value),
+    is: (column: string, value: unknown) =>
+      addFilter(column, (row) => (readColumn(row, column) ?? null) === value),
     in: (column: string, values: unknown[]) =>
       addFilter(column, (row) => values.includes(readColumn(row, column))),
     then: (resolve: (result: { data: Row[]; error: null }) => unknown) => {
@@ -73,10 +75,58 @@ vi.mock('@/lib/whatsapp/message-status-sync', () => ({
   applyMessageStatus: vi.fn(async () => []),
 }))
 
+import { encrypt } from '@/lib/whatsapp/encryption'
+import { forgetRejectedAppSecrets } from '@/lib/whatsapp/app-binding'
 import { POST } from './route'
 
 const FIRST_APP_SECRET = 'first-app-secret'
 const SECOND_APP_SECRET = 'second-app-secret'
+
+const APP_BY_TOKEN: Record<string, { id: string; secret: string }> = {
+  'first-token': { id: '1001', secret: FIRST_APP_SECRET },
+  'second-token': { id: '1002', secret: SECOND_APP_SECRET },
+}
+
+function metaResponse(status: number, body: Row) {
+  return Promise.resolve(new Response(JSON.stringify(body), { status }))
+}
+
+const invalidToken = () =>
+  metaResponse(401, { error: { code: 190, message: 'Invalid OAuth access token signature.' } })
+
+function meta(url: string, init: { headers: { Authorization: string } }) {
+  const { pathname, searchParams } = new URL(url)
+  const caller = init.headers.Authorization.replace('Bearer ', '')
+  if (pathname.endsWith('/app')) {
+    const app = APP_BY_TOKEN[caller]
+    return app ? metaResponse(200, { id: app.id }) : invalidToken()
+  }
+  const callingApp = Object.values(APP_BY_TOKEN).find((app) => `${app.id}|${app.secret}` === caller)
+  if (!callingApp) return invalidToken()
+  const inspected = APP_BY_TOKEN[searchParams.get('input_token') ?? '']
+  return metaResponse(200, { data: { app_id: inspected?.id, is_valid: true } })
+}
+
+const metaWithUnexpectedAnswer = () => metaResponse(200, { id: '1001', data: { app_id: '9999' } })
+const metaUnavailable = () => metaResponse(503, {})
+
+const fetchMock = vi.fn()
+
+function messageEntry(wabaId: string, phoneNumberId: string): Row {
+  return {
+    id: wabaId,
+    changes: [
+      {
+        field: 'messages',
+        value: {
+          metadata: { phone_number_id: phoneNumberId },
+          contacts: [{ wa_id: '15551230000', profile: { name: 'Ada' } }],
+          messages: [{ id: 'wamid.in', from: '15551230000', timestamp: '1700000100', type: 'text' }],
+        },
+      },
+    ],
+  }
+}
 
 async function deliver(secret: string, entry: Row) {
   const body = JSON.stringify({ entry: [entry] })
@@ -118,6 +168,8 @@ function templateEntry(wabaId: string, field: string, value: Row): Row {
   return { id: wabaId, changes: [{ field, value }] }
 }
 
+const config = (accountId: string) =>
+  h.tables.whatsapp_config.find((r) => r.account_id === accountId)
 const recipient = (id: string) => h.tables.broadcast_recipients.find((r) => r.id === id)
 const template = (id: string) => h.tables.message_templates.find((r) => r.id === id)
 
@@ -128,10 +180,29 @@ describe('webhook deliveries from several Meta apps stay inside their own accoun
       vi.spyOn(console, level).mockImplementation(() => {})
     }
     h.afterCallbacks.length = 0
+    forgetRejectedAppSecrets()
+    fetchMock.mockReset().mockImplementation(meta)
+    vi.stubGlobal('fetch', fetchMock)
     h.tables = {
       whatsapp_config: [
-        { account_id: 'acc-1', user_id: 'admin-1', phone_number_id: 'pn-1', waba_id: 'waba-1' },
-        { account_id: 'acc-2', user_id: 'admin-2', phone_number_id: 'pn-2', waba_id: 'waba-2' },
+        {
+          id: 'cfg-1',
+          account_id: 'acc-1',
+          user_id: 'admin-1',
+          phone_number_id: 'pn-1',
+          waba_id: 'waba-1',
+          access_token: encrypt('first-token'),
+          registered_at: null,
+        },
+        {
+          id: 'cfg-2',
+          account_id: 'acc-2',
+          user_id: 'admin-2',
+          phone_number_id: 'pn-2',
+          waba_id: 'waba-2',
+          access_token: encrypt('second-token'),
+          registered_at: null,
+        },
       ],
       broadcast_recipients: [
         {
@@ -169,6 +240,7 @@ describe('webhook deliveries from several Meta apps stay inside their own accoun
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   })
 
   it('updates the broadcast recipient of the account that owns the number', async () => {
@@ -228,5 +300,83 @@ describe('webhook deliveries from several Meta apps stay inside their own accoun
       }),
     )
     expect(template('template-1')?.status).toBe('APPROVED')
+  })
+
+  it('accepts an inbound message signed by the app behind the account token', async () => {
+    await deliver(FIRST_APP_SECRET, messageEntry('waba-1', 'pn-1'))
+    expect(config('acc-1')?.registered_at).not.toBeNull()
+  })
+
+  it("refuses an inbound message that names another app's number", async () => {
+    await deliver(SECOND_APP_SECRET, messageEntry('waba-1', 'pn-1'))
+    expect(config('acc-1')?.registered_at).toBeNull()
+  })
+
+  it("refuses a status that names another app's number", async () => {
+    await deliver(SECOND_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('sent')
+  })
+
+  it("refuses a template event that names another app's WABA", async () => {
+    await deliver(
+      SECOND_APP_SECRET,
+      templateEntry('waba-1', 'message_template_status_update', {
+        event: 'DISABLED',
+        message_template_id: '111',
+      }),
+    )
+    expect(template('template-1')?.status).toBe('APPROVED')
+  })
+
+  it('keeps refusing a foreign app after the account has been bound', async () => {
+    await deliver(FIRST_APP_SECRET, messageEntry('waba-1', 'pn-1'))
+    await deliver(SECOND_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('sent')
+  })
+
+  it('refuses when Meta reports that the token belongs to some other app', async () => {
+    fetchMock.mockImplementation(metaWithUnexpectedAnswer)
+    await deliver(SECOND_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('sent')
+  })
+
+  it('refuses while Meta is unreachable and recovers on the next delivery', async () => {
+    fetchMock.mockImplementation(metaUnavailable)
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('sent')
+
+    fetchMock.mockImplementation(meta)
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('failed')
+  })
+
+  it('asks Meta once, then remembers the app behind the account', async () => {
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    const callsForFirstDelivery = fetchMock.mock.calls.length
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(callsForFirstDelivery).toBeGreaterThan(0)
+    expect(fetchMock).toHaveBeenCalledTimes(callsForFirstDelivery)
+  })
+
+  it('checks again once the account saves a different access token', async () => {
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.unknown'))
+    Object.assign(config('acc-1')!, { access_token: encrypt('second-token') })
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('sent')
+  })
+
+  it('never asks Meta on a deployment with a single app', async () => {
+    vi.stubEnv('META_APP_SECRET', `${FIRST_APP_SECRET},${FIRST_APP_SECRET}`)
+    await deliver(FIRST_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(recipient('recipient-1')?.status).toBe('failed')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('does not ask Meta again for an app it already refused', async () => {
+    await deliver(SECOND_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    const callsForFirstDelivery = fetchMock.mock.calls.length
+    expect(callsForFirstDelivery).toBeGreaterThan(0)
+    await deliver(SECOND_APP_SECRET, statusEntry('waba-1', 'pn-1', 'wamid.first'))
+    expect(fetchMock).toHaveBeenCalledTimes(callsForFirstDelivery)
   })
 })

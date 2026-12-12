@@ -10,6 +10,7 @@ type SelectResult = {
   error: { message: string; code?: string } | null;
 };
 
+const SINGLE_APP = { secret: 'app-secret', hasOtherApps: false };
 const CONFIG = { account_id: 'acc-1', user_id: 'admin-1' };
 
 function makeSupabaseStub(
@@ -119,6 +120,7 @@ describe('handleTemplateWebhookChange — status update', () => {
           message_template_language: 'en_US',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -146,6 +148,7 @@ describe('handleTemplateWebhookChange — status update', () => {
           reason: 'Template uses non-compliant language.',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -162,6 +165,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'REJECTED', message_template_id: '7' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -175,6 +179,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'REINSTATED', message_template_id: '1' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -194,6 +199,7 @@ describe('handleTemplateWebhookChange — status update', () => {
           field: 'message_template_status_update',
           value: { event, message_template_id: '1' },
           wabaId: 'WABA-1',
+          signer: SINGLE_APP,
         },
         stub,
       );
@@ -209,6 +215,7 @@ describe('handleTemplateWebhookChange — status update', () => {
           field: 'message_template_status_update',
           value: { event, message_template_id: '1' },
           wabaId: 'WABA-1',
+          signer: SINGLE_APP,
         },
         stub,
       );
@@ -223,6 +230,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'DELETED', message_template_id: '1' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -236,6 +244,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'PENDING_REVIEW', message_template_id: '1' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -249,6 +258,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'APPROVED' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -266,6 +276,7 @@ describe('handleTemplateWebhookChange — status update', () => {
           message_template_id: '12345',
           message_template_name: 'mystery',
         },
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -282,6 +293,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'PAUSED', message_template_id: '12345' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -298,6 +310,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         field: 'message_template_status_update',
         value: { event: 'PAUSED', message_template_id: '12345' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -327,6 +340,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_language: 'de',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -336,7 +350,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
       'message_templates',
       'message_templates',
     ]);
-    expect(calls[0].select).toBe('account_id, user_id');
+    expect(calls[0].select).toBe('*');
     expect(calls[0].filter).toEqual({ column: 'waba_id', value: 'WABA-1' });
     expect(calls[2].insert).toEqual({
       account_id: 'acc-1',
@@ -366,6 +380,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           reason: 'INVALID_FORMAT',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -391,6 +406,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_name: 'orphan',
         },
         wabaId: 'WABA-NOBODY',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -420,6 +436,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_name: 'shared',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -444,6 +461,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           new_quality_score: 'RED',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -477,6 +495,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           new_quality_score: 'GREEN',
         },
         wabaId: 'WABA-NOBODY',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -504,6 +523,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_name: 'raced',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -529,6 +549,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
         field: 'message_template_status_update',
         value: { event: 'APPROVED', message_template_id: '562' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -549,6 +570,7 @@ describe('handleTemplateWebhookChange — quality update', () => {
           new_quality_score: 'YELLOW',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -569,6 +591,7 @@ describe('handleTemplateWebhookChange — quality update', () => {
           new_quality_score: 'PURPLE', // not a real Meta value
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -587,6 +610,7 @@ describe('handleTemplateWebhookChange — components update', () => {
           message_template_id: '5',
           message_template_name: 'x',
         },
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -603,7 +627,7 @@ describe('handleTemplateWebhookChange — unknown field', () => {
       // The route handler pre-filters via isTemplateWebhookField, but
       // the dispatch should still be safe if the filter is bypassed.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      { field: 'message_template_future_field' as any, value: {} },
+      { field: 'message_template_future_field' as any, value: {}, signer: SINGLE_APP },
       stub,
     );
     expect(calls).toHaveLength(0);

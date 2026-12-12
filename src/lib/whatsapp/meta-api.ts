@@ -146,6 +146,53 @@ export async function verifyPhoneNumber(
   return response.json()
 }
 
+export type AppSecretOwnership = 'owner' | 'not_owner' | 'unknown'
+
+const APP_SECRET_CHECK_TIMEOUT_MS = 10_000
+const META_INVALID_TOKEN_CODE = 190
+
+async function fetchAppIdOfToken(accessToken: string): Promise<string | null> {
+  const response = await fetch(`${META_API_BASE}/app?fields=id`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(APP_SECRET_CHECK_TIMEOUT_MS),
+  })
+  if (!response.ok) return null
+  const app = (await response.json()) as { id?: unknown }
+  return typeof app.id === 'string' ? app.id : null
+}
+
+async function inspectTokenAsApp(args: {
+  appId: string
+  appSecret: string
+  accessToken: string
+}): Promise<AppSecretOwnership> {
+  const { appId, appSecret, accessToken } = args
+  const params = new URLSearchParams({ input_token: accessToken })
+  const response = await fetch(`${META_API_BASE}/debug_token?${params}`, {
+    headers: { Authorization: `Bearer ${appId}|${appSecret}` },
+    signal: AbortSignal.timeout(APP_SECRET_CHECK_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    const error = await readMetaError(response, `Meta API error: ${response.status}`)
+    return error.code === META_INVALID_TOKEN_CODE ? 'not_owner' : 'unknown'
+  }
+  const inspection = (await response.json()) as { data?: { app_id?: unknown } }
+  return inspection.data?.app_id === appId ? 'owner' : 'unknown'
+}
+
+export async function checkAppSecretOwnsToken(args: {
+  accessToken: string
+  appSecret: string
+}): Promise<AppSecretOwnership> {
+  try {
+    const appId = await fetchAppIdOfToken(args.accessToken)
+    if (!appId) return 'unknown'
+    return await inspectTokenAsApp({ ...args, appId })
+  } catch {
+    return 'unknown'
+  }
+}
+
 export async function getPhoneNumberHealth(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneHealth> {

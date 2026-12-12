@@ -20,6 +20,8 @@ Meta signs every webhook delivery with the secret of the App the WABA
 is subscribed to. wacrm checks that signature against
 `META_APP_SECRET` before it looks at the body, then routes the payload
 to the account whose row holds the `phone_number_id` in the delivery.
+When several apps are listed, it also checks that the signing app is the
+one behind that account's access token (see setup B).
 
 ## Setup A — many accounts, one Meta App, many WABAs (works out of the box)
 
@@ -80,6 +82,22 @@ so wacrm needs all of them.
    The save subscribes the WABA to *that* app (the one the token
    belongs to).
 
+**Each app can only deliver to its own accounts.** With more than one
+secret listed, the first delivery for an account makes wacrm ask Meta
+(`/app`, then `/debug_token`) whether the signing app's secret belongs to
+the app that issued the account's access token. The answer is stored on
+`whatsapp_config.app_secret_binding` (migration 070) and reused until the
+token or the secret changes. A delivery signed by a different app is
+ignored, even if it names that account's number or WABA.
+
+* Apply migration 070 before deploying. Without the column, wacrm asks
+  Meta again on every delivery.
+* The access token must come from the app that delivers the webhooks. If
+  it comes from another app, that account's events are ignored.
+* The first check needs a working access token and a reachable Graph API.
+  Until it succeeds, that account's deliveries are ignored and logged.
+* With a single secret there is nothing to tell apart, so no check runs.
+
 Rotating a secret: add the new one to the list, redeploy, then rotate
 in Meta, then remove the old one. Deliveries keep verifying throughout.
 
@@ -117,3 +135,7 @@ template header upload.
 * A webhook delivery that is rejected with 401 means no configured
   secret produced its signature — the WABA is subscribed to an app
   whose secret is missing from `META_APP_SECRET`.
+* A webhook delivery that returns 200 but stores nothing, with
+  `[webhook] delivery for account … ignored` in the server log, failed the
+  app check from setup B. The rest of the line gives the reason. Generate
+  a token under the app that delivers the webhooks and save it again.

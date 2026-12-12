@@ -19,7 +19,9 @@ import { captureReferralSource } from '@/lib/contacts/referral-source'
 import {
   verifyMetaWebhookSignature,
   verifyTokenMatches,
+  type WebhookSigner,
 } from '@/lib/whatsapp/webhook-signature'
+import { isSignedByAccountApp } from '@/lib/whatsapp/app-binding'
 import { readCappedBody } from '@/lib/whatsapp/webhook-body'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
@@ -253,7 +255,8 @@ export async function POST(request: Request) {
   }
   const signature = request.headers.get('x-hub-signature-256')
 
-  if (!verifyMetaWebhookSignature(rawBody, signature)) {
+  const signer = verifyMetaWebhookSignature(rawBody, signature)
+  if (!signer) {
     // 401 (not 200) — we want Meta's delivery dashboard to show failures
     // loudly if a misconfiguration causes signatures to stop matching,
     // rather than silently eating events.
@@ -284,7 +287,7 @@ export async function POST(request: Request) {
   // maxDuration).
   after(async () => {
     try {
-      await processWebhook(body)
+      await processWebhook(body, signer)
     } catch (error) {
       console.error('Error processing webhook:', error)
     }
@@ -294,12 +297,13 @@ export async function POST(request: Request) {
 }
 
 async function resolveAccountForPhoneNumber(
-  phoneNumberId: string | undefined
+  phoneNumberId: string | undefined,
+  signer: WebhookSigner
 ): Promise<string | null> {
   if (!phoneNumberId) return null
   const { data, error } = await supabaseAdmin()
     .from('whatsapp_config')
-    .select('account_id')
+    .select('*')
     .eq('phone_number_id', phoneNumberId)
 
   if (error) {
@@ -312,7 +316,9 @@ async function resolveAccountForPhoneNumber(
     )
     return null
   }
-  return data[0].account_id
+  const config = data[0]
+  if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) return null
+  return config.account_id
 }
 
 function metaTimestampToIso(timestamp: string): string | null {
@@ -320,7 +326,10 @@ function metaTimestampToIso(timestamp: string): string | null {
   return Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString() : null
 }
 
-async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
+async function processWebhook(
+  body: { entry?: WhatsAppWebhookEntry[] },
+  signer: WebhookSigner
+) {
   if (!body.entry) return
 
   for (const entry of body.entry) {
@@ -336,6 +345,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
             field: change.field,
             value: change.value as unknown,
             wabaId: entry.id,
+            signer,
           },
           supabaseAdmin(),
         )
@@ -347,7 +357,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       // Handle status updates
       if (value.statuses) {
         const statusAccountId = await resolveAccountForPhoneNumber(
-          value.metadata?.phone_number_id
+          value.metadata?.phone_number_id,
+          signer
         )
         for (const status of value.statuses) {
           await handleStatusUpdate(status, statusAccountId)
@@ -395,6 +406,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       const config = configRows[0]
+      if (!(await isSignedByAccountApp(supabaseAdmin(), config, signer))) continue
 
       if (!config.registered_at) {
         await markRegisteredFromInbound(supabaseAdmin(), config.id)

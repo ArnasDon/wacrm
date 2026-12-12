@@ -34,10 +34,12 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isSignedByAccountApp, type AppBindingConfig } from './app-binding'
 import {
   clearsRejectionReason,
   templateStatusFromWebhookEvent,
 } from './template-status-normalize'
+import type { WebhookSigner } from './webhook-signature'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -75,6 +77,7 @@ export interface TemplateWebhookChange {
   field: string
   value: unknown
   wabaId?: string
+  signer: WebhookSigner
 }
 
 /** `body_text` is NOT NULL; the sync route uses '' for a body-less template too. */
@@ -102,6 +105,7 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateStatusUpdateValue,
         supabase,
         change.wabaId,
+        change.signer,
       )
       return
     case 'message_template_quality_update':
@@ -109,6 +113,7 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateQualityUpdateValue,
         supabase,
         change.wabaId,
+        change.signer,
       )
       return
     case 'message_template_components_update':
@@ -119,8 +124,7 @@ export async function handleTemplateWebhookChange(
   }
 }
 
-interface WabaConfig {
-  account_id: string
+interface WabaConfig extends AppBindingConfig {
   user_id: string
 }
 
@@ -130,6 +134,7 @@ interface TemplateEvent {
   name: string | undefined
   language: string | undefined
   wabaId: string | undefined
+  signer: WebhookSigner
   fields: Record<string, unknown>
   supabase: SupabaseClient
 }
@@ -148,7 +153,7 @@ async function findConfigsForWaba(event: TemplateEvent): Promise<WabaConfig[]> {
 
   const { data, error } = await event.supabase
     .from('whatsapp_config')
-    .select('account_id, user_id')
+    .select('*')
     .eq('waba_id', event.wabaId)
 
   if (error) {
@@ -164,7 +169,14 @@ async function findConfigsForWaba(event: TemplateEvent): Promise<WabaConfig[]> {
     )
     return []
   }
-  return data as WabaConfig[]
+
+  const signedConfigs: WabaConfig[] = []
+  for (const config of data as WabaConfig[]) {
+    if (await isSignedByAccountApp(event.supabase, config, event.signer)) {
+      signedConfigs.push(config)
+    }
+  }
+  return signedConfigs
 }
 
 function updateTemplateInAccounts(event: TemplateEvent, configs: WabaConfig[]) {
@@ -201,6 +213,7 @@ async function handleStatusUpdate(
   value: TemplateStatusUpdateValue,
   supabase: SupabaseClient,
   wabaId: string | undefined,
+  signer: WebhookSigner,
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
@@ -239,6 +252,7 @@ async function handleStatusUpdate(
     name: value.message_template_name,
     language: value.message_template_language,
     wabaId,
+    signer,
     fields: update,
     supabase,
   })
@@ -248,6 +262,7 @@ async function handleQualityUpdate(
   value: TemplateQualityUpdateValue,
   supabase: SupabaseClient,
   wabaId: string | undefined,
+  signer: WebhookSigner,
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
@@ -273,6 +288,7 @@ async function handleQualityUpdate(
     name: value.message_template_name,
     language: value.message_template_language,
     wabaId,
+    signer,
     fields: { quality_score: score },
     supabase,
   })

@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { WacrmClient } from '../client.js';
-import { handle, jsonResult } from './shared.js';
+import { handle, idSchema, jsonResult } from './shared.js';
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -35,7 +35,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
         'List contacts in the CRM, newest first. Optionally filter by a free-text search (matches name or phone) or by a tag id. Results are paginated: pass the returned next_cursor to fetch the next page.',
       inputSchema: {
         search: z.string().optional().describe('Free-text search over name or phone number.'),
-        tag: z.string().optional().describe('Tag id to filter by.'),
+        tag: idSchema('tag').optional().describe('Tag id (UUID) to filter by.'),
         limit: z
           .number()
           .int()
@@ -57,7 +57,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
       description:
         'Read a single contact by its id, including its first-touch referral_source (the Click-to-WhatsApp ad or post it came from) when it has one.',
       inputSchema: {
-        id: z.string().describe('Contact id.'),
+        id: idSchema('id').describe('Contact id (UUID).'),
       },
       annotations: { ...READ_ONLY, title: 'Get contact' },
     },
@@ -72,7 +72,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
         'List conversations, newest first. Optionally filter by status (open / pending / closed) or by contact id. Paginated.',
       inputSchema: {
         status: z.enum(['open', 'pending', 'closed']).optional().describe('Conversation status filter.'),
-        contact_id: z.string().optional().describe('Only conversations for this contact.'),
+        contact_id: idSchema('contact_id').optional().describe('Only conversations for this contact id (UUID).'),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
@@ -87,7 +87,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
       title: 'Get conversation',
       description: 'Read a single conversation by id, including its contact and tags.',
       inputSchema: {
-        id: z.string().describe('Conversation id.'),
+        id: idSchema('id').describe('Conversation id (UUID).'),
       },
       annotations: { ...READ_ONLY, title: 'Get conversation' },
     },
@@ -101,7 +101,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
       description:
         'List the messages in a conversation, newest first. Each message includes its direction (inbound/outbound), delivery status, and content. Paginated.',
       inputSchema: {
-        conversation_id: z.string().describe('The conversation to read messages from.'),
+        conversation_id: idSchema('conversation_id').describe('The conversation id (UUID) to read messages from.'),
         limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
         cursor: z.string().optional().describe('Opaque pagination cursor.'),
       },
@@ -119,7 +119,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
       description:
         'Read a broadcast campaign by id — its status, total recipients, and sent / delivered / read / replied / failed counts. Use this to poll progress after launching one.',
       inputSchema: {
-        id: z.string().describe('Broadcast id.'),
+        id: idSchema('id').describe('Broadcast id (UUID).'),
       },
       annotations: { ...READ_ONLY, title: 'Get broadcast status' },
     },

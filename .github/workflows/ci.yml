@@ -50,6 +50,10 @@ jobs:
         working-directory: mcp-server
         run: npm ci && npm run typecheck
 
+      - name: Test MCP server
+        working-directory: mcp-server
+        run: npm test
+
       - name: Test
         run: npm test
 

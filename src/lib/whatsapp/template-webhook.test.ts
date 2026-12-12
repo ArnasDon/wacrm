@@ -5,23 +5,19 @@ import {
   isTemplateWebhookField,
 } from './template-webhook';
 
-// Tiny mock that records the .update payload and the .eq filter for
-// inspection. Mirrors the surface this module actually uses on the
-// Supabase client — anything beyond throws, so unintended calls fail
-// loudly:
-//   message_templates: .update().eq().select()  → selectResult (then
-//                      retrySelectResult for the 2nd call, if given)
-//                      .insert()               → { error: insertError }
-//   whatsapp_config:   .select().eq()           → { data: configRows }
 type SelectResult = {
   data: { id: string }[] | null;
   error: { message: string; code?: string } | null;
 };
 
+const SINGLE_APP = { secret: 'app-secret', hasOtherApps: false };
+const CONFIG = { account_id: 'acc-1', user_id: 'admin-1' };
+
 function makeSupabaseStub(
   selectResult: SelectResult = { data: [{ id: 'row-1' }], error: null },
   opts: {
     configRows?: { account_id: string; user_id: string }[];
+    configError?: { message: string };
     insertError?: { message: string; code?: string } | null;
     retrySelectResult?: SelectResult;
   } = {},
@@ -30,6 +26,7 @@ function makeSupabaseStub(
     table: string;
     update?: Record<string, unknown>;
     filter?: { column: string; value: unknown };
+    accountIds?: unknown[];
     insert?: Record<string, unknown>;
     select?: string;
   }[] = [];
@@ -47,8 +44,8 @@ function makeSupabaseStub(
               eq(column: string, value: unknown) {
                 entry.filter = { column, value };
                 return Promise.resolve({
-                  data: opts.configRows ?? [],
-                  error: null,
+                  data: opts.configError ? null : (opts.configRows ?? [CONFIG]),
+                  error: opts.configError ?? null,
                 });
               },
             };
@@ -71,18 +68,10 @@ function makeSupabaseStub(
             eq(column: string, value: unknown) {
               entry.filter = { column, value };
               return {
-                select() {
-                  return Promise.resolve(result);
-                },
-                then(
-                  onFulfilled: (
-                    v: { error: { message: string } | null },
-                  ) => unknown,
-                ) {
-                  // Allow `await supabase.update().eq()` (no .select()).
-                  return Promise.resolve({ error: result.error }).then(
-                    onFulfilled,
-                  );
+                in(accountColumn: string, accountIds: unknown[]) {
+                  expect(accountColumn).toBe('account_id');
+                  entry.accountIds = accountIds;
+                  return { select: () => Promise.resolve(result) };
                 },
               };
             },
@@ -130,16 +119,18 @@ describe('handleTemplateWebhookChange — status update', () => {
           message_template_name: 'order_confirmation',
           message_template_language: 'en_US',
         },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(supabaseCalls).toHaveLength(1);
-    expect(supabaseCalls[0].table).toBe('message_templates');
-    expect(supabaseCalls[0].filter).toEqual({
+    expect(supabaseCalls).toHaveLength(2);
+    expect(supabaseCalls[1].table).toBe('message_templates');
+    expect(supabaseCalls[1].filter).toEqual({
       column: 'meta_template_id',
       value: '12345', // coerced to string so the .eq matches the TEXT column
     });
-    expect(supabaseCalls[0].update).toEqual({
+    expect(supabaseCalls[1].update).toEqual({
       status: 'APPROVED',
       rejection_reason: null,
       submission_error: null,
@@ -156,11 +147,13 @@ describe('handleTemplateWebhookChange — status update', () => {
           message_template_id: 'TMPL_99',
           reason: 'Template uses non-compliant language.',
         },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update?.status).toBe('REJECTED');
-    expect(calls[0].update?.rejection_reason).toBe(
+    expect(calls[1].update?.status).toBe('REJECTED');
+    expect(calls[1].update?.rejection_reason).toBe(
       'Template uses non-compliant language.',
     );
   });
@@ -171,10 +164,12 @@ describe('handleTemplateWebhookChange — status update', () => {
       {
         field: 'message_template_status_update',
         value: { event: 'REJECTED', message_template_id: '7' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update?.rejection_reason).toBe('Rejected by Meta');
+    expect(calls[1].update?.rejection_reason).toBe('Rejected by Meta');
   });
 
   it('maps REINSTATED to APPROVED and clears the old rejection', async () => {
@@ -183,10 +178,12 @@ describe('handleTemplateWebhookChange — status update', () => {
       {
         field: 'message_template_status_update',
         value: { event: 'REINSTATED', message_template_id: '1' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update).toEqual({
+    expect(calls[1].update).toEqual({
       status: 'APPROVED',
       rejection_reason: null,
       submission_error: null,
@@ -201,6 +198,8 @@ describe('handleTemplateWebhookChange — status update', () => {
         {
           field: 'message_template_status_update',
           value: { event, message_template_id: '1' },
+          wabaId: 'WABA-1',
+          signer: SINGLE_APP,
         },
         stub,
       );
@@ -215,10 +214,12 @@ describe('handleTemplateWebhookChange — status update', () => {
         {
           field: 'message_template_status_update',
           value: { event, message_template_id: '1' },
+          wabaId: 'WABA-1',
+          signer: SINGLE_APP,
         },
         stub,
       );
-      expect(calls[0].update).toEqual({ status: event });
+      expect(calls[1].update).toEqual({ status: event });
     }
   });
 
@@ -228,10 +229,12 @@ describe('handleTemplateWebhookChange — status update', () => {
       {
         field: 'message_template_status_update',
         value: { event: 'DELETED', message_template_id: '1' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update).toEqual({ status: 'PENDING_DELETION' });
+    expect(calls[1].update).toEqual({ status: 'PENDING_DELETION' });
   });
 
   it('normalises PENDING_REVIEW → PENDING', async () => {
@@ -240,10 +243,12 @@ describe('handleTemplateWebhookChange — status update', () => {
       {
         field: 'message_template_status_update',
         value: { event: 'PENDING_REVIEW', message_template_id: '1' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update?.status).toBe('PENDING');
+    expect(calls[1].update?.status).toBe('PENDING');
   });
 
   it('logs and exits when meta_template_id is missing (no UPDATE issued)', async () => {
@@ -252,38 +257,68 @@ describe('handleTemplateWebhookChange — status update', () => {
       {
         field: 'message_template_status_update',
         value: { event: 'APPROVED' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
     expect(calls).toHaveLength(0);
   });
 
-  it('logs a warning when the row is unknown locally and no WABA id was passed', async () => {
+  it('writes nothing when the event carries no WABA id', async () => {
     const warn = vi.spyOn(console, 'warn');
-    const { stub, calls } = makeSupabaseStub({ data: [], error: null });
+    const { stub, calls } = makeSupabaseStub();
     await handleTemplateWebhookChange(
       {
         field: 'message_template_status_update',
         value: {
           event: 'APPROVED',
-          message_template_id: 'NEVER_SEEN',
+          message_template_id: '12345',
           message_template_name: 'mystery',
         },
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(warn).toHaveBeenCalled();
     expect(String(warn.mock.calls[0][0])).toContain('no WABA id');
-    // Without a WABA id there is nothing to resolve the account with —
-    // no config lookup, no insert.
-    expect(calls).toHaveLength(1);
-    expect(calls[0].insert).toBeUndefined();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('updates only templates of the accounts connected to the WABA', async () => {
+    const { stub, calls } = makeSupabaseStub(undefined, {
+      configRows: [CONFIG, { account_id: 'acc-2', user_id: 'admin-2' }],
+    });
+    await handleTemplateWebhookChange(
+      {
+        field: 'message_template_status_update',
+        value: { event: 'PAUSED', message_template_id: '12345' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
+      },
+      stub,
+    );
+    expect(calls[0].filter).toEqual({ column: 'waba_id', value: 'WABA-1' });
+    expect(calls[1].accountIds).toEqual(['acc-1', 'acc-2']);
+  });
+
+  it('writes nothing when the account lookup fails', async () => {
+    const { stub, calls } = makeSupabaseStub(undefined, {
+      configError: { message: 'boom' },
+    });
+    await handleTemplateWebhookChange(
+      {
+        field: 'message_template_status_update',
+        value: { event: 'PAUSED', message_template_id: '12345' },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
+      },
+      stub,
+    );
+    expect(calls.map((c) => c.table)).toEqual(['whatsapp_config']);
   });
 });
 
 describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
-  const CONFIG = { account_id: 'acc-1', user_id: 'admin-1' };
-
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'info').mockImplementation(() => {});
@@ -305,17 +340,18 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_language: 'de',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
 
     expect(calls.map((c) => c.table)).toEqual([
-      'message_templates', // the original UPDATE (0 rows)
-      'whatsapp_config', // resolve the tenant
-      'message_templates', // the stub INSERT
+      'whatsapp_config',
+      'message_templates',
+      'message_templates',
     ]);
-    expect(calls[1].select).toBe('account_id, user_id');
-    expect(calls[1].filter).toEqual({ column: 'waba_id', value: 'WABA-1' });
+    expect(calls[0].select).toBe('*');
+    expect(calls[0].filter).toEqual({ column: 'waba_id', value: 'WABA-1' });
     expect(calls[2].insert).toEqual({
       account_id: 'acc-1',
       user_id: 'admin-1',
@@ -344,6 +380,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           reason: 'INVALID_FORMAT',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -369,10 +406,11 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_name: 'orphan',
         },
         wabaId: 'WABA-NOBODY',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls).toHaveLength(2); // update + config lookup, no insert
+    expect(calls).toHaveLength(1);
     expect(calls.some((c) => c.insert)).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
     const message = String(warn.mock.calls[0][0]);
@@ -398,6 +436,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_name: 'shared',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -422,10 +461,11 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           new_quality_score: 'RED',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update).toEqual({ quality_score: 'RED' });
+    expect(calls[1].update).toEqual({ quality_score: 'RED' });
     expect(calls[2].insert).toEqual({
       account_id: 'acc-1',
       user_id: 'admin-1',
@@ -455,6 +495,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           new_quality_score: 'GREEN',
         },
         wabaId: 'WABA-NOBODY',
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -482,10 +523,12 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
           message_template_name: 'raced',
         },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
     const updates = calls.filter((c) => c.update);
+    expect(updates.map((u) => u.accountIds)).toEqual([['acc-1'], ['acc-1']]);
     expect(updates).toHaveLength(2);
     expect(updates[1].update).toEqual(updates[0].update);
     expect(updates[1].filter).toEqual({
@@ -506,10 +549,11 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
         field: 'message_template_status_update',
         value: { event: 'APPROVED', message_template_id: '562' },
         wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(String(warn.mock.calls[0][0])).toContain('no message_template_name');
   });
 });
@@ -525,11 +569,13 @@ describe('handleTemplateWebhookChange — quality update', () => {
           previous_quality_score: 'GREEN',
           new_quality_score: 'YELLOW',
         },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update).toEqual({ quality_score: 'YELLOW' });
-    expect(calls[0].filter).toEqual({
+    expect(calls[1].update).toEqual({ quality_score: 'YELLOW' });
+    expect(calls[1].filter).toEqual({
       column: 'meta_template_id',
       value: '99',
     });
@@ -544,10 +590,12 @@ describe('handleTemplateWebhookChange — quality update', () => {
           message_template_id: '99',
           new_quality_score: 'PURPLE', // not a real Meta value
         },
+        wabaId: 'WABA-1',
+        signer: SINGLE_APP,
       },
       stub,
     );
-    expect(calls[0].update).toEqual({ quality_score: null });
+    expect(calls[1].update).toEqual({ quality_score: null });
   });
 });
 
@@ -562,6 +610,7 @@ describe('handleTemplateWebhookChange — components update', () => {
           message_template_id: '5',
           message_template_name: 'x',
         },
+        signer: SINGLE_APP,
       },
       stub,
     );
@@ -578,7 +627,7 @@ describe('handleTemplateWebhookChange — unknown field', () => {
       // The route handler pre-filters via isTemplateWebhookField, but
       // the dispatch should still be safe if the filter is bypassed.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      { field: 'message_template_future_field' as any, value: {} },
+      { field: 'message_template_future_field' as any, value: {}, signer: SINGLE_APP },
       stub,
     );
     expect(calls).toHaveLength(0);

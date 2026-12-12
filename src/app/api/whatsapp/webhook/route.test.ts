@@ -133,11 +133,18 @@ vi.mock('@supabase/supabase-js', () => ({
                     limit: () =>
                       Promise.resolve({ data: [], error: null }),
                   }),
+                  then: (resolve: (r: unknown) => unknown) =>
+                    resolve({
+                      data: h.state.broadcastRecipient
+                        ? [{ id: h.state.broadcastRecipient.id }]
+                        : [],
+                      error: null,
+                    }),
                 }),
               }),
             }),
             update: (patch: Record<string, unknown>) => ({
-              eq: () => ({
+              in: () => ({
                 in: (_column: string, allowed: string[]) => ({
                   select: () => {
                     const row = h.state.broadcastRecipient

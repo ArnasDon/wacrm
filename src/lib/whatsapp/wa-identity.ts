@@ -30,6 +30,7 @@
 import {
   isValidE164,
   normalizePhone,
+  phonesMatch,
   sanitizePhoneForMeta,
 } from './phone-utils'
 
@@ -141,6 +142,21 @@ export function identityDisplayName(identity: WaIdentity): string {
   if (identity.waUsername) return identity.waUsername
   if (identity.phone) return identity.phone
   return identity.waUserId ?? ''
+}
+
+const PHONE_CHARACTERS_ONLY = /^[+\d\s().-]+$/
+
+export function isPlaceholderContactName(contact: {
+  name?: string | null
+  phone?: string | null
+  wa_username?: string | null
+  wa_user_id?: string | null
+}): boolean {
+  const name = contact.name?.trim()
+  if (!name) return true
+  if (name === contact.wa_username || name === contact.wa_user_id) return true
+  const phone = normalizePhone(contact.phone ?? '')
+  return !!phone && PHONE_CHARACTERS_ONLY.test(name) && phonesMatch(name, phone)
 }
 
 /**

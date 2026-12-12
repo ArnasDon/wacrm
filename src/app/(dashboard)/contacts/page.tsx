@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useReducer } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
@@ -64,12 +64,13 @@ import {
   contactSearchPattern,
 } from '@/lib/contacts/search-filter';
 import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds';
+import {
+  contactsListReducer,
+  initialContactsListState,
+  type ContactWithTags,
+} from '@/components/contacts/contacts-list-state';
 
 const PAGE_SIZE = 25;
-
-interface ContactWithTags extends Contact {
-  tags?: Tag[];
-}
 
 export default function ContactsPage() {
   const t = useTranslations('Contacts.page');
@@ -79,14 +80,20 @@ export default function ContactsPage() {
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
 
-  const [contacts, setContacts] = useState<ContactWithTags[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
-  // Tag filter — contacts shown must have ANY of these tags (OR).
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [countryCode, setCountryCode] = useState<string | null>(null);
+  const [
+    {
+      contacts,
+      loading,
+      search,
+      page,
+      totalCount,
+      selectedTagIds,
+      countryCode,
+      selected,
+      tagsMap,
+    },
+    dispatch,
+  ] = useReducer(contactsListReducer, initialContactsListState);
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);
@@ -100,12 +107,7 @@ export default function ContactsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Bulk selection (page-scoped — only the loaded rows are selectable)
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
-
-  // All tags for display
-  const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
@@ -118,23 +120,13 @@ export default function ContactsPage() {
     if (data) {
       const map: Record<string, Tag> = {};
       data.forEach((t) => (map[t.id] = t));
-      setTagsMap(map);
-      // Drop any filter selections whose tag no longer exists (e.g. a tag
-      // deleted elsewhere) so it can't linger invisibly in the query.
-      setSelectedTagIds((prev) => {
-        const pruned = prev.filter((id) => map[id]);
-        return pruned.length === prev.length ? prev : pruned;
-      });
+      dispatch({ type: 'tagsLoaded', tagsMap: map });
     }
   }, [supabase]);
 
   const fetchContacts = useCallback(async () => {
     const seq = ++fetchSeq.current;
-    setLoading(true);
-    // The visible rows are about to change — drop any selection that
-    // referred to the old page/search results so the bulk bar can't
-    // act on rows the user can no longer see.
-    setSelected(new Set());
+    dispatch({ type: 'fetchStarted' });
 
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -160,7 +152,7 @@ export default function ContactsPage() {
       if (seq !== fetchSeq.current) return; // superseded by a newer fetch
       if (error) {
         toast.error(t('toastFailedLoad'));
-        setLoading(false);
+        dispatch({ type: 'fetchFailed' });
         return;
       }
       const rows = (data ?? []) as { contact: Contact; total_count: number }[];
@@ -184,29 +176,28 @@ export default function ContactsPage() {
         ? pageAfterRangeError(page, PAGE_SIZE, error)
         : null;
       if (pageInRange !== null && pageInRange !== page) {
-        setPage(pageInRange);
+        dispatch({ type: 'pageCorrected', page: pageInRange });
         return;
       }
       if (error) {
         toast.error(t('toastFailedLoad'));
-        setLoading(false);
+        dispatch({ type: 'fetchFailed' });
         return;
       }
       contactRows = data ?? [];
       count = exactCount ?? 0;
     }
 
-    setTotalCount(count);
+    dispatch({ type: 'totalCountLoaded', totalCount: count });
 
     const boundedPage = pageAfterShrink(page, count, PAGE_SIZE, countIsExact);
     if (contactRows.length === 0 && boundedPage !== page) {
-      setPage(boundedPage);
+      dispatch({ type: 'pageCorrected', page: boundedPage });
       return;
     }
 
     if (contactRows.length === 0) {
-      setContacts([]);
-      setLoading(false);
+      dispatch({ type: 'pageLoaded', contacts: [] });
       return;
     }
 
@@ -231,21 +222,14 @@ export default function ContactsPage() {
         .filter(Boolean),
     }));
 
-    setContacts(enriched);
-    setLoading(false);
+    dispatch({ type: 'pageLoaded', contacts: enriched });
   }, [supabase, page, search, selectedTagIds, countryCode, tagsMap, t]);
 
-  // Load-once-on-mount-ish data fetches. Each setter inside runs
-  // inside an async promise completion (Supabase await), not
-  // synchronously in the effect body, so the cascade the lint rule
-  // warns about doesn't apply here.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTags();
   }, [fetchTags]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContacts();
   }, [fetchContacts]);
 
@@ -300,27 +284,6 @@ export default function ContactsPage() {
     contacts.length > 0 && contacts.every((c) => selected.has(c.id));
   const someOnPageSelected = contacts.some((c) => selected.has(c.id));
 
-  function toggleSelectAll() {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (allOnPageSelected) {
-        contacts.forEach((c) => next.delete(c.id));
-      } else {
-        contacts.forEach((c) => next.add(c.id));
-      }
-      return next;
-    });
-  }
-
-  function toggleSelect(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
   async function handleBulkDelete() {
     const ids = [...selected];
     if (ids.length === 0) return;
@@ -332,7 +295,7 @@ export default function ContactsPage() {
       toast.error(t('toastBulkFailedDelete'));
     } else {
       toast.success(t('toastBulkDeleted', { count: ids.length }));
-      setSelected(new Set());
+      dispatch({ type: 'selectionCleared' });
       fetchContacts();
     }
 
@@ -344,27 +307,11 @@ export default function ContactsPage() {
   const hasNext = page < totalPages - 1;
   const hasPrev = page > 0;
 
-  // Tag filter helpers. Every change resets to page 0 — the result set
-  // shrinks/grows so page N may no longer be valid (mirrors the search box).
   const allTags = Object.values(tagsMap).sort((a, b) =>
     a.name.localeCompare(b.name)
   );
   const hasActiveFilters =
     search.trim().length > 0 || selectedTagIds.length > 0 || countryCode !== null;
-
-  function toggleTagFilter(tagId: string) {
-    setSelectedTagIds((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId]
-    );
-    setPage(0);
-  }
-
-  function clearTagFilters() {
-    setSelectedTagIds([]);
-    setPage(0);
-  }
 
   return (
     <div className="space-y-6">
@@ -416,12 +363,9 @@ export default function ContactsPage() {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                // Reset pagination when the query changes — the result
-                // set shrinks/grows, page N may no longer be valid.
-                setPage(0);
-              }}
+              onChange={(e) =>
+                dispatch({ type: 'searchChanged', search: e.target.value })
+              }
               placeholder={t('searchPlaceholder')}
               className="pl-8 bg-card border-border text-foreground placeholder:text-muted-foreground"
             />
@@ -451,7 +395,7 @@ export default function ContactsPage() {
                 </span>
                 {selectedTagIds.length > 0 && (
                   <button
-                    onClick={clearTagFilters}
+                    onClick={() => dispatch({ type: 'tagFiltersCleared' })}
                     className="text-xs text-muted-foreground hover:text-foreground"
                   >
                     {t('clearAll')}
@@ -471,7 +415,9 @@ export default function ContactsPage() {
                     >
                       <Checkbox
                         checked={selectedTagIds.includes(tag.id)}
-                        onCheckedChange={() => toggleTagFilter(tag.id)}
+                        onCheckedChange={() =>
+                          dispatch({ type: 'tagFilterToggled', tagId: tag.id })
+                        }
                         aria-label={t('filterByTag', { name: tag.name })}
                       />
                       <span
@@ -490,10 +436,9 @@ export default function ContactsPage() {
 
           <PhoneCountrySelect
             value={countryCode}
-            onChange={(next) => {
-              setCountryCode(next);
-              setPage(0);
-            }}
+            onChange={(next) =>
+              dispatch({ type: 'countryChanged', countryCode: next })
+            }
             className="shrink-0 hover:bg-muted"
           />
         </div>
@@ -515,7 +460,7 @@ export default function ContactsPage() {
                 >
                   {tag.name}
                   <button
-                    onClick={() => toggleTagFilter(id)}
+                    onClick={() => dispatch({ type: 'tagFilterToggled', tagId: id })}
                     aria-label={t('removeTagFilter', { name: tag.name })}
                     className="hover:opacity-70"
                   >
@@ -525,7 +470,7 @@ export default function ContactsPage() {
               );
             })}
             <button
-              onClick={clearTagFilters}
+              onClick={() => dispatch({ type: 'tagFiltersCleared' })}
               className="text-xs text-muted-foreground hover:text-foreground px-1"
             >
               {t('clearAll')}
@@ -544,7 +489,7 @@ export default function ContactsPage() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setSelected(new Set())}
+              onClick={() => dispatch({ type: 'selectionCleared' })}
               className="text-muted-foreground hover:text-foreground"
             >
               {t('clearSelection')}
@@ -572,7 +517,7 @@ export default function ContactsPage() {
                 <Checkbox
                   checked={allOnPageSelected}
                   indeterminate={!allOnPageSelected && someOnPageSelected}
-                  onCheckedChange={toggleSelectAll}
+                  onCheckedChange={() => dispatch({ type: 'pageSelectionToggled' })}
                   disabled={contacts.length === 0}
                   aria-label={t('selectAllOnPage')}
                 />
@@ -632,7 +577,9 @@ export default function ContactsPage() {
                   <TableCell onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selected.has(contact.id)}
-                      onCheckedChange={() => toggleSelect(contact.id)}
+                      onCheckedChange={() =>
+                        dispatch({ type: 'rowSelectionToggled', id: contact.id })
+                      }
                       aria-label={t('selectContact', { name: contact.name || contact.phone })}
                     />
                   </TableCell>
@@ -744,7 +691,7 @@ export default function ContactsPage() {
               variant="outline"
               size="icon-sm"
               disabled={!hasPrev}
-              onClick={() => setPage((p) => p - 1)}
+              onClick={() => dispatch({ type: 'pageStepped', delta: -1 })}
               className="border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
             >
               <ChevronLeft className="size-4" />
@@ -756,7 +703,7 @@ export default function ContactsPage() {
               variant="outline"
               size="icon-sm"
               disabled={!hasNext}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => dispatch({ type: 'pageStepped', delta: 1 })}
               className="border-border text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30"
             >
               <ChevronRight className="size-4" />

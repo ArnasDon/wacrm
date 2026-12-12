@@ -15,6 +15,10 @@
   </a>
 </p>
 
+Prefer agent-managed hosting? Deploy the same `Dockerfile` on
+[Floo](./docs/floo.md), where your agent ships and runs the app
+through Floo's MCP server and API.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-violet.svg)](./LICENSE)
 [![CI](https://github.com/ArnasDon/wacrm/actions/workflows/ci.yml/badge.svg)](https://github.com/ArnasDon/wacrm/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org)

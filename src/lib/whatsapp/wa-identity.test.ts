@@ -3,6 +3,7 @@ import {
   contactHandle,
   hasUsableIdentity,
   identityDisplayName,
+  isPlaceholderContactName,
   isBusinessScopedUserId,
   resolveContactSendTarget,
   resolveInboundIdentity,
@@ -191,6 +192,39 @@ describe('identityDisplayName', () => {
         resolveInboundIdentity({ from_user_id: 'US.13491208655302741918' })
       )
     ).toBe('US.13491208655302741918')
+  })
+})
+
+describe('isPlaceholderContactName', () => {
+  it('treats a missing or blank name as a placeholder', () => {
+    expect(isPlaceholderContactName({ name: null, phone: '15551230000' })).toBe(true)
+    expect(isPlaceholderContactName({ phone: '15551230000' })).toBe(true)
+    expect(isPlaceholderContactName({ name: '  ', phone: '15551230000' })).toBe(true)
+  })
+
+  it('treats the contact own phone number as a placeholder in any format', () => {
+    for (const name of ['37063949836', '+370 639 49836', '370063949836']) {
+      expect(isPlaceholderContactName({ name, phone: '37063949836' })).toBe(true)
+    }
+  })
+
+  it('treats the WhatsApp username and user id as placeholders', () => {
+    const contact = {
+      phone: '',
+      wa_username: 'ada',
+      wa_user_id: 'US.13491208655302741918',
+    }
+    expect(isPlaceholderContactName({ ...contact, name: 'ada' })).toBe(true)
+    expect(
+      isPlaceholderContactName({ ...contact, name: 'US.13491208655302741918' })
+    ).toBe(true)
+  })
+
+  it('keeps a real name, even one that contains the phone number', () => {
+    for (const name of ['Ada', 'Ada 15551230000', '15559999999', '-', '...']) {
+      expect(isPlaceholderContactName({ name, phone: '15551230000' })).toBe(false)
+    }
+    expect(isPlaceholderContactName({ name: '-', phone: '' })).toBe(false)
   })
 })
 

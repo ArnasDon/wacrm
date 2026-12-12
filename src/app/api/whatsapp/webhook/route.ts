@@ -8,6 +8,7 @@ import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
   hasUsableIdentity,
   identityDisplayName,
+  isPlaceholderContactName,
   resolveInboundIdentity,
   type WaContactPayload,
   type WaIdentity,
@@ -1282,7 +1283,9 @@ function contactIdentityPatch(
   // on every inbound message from a contact with no WhatsApp profile
   // name.
   const name = identity.name || identity.waUsername
-  if (name && name !== existing.name) patch.name = name
+  if (name && name !== existing.name && isPlaceholderContactName(existing)) {
+    patch.name = name
+  }
 
   if (identity.waUserId && identity.waUserId !== existing.wa_user_id) {
     patch.wa_user_id = identity.waUserId

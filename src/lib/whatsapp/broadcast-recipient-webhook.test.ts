@@ -12,9 +12,10 @@ interface FakeRow {
   status: string;
   sent_at: string | null;
   whatsapp_message_id?: string;
+  account_id?: string;
 }
 
-function makeDb(rows: FakeRow[], options: { failUpdate?: boolean } = {}) {
+function makeDb(rows: FakeRow[], options: { failUpdate?: boolean; failLookup?: boolean } = {}) {
   const updates: { filters: Record<string, unknown>; allowed: string[]; patch: Record<string, unknown> }[] = [];
   const latestQuery: Record<string, unknown> = {};
   const db = {
@@ -34,31 +35,59 @@ function makeDb(rows: FakeRow[], options: { failUpdate?: boolean } = {}) {
             },
             limit: (n: number) =>
               Promise.resolve({ data: rows.slice(0, n), error: null }),
+            then: (resolve: (result: unknown) => unknown) =>
+              resolve(
+                options.failLookup
+                  ? { data: null, error: { message: 'boom' } }
+                  : {
+                      data: rows
+                        .filter(
+                          (r) =>
+                            r.whatsapp_message_id === latestQuery.whatsapp_message_id &&
+                            (r.account_id ?? 'acc-1') === latestQuery['broadcasts.account_id']
+                        )
+                        .map((r) => ({ id: r.id })),
+                      error: null,
+                    }
+              ),
           };
           return chain;
         },
-        update: (patch: Record<string, unknown>) => ({
-          eq: (column: string, value: unknown) => ({
-            in: (_status: string, allowed: string[]) => ({
-              select: () => {
-                updates.push({ filters: { [column]: value }, allowed, patch });
-                if (options.failUpdate) {
-                  return Promise.resolve({ data: null, error: { message: 'boom' } });
-                }
-                const matched = rows.filter(
-                  (r) =>
-                    (column === 'id' ? r.id : r.whatsapp_message_id) === value &&
-                    allowed.includes(r.status)
-                );
-                for (const r of matched) r.status = String(patch.status);
-                return Promise.resolve({
-                  data: matched.map((r) => ({ id: r.id })),
-                  error: null,
-                });
-              },
-            }),
-          }),
-        }),
+        update: (patch: Record<string, unknown>) => {
+          const filters: Record<string, unknown> = {};
+          let ids: unknown[] = [];
+          const chain = {
+            eq: (column: string, value: unknown) => {
+              filters[column] = value;
+              ids = [value];
+              return chain;
+            },
+            in: (column: string, values: string[]) => {
+              if (column === 'id') {
+                filters.id = values;
+                ids = values;
+                return chain;
+              }
+              return {
+                select: () => {
+                  updates.push({ filters, allowed: values, patch });
+                  if (options.failUpdate) {
+                    return Promise.resolve({ data: null, error: { message: 'boom' } });
+                  }
+                  const matched = rows.filter(
+                    (r) => ids.includes(r.id) && values.includes(r.status)
+                  );
+                  for (const r of matched) r.status = String(patch.status);
+                  return Promise.resolve({
+                    data: matched.map((r) => ({ id: r.id })),
+                    error: null,
+                  });
+                },
+              };
+            },
+          };
+          return chain;
+        },
       };
     },
   } as unknown as SupabaseClient;
@@ -80,8 +109,8 @@ describe('applyBroadcastRecipientStatus', () => {
     const { db, updates } = makeDb([
       { id: 'r1', status: 'sent', sent_at: null, whatsapp_message_id: 'wamid.1' },
     ]);
-    await expect(applyBroadcastRecipientStatus(db, event('read'))).resolves.toBe('updated');
-    expect(updates[0].filters).toEqual({ whatsapp_message_id: 'wamid.1' });
+    await expect(applyBroadcastRecipientStatus(db, 'acc-1', event('read'))).resolves.toBe('updated');
+    expect(updates[0].filters).toEqual({ id: ['r1'] });
     expect(updates[0].allowed).toEqual(['pending', 'sent', 'delivered']);
     expect(updates[0].patch).toEqual({ status: 'read', read_at: '2026-10-16T11:00:00.000Z' });
   });
@@ -89,8 +118,8 @@ describe('applyBroadcastRecipientStatus', () => {
   it('is a no-op when a concurrent webhook already advanced the row', async () => {
     const rows = [{ id: 'r1', status: 'sent', sent_at: null, whatsapp_message_id: 'wamid.1' }];
     const { db } = makeDb(rows);
-    await applyBroadcastRecipientStatus(db, event('read'));
-    await expect(applyBroadcastRecipientStatus(db, event('delivered'))).resolves.toBe('skipped');
+    await applyBroadcastRecipientStatus(db, 'acc-1', event('read'));
+    await expect(applyBroadcastRecipientStatus(db, 'acc-1', event('delivered'))).resolves.toBe('skipped');
     expect(rows[0].status).toBe('read');
   });
 
@@ -98,7 +127,7 @@ describe('applyBroadcastRecipientStatus', () => {
     const rows = [{ id: 'r1', status: 'delivered', sent_at: null, whatsapp_message_id: 'wamid.1' }];
     const { db, updates } = makeDb(rows);
     await expect(
-      applyBroadcastRecipientStatus(db, {
+      applyBroadcastRecipientStatus(db, 'acc-1', {
         ...event('failed'),
         failure: { code: 131049, title: 'Blocked', details: 'ecosystem' },
       })
@@ -110,14 +139,33 @@ describe('applyBroadcastRecipientStatus', () => {
 
   it('skips unknown statuses without touching the database', async () => {
     const { db, updates } = makeDb([]);
-    await expect(applyBroadcastRecipientStatus(db, event('deleted'))).resolves.toBe('skipped');
+    await expect(applyBroadcastRecipientStatus(db, 'acc-1', event('deleted'))).resolves.toBe('skipped');
     expect(updates).toHaveLength(0);
+  });
+
+  it("leaves another account's recipient alone", async () => {
+    const rows = [
+      {
+        id: 'r1',
+        status: 'sent',
+        sent_at: null,
+        whatsapp_message_id: 'wamid.1',
+        account_id: 'acc-2',
+      },
+    ];
+    const { db, updates } = makeDb(rows);
+    await expect(applyBroadcastRecipientStatus(db, 'acc-1', event('read'))).resolves.toBe('skipped');
+    expect(updates).toHaveLength(0);
+    expect(rows[0].status).toBe('sent');
   });
 
   it('reports a database error', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { db } = makeDb([], { failUpdate: true });
-    await expect(applyBroadcastRecipientStatus(db, event('sent'))).resolves.toBe('error');
+    const row = { id: 'r1', status: 'pending', sent_at: null, whatsapp_message_id: 'wamid.1' };
+    for (const failure of [{ failUpdate: true }, { failLookup: true }]) {
+      const { db } = makeDb([row], failure);
+      await expect(applyBroadcastRecipientStatus(db, 'acc-1', event('sent'))).resolves.toBe('error');
+    }
     error.mockRestore();
   });
 });

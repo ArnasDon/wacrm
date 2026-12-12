@@ -13,15 +13,19 @@ function signedHeader(body: string, secret: string = SECRET): string {
   return `sha256=${hex}`;
 }
 
+function isAccepted(body: string, header: string | null): boolean {
+  return verifyMetaWebhookSignature(body, header) !== null;
+}
+
 describe("verifyMetaWebhookSignature", () => {
   it("accepts a request signed with the correct secret", () => {
     const body = JSON.stringify({ object: "whatsapp_business_account" });
-    expect(verifyMetaWebhookSignature(body, signedHeader(body))).toBe(true);
+    expect(isAccepted(body, signedHeader(body))).toBe(true);
   });
 
   it("rejects a signature computed with a different secret", () => {
     const body = "{}";
-    expect(verifyMetaWebhookSignature(body, signedHeader(body, "wrong"))).toBe(
+    expect(isAccepted(body, signedHeader(body, "wrong"))).toBe(
       false,
     );
   });
@@ -30,11 +34,11 @@ describe("verifyMetaWebhookSignature", () => {
     const original = '{"entry":[]}';
     const header = signedHeader(original);
     const tampered = '{"entry":[{"id":"injected"}]}';
-    expect(verifyMetaWebhookSignature(tampered, header)).toBe(false);
+    expect(isAccepted(tampered, header)).toBe(false);
   });
 
   it("rejects a missing header", () => {
-    expect(verifyMetaWebhookSignature("anything", null)).toBe(false);
+    expect(isAccepted("anything", null)).toBe(false);
   });
 
   it("rejects a header without the sha256= prefix", () => {
@@ -43,14 +47,14 @@ describe("verifyMetaWebhookSignature", () => {
       .createHmac("sha256", SECRET)
       .update(body)
       .digest("hex");
-    expect(verifyMetaWebhookSignature(body, hex)).toBe(false);
-    expect(verifyMetaWebhookSignature(body, `sha512=${hex}`)).toBe(false);
+    expect(isAccepted(body, hex)).toBe(false);
+    expect(isAccepted(body, `sha512=${hex}`)).toBe(false);
   });
 
   it("rejects a header of the wrong length without throwing", () => {
     // timingSafeEqual would throw on length mismatch — the guard inside
     // the verifier should catch this and return false instead.
-    expect(verifyMetaWebhookSignature("{}", "sha256=tooshort")).toBe(false);
+    expect(isAccepted("{}", "sha256=tooshort")).toBe(false);
   });
 
   describe("several comma-separated secrets (issue #500)", () => {
@@ -68,26 +72,43 @@ describe("verifyMetaWebhookSignature", () => {
 
     it("accepts a request signed by any configured app", () => {
       const body = '{"entry":[{"id":"waba-under-app-2"}]}';
-      expect(verifyMetaWebhookSignature(body, signedHeader(body, SECRET))).toBe(true);
-      expect(verifyMetaWebhookSignature(body, signedHeader(body, SECOND))).toBe(true);
-      expect(verifyMetaWebhookSignature(body, signedHeader(body, THIRD))).toBe(true);
+      expect(isAccepted(body, signedHeader(body, SECRET))).toBe(true);
+      expect(isAccepted(body, signedHeader(body, SECOND))).toBe(true);
+      expect(isAccepted(body, signedHeader(body, THIRD))).toBe(true);
+    });
+
+    it("names the secret that signed and says other apps share the deployment", () => {
+      const body = "{}";
+      expect(verifyMetaWebhookSignature(body, signedHeader(body, SECOND))).toEqual({
+        secret: SECOND,
+        hasOtherApps: true,
+      });
+    });
+
+    it("counts a secret listed twice as one app", () => {
+      process.env.META_APP_SECRET = `${SECRET},${SECRET}`;
+      const body = "{}";
+      expect(verifyMetaWebhookSignature(body, signedHeader(body))).toEqual({
+        secret: SECRET,
+        hasOtherApps: false,
+      });
     });
 
     it("still rejects a signature from an app that is not configured", () => {
       const body = "{}";
       expect(
-        verifyMetaWebhookSignature(body, signedHeader(body, "some-fourth-app")),
+        isAccepted(body, signedHeader(body, "some-fourth-app")),
       ).toBe(false);
     });
 
     it("does not treat the empty slot between commas as a valid secret", () => {
       const body = "{}";
-      expect(verifyMetaWebhookSignature(body, signedHeader(body, ""))).toBe(false);
+      expect(isAccepted(body, signedHeader(body, ""))).toBe(false);
     });
 
     it("rejects tampering regardless of which app signed", () => {
       const header = signedHeader('{"a":1}', SECOND);
-      expect(verifyMetaWebhookSignature('{"a":2}', header)).toBe(false);
+      expect(isAccepted('{"a":2}', header)).toBe(false);
     });
   });
 
@@ -121,14 +142,14 @@ describe("verifyMetaWebhookSignature", () => {
       // Use the original secret to produce the header so we can verify
       // the rejection is solely due to missing config.
       const header = signedHeader(body, originalSecret!);
-      expect(verifyMetaWebhookSignature(body, header)).toBe(false);
+      expect(isAccepted(body, header)).toBe(false);
     });
 
     it("treats a value of only commas and spaces as not configured", () => {
       process.env.META_APP_SECRET = " , ";
       const body = "{}";
-      expect(verifyMetaWebhookSignature(body, signedHeader(body, " , "))).toBe(false);
-      expect(verifyMetaWebhookSignature(body, signedHeader(body, ""))).toBe(false);
+      expect(isAccepted(body, signedHeader(body, " , "))).toBe(false);
+      expect(isAccepted(body, signedHeader(body, ""))).toBe(false);
     });
   });
 });

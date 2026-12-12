@@ -200,6 +200,16 @@ BEGIN
      OR has_table_privilege('authenticated', 'public.whatsapp_config', 'INSERT') THEN
     RAISE EXCEPTION 'authenticated can still write whatsapp_config directly — migration 067 did not apply';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'whatsapp_config'
+      AND column_name = 'app_secret_binding'
+  ) THEN
+    RAISE EXCEPTION 'whatsapp_config.app_secret_binding is missing — migration 070 did not apply';
+  END IF;
+  IF has_column_privilege('authenticated', 'public.whatsapp_config', 'app_secret_binding', 'UPDATE') THEN
+    RAISE EXCEPTION 'authenticated can write whatsapp_config.app_secret_binding';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'deals_enforce_pipeline_account') THEN
     RAISE EXCEPTION 'deals_enforce_pipeline_account trigger is missing — migration 068 did not apply';
   END IF;

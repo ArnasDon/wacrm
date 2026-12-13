@@ -89,6 +89,31 @@ describe('parseContactCsv', () => {
     });
   });
 
+  it('keeps empty leading cells in tab-separated rows', () => {
+    const csv = 'name\tphone\tcompany\r\n\t+15551234567\tAcme';
+
+    expect(parseContactCsv(csv).rows).toEqual([
+      { name: undefined, phone: '+15551234567', company: 'Acme', tagNames: [] },
+    ]);
+  });
+
+  it('does not shift a name into an empty phone column in a tab-separated file', () => {
+    const csv = 'phone\tname\n+15551234567\tAlice\n\tBob\n  \t ';
+
+    expect(parseContactCsv(csv).rows).toEqual([
+      { phone: '+15551234567', name: 'Alice', tagNames: [] },
+      { phone: '', name: 'Bob', tagNames: [] },
+    ]);
+  });
+
+  it('keeps an unnamed first column in a tab-separated header', () => {
+    const csv = '\tphone\tname\n1\t+15551234567\tAlice';
+
+    expect(parseContactCsv(csv).rows).toEqual([
+      { phone: '+15551234567', name: 'Alice', tagNames: [] },
+    ]);
+  });
+
   it('reads Excel exports: byte-order mark, semicolons and tabs', () => {
     const expected = {
       hasPhoneColumn: true,

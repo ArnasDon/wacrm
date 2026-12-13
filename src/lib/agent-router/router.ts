@@ -431,7 +431,7 @@ interface BroadcastReplyTarget {
 async function checkBroadcastReply(
   tenantId: string,
   contactPhone: string,
-): Promise<BroadcastReplyTarget | null> {
+): Promise<BroadcastReplyTarget | 'manual' | null> {
   const contactId = await resolveContactId(tenantId, contactPhone)
   if (!contactId) return null
 
@@ -453,7 +453,11 @@ async function checkBroadcastReply(
     .eq('user_id', tenantId)
     .maybeSingle()
 
-  if (!broadcast?.agent_type) return null
+  if (!broadcast) return null
+  // "No AI Agent — I'll reply manually" was picked: the merchant said replies
+  // to this campaign are handled by a human. Do not let any other live agent
+  // answer (keyword / intent / fallback routing).
+  if (!broadcast.agent_type) return 'manual'
 
   const system: AgentSystem =
     broadcast.agent_type === 'ecommerce'
@@ -735,6 +739,15 @@ export async function routeMessage(input: RouteInput): Promise<RoutingDecision |
 
   // ── 3. BROADCAST REPLY ────────────────────────────────────────────
   const broadcastTarget = await checkBroadcastReply(tenantId, contactPhone)
+  if (broadcastTarget === 'manual') {
+    await logRouting(tenantId, conversationId, contactPhone, inboundText, {
+      system: 'general:manual',
+      agentId: null,
+      method: 'broadcast',
+      latencyMs: Date.now() - start,
+    })
+    return null
+  }
   if (broadcastTarget) {
     const agentType = broadcastTarget.system === 'ecommerce'
       ? 'ecommerce'

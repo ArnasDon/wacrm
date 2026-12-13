@@ -5,6 +5,7 @@
 // audit trail, and exposes helpers the broadcast sender uses to filter
 // to ONLY opted-in contacts.
 
+import { syncConsentTag } from './consent-tags'
 import { createClient } from '@supabase/supabase-js'
 import { detectOptOutKeyword } from '@/lib/opt-out'
 import {
@@ -59,6 +60,11 @@ export async function recordConsent(params: {
     // Never swallow a failed opt-out: the caller must know consent was NOT recorded.
     throw new Error(`recordConsent failed: ${updErr.message}`)
   }
+
+  // Display-only tag mirror. Never let it break consent recording.
+  try {
+    await syncConsentTag(db(), userId, [contactId], event === 'opt_in' ? 'opted_in' : 'opted_out')
+  } catch { /* tags are cosmetic; opt_in_status is the source of truth */ }
 
   await db().from('optin_events').insert({
     user_id: userId,
@@ -224,7 +230,11 @@ export async function filterBroadcastPhones(
     const key = personKey(r.phone)
     if (!wantedKeys.has(key)) continue // matched only on the last 4 digits
     const effective = isOptedOut(r) ? 'opted_out' : r.opt_in_status
-    if (statusByDigits.get(key) === 'opted_out') continue
+    const prev = statusByDigits.get(key)
+    if (prev === 'opted_out') continue
+    // A duplicate row with no recorded consent must never hide a real opt-in;
+    // only an opt-out overrides opted_in.
+    if (prev === 'opted_in' && effective !== 'opted_out') continue
     statusByDigits.set(key, effective)
   }
 

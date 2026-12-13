@@ -7,6 +7,8 @@ import { Contact, MessageTemplate } from '@/types';
 import { useScopedBusinessId } from '@/hooks/use-business';
 import { canMessage } from '@/lib/optin/can-message';
 import type { ConsentFields } from '@/lib/optin/consent';
+import { buildOptInFields, isOptedOut } from '@/lib/optin/consent';
+import { syncConsentTag } from '@/lib/optin/consent-tags';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -48,6 +50,8 @@ export interface AudienceConfig {
   tagIds?: string[];
   customField?: CustomFieldFilter;
   csvContacts?: { phone: string; name?: string }[];
+  /** Owner ticked the one-time attestation for this uploaded file. Never pre-ticked. */
+  csvConsent?: boolean;
   excludeTagIds?: string[];
   createdWithin?: RecencyFilter;
   lastSeenWithin?: RecencyFilter;
@@ -212,7 +216,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
     } else if (audience.type === 'custom_field' && audience.customField) {
       contacts = await resolveCustomFieldAudience(supabase, audience.customField);
     } else if (audience.type === 'csv' && audience.csvContacts) {
-      contacts = await upsertCsvContacts(supabase, audience.csvContacts);
+      contacts = await upsertCsvContacts(supabase, audience.csvContacts, Boolean(audience.csvConsent));
     }
 
     // Apply exclude tags
@@ -306,6 +310,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
   async function upsertCsvContacts(
     supabase: ReturnType<typeof createClient>,
     csvRows: { phone: string; name?: string }[],
+    consent = false,
   ): Promise<Contact[]> {
     if (csvRows.length === 0) return [];
 
@@ -313,32 +318,50 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
     const user = session?.user;
     if (!user) throw new Error('You are not signed in.');
 
-    const uniqueByPhone = new Map<string, { phone: string; name?: string }>();
+    // Identity = last 10 digits, so +91..., 91... and bare numbers are one person.
+    const keyOf = (p: string) => p.replace(/\D/g, '').slice(-10);
+    const uniqueByKey = new Map<string, { phone: string; name?: string }>();
     for (const row of csvRows) {
-      if (row.phone) uniqueByPhone.set(row.phone, row);
+      if (row.phone && keyOf(row.phone).length >= 7) uniqueByKey.set(keyOf(row.phone), row);
     }
-    const phones = [...uniqueByPhone.keys()];
+    const keys = [...uniqueByKey.keys()];
 
-    const { data: existing, error: lookupErr } = await supabase
-      .from('contacts')
-      .select('*')
-      .eq('user_id', user.id)
-      .in('phone', phones);
-    if (lookupErr) throw new Error(`Failed to look up CSV contacts: ${lookupErr.message}`);
-
-    const byPhone = new Map<string, Contact>();
-    for (const c of (existing ?? []) as Contact[]) {
-      if (c.phone) byPhone.set(c.phone, c);
+    // Find existing contacts by last-4 suffix (cheap), then confirm by full key.
+    const suffixes = [...new Set(keys.map((k) => k.slice(-4)))];
+    const byKey = new Map<string, Contact>();
+    const LOOKUP_CHUNK = 20;
+    for (let i = 0; i < suffixes.length; i += LOOKUP_CHUNK) {
+      const chunk = suffixes.slice(i, i + LOOKUP_CHUNK);
+      const { data: existing, error: lookupErr } = await supabase
+        .from('contacts')
+        .select('*')
+        .eq('user_id', user.id)
+        .or(chunk.map((s) => `phone.like.%${s}`).join(','))
+        .limit(1000);
+      if (lookupErr) throw new Error(`Failed to look up CSV contacts: ${lookupErr.message}`);
+      for (const c of (existing ?? []) as Contact[]) {
+        if (!c.phone) continue;
+        const k = keyOf(c.phone);
+        if (!uniqueByKey.has(k)) continue;
+        const prev = byKey.get(k);
+        // Prefer an opted-out row so an opt-out can never be bypassed, then an opted-in one.
+        const rank = (x: Contact) => (isOptedOut(x as unknown as ConsentFields) ? 2 : x.opt_in_status === 'opted_in' ? 1 : 0);
+        if (!prev || rank(c) > rank(prev)) byKey.set(k, c);
+      }
     }
 
-    const missing = phones
-      .filter((p) => !byPhone.has(p))
-      .map((phone) => ({
-        user_id: user.id,
-        business_id: businessId,
-        phone,
-        name: uniqueByPhone.get(phone)?.name ?? null,
-      }));
+    const missing = keys
+      .filter((k) => !byKey.has(k))
+      .map((k) => {
+        const row = uniqueByKey.get(k)!;
+        return {
+          user_id: user.id,
+          business_id: businessId,
+          phone: row.phone,
+          name: row.name ?? null,
+          ...(consent ? buildOptInFields('file_upload') : {}),
+        };
+      });
 
     const INSERT_CHUNK = 200;
     for (let i = 0; i < missing.length; i += INSERT_CHUNK) {
@@ -349,11 +372,36 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         .select();
       if (insertErr) throw new Error(`Failed to create CSV contacts: ${insertErr.message}`);
       for (const c of (inserted ?? []) as Contact[]) {
-        if (c.phone) byPhone.set(c.phone, c);
+        if (c.phone) byKey.set(keyOf(c.phone), c);
       }
     }
 
-    return phones.map((p) => byPhone.get(p)).filter((c): c is Contact => Boolean(c));
+    const result = keys.map((k) => byKey.get(k)).filter((c): c is Contact => Boolean(c));
+
+    // One tick for the whole file: record opt-in for existing contacts that
+    // are not opted out (an opt-out is never overridden by an upload).
+    if (consent) {
+      const toOptIn = result.filter(
+        (c) => c.opt_in_status !== 'opted_in' && !isOptedOut(c as unknown as ConsentFields),
+      );
+      const ids = toOptIn.map((c) => c.id);
+      for (let i = 0; i < ids.length; i += 200) {
+        const { error } = await supabase
+          .from('contacts')
+          .update(buildOptInFields('file_upload'))
+          .eq('user_id', user.id)
+          .in('id', ids.slice(i, i + 200));
+        if (error) throw new Error(`Failed to record opt-in: ${error.message}`);
+      }
+      const optedIds = result
+        .filter((c) => !isOptedOut(c as unknown as ConsentFields))
+        .map((c) => c.id);
+      try { await syncConsentTag(supabase, user.id, optedIds, 'opted_in'); } catch { /* cosmetic */ }
+      // reflect new status in the in-memory rows used by the send filter
+      for (const c of toOptIn) Object.assign(c, buildOptInFields('file_upload'));
+    }
+
+    return result;
   }
 
   async function createAndSendBroadcast(payload: BroadcastPayload): Promise<string> {

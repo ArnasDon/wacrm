@@ -127,6 +127,30 @@ interface AgentRegistry {
 }
 
 /**
+ * Per-account WhatsApp AI settings. Tolerates the migration-044 column being
+ * absent (treated as ON, i.e. the behaviour before the switch existed).
+ */
+async function loadWhatsAppAiSettings(tenantId: string): Promise<{
+  aiRepliesEnabled: boolean
+  whatsappAgentId: string | null
+  adsAgentId: string | null
+}> {
+  const q = (cols: string) => db().from('whatsapp_config').select(cols).eq('user_id', tenantId).maybeSingle()
+  let r = await q('ai_replies_enabled, whatsapp_agent_id, ads_agent_id')
+  if (r.error) r = await q('whatsapp_agent_id, ads_agent_id')
+  const row = (r.data ?? {}) as {
+    ai_replies_enabled?: boolean | null
+    whatsapp_agent_id?: string | null
+    ads_agent_id?: string | null
+  }
+  return {
+    aiRepliesEnabled: row.ai_replies_enabled !== false,
+    whatsappAgentId: row.whatsapp_agent_id ?? null,
+    adsAgentId: row.ads_agent_id ?? null,
+  }
+}
+
+/**
  * Build a live AgentRegistry for this tenant by querying the source-of-truth
  * tables directly. Both queries run in parallel for minimal latency.
  *
@@ -135,15 +159,18 @@ interface AgentRegistry {
  */
 async function buildAgentRegistry(tenantId: string): Promise<AgentRegistry> {
   // Query both agent systems in parallel — one DB round-trip each
-  const [generalResult, ecommerceResult] = await Promise.all([
+  const [generalResult, ecommerceResult, waCfg] = await Promise.all([
     // General agents: sales, support, realestate, creative, etc.
-    // Column: agents.is_active (boolean)
-    db()
-      .from('agents')
-      .select('id, agent_type, created_at')
-      .eq('tenant_id', tenantId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: true }),
+    // Column: agents.is_active (boolean). agents.whatsapp_enabled (migration
+    // 044) says whether the agent may answer on WhatsApp; if the column does
+    // not exist yet we fall back to the old behaviour instead of going silent.
+    (async () => {
+      const q = (cols: string) =>
+        db().from('agents').select(cols).eq('tenant_id', tenantId).eq('is_active', true)
+          .order('created_at', { ascending: true })
+      const r = await q('id, agent_type, created_at, whatsapp_enabled')
+      return r.error ? await q('id, agent_type, created_at') : r
+    })(),
 
     // Ecommerce agent: product catalog agent
     // Column: ai_agent_configs.is_enabled (boolean) — NOT is_active (dead column)
@@ -153,7 +180,22 @@ async function buildAgentRegistry(tenantId: string): Promise<AgentRegistry> {
       .eq('user_id', tenantId)
       .eq('is_enabled', true)
       .maybeSingle(),
+
+    loadWhatsAppAiSettings(tenantId),
   ])
+
+  // Master switch: "AI replies on WhatsApp" is off → no agent may answer here.
+  if (!waCfg.aiRepliesEnabled) {
+    return { byType: new Map(), byId: new Map(), activeTypes: [], ecommerceEnabled: false }
+  }
+
+  // An agent answers on WhatsApp when it is switched on for WhatsApp, or the
+  // merchant explicitly picked it as the WhatsApp / ads agent.
+  const explicit = new Set([waCfg.whatsappAgentId, waCfg.adsAgentId].filter(Boolean) as string[])
+  if (generalResult.data) {
+    generalResult.data = (generalResult.data as Array<{ id: string; whatsapp_enabled?: boolean | null }>)
+      .filter((row) => row.whatsapp_enabled !== false || explicit.has(row.id))
+  }
 
   // ── Debug: log raw DB results so we can see exactly what the registry sees ──
   console.log('[agent-registry] tenant:', tenantId,

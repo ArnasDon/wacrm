@@ -2806,7 +2806,7 @@
       "headerUrlStatus": "Header {kind} URL returned {status}. It must be publicly reachable.",
       "headerWrongType": "Header {kind} must be {formats} (got {contentType}).",
       "headerEmpty": "Header {kind} is empty.",
-      "headerTooLarge": "Header {kind} is {size} MB — Meta's limit is {max} MB.",
+      "headerTooLarge": "Header {kind} is larger than {max} MB, which is Meta's limit.",
       "headerTextValueRequired": "Header text variable {var} requires a value — pass headerText.",
       "mediaHeaderSendSource": "{type} header requires a media link or id at send time — set header_media_url on the template or pass headerMediaUrl/headerMediaId.",
       "bodyValuesMissing": "Body has {count} variable(s) but only {got} value(s) were supplied.",

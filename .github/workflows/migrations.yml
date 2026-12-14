@@ -70,6 +70,11 @@ jobs:
       - name: Verify the resulting schema
         run: supabase db query --local --file supabase/ci/verify-schema.sql
 
+      - name: Check that rows cannot link to another account
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/cross-account-links-checks.sql
+
       - name: Check grants on a project without default privileges
         run: |
           db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)

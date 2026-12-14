@@ -198,6 +198,8 @@ export async function POST(request: Request) {
     requirement: lastText?.slice(0, 500) || null,
     projectOrProduct: purpose,
     source: resolved.merged ? 'website_chat_form_return' : 'website_chat_form',
+    // Returning identity → new enquiry row; original lead/enquiry dates stay.
+    forceCreate: resolved.merged,
   })
 
   if (enquiry?.enquiryId) {

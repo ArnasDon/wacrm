@@ -13,7 +13,7 @@ export function sanitizeVisitorText(raw: unknown): string | null {
 export async function listConversationMessages(
   db: SupabaseClient,
   conversationId: string,
-  opts?: { after?: string | null; limit?: number },
+  opts?: { after?: string | null; since?: string | null; limit?: number },
 ) {
   const limit = Math.min(Math.max(opts?.limit ?? 50, 1), 100)
   let q = db
@@ -24,6 +24,12 @@ export async function listConversationMessages(
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: true })
     .limit(limit)
+
+  // Privacy: website widget only sees messages from this visitor session
+  // window, even if the CRM conversation holds older history after a merge.
+  if (opts?.since) {
+    q = q.gte('created_at', opts.since)
+  }
 
   if (opts?.after) {
     q = q.gt('created_at', opts.after)

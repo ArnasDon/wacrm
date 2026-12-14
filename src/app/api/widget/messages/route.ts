@@ -70,6 +70,7 @@ export async function GET(request: Request) {
   try {
     const messages = await listConversationMessages(db, session.conversationId, {
       after,
+      since: session.sessionCreatedAt,
     })
     return jsonWithCors(
       request,

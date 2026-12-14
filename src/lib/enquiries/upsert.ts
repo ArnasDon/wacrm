@@ -18,6 +18,8 @@ export interface EnquiryPatch {
   timeline?: string | null
   summary?: string | null
   source?: string | null
+  /** When true, always insert a new enquiry (returning visit / new need). */
+  forceCreate?: boolean
 }
 
 function nextEnquiryNumber(): string {
@@ -40,12 +42,16 @@ export async function upsertEnquiryFromCapture(
     // Still allow update if an enquiry already exists for this conversation.
   }
 
-  const { data: existing } = await db
-    .from('enquiries')
-    .select('id, name, email, phone, requirement, project_or_product, budget, location, timeline, summary')
-    .eq('account_id', patch.accountId)
-    .eq('conversation_id', patch.conversationId)
-    .maybeSingle()
+  const { data: existing } = patch.forceCreate
+    ? { data: null }
+    : await db
+        .from('enquiries')
+        .select(
+          'id, name, email, phone, requirement, project_or_product, budget, location, timeline, summary',
+        )
+        .eq('account_id', patch.accountId)
+        .eq('conversation_id', patch.conversationId)
+        .maybeSingle()
 
   if (!existing && !usable) return null
 

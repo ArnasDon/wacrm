@@ -243,6 +243,7 @@ export async function resolveSession(
   widgetId: string
   accountId: string
   conversationId: string
+  sessionCreatedAt: string
   widget: WebsiteWidget
 } | null> {
   const claims = verifySessionClaims(sessionToken)
@@ -252,7 +253,7 @@ export async function resolveSession(
   // conversation may be retargeted while the JWT still carries the old cid.
   const { data: session } = await db
     .from('website_visitor_sessions')
-    .select('id, expires_at, widget_id, account_id, conversation_id')
+    .select('id, expires_at, widget_id, account_id, conversation_id, created_at')
     .eq('id', claims.sid)
     .eq('widget_id', claims.wid)
     .eq('account_id', claims.aid)
@@ -280,6 +281,7 @@ export async function resolveSession(
     widgetId: session.widget_id,
     accountId: session.account_id,
     conversationId: session.conversation_id,
+    sessionCreatedAt: session.created_at,
     widget: widget.data as WebsiteWidget,
   }
 }

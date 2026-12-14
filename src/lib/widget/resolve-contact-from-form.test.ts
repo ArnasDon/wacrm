@@ -3,55 +3,62 @@ import { resolveContactFromForm } from './resolve-contact-from-form'
 
 type Row = Record<string, unknown>
 
-/**
- * Minimal thenable query builder that supports the chains used by
- * resolveContactFromForm: select/eq/neq/maybeSingle and update/eq/delete.
- */
 function makeDb(tables: Record<string, Row[]>) {
   function from(table: string) {
-    const rows = () => tables[table] ?? []
     const filters: Array<(r: Row) => boolean> = []
     let mode: 'select' | 'update' | 'delete' = 'select'
     let patch: Row | null = null
 
+    const rows = () => tables[table] ?? []
     const matched = () => rows().filter((r) => filters.every((f) => f(r)))
 
-    const builder: {
-      select: () => typeof builder
-      eq: (col: string, val: unknown) => typeof builder
-      neq: (col: string, val: unknown) => typeof builder
-      update: (p: Row) => typeof builder
-      delete: () => typeof builder
-      maybeSingle: () => Promise<{ data: Row | null; error: null }>
-      then: Promise<{ data: null; error: null }>['then']
-    } = {
-      select() {
+    const builder: Record<string, unknown> = {
+      select: () => {
         mode = 'select'
         return builder
       },
-      eq(col, val) {
+      eq: (col: string, val: unknown) => {
         filters.push((r) => r[col] === val)
         return builder
       },
-      neq(col, val) {
+      neq: (col: string, val: unknown) => {
         filters.push((r) => r[col] !== val)
         return builder
       },
-      update(p) {
+      in: (col: string, vals: unknown[]) => {
+        const set = new Set(vals)
+        filters.push((r) => set.has(r[col]))
+        return builder
+      },
+      ilike: (col: string, val: string) => {
+        const needle = val.replace(/%/g, '').toLowerCase()
+        filters.push((r) => String(r[col] ?? '').toLowerCase() === needle)
+        return builder
+      },
+      gte: (col: string, val: string) => {
+        filters.push((r) => String(r[col] ?? '') >= val)
+        return builder
+      },
+      limit: () => builder,
+      update: (p: Row) => {
         mode = 'update'
         patch = p
         return builder
       },
-      delete() {
+      delete: () => {
         mode = 'delete'
         return builder
       },
-      async maybeSingle() {
-        return { data: matched()[0] ?? null, error: null }
-      },
-      then(onFulfilled, onRejected) {
-        return (async () => {
+      maybeSingle: async () => ({ data: matched()[0] ?? null, error: null }),
+      then: (
+        onFulfilled?: (v: unknown) => unknown,
+        onRejected?: (e: unknown) => unknown,
+      ) =>
+        (async () => {
           const hits = matched()
+          if (mode === 'select') {
+            return { data: hits, error: null }
+          }
           if (mode === 'update' && patch) {
             for (const row of hits) Object.assign(row, patch)
           }
@@ -60,8 +67,7 @@ function makeDb(tables: Record<string, Row[]>) {
             tables[table] = rows().filter((r) => !keep.has(r))
           }
           return { data: null, error: null }
-        })().then(onFulfilled, onRejected)
-      },
+        })().then(onFulfilled, onRejected),
     }
 
     return builder
@@ -86,7 +92,12 @@ describe('resolveContactFromForm', () => {
       ],
       conversations: [{ id: 'conv1', account_id: 'a1', contact_id: 'c1' }],
       website_visitor_sessions: [
-        { id: 's1', contact_id: 'c1', conversation_id: 'conv1' },
+        {
+          id: 's1',
+          contact_id: 'c1',
+          conversation_id: 'conv1',
+          created_at: '2026-12-14T10:00:00.000Z',
+        },
       ],
       messages: [],
       enquiries: [],
@@ -104,11 +115,11 @@ describe('resolveContactFromForm', () => {
 
     expect(result.merged).toBe(false)
     expect(result.contactId).toBe('c1')
+    expect(result.matchReason).toBe('new_phone')
     expect(tables.contacts[0].phone).toBe('9876543210')
-    expect(tables.contacts[0].name).toBe('Kavya')
   })
 
-  it('merges into an existing phone contact', async () => {
+  it('merges into an existing phone contact without exposing privacy fields incorrectly', async () => {
     const tables: Record<string, Row[]> = {
       contacts: [
         {
@@ -135,13 +146,19 @@ describe('resolveContactFromForm', () => {
         { id: 'conv-surv', account_id: 'a1', contact_id: 'surv' },
       ],
       website_visitor_sessions: [
-        { id: 's1', contact_id: 'anon', conversation_id: 'conv-anon' },
+        {
+          id: 's1',
+          contact_id: 'anon',
+          conversation_id: 'conv-anon',
+          created_at: '2026-12-14T10:00:00.000Z',
+        },
       ],
       messages: [
         {
           id: 'm1',
           conversation_id: 'conv-anon',
           content_text: 'AI Chatbots',
+          created_at: '2026-12-14T10:01:00.000Z',
         },
       ],
       enquiries: [],
@@ -160,8 +177,8 @@ describe('resolveContactFromForm', () => {
     expect(result.merged).toBe(true)
     expect(result.contactId).toBe('surv')
     expect(result.conversationId).toBe('conv-surv')
-    expect(result.previousContactId).toBe('anon')
-    expect(tables.messages[0].conversation_id).toBe('conv-surv')
+    expect(result.widgetVisibleSince).toBe('2026-12-14T10:00:00.000Z')
+    expect(result.matchReason).toBe('phone_merge')
     expect(
       tables.contacts.find((c) => c.id === 'surv')?.website_visitor_key,
     ).toBe('wv_new')

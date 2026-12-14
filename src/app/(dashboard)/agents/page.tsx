@@ -70,6 +70,8 @@ interface Agent {
   media_enabled: boolean;
   payment_enabled: boolean;
   is_active: boolean;
+  /** Migration 044. Undefined until the migration has run. */
+  whatsapp_enabled?: boolean;
   journey_id: string | null;
   /** JSONB — the shape parseBusinessHours() reads. May be null on older rows. */
   business_hours: unknown;
@@ -118,6 +120,8 @@ export default function AgentsPage() {
   // whatsapp_config so it sits beside the ads-agent picker that already
   // works the same way.
   const [waAgentId, setWaAgentId] = useState<string>("");
+  // Migration 044. null = column not there yet (switch hidden).
+  const [waAiOn, setWaAiOn] = useState<boolean | null>(null);
   const [waSaving, setWaSaving] = useState(false);
   const [hasWaConfig, setHasWaConfig] = useState(false);
 
@@ -215,11 +219,14 @@ export default function AgentsPage() {
     // in which case there is nothing to assign an agent to yet.
     const { data: waConfig } = await supabase
       .from("whatsapp_config")
-      .select("whatsapp_agent_id")
+      .select("*")
       .eq("user_id", user.id)
       .maybeSingle();
     setHasWaConfig(!!waConfig);
     setWaAgentId(waConfig?.whatsapp_agent_id ?? "");
+    setWaAiOn(
+      waConfig && typeof waConfig.ai_replies_enabled === "boolean" ? waConfig.ai_replies_enabled : null,
+    );
 
     // How many media items each agent owns.
     //
@@ -399,6 +406,7 @@ export default function AgentsPage() {
           media_enabled: editing.media_enabled,
           payment_enabled: editing.payment_enabled,
           is_active: editing.is_active,
+          ...(editing.whatsapp_enabled !== undefined ? { whatsapp_enabled: editing.whatsapp_enabled } : {}),
           business_hours: editing.business_hours,
           fallback_contact: editing.fallback_contact?.trim() || null,
           // Migration 027. Empty arrays are stored as null so "no
@@ -611,6 +619,22 @@ export default function AgentsPage() {
     }
   }
 
+  /** Master switch: when off, no AI agent answers on WhatsApp at all. */
+  async function saveWaAiOn(next: boolean) {
+    const previous = waAiOn;
+    setWaAiOn(next);
+    const { error } = await supabase
+      .from("whatsapp_config")
+      .update({ ai_replies_enabled: next })
+      .eq("user_id", userId);
+    if (error) {
+      setWaAiOn(previous);
+      toast.error(error.message);
+      return;
+    }
+    toast.success(next ? "AI replies on WhatsApp are on" : "AI replies on WhatsApp are off. Everything is manual.");
+  }
+
   /** Copy the embed snippet for a specific agent. */
   function copyEmbed(agent: Agent) {
     const snippet = `<script src="${window.location.origin}/widget.js" data-org="${userId}" data-agent="${agent.id}"></script>`;
@@ -720,6 +744,17 @@ export default function AgentsPage() {
             </select>
             {waSaving && <Loader2 size={15} className="ag-spin ag-dim" />}
           </div>
+          {waAiOn !== null && (
+            <label className="ag-channel-master" style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, fontSize: 13, cursor: "pointer" }}>
+              <input type="checkbox" checked={waAiOn} onChange={(e) => saveWaAiOn(e.target.checked)} />
+              <span>
+                <b>AI replies on WhatsApp</b>{" "}
+                <span className="ag-dim">
+                  {waAiOn ? "On: only agents with “Replies on WhatsApp” answer." : "Off: no AI answers on WhatsApp. All chats are manual."}
+                </span>
+              </span>
+            </label>
+          )}
         </section>
       )}
 
@@ -1152,6 +1187,15 @@ export default function AgentsPage() {
             <div className="ag-drawer-section"><Bot size={14} /> Status</div>
             <Toggle label="Agent is live" on={editing.is_active}
               set={(v) => setEditing({ ...editing, is_active: v })} />
+            {editing.whatsapp_enabled !== undefined && (
+              <>
+                <Toggle label="Replies on WhatsApp" on={editing.whatsapp_enabled}
+                  set={(v) => setEditing({ ...editing, whatsapp_enabled: v })} />
+                <p className="ag-dim" style={{ fontSize: 12, marginTop: -4 }}>
+                  Off = this agent can still run on your website chat, but never answers WhatsApp messages.
+                </p>
+              </>
+            )}
 
             <button className="ag-btn ag-btn-primary ag-btn-full ag-save" onClick={saveAgent} disabled={saving}>
               {saving ? <Loader2 size={15} className="ag-spin" /> : <Save size={15} />} Save agent

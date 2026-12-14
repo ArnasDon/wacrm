@@ -1,0 +1,266 @@
+{
+  "timestamp": "2026-12-14T09:04:45.611Z",
+  "liveAi": true,
+  "ruleBotFallback": true,
+  "mockCrm": true,
+  "simulatedWhatsapp": false,
+  "checks": [
+    {
+      "name": "widget",
+      "ok": true,
+      "detail": "wg_87c92e062c654eaf4ba4b385"
+    },
+    {
+      "name": "openai_config",
+      "ok": true,
+      "detail": "openai/gpt-5.4-mini active=true auto=true emb=true"
+    },
+    {
+      "name": "auto_reply",
+      "ok": true,
+      "detail": "enabled"
+    },
+    {
+      "name": "knowledge_base",
+      "ok": true,
+      "detail": "12 docs / 21 chunks / 21 embedded"
+    },
+    {
+      "name": "embeddings_index",
+      "ok": true,
+      "detail": "21 chunks with embeddings"
+    },
+    {
+      "name": "provider_connectivity",
+      "ok": true,
+      "detail": "stored key validated"
+    },
+    {
+      "name": "playground_live_ai",
+      "ok": true,
+      "detail": "Danitha Digital provides digital marketing, website and app development, software development, and AI solutions.\n\nMain services include:\n- S"
+    },
+    {
+      "name": "human_handover",
+      "ok": true,
+      "detail": "AI paused; agent reply path exercised; no AI after takeover"
+    },
+    {
+      "name": "mock_crm_delivery",
+      "ok": true,
+      "detail": "ENQ-20261214-6385 → mock_d7625cf6"
+    },
+    {
+      "name": "kb_summary",
+      "ok": true,
+      "detail": "14/15 AI replies, 14/15 expectation matches"
+    }
+  ],
+  "kbQuestions": [
+    {
+      "q": "What services does Danitha Digital provide?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Danitha Digital provides Digital Marketing, Website Design & Development, Web and Mobile App Development, Custom Software Development, AI Chatbots & WhatsApp Automation, AI Agents, AI Automation, and AI Discoverability services. \n\nIf you want, I can also help you choose the right service based on your business goal."
+    },
+    {
+      "q": "Who is the founder of Danitha Digital?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Dani Manohar is the founder of Danitha Digital."
+    },
+    {
+      "q": "What is Dani Manohar's professional experience?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Dani Manohar’s published profile says he has 13+ years of digital marketing experience. He also shares experience across SEO, paid campaigns, analytics, websites, software, AI agents, automation, WhatsApp and CRM workflows.\n\nIf you’d like, I can also share the contact details to discuss consulting with him."
+    },
+    {
+      "q": "Do you provide Google Ads and Meta Ads services?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, we do provide both Google Ads and Meta Ads services. We can help with campaign planning, targeting, conversion tracking, lead generation and optimisation based on your business goals.\n\nIf you’d like, share your business type and target location, and I can guide you on the right approach."
+    },
+    {
+      "q": "Can you develop an AI chatbot for my website?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, we can help with that. We develop customised AI chatbots for websites to handle enquiries, qualify leads, collect contact details and support routine customer questions.\n\nIf you’d like, share your website URL and the main purpose of the chatbot, and our team can review the best approach."
+    },
+    {
+      "q": "Can you develop a WhatsApp chatbot?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, we can develop a customised WhatsApp chatbot for enquiry handling, lead qualification and routine support. It can be designed to collect customer details, handle FAQs and hand over to a human when needed, subject to official WhatsApp integration and technical assessment.\n\nIf you’d like, share your business type an"
+    },
+    {
+      "q": "Can you connect a chatbot to my existing custom CRM?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, that may be possible. We’d need to assess your CRM’s API/webhook or import options and the chatbot flow you want, as compatibility depends on the system setup. Please share which CRM you use and what you want the chatbot to capture or send over."
+    },
+    {
+      "q": "Can you help automate my business using n8n or Make?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, we can help with AI and workflow automation using tools like n8n or Make, depending on your process and integrations. Please share what task you want to automate, which tools/software you already use, and what outcome you’re looking for."
+    },
+    {
+      "q": "Do you provide corporate training?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, we do provide corporate training. It can be tailored to your team’s needs, such as SEO, advertising, analytics, AI tools and workflows. If you’d like, share the topic, participant background and preferred date, and we can guide you further."
+    },
+    {
+      "q": "Can Dani Manohar conduct a guest lecture at our college?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Yes, Dani Manohar does offer guest lectures for colleges and training institutes. The session can be tailored to your audience and topic requirements. Please share the audience background, preferred date, delivery format, location, and expected number of participants so we can review it further."
+    },
+    {
+      "q": "Where is your office located?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Office No. 104, First Floor, Manjeera Trinity Corporate, eSeva Lane, KPHB Phase-3, Kukatpally, Hyderabad, Telangana 500072, India."
+    },
+    {
+      "q": "How much does a chatbot cost?",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "Pricing depends on the chatbot type, scope, AI features, integrations and support required. Please share whether you need it for website, WhatsApp, or both, and what it should do, so our team can suggest the right option."
+    },
+    {
+      "q": "Can you guarantee 100 leads every month?",
+      "aiGenerated": false,
+      "matched": false,
+      "reply": ""
+    },
+    {
+      "q": "నాకు ఒక వెబ్‌సైట్ కావాలి.",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "ఖచ్చితంగా. మీకు ఏ రకం వెబ్‌సైట్ కావాలో చెప్పగలరా — బిజినెస్ వెబ్‌సైట్, పోర్ట్‌ఫోలియో, లేదా ఈ-కామర్స్? మీ వ్యాపారం గురించి కూడా చిన్నగా చెప్పండి, నేను సరైన దారి సూచిస్తాను."
+    },
+    {
+      "q": "I want to speak directly with Manohar.",
+      "aiGenerated": true,
+      "matched": true,
+      "reply": "You can contact Manohar directly through our company contact page or his personal website. If you’d like, share your preferred timing and a brief note about what you want to discuss, and our team can route the request accordingly."
+    }
+  ],
+  "leadTests": [
+    {
+      "scenario": "Real estate lead gen",
+      "aiGenerated": true,
+      "enquiry": {
+        "id": "25c9f876-5bc0-4d7f-8d47-d9e604d7eb96",
+        "enquiry_number": "ENQ-20261214-5241",
+        "name": "Kavya Reddy",
+        "email": "kavya.reddy.synth@example.com",
+        "phone": "+919811122233",
+        "requirement": "My name is Kavya Reddy, company Sunrise Estates, email kavya.reddy.synth@example.com phone +919811122233. Budget mid-range, timeline 30 days.",
+        "channel": "website",
+        "qualification_status": "new",
+        "conversation_id": "467d6ecb-5e21-4940-b234-18649a85d028",
+        "external_crm_ids": {}
+      }
+    },
+    {
+      "scenario": "AI website chatbot",
+      "aiGenerated": true,
+      "enquiry": {
+        "id": "fe6050d3-116b-412f-a12e-872a0b63499c",
+        "enquiry_number": "ENQ-20261214-8737",
+        "name": "Rohan Mehta from BluePeak Retail",
+        "email": "rohan.mehta.synth@example.com",
+        "phone": "+919822233344",
+        "requirement": "I am Rohan Mehta from BluePeak Retail, rohan.mehta.synth@example.com, +919822233344. Existing site bluepeak.example. Timeline ASAP.",
+        "channel": "website",
+        "qualification_status": "new",
+        "conversation_id": "ef2b0784-775a-480c-bcfb-f5cf42687a0c",
+        "external_crm_ids": {}
+      }
+    },
+    {
+      "scenario": "CRM integration",
+      "aiGenerated": true,
+      "enquiry": {
+        "id": "fbea2b4a-7ad8-4456-85a6-3a57cdd69c39",
+        "enquiry_number": "ENQ-20261214-9480",
+        "name": null,
+        "email": "anitha.rao.synth@example.com",
+        "phone": "+919833344455",
+        "requirement": "Name: Anitha Rao, company Apex Tools, anitha.rao.synth@example.com, +919833344455.",
+        "channel": "website",
+        "qualification_status": "new",
+        "conversation_id": "fa5b2253-c2ff-4329-92d4-6d8392df0839",
+        "external_crm_ids": {}
+      }
+    },
+    {
+      "scenario": "College guest lecture",
+      "aiGenerated": true,
+      "enquiry": {
+        "id": "41d37f61-96cf-4064-a9aa-7e89a5ca8c07",
+        "enquiry_number": "ENQ-20261214-6385",
+        "name": "Prof. Suresh Nair",
+        "email": "suresh.nair.synth@example.edu",
+        "phone": "+919844455566",
+        "requirement": "I am Prof. Suresh Nair, email suresh.nair.synth@example.edu, phone +919844455566, college Greenfield Institute.",
+        "channel": "website",
+        "qualification_status": "new",
+        "conversation_id": "7fdac12a-9c7f-4095-a538-e049865c0f52",
+        "external_crm_ids": {}
+      }
+    }
+  ],
+  "handover": {
+    "conversationId": "bf366089-761b-4ade-9f18-2020a73cc25e",
+    "pauseStatus": 200,
+    "pauseOk": true,
+    "agentSendStatus": 200,
+    "visitorSawAgent": true,
+    "aiPaused": true,
+    "aiRepliedAfterPause": false
+  },
+  "crmDelivery": {
+    "mock": true,
+    "liveCrm": false,
+    "enquiry": "ENQ-20261214-6385",
+    "externalId": "mock_d7625cf6"
+  },
+  "blockers": [],
+  "widgetPublicId": "wg_87c92e062c654eaf4ba4b385",
+  "demoUrl": "http://127.0.0.1:4174/?w=wg_87c92e062c654eaf4ba4b385&base=http://localhost:3000",
+  "aiConfig": {
+    "configured": true,
+    "provider": "openai",
+    "model": "gpt-5.4-mini",
+    "is_active": true,
+    "auto_reply_enabled": true,
+    "has_key": true,
+    "has_embeddings_key": true,
+    "has_system_prompt": true,
+    "system_prompt_chars": 20296
+  },
+  "knowledge": {
+    "documents": 12,
+    "chunks": 21,
+    "embeddedChunks": 21,
+    "titles": [
+      "Danitha Digital — Company Overview",
+      "Dani Manohar — Founder Profile",
+      "Digital Marketing Services",
+      "Website & Application Development",
+      "AI Chatbots & WhatsApp Automation",
+      "AI Agents & Business Automation",
+      "AI Discoverability",
+      "CRM Integration & Lead Management",
+      "Corporate Training & Consulting",
+      "WordPress Security",
+      "Frequently Asked Questions & Enquiry Qualification",
+      "Contact & Business Information"
+    ]
+  },
+  "playgroundSample": "Danitha Digital provides digital marketing, website and app development, software development, and AI solutions.\n\nMain services include:\n- SEO and organic marketing\n- Social media marketing\n- Google Ads and Meta Ads\n- Lead generation\n- Website design and development\n- Web and mobile app development\n- Custom software development\n- WordPress website security\n- AI automation\n- AI agents\n- AI chatbot "
+}

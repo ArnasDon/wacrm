@@ -1,11 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { persistBotMessage } from '@/lib/whatsapp/engine-send'
+import {
+  evaluateLeadGate,
+  extractPurposeFromText,
+  leadGateAsk,
+  leadGateContinueAfterForm,
+} from './lead-gate'
 import type { WebsiteWidget } from './types'
 
 /**
  * Deterministic website chatbot fallback when no AI credentials are
- * configured. Asks suggested questions, prompts for contact details,
- * and never invents pricing/availability.
+ * configured. Natural ack → contact form (name/phone/email) → next steps.
  */
 export async function dispatchWebsiteRuleBot(opts: {
   db: SupabaseClient
@@ -47,6 +52,31 @@ export async function dispatchWebsiteRuleBot(opts: {
     await db.from('contacts').update(patch).eq('id', opts.contactId)
   }
 
+  const { data: enquiry } = await db
+    .from('enquiries')
+    .select('id, requirement, project_or_product')
+    .eq('account_id', accountId)
+    .eq('conversation_id', conversationId)
+    .maybeSingle()
+
+  const purposeFromText = extractPurposeFromText(visitorText)
+  const purpose =
+    enquiry?.project_or_product ||
+    purposeFromText ||
+    enquiry?.requirement ||
+    null
+
+  if (enquiry?.id && purposeFromText && !enquiry.project_or_product) {
+    await db
+      .from('enquiries')
+      .update({
+        project_or_product: purposeFromText.slice(0, 200),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', enquiry.id)
+  }
+
+  const gate = evaluateLeadGate({ name, email, phone, purpose })
   const questions = (widget.suggested_questions ?? []).filter(Boolean)
   const { count: botCount } = await db
     .from('messages')
@@ -60,35 +90,41 @@ export async function dispatchWebsiteRuleBot(opts: {
     (q) => q && lower.includes(q.toLowerCase().slice(0, 24)),
   )
 
-  if (!email && !phone) {
-    reply =
-      'Happy to help. Please share your name and a phone number or email so our team can follow up.'
+  if (!gate.identityReady) {
+    reply = leadGateAsk(gate, visitorText)
+  } else if (!gate.complete && !purposeFromText && !purpose) {
+    reply = `Thanks, ${gate.name}. What do you need help with next — website, chatbot, digital marketing, CRM, training, or something else?`
+  } else if (!gate.complete) {
+    // Identity ready and they already stated a need — continue that thread.
+    reply = leadGateContinueAfterForm(
+      gate.name || 'there',
+      purpose || purposeFromText,
+      visitorText,
+    )
   } else if (
-    /price|cost|budget|fee|rate/.test(lower) ||
-    /available|availability|vacancy|floor plan|floorplan|2bhk|3bhk/.test(lower)
+    /price|cost|budget|fee|rate|timeline|days|weeks|how long|enni rojulu/.test(
+      lower,
+    )
   ) {
     reply =
-      'Thanks — I do not invent inventory or pricing. A specialist will share current floor plans and options for your requirements shortly.'
-  } else if (/human|agent|person|speak to|talk to/.test(lower)) {
-    reply =
-      'Understood. I am pausing automated replies so a human agent can take over this chat.'
+      `Thanks, ${gate.name}. Timelines and pricing depend on requirements and scope. ` +
+      'A human specialist can give a proper estimate after reviewing your brief. ' +
+      'Could you share a bit more about the features you need?'
+  } else if (/human|agent|person|speak to|talk to|manohar/.test(lower)) {
+    reply = `Understood, ${gate.name}. I am connecting you with our team so a specialist can continue.`
     await db
       .from('conversations')
       .update({ ai_autoreply_disabled: true })
       .eq('id', conversationId)
-  } else if (/visit|tour|appointment|schedule|book/.test(lower)) {
-    reply =
-      'Noted — please tell us your preferred day/time and we will confirm once an agent reviews availability.'
   } else if (
     !askedSuggested &&
     questions.length > 0 &&
     (botCount ?? 0) < questions.length + 2
   ) {
     const idx = Math.min(questions.length - 1, Math.max(0, (botCount ?? 1) - 1))
-    reply = questions[idx]
+    reply = `${gate.name}, ${questions[idx]}`
   } else {
-    reply =
-      'Thanks for the details. An agent will continue from here if you need anything else.'
+    reply = `Thanks, ${gate.name}. I have your details. How else can we help with ${gate.purpose || 'your requirement'}?`
   }
 
   if (!reply) return false

@@ -94,25 +94,60 @@ const html = (qs) => {
       word-break: break-all;
     }
     a { color: var(--blue); }
-    #chat {
+    #chat-panel {
       position: fixed;
-      right: 16px;
-      bottom: 16px;
-      width: min(400px, calc(100vw - 24px));
-      height: min(620px, calc(100vh - 32px));
+      top: 0; right: 0; bottom: 0;
+      width: min(420px, 100vw);
+      height: 100vh;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      background: #0b0b0f;
+      box-shadow: -12px 0 40px rgba(15, 23, 42, .28);
+      transform: translateX(105%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform .28s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+    }
+    #chat-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #chat-panel iframe {
+      flex: 1;
+      width: 100%;
+      height: 100%;
       border: 0;
-      border-radius: 18px;
-      box-shadow: 0 22px 60px rgba(15, 23, 42, .28);
       background: #0b0b0f;
     }
+    #chat-close {
+      position: absolute;
+      top: 10px; right: 10px;
+      z-index: 2;
+      width: 32px; height: 32px;
+      border: 0; border-radius: 8px;
+      background: rgba(24,24,27,.85);
+      color: #e4e4e7;
+      cursor: pointer;
+      font-size: 18px;
+      line-height: 1;
+    }
+    #chat-launcher {
+      position: fixed;
+      right: 20px; bottom: 20px;
+      z-index: 41;
+      width: 56px; height: 56px;
+      border: 0; border-radius: 999px;
+      background: var(--blue);
+      color: #fff;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, .35);
+      display: flex; align-items: center; justify-content: center;
+    }
+    #chat-launcher.hidden { opacity: 0; pointer-events: none; }
     @media (max-width: 720px) {
-      #chat {
-        right: 0; left: 0; bottom: 0;
-        width: 100vw;
-        height: min(68vh, 560px);
-        border-radius: 18px 18px 0 0;
-      }
-      main { padding-bottom: 72vh; }
+      #chat-panel { width: 100vw; }
     }
   </style>
 </head>
@@ -138,7 +173,33 @@ const html = (qs) => {
       Official site (reference only): <a href="https://danithadigital.com/" target="_blank" rel="noreferrer">danithadigital.com</a>
     </p>
   </main>
-  <iframe id="chat" title="Danitha Digital AI Assistant" src="${embedSrc}" allow="clipboard-write"></iframe>
+  <div id="chat-panel" aria-hidden="true">
+    <button id="chat-close" type="button" aria-label="Close chat">&times;</button>
+    <iframe title="Danitha Digital AI Assistant" src="${embedSrc}" allow="clipboard-write"></iframe>
+  </div>
+  <button id="chat-launcher" type="button" aria-label="Open chat" aria-controls="chat-panel">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7A2.5 2.5 0 0 1 16.5 16H10l-3.8 2.7c-.7.5-1.7 0-1.7-.8V6.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    </svg>
+  </button>
+  <script>
+    (function () {
+      var panel = document.getElementById('chat-panel');
+      var launcher = document.getElementById('chat-launcher');
+      var closeBtn = document.getElementById('chat-close');
+      function setOpen(open) {
+        panel.classList.toggle('open', open);
+        panel.setAttribute('aria-hidden', open ? 'false' : 'true');
+        launcher.classList.toggle('hidden', open);
+      }
+      launcher.addEventListener('click', function () { setOpen(true); });
+      closeBtn.addEventListener('click', function () { setOpen(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') setOpen(false);
+      });
+      setOpen(true);
+    })();
+  </script>
 </body>
 </html>`
 }

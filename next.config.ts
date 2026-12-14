@@ -19,13 +19,35 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
  *     deny them. A supply-chain compromise or a forgotten plugin
  *     can't silently opt back in.
  */
+const CSP_REPORT_ONLY_BASE = [
+  "default-src 'self'",
+  // Next.js needs 'unsafe-inline' for its inline hydration script
+  // and 'unsafe-eval' in dev + some production optimisations.
+  // Nonce-based CSP is a later project.
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  // Tailwind + inline style attributes on lots of components.
+  "style-src 'self' 'unsafe-inline'",
+  // Supabase public-bucket avatars, contact avatars (arbitrary
+  // https URLs paste-able from the UI), OG images, data URLs for
+  // tiny inline assets.
+  "img-src 'self' data: blob: https:",
+  // Outbound media previews (blob: from MediaRecorder + file picker)
+  // and Supabase public-bucket audio/video the inbox renders.
+  "media-src 'self' blob: https://*.supabase.co",
+  "font-src 'self' data:",
+  // Supabase REST + realtime (WSS). All Meta API calls happen
+  // server-side, so graph.facebook.com does not belong here.
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
 const SECURITY_HEADERS = [
   {
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
   },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     // Microphone is allowed for same-origin (`self`) so the inbox
@@ -34,32 +56,6 @@ const SECURITY_HEADERS = [
     // the camera / geolocation / etc.
     key: "Permissions-Policy",
     value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
-  },
-  {
-    key: "Content-Security-Policy-Report-Only",
-    value: [
-      "default-src 'self'",
-      // Next.js needs 'unsafe-inline' for its inline hydration script
-      // and 'unsafe-eval' in dev + some production optimisations.
-      // Nonce-based CSP is a later project.
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-      // Tailwind + inline style attributes on lots of components.
-      "style-src 'self' 'unsafe-inline'",
-      // Supabase public-bucket avatars, contact avatars (arbitrary
-      // https URLs paste-able from the UI), OG images, data URLs for
-      // tiny inline assets.
-      "img-src 'self' data: blob: https:",
-      // Outbound media previews (blob: from MediaRecorder + file picker)
-      // and Supabase public-bucket audio/video the inbox renders.
-      "media-src 'self' blob: https://*.supabase.co",
-      "font-src 'self' data:",
-      // Supabase REST + realtime (WSS). All Meta API calls happen
-      // server-side, so graph.facebook.com does not belong here.
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; "),
   },
 ] as const;
 
@@ -157,6 +153,40 @@ const nextConfig: NextConfig = {
         // policy don't hurt).
         source: "/:path*",
         headers: [...SECURITY_HEADERS],
+      },
+      {
+        // App shell: block clickjacking. Widget embeds override below.
+        source: "/:path((?!widget(?:/|$)|_next/static|_next/image).*)",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: `${CSP_REPORT_ONLY_BASE}; frame-ancestors 'none'`,
+          },
+        ],
+      },
+      {
+        // Embeddable website chatbot must load inside customer-site iframes
+        // (cross-origin demo + production sites). Do not send X-Frame-Options.
+        source: "/widget/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value:
+              "frame-ancestors *; " +
+              "default-src 'self'; " +
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
+              "style-src 'self' 'unsafe-inline'; " +
+              "img-src 'self' data: blob: https:; " +
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co; " +
+              "font-src 'self' data:; " +
+              "base-uri 'self'; form-action 'self'",
+          },
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: `${CSP_REPORT_ONLY_BASE}; frame-ancestors *`,
+          },
+        ],
       },
     ];
   },

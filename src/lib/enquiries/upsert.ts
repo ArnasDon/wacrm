@@ -181,3 +181,60 @@ export async function recordAttributionEvent(
     console.error('[enquiries] attribution insert failed:', error.message)
   }
 }
+
+const FORM_TOUCH_DEBOUNCE_MS = 15 * 60 * 1000
+
+/**
+ * Record that a website chat form was submitted (new or returning).
+ * Debounced per enquiry so rapid re-submits in one session do not spam
+ * daily-report event rows, while a later same-day return still counts.
+ */
+export async function recordWebsiteFormTouch(
+  db: SupabaseClient,
+  opts: {
+    accountId: string
+    enquiryId: string
+    merged: boolean
+    siteId?: string | null
+    widgetId?: string | null
+    previousContactId?: string | null
+    visitorKey?: string | null
+  },
+): Promise<{ recorded: boolean }> {
+  const kind = opts.merged ? 'website_form_return' : 'website_form_submit'
+  const since = new Date(Date.now() - FORM_TOUCH_DEBOUNCE_MS).toISOString()
+
+  const { data: recent } = await db
+    .from('enquiry_attribution_events')
+    .select('id, raw, event_at')
+    .eq('enquiry_id', opts.enquiryId)
+    .eq('account_id', opts.accountId)
+    .gte('event_at', since)
+    .order('event_at', { ascending: false })
+    .limit(8)
+
+  const already =
+    recent?.some((row) => {
+      const raw = (row.raw ?? {}) as Record<string, unknown>
+      return raw.kind === kind || raw.kind === 'website_form_submit' || raw.kind === 'website_form_return'
+    }) ?? false
+
+  if (already) return { recorded: false }
+
+  await recordAttributionEvent(db, {
+    accountId: opts.accountId,
+    enquiryId: opts.enquiryId,
+    isFirstTouch: !opts.merged,
+    communicationChannel: 'website',
+    siteId: opts.siteId,
+    widgetId: opts.widgetId,
+    raw: {
+      kind,
+      merged: opts.merged,
+      previous_contact_id: opts.previousContactId ?? null,
+      visitor_key: opts.visitorKey ?? null,
+    },
+  })
+
+  return { recorded: true }
+}

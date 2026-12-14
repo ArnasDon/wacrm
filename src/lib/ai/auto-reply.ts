@@ -13,6 +13,10 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+import {
+  evaluateLeadGate,
+  leadGatePromptBlock,
+} from '@/lib/widget/lead-gate'
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -83,7 +87,9 @@ export async function dispatchInboundToAiReply(
 
     const { data: conv, error: convErr } = await db
       .from('conversations')
-      .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
+      .select(
+        'assigned_agent_id, ai_autoreply_disabled, ai_reply_count, channel',
+      )
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr || !conv) return
@@ -92,6 +98,7 @@ export async function dispatchInboundToAiReply(
     // Cheap early-out; the authoritative cap check is the atomic claim
     // below (this read can race a concurrent inbound).
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
+    const isWebsite = conv.channel === 'website'
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return
@@ -130,10 +137,34 @@ export async function dispatchInboundToAiReply(
       latestUserMessage(messages),
     )
 
+    let leadGateInstructions: string | null = null
+    if (isWebsite) {
+      const { data: contactRow } = await db
+        .from('contacts')
+        .select('name, email, phone')
+        .eq('id', contactId)
+        .maybeSingle()
+      const { data: enquiryRow } = await db
+        .from('enquiries')
+        .select('requirement, project_or_product')
+        .eq('account_id', accountId)
+        .eq('conversation_id', conversationId)
+        .maybeSingle()
+      const gate = evaluateLeadGate({
+        name: contactRow?.name,
+        email: contactRow?.email,
+        phone: contactRow?.phone,
+        purpose:
+          enquiryRow?.project_or_product || enquiryRow?.requirement || null,
+      })
+      leadGateInstructions = leadGatePromptBlock(gate)
+    }
+
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',
       knowledge,
+      leadGateInstructions,
     })
 
     const { text, handoff, usage } = await generateReply({
@@ -164,6 +195,9 @@ export async function dispatchInboundToAiReply(
       // and (c) leave a short internal note so whoever picks it up has
       // context. Assigning fires the `on_conversation_assigned` trigger,
       // which notifies the agent.
+      //
+      // Website chat: also send a visible handoff note. WhatsApp stays
+      // silent here (do not auto-text the customer with a handoff stub).
       const summary = buildHandoffSummary({
         messages,
         replyCount: conv.ai_reply_count ?? 0,
@@ -180,6 +214,21 @@ export async function dispatchInboundToAiReply(
           .update({ assigned_agent_id: config.handoffAgentId })
           .eq('id', conversationId)
           .is('assigned_agent_id', null)
+      }
+      if (isWebsite) {
+        try {
+          await engineSendText({
+            accountId,
+            userId: configOwnerUserId,
+            conversationId,
+            contactId,
+            text:
+              'Thanks — I am connecting you with our team for this. A specialist will continue shortly. You can keep typing here meanwhile.',
+            aiGenerated: true,
+          })
+        } catch (sendErr) {
+          console.warn('[ai auto-reply] website handoff notice failed:', sendErr)
+        }
       }
       return
     }

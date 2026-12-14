@@ -80,6 +80,8 @@ export async function POST(request: Request) {
         visitorKey: session.visitorKey,
         conversationId: session.conversationId,
         config: session.config,
+        contactReady: session.contactReady,
+        visitorName: session.visitorName,
       },
       { status: 200 },
       { allowLocalhost },

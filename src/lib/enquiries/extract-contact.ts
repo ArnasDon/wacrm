@@ -8,7 +8,7 @@ const EMAIL_RE =
 const PHONE_RE =
   /(?:\+|00)?[\d][\d\s().-]{7,}\d/
 const NAME_RE =
-  /(?:(?:my name is|i am|i'm|this is)\s+)([A-Za-z][A-Za-z .'-]{1,60})/i
+  /(?:(?:my name is|i am|i'm|this is|name\s*[:=]\s*)\s*)([A-Za-z][A-Za-z .'-]{1,60})/i
 
 export interface ExtractedContact {
   email?: string
@@ -31,13 +31,19 @@ export function extractContactFromText(text: string): ExtractedContact {
 
   const name = text.match(NAME_RE)?.[1]?.trim()
   if (name && name.length >= 2) {
-    out.name = name.replace(/[.,;:!?]+$/, '').trim()
+    // Avoid treating "I am interested" etc. as a name.
+    const lowered = name.toLowerCase()
+    if (
+      !/^(interested|looking|need|want|here|from|the|a|an)\b/.test(lowered)
+    ) {
+      out.name = name.replace(/[.,;:!?]+$/, '').trim()
+    }
   }
 
   return out
 }
 
-/** Enough identity to open an enquiry record. */
+/** Enough identity to open an enquiry record (reachable contact). */
 export function hasUsableContact(fields: {
   name?: string | null
   email?: string | null
@@ -45,6 +51,5 @@ export function hasUsableContact(fields: {
 }): boolean {
   const email = !!fields.email?.trim()
   const phone = !!fields.phone?.trim()
-  const name = !!fields.name?.trim()
-  return email || phone || (name && (email || phone))
+  return email || phone
 }

@@ -66,6 +66,8 @@ export async function createVisitorSession(
   conversationId: string
   sessionId: string
   config: PublicWidgetConfig
+  contactReady: boolean
+  visitorName: string | null
 }> {
   const visitorKey =
     opts.resumeVisitorKey && /^wv_[a-f0-9]{32}$/.test(opts.resumeVisitorKey)
@@ -75,14 +77,25 @@ export async function createVisitorSession(
   // Find or create contact for this visitor key (empty phone — not a WA id).
   const { data: existingContact } = await db
     .from('contacts')
-    .select('id')
+    .select('id, name, email, phone')
     .eq('account_id', widget.account_id)
     .eq('website_visitor_key', visitorKey)
     .maybeSingle()
 
   let contactId: string
+  let contactReady = false
+  let visitorName: string | null = null
   if (existingContact?.id) {
     contactId = existingContact.id
+    const n = existingContact.name?.trim() || ''
+    const e = existingContact.email?.trim() || ''
+    const p = existingContact.phone?.trim() || ''
+    contactReady =
+      n.length >= 2 &&
+      n.toLowerCase() !== 'website visitor' &&
+      e.includes('@') &&
+      p.replace(/\D/g, '').length >= 8
+    visitorName = contactReady ? n : null
   } else {
     const { data: created, error: contactErr } = await db
       .from('contacts')
@@ -173,27 +186,42 @@ export async function createVisitorSession(
     exp: Math.floor(expiresAt.getTime() / 1000),
   })
 
-  // Seed welcome message once if the thread is empty.
-  const { count } = await db
-    .from('messages')
-    .select('id', { count: 'exact', head: true })
-    .eq('conversation_id', conversationId)
+  // Seed welcome once. Re-check for an existing welcome text so parallel
+  // session creates (e.g. React Strict Mode) cannot insert duplicates.
+  const welcome = widget.welcome_message?.trim() || ''
+  if (welcome) {
+    const { data: existingWelcome } = await db
+      .from('messages')
+      .select('id')
+      .eq('conversation_id', conversationId)
+      .eq('sender_type', 'bot')
+      .eq('content_text', welcome)
+      .limit(1)
+      .maybeSingle()
 
-  if ((count ?? 0) === 0 && widget.welcome_message?.trim()) {
-    await db.from('messages').insert({
-      conversation_id: conversationId,
-      sender_type: 'bot',
-      content_type: 'text',
-      content_text: widget.welcome_message.trim(),
-      status: 'sent',
-    })
-    await db
-      .from('conversations')
-      .update({
-        last_message_text: widget.welcome_message.trim(),
-        last_message_at: new Date().toISOString(),
-      })
-      .eq('id', conversationId)
+    if (!existingWelcome) {
+      const { count } = await db
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('conversation_id', conversationId)
+
+      if ((count ?? 0) === 0) {
+        await db.from('messages').insert({
+          conversation_id: conversationId,
+          sender_type: 'bot',
+          content_type: 'text',
+          content_text: welcome,
+          status: 'sent',
+        })
+        await db
+          .from('conversations')
+          .update({
+            last_message_text: welcome,
+            last_message_at: new Date().toISOString(),
+          })
+          .eq('id', conversationId)
+      }
+    }
   }
 
   return {
@@ -202,6 +230,8 @@ export async function createVisitorSession(
     conversationId,
     sessionId: session.id,
     config: toPublicConfig(widget),
+    contactReady,
+    visitorName,
   }
 }
 
@@ -218,13 +248,14 @@ export async function resolveSession(
   const claims = verifySessionClaims(sessionToken)
   if (!claims) return null
 
+  // Do not require claims.cid to match — after a phone-merge the session
+  // conversation may be retargeted while the JWT still carries the old cid.
   const { data: session } = await db
     .from('website_visitor_sessions')
     .select('id, expires_at, widget_id, account_id, conversation_id')
     .eq('id', claims.sid)
     .eq('widget_id', claims.wid)
     .eq('account_id', claims.aid)
-    .eq('conversation_id', claims.cid)
     .maybeSingle()
 
   if (!session) return null

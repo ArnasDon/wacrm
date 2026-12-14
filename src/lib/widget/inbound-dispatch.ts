@@ -8,6 +8,7 @@ import {
   upsertEnquiryFromCapture,
 } from '@/lib/enquiries/upsert'
 import { accountOwnerUserId } from '@/lib/widget/sessions'
+import { extractPurposeFromText } from '@/lib/widget/lead-gate'
 import { dispatchWebsiteRuleBot } from '@/lib/widget/rule-bot'
 import type { WebsiteWidget } from '@/lib/widget/types'
 
@@ -47,6 +48,7 @@ export function scheduleWebsiteInboundDispatch(opts: {
         .reply_mode ?? (widget.ai_enabled ? 'hybrid' : 'human_only')
 
       const extracted = extractContactFromText(opts.text)
+      const purpose = extractPurposeFromText(opts.text)
 
       if (extracted.name || extracted.email || extracted.phone) {
         const patch: Record<string, unknown> = {}
@@ -56,6 +58,12 @@ export function scheduleWebsiteInboundDispatch(opts: {
         await db.from('contacts').update(patch).eq('id', opts.contactId)
       }
 
+      const { data: contactNow } = await db
+        .from('contacts')
+        .select('name, email, phone')
+        .eq('id', opts.contactId)
+        .maybeSingle()
+
       const enquiry = await upsertEnquiryFromCapture(db, {
         accountId: opts.accountId,
         contactId: opts.contactId,
@@ -63,10 +71,11 @@ export function scheduleWebsiteInboundDispatch(opts: {
         siteId: widget.site_id,
         widgetId: widget.id,
         channel: 'website',
-        name: extracted.name,
-        email: extracted.email,
-        phone: extracted.phone,
+        name: extracted.name || contactNow?.name,
+        email: extracted.email || contactNow?.email,
+        phone: extracted.phone || contactNow?.phone,
         requirement: opts.text.slice(0, 500),
+        projectOrProduct: purpose,
         source: 'website_chat',
       })
 

@@ -1,6 +1,14 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 
 type Msg = {
@@ -56,6 +64,23 @@ function senderLabel(m: Msg): string {
   return 'Agent'
 }
 
+/** Collapse accidental duplicate bubbles (e.g. double-seeded welcome). */
+function dedupeConsecutive(messages: Msg[]): Msg[] {
+  const out: Msg[] = []
+  for (const m of messages) {
+    const prev = out[out.length - 1]
+    if (
+      prev &&
+      prev.sender_type === m.sender_type &&
+      (prev.content_text || '').trim() === (m.content_text || '').trim()
+    ) {
+      continue
+    }
+    out.push(m)
+  }
+  return out
+}
+
 export default function WidgetEmbedPage() {
   return (
     <Suspense fallback={<div style={{ padding: 16, color: '#a1a1aa' }}>Loading…</div>}>
@@ -78,16 +103,31 @@ function WidgetEmbedInner() {
   const [consentOk, setConsentOk] = useState(false)
   const [waRef, setWaRef] = useState<string | null>(null)
   const [attributionSent, setAttributionSent] = useState(false)
+  const [contactReady, setContactReady] = useState(false)
+  const [formName, setFormName] = useState('')
+  const [formPhone, setFormPhone] = useState('')
+  const [formEmail, setFormEmail] = useState('')
+  const [formSaving, setFormSaving] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const pollAfter = useRef<string | null>(null)
+  const sessionBootRef = useRef(false)
   const attribution = useMemo(
     () => readAttribution(searchParams),
     [searchParams],
+  )
+  const visibleMessages = useMemo(
+    () => dedupeConsecutive(messages),
+    [messages],
   )
 
   const brand = config?.brandColor || '#6d28d9'
   const title = config?.brandName || config?.name || 'Chat'
   const chips = (config?.suggestedQuestions || []).filter(Boolean).slice(0, 6)
+
+  const hasCustomerMsg = messages.some((m) => m.sender_type === 'customer')
+  const showContactForm = Boolean(sessionToken && !contactReady && hasCustomerMsg)
+  const chatLocked = showContactForm
 
   const storageKey = useMemo(
     () => `${VISITOR_KEY_PREFIX}${publicId}`,
@@ -95,6 +135,8 @@ function WidgetEmbedInner() {
   )
 
   const startSession = useCallback(async () => {
+    if (sessionBootRef.current) return
+    sessionBootRef.current = true
     setError(null)
     try {
       const visitorKey =
@@ -108,15 +150,18 @@ function WidgetEmbedInner() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
+        sessionBootRef.current = false
         setError(data.error || `Session failed (${res.status})`)
         return
       }
       localStorage.setItem(storageKey, data.visitorKey)
       setSessionToken(data.sessionToken)
       setConfig(data.config)
+      setContactReady(Boolean(data.contactReady))
       if (data.config?.consentNotice) setConsentOk(false)
       else setConsentOk(true)
     } catch (err) {
+      sessionBootRef.current = false
       setError(err instanceof Error ? err.message : 'Network error')
     }
   }, [publicId, storageKey])
@@ -159,10 +204,10 @@ function WidgetEmbedInner() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [visibleMessages, showContactForm])
 
   const sendText = async (outgoing: string) => {
-    if (!sessionToken || !outgoing.trim() || sending) return
+    if (!sessionToken || !outgoing.trim() || sending || chatLocked) return
     setSending(true)
     setError(null)
     try {
@@ -202,6 +247,42 @@ function WidgetEmbedInner() {
     await sendText(outgoing)
   }
 
+  const submitContactForm = async () => {
+    if (!sessionToken || formSaving) return
+    setFormSaving(true)
+    setFormError(null)
+    try {
+      const res = await fetch('/api/widget/contact', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Widget-Session': sessionToken,
+        },
+        body: JSON.stringify({
+          name: formName.trim(),
+          phone: formPhone.trim(),
+          email: formEmail.trim(),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setFormError(data.error || 'Could not save details')
+        return
+      }
+      setContactReady(true)
+      setFormError(null)
+      // Full reload — merge may retarget the conversation thread.
+      pollAfter.current = null
+      setMessages([])
+      window.setTimeout(() => void loadMessages(), 400)
+      window.setTimeout(() => void loadMessages(), 1200)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Network error')
+    } finally {
+      setFormSaving(false)
+    }
+  }
+
   const mintWhatsappContinue = async () => {
     if (!sessionToken) return
     setError(null)
@@ -219,6 +300,25 @@ function WidgetEmbedInner() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error')
     }
+  }
+
+  const fieldStyle: CSSProperties = {
+    width: '100%',
+    boxSizing: 'border-box',
+    background: '#0b0b0f',
+    border: '1px solid #3f3f46',
+    borderRadius: 10,
+    padding: '10px 12px',
+    color: '#f4f4f5',
+    outline: 'none',
+    fontSize: 13,
+  }
+
+  const labelStyle: CSSProperties = {
+    display: 'block',
+    fontSize: 11,
+    color: '#a1a1aa',
+    marginBottom: 4,
   }
 
   return (
@@ -305,23 +405,7 @@ function WidgetEmbedInner() {
               gap: 10,
             }}
           >
-            {config?.welcomeMessage && messages.length === 0 ? (
-              <div
-                style={{
-                  alignSelf: 'flex-start',
-                  maxWidth: '85%',
-                  background: '#27272a',
-                  padding: '8px 11px',
-                  borderRadius: 12,
-                  fontSize: 13,
-                  lineHeight: 1.4,
-                }}
-              >
-                {config.welcomeMessage}
-              </div>
-            ) : null}
-
-            {messages.map((m) => {
+            {visibleMessages.map((m) => {
               const mine = m.sender_type === 'customer'
               return (
                 <div
@@ -357,10 +441,133 @@ function WidgetEmbedInner() {
                 </div>
               )
             })}
+
+            {showContactForm ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void submitContactForm()
+                }}
+                style={{
+                  alignSelf: 'stretch',
+                  marginTop: 4,
+                  background: '#16161d',
+                  border: '1px solid #3f3f46',
+                  borderRadius: 14,
+                  padding: 14,
+                  display: 'grid',
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 650, fontSize: 13 }}>
+                    Your details
+                  </div>
+                  <div style={{ fontSize: 12, color: '#a1a1aa', marginTop: 2 }}>
+                    Fill this in so we can continue with next steps.
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="dc-full-name" style={labelStyle}>
+                    Full name
+                  </label>
+                  <input
+                    id="dc-full-name"
+                    name="name"
+                    autoComplete="name"
+                    required
+                    minLength={2}
+                    value={formName}
+                    onChange={(e) => setFormName(e.target.value)}
+                    placeholder="Your full name"
+                    style={fieldStyle}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="dc-phone" style={labelStyle}>
+                    Phone number
+                  </label>
+                  <input
+                    id="dc-phone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    required
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    style={fieldStyle}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="dc-email" style={labelStyle}>
+                    Email ID
+                  </label>
+                  <input
+                    id="dc-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={formEmail}
+                    onChange={(e) => setFormEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    style={fieldStyle}
+                  />
+                </div>
+
+                {formError ? (
+                  <div
+                    role="alert"
+                    style={{
+                      fontSize: 12,
+                      color: '#fecaca',
+                      background: '#450a0a',
+                      borderRadius: 8,
+                      padding: '8px 10px',
+                    }}
+                  >
+                    {formError}
+                  </div>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={
+                    formSaving ||
+                    formName.trim().length < 2 ||
+                    formPhone.trim().length < 8 ||
+                    !formEmail.includes('@')
+                  }
+                  style={{
+                    background: brand,
+                    color: '#fff',
+                    border: 0,
+                    borderRadius: 10,
+                    padding: '11px 14px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    opacity:
+                      formSaving ||
+                      formName.trim().length < 2 ||
+                      formPhone.trim().length < 8 ||
+                      !formEmail.includes('@')
+                        ? 0.5
+                        : 1,
+                  }}
+                >
+                  {formSaving ? 'Saving…' : 'Continue'}
+                </button>
+              </form>
+            ) : null}
+
             <div ref={bottomRef} />
           </div>
 
-          {chips.length > 0 && messages.length < 3 ? (
+          {chips.length > 0 && visibleMessages.length < 3 && !chatLocked ? (
             <div
               style={{
                 display: 'flex',
@@ -391,7 +598,7 @@ function WidgetEmbedInner() {
             </div>
           ) : null}
 
-          {config?.continueWhatsappEnabled ? (
+          {config?.continueWhatsappEnabled && contactReady ? (
             <div style={{ padding: '0 12px 8px' }}>
               <button
                 type="button"
@@ -441,7 +648,10 @@ function WidgetEmbedInner() {
               {error}
               <button
                 type="button"
-                onClick={() => void startSession()}
+                onClick={() => {
+                  sessionBootRef.current = false
+                  void startSession()
+                }}
                 style={{
                   marginLeft: 8,
                   background: 'transparent',
@@ -485,8 +695,12 @@ function WidgetEmbedInner() {
               id="widget-input"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Type a message…"
-              disabled={!sessionToken || sending}
+              placeholder={
+                chatLocked
+                  ? 'Fill the form above to continue…'
+                  : 'Type a message…'
+              }
+              disabled={!sessionToken || sending || chatLocked}
               style={{
                 flex: 1,
                 background: '#0b0b0f',
@@ -499,7 +713,9 @@ function WidgetEmbedInner() {
             />
             <button
               type="submit"
-              disabled={!sessionToken || sending || !text.trim()}
+              disabled={
+                !sessionToken || sending || chatLocked || !text.trim()
+              }
               style={{
                 background: brand,
                 color: '#fff',
@@ -508,7 +724,10 @@ function WidgetEmbedInner() {
                 padding: '0 14px',
                 fontWeight: 600,
                 cursor: 'pointer',
-                opacity: !sessionToken || sending || !text.trim() ? 0.5 : 1,
+                opacity:
+                  !sessionToken || sending || chatLocked || !text.trim()
+                    ? 0.5
+                    : 1,
               }}
             >
               Send

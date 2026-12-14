@@ -6,6 +6,7 @@ export const INBOX_FILTERS = [
   "waiting",
   "unassigned",
   "expiring",
+  "website",
   "open",
   "pending",
   "closed",
@@ -54,6 +55,8 @@ export function applyInboxFilter(
       return conversations.filter((c) => isWindowClosing(c, now)).sort(byOldestInbound);
     case "unassigned":
       return conversations.filter((c) => c.status === "open" && !c.assigned_agent_id);
+    case "website":
+      return conversations.filter((c) => c.channel === "website");
     default:
       return conversations.filter((c) => c.status === (filter as ConversationStatus));
   }

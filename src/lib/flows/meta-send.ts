@@ -117,6 +117,35 @@ interface SendTextEngineArgs {
 export async function engineSendText(
   args: SendTextEngineArgs,
 ): Promise<{ whatsapp_message_id: string }> {
+  const db = supabaseAdmin()
+
+  // Website live-chat threads have no Meta recipient — persist the bot
+  // message only (DaniConnect Slice A). WhatsApp conversations keep the
+  // existing Meta send path.
+  const { data: conv } = await db
+    .from('conversations')
+    .select('channel')
+    .eq('id', args.conversationId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+
+  if (conv?.channel === 'website') {
+    const syntheticId = `web_${crypto.randomUUID()}`
+    await persistBotMessage(db, {
+      accountId: args.accountId,
+      conversationId: args.conversationId,
+      row: {
+        content_type: 'text',
+        content_text: args.text,
+        message_id: syntheticId,
+        status: 'sent',
+        ai_generated: args.aiGenerated ?? false,
+      },
+      lastMessageText: args.text,
+    })
+    return { whatsapp_message_id: syntheticId }
+  }
+
   return engineSendBase(
     args,
     ({ phoneNumberId, accessToken }, phone) =>

@@ -340,6 +340,7 @@
       "filterWaiting": "답장 대기",
       "filterUnassigned": "미배정",
       "filterExpiring": "응답 창 종료 임박",
+      "filterWebsite": "웹사이트 채팅",
       "filterOpen": "열림",
       "filterPending": "대기 중",
       "filterClosed": "닫힘",
@@ -2013,13 +2014,15 @@
       "security": "로그인 & 보안",
       "appearance": "화면 설정",
       "whatsapp": "WhatsApp",
+      "website": "웹사이트 채팅",
       "templates": "템플릿",
       "quick-replies": "빠른 답장",
       "fields": "필드 & 태그",
       "deals": "딜 & 통화",
       "inbox": "인박스",
       "members": "팀원",
-      "api": "API 키"
+      "api": "API 키",
+      "crm": "CRM 연동"
     },
     "groups": {
       "account": "계정",

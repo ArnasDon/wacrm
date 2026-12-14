@@ -1,6 +1,7 @@
 import {
   Coins,
   FileText,
+  Globe,
   Inbox,
   KeyRound,
   LayoutGrid,
@@ -10,6 +11,7 @@ import {
   Tags,
   User,
   UsersRound,
+  Workflow,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -28,6 +30,7 @@ export const SETTINGS_SECTIONS = [
   'security',
   'appearance',
   'whatsapp',
+  'website',
   'templates',
   'quick-replies',
   'inbox',
@@ -35,6 +38,7 @@ export const SETTINGS_SECTIONS = [
   'deals',
   'members',
   'api',
+  'crm',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -55,6 +59,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   security: { id: 'security', label: 'Login & security', icon: Shield, group: 'account' },
   appearance: { id: 'appearance', label: 'Appearance', icon: Palette, group: 'account' },
   whatsapp: { id: 'whatsapp', label: 'WhatsApp', icon: PlugZap, group: 'workspace' },
+  website: { id: 'website', label: 'Website chat', icon: Globe, group: 'workspace' },
   templates: { id: 'templates', label: 'Templates', icon: FileText, group: 'workspace' },
   'quick-replies': { id: 'quick-replies', label: 'Quick replies', icon: Zap, group: 'workspace' },
   inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'workspace' },
@@ -62,6 +67,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace' },
+  crm: { id: 'crm', label: 'CRM destinations', icon: Workflow, group: 'workspace' },
 };
 
 export const RAIL_GROUPS: { label: string | null; group: SectionMeta['group'] }[] = [

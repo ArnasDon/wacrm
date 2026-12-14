@@ -27,8 +27,21 @@ describe("parseInboxFilter", () => {
   it("accepts every known filter and falls back to all", () => {
     expect(parseInboxFilter("waiting")).toBe("waiting");
     expect(parseInboxFilter("expiring")).toBe("expiring");
+    expect(parseInboxFilter("website")).toBe("website");
     expect(parseInboxFilter("bogus")).toBe("all");
     expect(parseInboxFilter(null)).toBe("all");
+  });
+});
+
+describe("website channel filter", () => {
+  it("keeps only website conversations", () => {
+    const list = [
+      conv("wa", { channel: "whatsapp" }),
+      conv("web", { channel: "website" }),
+    ];
+    expect(applyInboxFilter(list, "website", NOW).map((c) => c.id)).toEqual([
+      "web",
+    ]);
   });
 });
 

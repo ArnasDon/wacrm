@@ -340,6 +340,7 @@
       "filterWaiting": "Aguardando resposta",
       "filterUnassigned": "Sem responsável",
       "filterExpiring": "Janela fechando",
+      "filterWebsite": "Chat do site",
       "filterOpen": "Abertas",
       "filterPending": "Pendentes",
       "filterClosed": "Fechadas",
@@ -2013,13 +2014,15 @@
       "security": "Login e segurança",
       "appearance": "Aparência",
       "whatsapp": "WhatsApp",
+      "website": "Chat do site",
       "templates": "Modelos",
       "quick-replies": "Respostas rápidas",
       "fields": "Campos e tags",
       "deals": "Negócios e moeda",
       "inbox": "Caixa de entrada",
       "members": "Membros da equipe",
-      "api": "Chaves de API"
+      "api": "Chaves de API",
+      "crm": "Destinos CRM"
     },
     "groups": {
       "account": "Conta",

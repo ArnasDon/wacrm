@@ -828,6 +828,27 @@ async function processMessage(
   // SQL — see the helper for why that matters.
   await reopenClosedConversation(supabaseAdmin(), conversation)
 
+  // DaniConnect: claim continue-on-WhatsApp opaque refs from inbound
+  // text only (a click alone never reaches this path).
+  if (contentText && contentText.includes('dcwa_')) {
+    try {
+      const { claimWhatsappContinueRef } = await import(
+        '@/lib/widget/whatsapp-claim'
+      )
+      const claim = await claimWhatsappContinueRef(supabaseAdmin(), {
+        accountId,
+        whatsappConversationId: conversation.id,
+        whatsappContactId: contactRecord.id,
+        inboundText: contentText,
+      })
+      if (claim.status !== 'missing') {
+        console.log('[webhook] website continue claim:', claim.status)
+      }
+    } catch (claimErr) {
+      console.warn('[webhook] website continue claim failed:', claimErr)
+    }
+  }
+
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).

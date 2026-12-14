@@ -236,6 +236,50 @@ export async function sendMessageToConversation(
     throw new SendMessageError('not_found', 'Conversation not found', 404);
   }
 
+  // Website live-chat channel: persist only — no Meta WhatsApp send.
+  if (conversation.channel === 'website') {
+    if (messageType !== 'text') {
+      throw new SendMessageError(
+        'bad_request',
+        'Website chat currently supports text replies only',
+        400
+      );
+    }
+    const text = (contentText ?? '').trim();
+    if (!text) {
+      throw new SendMessageError('bad_request', 'content_text is required', 400);
+    }
+    const { insertAgentWebsiteMessage } = await import('@/lib/widget/messages');
+    const messageRecord = await insertAgentWebsiteMessage(db, {
+      conversationId,
+      accountId,
+      senderId: senderId || null,
+      text,
+      replyToMessageId: replyToMessageId || null,
+    });
+    // Same "human stepped in" signal as the WhatsApp path: pause flows
+    // and leave AI paused (insertAgentWebsiteMessage sets
+    // ai_autoreply_disabled).
+    try {
+      await supabaseAdmin()
+        .from('flow_runs')
+        .update({
+          status: 'paused_by_agent',
+          ended_at: new Date().toISOString(),
+          end_reason: 'agent_replied',
+        })
+        .eq('account_id', accountId)
+        .eq('contact_id', conversation.contact_id)
+        .eq('status', 'active');
+    } catch (pauseErr) {
+      console.warn('[send-message] website flow pause failed:', pauseErr);
+    }
+    return {
+      messageId: messageRecord.id,
+      whatsappMessageId: messageRecord.message_id ?? messageRecord.id,
+    };
+  }
+
   const contact = conversation.contact;
 
   // A contact is addressable by phone number OR by business-scoped user

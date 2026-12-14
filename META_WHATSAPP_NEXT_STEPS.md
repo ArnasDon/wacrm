@@ -28,13 +28,20 @@
 
 ## Step 4 — Webhook HTTPS callback
 
-Required callback (production host later):
+Required callback (this codebase):
 
-`https://YOUR_DANICONNECT_HOST/api/webhooks/meta`
+`https://YOUR_PUBLIC_HTTPS_HOST/api/whatsapp/webhook`
 
-Subscribe to: `messages`, `message_deliveries` (and related status fields already used by WACRM).
+Subscribe the WhatsApp product webhook to at least: **messages** (includes inbound + delivery status payloads Meta sends to this app).
 
-Local tip: use a tunnel (Cloudflare/ngrok) only for temporary test — not for customer production.
+Local tip: temporary Cloudflare/ngrok tunnel to localhost:3000 only while testing — not for customer production.
+
+App env (project root `.env.local`, never chat):
+
+- `META_APP_SECRET` = App Secret from Meta → Settings → Basic  
+- Optional: `META_APP_ID` = App ID (same screen)
+
+Account UI (after secret is set): Settings → WhatsApp — Phone Number ID, WABA ID, access token, verify token.
 
 ## Step 5 — Verify with me
 

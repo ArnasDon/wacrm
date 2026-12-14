@@ -1,55 +1,64 @@
-# Meta WhatsApp Cloud API — next owner steps
+# Meta WhatsApp Cloud API — direct setup (MCP optional)
 
-**Status:** pending owner actions (no number migration / no app publish without approval)  
-**Stack:** existing WACRM Meta Cloud API only (not WATI/AiSensy/Interakt)
+MCP (`whatsapp_business_tools`) is **optional**. Cursor may show  
+`Dynamic registration is not available for this client` — ignore and use this path.
 
-## Step 1 — Meta App (you do this)
+Webhook (this codebase): `https://YOUR_PUBLIC_HTTPS_HOST/api/whatsapp/webhook`
 
-1. Open [Meta Developers](https://developers.facebook.com/) → your app (or create **Business** type).
-2. Add product **WhatsApp**.
-3. Copy:
-   - **App ID**
-   - **App Secret** (Settings → Basic)
-4. Put App Secret into local/production `META_APP_SECRET` (never commit).
+## Already done in DaniConnect / env
 
-## Step 2 — WhatsApp test number
+| Item | Status |
+| --- | --- |
+| Meta app `daniconnect` + WhatsApp product | Owner confirmed |
+| `META_APP_ID` in `.env.local` | Loaded |
+| `META_APP_SECRET` in `.env.local` | Loaded (signature verify) |
+| `ENCRYPTION_KEY` | Present (encrypts access/verify tokens) |
+| Webhook route + HMAC verify | Implemented |
+| Settings → WhatsApp UI (phone ID, WABA, token, verify token) | Implemented |
+| Templates / send / inbound / AI / multi-tenant | Existing WACRM |
+| Danitha `whatsapp_config` row | **Missing — next** |
 
-1. WhatsApp → API Setup.
-2. Note **Phone number ID** and **WhatsApp Business Account ID**.
-3. Generate a temporary **access token** (or System User token for longer life).
-4. Add a recipient test number you control.
+## Owner steps (one at a time)
 
-## Step 3 — Configure in DaniConnect
+### Step A — note test number IDs (current)
 
-1. Sign in as Danitha owner.
-2. Open **Settings → WhatsApp / Meta** (existing WACRM Meta config UI).
-3. Paste Phone Number ID, WABA ID, access token.
-4. Set webhook verify token (choose a long random string; store with the account).
+Meta → **daniconnect** → **WhatsApp → API Setup**
 
-## Step 4 — Webhook HTTPS callback
+Write down (do not paste tokens into chat):
 
-Required callback (this codebase):
+1. **Phone number ID** (under the Meta-provided test / From number)
+2. **WhatsApp Business Account ID** (WABA ID)
 
-`https://YOUR_PUBLIC_HTTPS_HOST/api/whatsapp/webhook`
+Reply in chat: `IDs noted`
 
-Subscribe the WhatsApp product webhook to at least: **messages** (includes inbound + delivery status payloads Meta sends to this app).
+### Step B — temporary access token + recipient
 
-Local tip: temporary Cloudflare/ngrok tunnel to localhost:3000 only while testing — not for customer production.
+On the same API Setup page:
 
-App env (project root `.env.local`, never chat):
+1. **Generate** temporary access token (or System User token later)
+2. **Add phone number** you control as an allowed test recipient
+3. Keep the token ready to paste **only** into DaniConnect Settings (not chat)
 
-- `META_APP_SECRET` = App Secret from Meta → Settings → Basic  
-- Optional: `META_APP_ID` = App ID (same screen)
+### Step C — save in DaniConnect UI
 
-Account UI (after secret is set): Settings → WhatsApp — Phone Number ID, WABA ID, access token, verify token.
+1. Sign in as Danitha owner → **Settings → WhatsApp**
+2. Enter Phone number ID, WABA ID, access token
+3. Set a long random **Webhook verify token** (you invent it; save it)
+4. Save (server encrypts token + verifies with Meta)
 
-## Step 5 — Verify with me
+### Step D — public HTTPS webhook
 
-After Step 1–4 values are in place (without pasting secrets into chat), tell me:
+Callback URL:
 
-- App ID (non-secret)
-- Phone Number ID
-- Whether webhook shows as verified
-- Test recipient last 4 digits
+`https://<tunnel-or-prod-host>/api/whatsapp/webhook`
 
-I will then run genuine inbound/outbound/status/claim tests and stop before any live business-number migration.
+Verify token: same string as Step C  
+Subscribe: **messages**
+
+For local testing we will start a temporary tunnel after Step C.
+
+### Do not (without approval)
+
+- Migrate live business number  
+- Publish / App Review  
+- Paste secrets into Cursor chat  

@@ -63,6 +63,11 @@ jobs:
       - name: Replay every migration from scratch
         run: supabase db reset --local --no-seed
 
+      - name: Check that automation steps cannot form a loop
+        run: |
+          db=$(docker ps --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)
+          docker exec -i "$db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/ci/automation-loops-checks.sql
+
       # A migration can apply "successfully" and still do nothing —
       # every DDL statement here is IF NOT EXISTS-guarded, which turns a
       # typo'd object name into a silent no-op. Assert the outcome, not

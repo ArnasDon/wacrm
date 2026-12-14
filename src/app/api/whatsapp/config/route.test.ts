@@ -19,8 +19,9 @@ const STORED_CONFIG = {
   verify_token: null,
 }
 
-let storedConfig: Omit<typeof STORED_CONFIG, 'registered_at'> & {
+let storedConfig: Omit<typeof STORED_CONFIG, 'registered_at' | 'verify_token'> & {
   registered_at: string | null
+  verify_token: string | null
 } | null = null
 
 function makeSupabaseMock() {
@@ -87,7 +88,12 @@ vi.mock('@supabase/supabase-js', () => ({
     from: vi.fn((table: string) => {
       serviceRole.lookups += 1
       const b: Record<string, unknown> = {}
-      for (const m of ['select', 'neq']) b[m] = vi.fn(() => b)
+      let sawNeq = false
+      b.select = vi.fn(() => b)
+      b.neq = vi.fn(() => {
+        sawNeq = true
+        return b
+      })
       b.eq = vi.fn((column: string, value: unknown) => {
         if (table === 'whatsapp_config') serviceRoleConfigScopes.push([column, value])
         return b
@@ -100,7 +106,12 @@ vi.mock('@supabase/supabase-js', () => ({
         if (table === 'whatsapp_config') configUpdates.push(patch)
         return b
       })
-      b.maybeSingle = vi.fn(async () => ({ data: null, error: null }))
+      const read = () =>
+        table === 'whatsapp_config' && !sawNeq
+          ? { data: storedConfig, error: null }
+          : { data: null, error: null }
+      b.single = vi.fn(async () => read())
+      b.maybeSingle = vi.fn(async () => read())
       b.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null })
       return b
     }),
@@ -302,5 +313,17 @@ describe('GET /api/whatsapp/config', () => {
     expect(body.connected).toBe(true)
     expect(JSON.stringify(body)).not.toContain('plaintext-token')
     expect(JSON.stringify(body)).not.toContain('enc-token')
+  })
+
+  it.each([
+    ['enc-verify', true],
+    [null, false],
+  ])('says whether a verify token is saved without returning it (%s)', async (saved, expected) => {
+    storedConfig = { ...STORED_CONFIG, verify_token: saved }
+
+    const body = await (await GET()).json()
+
+    expect(body.has_verify_token).toBe(expected)
+    expect(JSON.stringify(body)).not.toContain('enc-verify')
   })
 })

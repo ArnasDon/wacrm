@@ -183,13 +183,23 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
 }));
 
 vi.mock('@/lib/flows/admin-client', () => ({
-  // Only used for the best-effort "pause active flow run" write.
   supabaseAdmin: () => ({
-    from: () => ({
-      update: () => ({
-        eq: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
-      }),
-    }),
+    from: (table: string) => {
+      const b: Record<string, unknown> = {};
+      b.select = () => b;
+      b.eq = () => b;
+      b.update = () => b;
+      b.single = async () =>
+        table === 'whatsapp_config'
+          ? {
+              data: { id: 'cfg-1', phone_number_id: 'pn-1', access_token: 'token' },
+              error: null,
+            }
+          : { data: null, error: null };
+      b.maybeSingle = async () => ({ data: null, error: null });
+      b.then = (resolve: (v: unknown) => unknown) => resolve({ error: null });
+      return b;
+    },
   }),
 }));
 

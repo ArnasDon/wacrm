@@ -73,10 +73,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabase,
-      accountId,
-    )
+    const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(accountId)
     let ingest: IngestResult
     try {
       ingest = await ingestDocument(

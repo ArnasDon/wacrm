@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/flows/admin-client';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireRole, type AccountContext } from '@/lib/auth/account';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -79,7 +80,7 @@ export async function loadWabaCredentials(
   supabase: SupabaseClient,
   accountId: string
 ): Promise<{ ok: true; wabaId: string; accessToken: string } | Failure> {
-  const { data: config, error: configError } = await supabase
+  const { data: config, error: configError } = await supabaseAdmin()
     .from('whatsapp_config')
     .select('*')
     .eq('account_id', accountId)

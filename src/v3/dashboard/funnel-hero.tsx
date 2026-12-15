@@ -226,12 +226,14 @@ export function FunnelHero({ data, goal, goalMetric, onSetGoal }: Props) {
           </div>
         </div>
 
-        <div className="srcrow">
-          <span>Where they come from</span>
-          {data.sources.map((s) => (
-            <b key={s.label}><i style={{ background: s.color }} />{s.label} {s.pct}%</b>
-          ))}
-        </div>
+        {data.sources.length > 0 && (
+          <div className="srcrow">
+            <span>Where they come from</span>
+            {data.sources.map((s) => (
+              <b key={s.label}><i style={{ background: s.color }} />{s.label} {s.pct}%</b>
+            ))}
+          </div>
+        )}
 
         <div className="hero-bd">
           <ul className="stages">
@@ -284,13 +286,15 @@ export function FunnelHero({ data, goal, goalMetric, onSetGoal }: Props) {
         <div className="nb-i">↗</div>
         <div className="nb-t">
           <b>{data.nextAction.title}</b> {data.nextAction.detail}
-          <span>
-            Follow up the <b>{inr(data.nextAction.segment)} who read twice</b> with a button template: est.{" "}
-            <b>+{inr(data.nextAction.estReplies)} replies</b> for ≈ ₹{inr(data.nextAction.estCost)} (₹{data.nextAction.costPerReply} per reply).
-          </span>
+          {data.nextAction.segment > 0 ? (
+            <span>
+              Follow up the <b>{inr(data.nextAction.segment)} who read twice</b> with a button template: est.{" "}
+              <b>+{inr(data.nextAction.estReplies)} replies</b> for ≈ ₹{inr(data.nextAction.estCost)} (₹{data.nextAction.costPerReply} per reply).
+            </span>
+          ) : null}
         </div>
         <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-          <button type="button" className="btn sm">Preview segment</button>
+          {data.nextAction.segment > 0 ? <button type="button" className="btn sm">Preview segment</button> : null}
           <Link className="btn primary sm" href={data.nextAction.href}>{data.nextAction.cta}</Link>
         </div>
       </section>

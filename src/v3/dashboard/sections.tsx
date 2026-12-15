@@ -85,22 +85,26 @@ export function AttentionSection({ data }: { data: DashboardV3Data }) {
   const runwayW = Math.min(100, Math.round((a.runwayDays / 30) * 100));
   return (
     <>
-      <SecTitle title="Needs attention" flag={data.sample.attn} right={<span>4 items</span>} />
+      <SecTitle title="Needs attention" flag={data.sample.attn} right={<span>{isWalletModeClient() ? 4 : 3} items</span>} />
       <div className="atn">
         <div className="big" {...tilt(1)}>
           <div className="bh"><span>Replies pending</span><Link href="/inbox" aria-label="Open inbox">↗</Link></div>
           <div className="bn num">{a.repliesPending}</div>
           <div className="bs">{a.expiringSoon} {a.expiringSoon === 1 ? "is" : "are"} inside the last 3 hours of the 24h window</div>
-          <div className="mb" aria-label="Hours left per chat">
-            {a.hoursBars.map((b, i) => <i key={i} className={b.hot ? "hot" : undefined} style={{ height: `${b.h}%` }} />)}
-          </div>
-          <div className="bl"><span>12h+</span><span>soonest to expire →</span></div>
+          {a.hoursBars.length > 0 && (
+            <>
+              <div className="mb" aria-label="Hours left per chat">
+                {a.hoursBars.map((b, i) => <i key={i} className={b.hot ? "hot" : undefined} style={{ height: `${b.h}%` }} />)}
+              </div>
+              <div className="bl"><span>12h+</span><span>soonest to expire →</span></div>
+            </>
+          )}
         </div>
 
         <div className="sm rose" {...tilt(1)}>
           <div className="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5h.01" /></svg></div>
           <div className="k">Failed messages</div><div className="n num">{a.failed}</div>
-          <div className="s">{a.failedCap} hit the per-user marketing cap</div>
+          <div className="s">{a.failedCap > 0 ? `${a.failedCap} hit the per-user marketing cap` : a.failed > 0 ? "Open a campaign to see the reason for each contact" : "Nothing failed this week"}</div>
           <div className="mini">
             <i style={{ width: `${(a.failedCap / total) * 100}%`, background: "var(--rose)" }} />
             <i style={{ width: `${(a.failedNotOnWa / total) * 100}%`, background: "#E58E86" }} />
@@ -150,7 +154,7 @@ export function KpiSection({ data, cards }: { data: DashboardV3Data; cards: bool
         {data.kpis.map((k, i) => cards[i] ? (
           <div key={k.label} className={`t ${k.tone}`}>
             <div className="k">{k.label}</div><div className="v num">{k.value}</div>
-            <span className={`delta ${k.deltaTone}`}>{k.delta}</span>
+            {k.delta ? <span className={`delta ${k.deltaTone}`}>{k.delta}</span> : null}
             <Spark values={k.spark} color={TONE_COLOR[k.tone]} />
           </div>
         ) : null)}
@@ -170,7 +174,9 @@ export function VolumeSection({ data }: { data: DashboardV3Data }) {
     { label: "Template paused", hint: "Quality dropped", n: fails.failedPaused },
     { label: "Other", hint: "", n: fails.failedOther },
   ];
-  const summary = v.length ? `${v.reduce((a, b) => (b.sent > a.sent ? b : a)).day} peaks at ${inr(Math.max(...v.map((r) => r.sent)))} sent` : "";
+  const reasonsKnown = reasons.some((r) => r.n > 0);
+  const hasVolume = v.some((r) => r.sent > 0 || r.failed > 0);
+  const summary = hasVolume ? `${v.reduce((a, b) => (b.sent > a.sent ? b : a)).day} peaks at ${inr(Math.max(...v.map((r) => r.sent)))} sent` : "";
   return (
     <>
       <SecTitle title="Message volume" flag={data.sample.vol} right={<span>Sent, read and failed per day</span>} />
@@ -180,6 +186,7 @@ export function VolumeSection({ data }: { data: DashboardV3Data }) {
             <div className="legend"><span><i style={{ background: "var(--brand-100)" }} />Sent</span><span><i style={{ background: "var(--brand)" }} />Read</span><span><i style={{ background: "var(--rose)" }} />Failed</span></div>
           </div>
           <div className="bd">
+            {!hasVolume ? <p className="muted" style={{ margin: "6px 0 12px" }}>No broadcasts sent in the last 7 days. Daily bars appear here after your next send.</p> : null}
             <svg viewBox="0 0 560 200" width="100%" role="img" aria-label={`Sent, read and failed messages per day. ${summary}`} style={{ display: "block" }}>
               <g stroke="var(--line)" strokeDasharray="2 4"><path d="M36 20H550M36 70H550M36 120H550" /></g>
               <g fill="var(--ink-3)" fontSize="11" textAnchor="end">
@@ -204,9 +211,11 @@ export function VolumeSection({ data }: { data: DashboardV3Data }) {
         </section>
         <section className="card">
           <div className="hd"><h2>Why messages failed</h2><span className="chip bad">{fails.failed}</span></div>
-          {reasons.map((r) => (
+          {reasonsKnown ? reasons.map((r) => (
             <div key={r.label} className="li"><div className="w"><b>{r.label}</b><span>{r.hint}</span></div><b className="num">{r.n}</b></div>
-          ))}
+          )) : (
+            <div className="bd"><p className="muted">{fails.failed > 0 ? "Open the campaign to see why each message failed." : "No failed messages in the last 7 days."}</p></div>
+          )}
         </section>
       </div>
     </>
@@ -266,7 +275,7 @@ export function MoneySection({ data, onTopUp }: { data: DashboardV3Data; onTopUp
             <div className="bd">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                 <span className="num" style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 650 }}>{rupee(sp.total)}</span>
-                <span className="muted" style={{ fontSize: 12.5 }}>{Math.round((sp.total / Math.max(1, sp.budget)) * 100)}% of {rupee(sp.budget)} weekly budget</span>
+                {sp.budget > 0 ? <span className="muted" style={{ fontSize: 12.5 }}>{Math.round((sp.total / Math.max(1, sp.budget)) * 100)}% of {rupee(sp.budget)} weekly budget</span> : null}
               </div>
               <div className="meter" style={{ margin: "8px 0 12px" }}><i style={{ width: `${Math.min(100, (sp.total / Math.max(1, sp.budget)) * 100)}%` }} /></div>
               <div className="split">
@@ -278,18 +287,22 @@ export function MoneySection({ data, onTopUp }: { data: DashboardV3Data; onTopUp
                   <span className="num">{rupee(x.amount)} · {x.msgs != null ? `${inr(x.msgs)} msgs` : x.note}</span>
                 </div>
               ))}
-              <div className="kpi3">
-                <div><span>Avg / day</span><b className="num">{rupee(sp.avgDay)}</b></div>
-                <div><span>Cost per lead</span><b className="num">₹{sp.cpl.toFixed(2)}</b></div>
-                <div><span>Cost per reply</span><b className="num">₹{sp.cpr.toFixed(2)}</b></div>
-              </div>
+              {sp.rows.length === 0 ? (
+                <p className="muted" style={{ marginTop: 10 }}>Spend by message type is not tracked here yet. Open <Link href="/billing">Billing</Link> for your usage and invoices.</p>
+              ) : (
+                <div className="kpi3">
+                  <div><span>Avg / day</span><b className="num">{sp.avgDay > 0 ? rupee(sp.avgDay) : "—"}</b></div>
+                  <div><span>Cost per lead</span><b className="num">{sp.cpl > 0 ? `₹${sp.cpl.toFixed(2)}` : "—"}</b></div>
+                  <div><span>Cost per reply</span><b className="num">{sp.cpr > 0 ? `₹${sp.cpr.toFixed(2)}` : "—"}</b></div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="bd">
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
-                  <b style={{ fontSize: 15 }}>{bl.plan}</b> <span className="chip ok">{bl.status}</span>
-                  <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>₹{inr(bl.price)} / month · renews {bl.renews}</div>
+                  <b style={{ fontSize: 15 }}>{bl.plan}</b> {bl.status ? <span className="chip ok">{bl.status}</span> : null}
+                  {bl.price > 0 ? <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>₹{inr(bl.price)} / month{bl.renews ? ` · renews ${bl.renews}` : ""}</div> : null}
                 </div>
                 <Link className="btn sm" href="/billing">Change plan</Link>
               </div>
@@ -301,10 +314,11 @@ export function MoneySection({ data, onTopUp }: { data: DashboardV3Data; onTopUp
                   </div>
                 ))}
               </div>
-              <div className="rowk"><span className="muted">Payment method</span><span>{bl.payment}</span></div>
-              <div className="rowk"><span className="muted">GST number</span><span className="mono">{bl.gst}</span></div>
-              <div className="rowk"><span className="muted">Last invoice</span><span>{bl.lastInvoice} · <span className="chip ok">Paid</span></span></div>
-              <div className="rowk"><span className="muted">Next invoice</span><span className="num">{bl.nextInvoice}</span></div>
+              {bl.payment ? <div className="rowk"><span className="muted">Payment method</span><span>{bl.payment}</span></div> : null}
+              {bl.gst ? <div className="rowk"><span className="muted">GST number</span><span className="mono">{bl.gst}</span></div> : null}
+              {bl.lastInvoice ? <div className="rowk"><span className="muted">Last invoice</span><span>{bl.lastInvoice} · <span className="chip ok">Paid</span></span></div> : null}
+              {bl.nextInvoice ? <div className="rowk"><span className="muted">Next invoice</span><span className="num">{bl.nextInvoice}</span></div> : null}
+              <p className="muted" style={{ marginTop: 10 }}>Payment method, GST and invoices are on the <Link href="/billing">Billing</Link> page.</p>
             </div>
           )}
         </section>
@@ -377,8 +391,8 @@ export function HealthSection({ data }: { data: DashboardV3Data }) {
           {h.limitMax ? <div className="meter warn" style={{ marginTop: 8 }}><i style={{ width: `${limitPct}%` }} /></div> : null}
           <div className="s" style={{ marginTop: 6 }}>Resets in {h.resetsIn} · {h.tier}</div>
         </div>
-        <div className="t green"><div className="k">Opt-out rate</div><div className="v num">{h.optOut}%</div><div className="gauge"><i style={{ left: `${Math.min(95, (h.optOut / 6) * 100)}%` }} /></div><div className="s">Healthy under 2%</div></div>
-        <div className="t blue"><div className="k">Block / report rate</div><div className="v num">{h.block}%</div><div className="gauge"><i style={{ left: `${Math.min(95, (h.block / 4) * 100)}%` }} /></div><div className="s">Healthy under 1%</div></div>
+        <div className="t green"><div className="k">Opt-out rate</div><div className="v num">{h.optOut == null ? "—" : `${h.optOut}%`}</div>{h.optOut == null ? null : <div className="gauge"><i style={{ left: `${Math.min(95, (h.optOut / 6) * 100)}%` }} /></div>}<div className="s">Healthy under 2%</div></div>
+        <div className="t blue"><div className="k">Block / report rate</div><div className="v num">{h.block == null ? "—" : `${h.block}%`}</div>{h.block == null ? null : <div className="gauge"><i style={{ left: `${Math.min(95, (h.block / 4) * 100)}%` }} /></div>}<div className="s">Healthy under 1%</div></div>
       </div>
     </>
   );
@@ -420,13 +434,20 @@ export function PeopleSection({ data }: { data: DashboardV3Data }) {
               </div>
             ))}
           </div>
-          <div className="li" style={{ background: "var(--surface-2)" }}>
-            <div className="w"><span>Avg first response <b style={{ color: "var(--ink)" }}>{q.avgFirst}</b> · Unassigned <b style={{ color: "var(--ink)" }}>{q.unassigned}</b> · Resolved today <b style={{ color: "var(--ink)" }}>{q.resolved}</b></span></div>
-          </div>
+          {q.waiting.length > 0 ? (
+            <div className="li" style={{ background: "var(--surface-2)" }}>
+              <div className="w"><span>Avg first response <b style={{ color: "var(--ink)" }}>{q.avgFirst}</b> · Unassigned <b style={{ color: "var(--ink)" }}>{q.unassigned}</b> · Resolved today <b style={{ color: "var(--ink)" }}>{q.resolved}</b></span></div>
+            </div>
+          ) : (
+            <div className="li" style={{ background: "var(--surface-2)" }}>
+              <div className="w"><span>Open the inbox to see who is waiting for a reply.</span></div>
+            </div>
+          )}
         </section>
 
         <section className="card">
           <div className="hd"><h2>Top templates</h2><span className="muted" style={{ fontSize: 12.5 }}>by reply rate</span></div>
+          {data.topTemplates.length === 0 ? <div className="bd"><p className="muted">Template results appear here after you send broadcasts.</p></div> : null}
           {data.topTemplates.map((t) => (
             <div key={t.name} className="li">
               <div className="w"><b className="mono">{t.name}</b><span style={t.rejected ? { color: "var(--rose)" } : undefined}>{t.meta}</span></div>
@@ -447,9 +468,9 @@ export function LeadsSection({ data }: { data: DashboardV3Data }) {
       <SecTitle title="Leads and pipeline" flag={data.sample.leads} right={<Link href="/pipelines">Open pipeline</Link>} />
       <div className="grid g4">
         <div className="t blue"><div className="k">New leads</div><div className="v num">{inr(l.newLeads)}</div><div className="s">{l.sourceNote}</div></div>
-        <div className="t violet"><div className="k">Qualified</div><div className="v num">{inr(l.qualified)}</div><div className="s">{l.qualifiedPct}% of new leads</div></div>
+        <div className="t violet"><div className="k">Qualified</div><div className="v num">{l.qualified > 0 ? inr(l.qualified) : "—"}</div><div className="s">{l.qualified > 0 ? `${l.qualifiedPct}% of new leads` : "Not tracked yet"}</div></div>
         <div className="t amber"><div className="k">Open deals value</div><div className="v num">{rupee(l.openValue)}</div><div className="s">{l.openCount} deals</div></div>
-        <div className="t green"><div className="k">Won this week</div><div className="v num">{rupee(l.wonValue)}</div><div className="s">{l.wonCount} deals</div></div>
+        <div className="t green"><div className="k">Won this week</div><div className="v num">{l.wonCount > 0 ? rupee(l.wonValue) : "—"}</div><div className="s">{l.wonCount > 0 ? `${l.wonCount} deals` : "Not tracked yet"}</div></div>
       </div>
     </>
   );
@@ -473,7 +494,9 @@ export function BestTimeSection({ data }: { data: DashboardV3Data }) {
             ))}
           </div>
           <p className="muted" style={{ fontSize: 12.5, marginTop: 12 }}>
-            Your audience replies most on <b style={{ color: "var(--ink)" }}>{data.bestNote}</b>.
+            {data.bestNote
+              ? <>Your audience replies most on <b style={{ color: "var(--ink)" }}>{data.bestNote}</b>.</>
+              : "Not enough data yet. This fills in as customers reply to your messages."}
           </p>
         </div>
       </section>

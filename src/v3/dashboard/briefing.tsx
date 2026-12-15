@@ -45,9 +45,9 @@ export function buildBriefingTasks(d: DashboardV3Data): BriefTask[] {
       id: "leak", icon: "send", tone: "green", impact: "hi", pill: "High",
       title: "Follow up people who read", sum: `${inr(unreplied)} read but did not reply`, time: "Now", sub: "High impact · revenue",
       thread: [
-        { kind: "bub", body: (<><span className="imp hi">High impact · revenue</span><p><b>Biggest leak: read → reply.</b> {inr(unreplied)} people read your messages but did not reply.</p><p>The <b>{inr(na.segment)} who read twice</b> are your warmest group. A follow-up with a button should bring about <b>{inr(na.estReplies)} replies</b> for ≈ {rupee(na.estCost)} ({rupee(na.costPerReply)} each).</p></>) },
-        { kind: "card", title: "Segment preview", rows: [["Read twice, no reply", inr(na.segment)], ["Estimated replies", `≈ ${inr(na.estReplies)}`], ["Estimated cost", rupee(na.estCost)], ["Cost per reply", rupee(na.costPerReply)]] },
-        { kind: "bub", body: <p>Best time for this group: <b>{d.bestNote}</b> (your highest reply window).</p>, btns: [{ label: "Create follow-up", href: na.href }, { label: "Preview segment" }] },
+        { kind: "bub", body: (<><span className="imp hi">High impact · revenue</span><p><b>Biggest leak: read → reply.</b> {inr(unreplied)} people read your messages but did not reply.</p>{na.segment > 0 ? <p>The <b>{inr(na.segment)} who read twice</b> are your warmest group. A follow-up with a button should bring about <b>{inr(na.estReplies)} replies</b> for ≈ {rupee(na.estCost)} ({rupee(na.costPerReply)} each).</p> : <p>A short follow-up with a button often brings some of them back.</p>}</>) },
+        ...(na.segment > 0 ? [{ kind: "card" as const, title: "Segment preview", rows: [["Read twice, no reply", inr(na.segment)], ["Estimated replies", `≈ ${inr(na.estReplies)}`], ["Estimated cost", rupee(na.estCost)], ["Cost per reply", rupee(na.costPerReply)]] as [string, string][] }] : []),
+        { kind: "bub", body: d.bestNote ? <p>Best time for this group: <b>{d.bestNote}</b> (your highest reply window).</p> : <p>Pick a time when your customers are usually online.</p>, btns: [{ label: "Create follow-up", href: na.href }] },
       ],
     });
   }
@@ -59,7 +59,7 @@ export function buildBriefingTasks(d: DashboardV3Data): BriefTask[] {
       thread: [
         { kind: "bub", body: (<><span className="imp hi">High impact · customers</span><p><b>{a.repliesPending} customers are waiting for a reply.</b> WhatsApp allows free-text replies only within 24 hours of their last message.</p></>) },
         { kind: "card", title: "Closest to expiring", rows: d.queue.waiting.filter((w) => w.tone !== "g").map((w) => [w.name, w.tone === "r" ? "Expired · template only" : w.tag] as [string, string]) },
-        { kind: "bub", body: <p>Assigning them now keeps your first-response time under 7 minutes.</p>, btns: [{ label: "Reply now", href: "/inbox" }, { label: "Assign to team" }] },
+        { kind: "bub", body: <p>Reply from the inbox before each 24-hour window closes.</p>, btns: [{ label: "Reply now", href: "/inbox" }] },
       ],
     });
   }
@@ -67,11 +67,11 @@ export function buildBriefingTasks(d: DashboardV3Data): BriefTask[] {
   if (a.failed > 0) {
     tasks.push({
       id: "fail", icon: "bell", tone: "amber", impact: "md", pill: "Medium",
-      title: `${a.failed} messages failed`, sum: `${a.failedCap} hit the marketing limit`, time: "Now", sub: "Medium · delivery",
+      title: `${a.failed} messages failed`, sum: a.failedCap > 0 ? `${a.failedCap} hit the marketing limit` : "See the campaign for reasons", time: "Now", sub: "Medium · delivery",
       thread: [
-        { kind: "bub", body: (<><span className="imp md">Medium · delivery</span><p><b>{a.failed} messages failed this week.</b> {a.failedCap} of them hit WhatsApp&apos;s per-person marketing limit (error 131049).</p><p>Keep campaigns to the same people at least 3 days apart to avoid it.</p></>) },
-        { kind: "card", title: "Why they failed", rows: [["Per-person marketing limit", String(a.failedCap)], ["Not on WhatsApp", String(a.failedNotOnWa)], ["Template paused", String(a.failedPaused)], ["Other", String(a.failedOther)]] },
-        { kind: "bub", body: <p>I can exclude recently messaged people from your next broadcast automatically.</p>, btns: [{ label: "See failed messages" }, { label: "Turn on auto-exclude" }] },
+        { kind: "bub", body: (<><span className="imp md">Medium · delivery</span><p><b>{a.failed} messages failed this week.</b>{a.failedCap > 0 ? <> {a.failedCap} of them hit WhatsApp&apos;s per-person marketing limit (error 131049).</> : null}</p><p>Keep campaigns to the same people at least 3 days apart to avoid it.</p></>) },
+        ...(a.failedCap + a.failedNotOnWa + a.failedPaused + a.failedOther > 0 ? [{ kind: "card" as const, title: "Why they failed", rows: [["Per-person marketing limit", String(a.failedCap)], ["Not on WhatsApp", String(a.failedNotOnWa)], ["Template paused", String(a.failedPaused)], ["Other", String(a.failedOther)]] as [string, string][] }] : []),
+        { kind: "bub", body: <p>Leave a few days between campaigns to the same people, and exclude anyone messaged recently.</p>, btns: [{ label: "See broadcasts", href: "/broadcasts" }] },
       ],
     });
   }
@@ -84,7 +84,7 @@ export function buildBriefingTasks(d: DashboardV3Data): BriefTask[] {
       thread: [
         { kind: "bub", body: (<><span className="imp lo">Fix · templates</span><p><b>{a.rejectedTemplates.length} template{a.rejectedTemplates.length === 1 ? " needs" : "s need"} changes before Meta approves {a.rejectedTemplates.length === 1 ? "it" : "them"}.</b></p></>) },
         { kind: "card", title: "Rejected", rows: a.rejectedTemplates.map((t) => [t.name, t.reason] as [string, string]) },
-        { kind: "bub", body: <p>Both are quick fixes. I can open them in the editor with the problem highlighted.</p>, btns: [{ label: "Fix and resubmit", href: "/settings?tab=templates" }] },
+        { kind: "bub", body: <p>Open Templates to edit the wording and send it to Meta again.</p>, btns: [{ label: "Fix and resubmit", href: "/settings?tab=templates" }] },
       ],
     });
   }
@@ -96,7 +96,7 @@ export function buildBriefingTasks(d: DashboardV3Data): BriefTask[] {
       thread: [
         { kind: "bub", body: (<><span className="imp md">Medium · wallet</span><p><b>Your wallet covers about {a.runwayDays} days</b> at the current spend.</p></>) },
         { kind: "card", title: "Wallet", rows: [["Balance", rupee(a.balance)], ["Average spend / day", rupee(a.perDay)], ["Planned this week", rupee(a.plannedThisWeek)], ["Runs out around", a.runsOutOn]] },
-        { kind: "bub", body: <p>Auto-recharge avoids a paused campaign.</p>, btns: [{ label: "Top up", href: "/billing" }, { label: "Turn on auto-recharge" }] },
+        { kind: "bub", body: <p>Top up before it runs out so a campaign is not paused.</p>, btns: [{ label: "Top up", href: "/billing" }] },
       ],
     });
   }

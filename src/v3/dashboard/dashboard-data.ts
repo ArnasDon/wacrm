@@ -4,18 +4,19 @@
 //
 // Builds the single `DashboardV3Data` object for the page.
 //
-//   SAMPLE_DATA  ──(overlay real values where we already have them)──►  data
+//   EMPTY_DASHBOARD  ──(real values written over it as queries return)──►  data
+//
+// There are NO invented numbers in this file or in dashboard-types.ts.
 //
 // REAL today:   greeting name, campaigns table, last-7-day messages sent (+trend),
-//               WhatsApp quality / tier / 24h quota, open deals, activity feed,
-//               template counts (setup step), message funnel from broadcasts
-//               (sent, delivered, read, replied).
-// STILL SAMPLE: leads/won in the funnel, revenue goal actuals, failure reasons,
-//               spend/billing/wallet breakdown, queue, top templates, heatmap.
-//               Each sample section shows a "Sample data" chip until it is wired.
+//               delivered / read / reply rates, WhatsApp quality / tier / 24h quota,
+//               open deals, activity feed, template counts + rejected template names,
+//               setup checklist, wallet balance, plan name.
+// NOT MEASURED YET (shown as "—" or left empty, never guessed): leads/won in the funnel,
+//               revenue goal actuals, failure reasons, spend breakdown, invoices,
+//               reply queue, top templates, best-time heatmap, opt-out / block rates.
 //
-// To wire a section: load its real numbers below, write them over `d`, then set
-// `d.sample.<section> = false`.
+// To wire one: load its real numbers below and write them over `d`.
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -27,7 +28,7 @@ import {
 import type { MetricsBundle, ActivityItem, ConversationsSeriesPoint } from "@/lib/dashboard/types";
 import { describeMessagingTier } from "@/lib/whatsapp/messaging-tier";
 import type { Broadcast } from "@/types";
-import { SAMPLE_DATA, type CampaignRow, type DashboardV3Data } from "./dashboard-types";
+import { EMPTY_DASHBOARD, type CampaignRow, type DashboardV3Data } from "./dashboard-types";
 
 interface WaConfigState {
   connected: boolean;
@@ -68,6 +69,7 @@ export function useDashboardV3Data() {
   const [recent, setRecent] = useState<Broadcast[] | null>(null);
   const [week, setWeek] = useState<Broadcast[] | null>(null);
   const [tpl, setTpl] = useState<{ approved: number; pending: number } | null>(null);
+  const [rejectedTpl, setRejectedTpl] = useState<string[]>([]);
   const [contacts, setContacts] = useState<number | null>(null);
   const [wa, setWa] = useState<WaConfigState | null>(null);
   const [org, setOrg] = useState<{ balance: number; plan: string } | null>(null);
@@ -107,6 +109,8 @@ export function useDashboardV3Data() {
             pending: rows.filter((t) => t.status?.toLowerCase() === "pending").length,
           });
         });
+      void db.from("whatsapp_templates").select("name, status").eq("business_id", businessId).ilike("status", "rejected").limit(5)
+        .then(({ data }: { data: Array<{ name: string }> | null }) => setRejectedTpl((data ?? []).map((t) => t.name).filter(Boolean)));
       void db.from("contacts").select("id", { count: "exact", head: true }).eq("business_id", businessId)
         .then(({ count }: { count: number | null }) => setContacts(count ?? 0));
     }
@@ -116,11 +120,11 @@ export function useDashboardV3Data() {
   }, [businessId, businessLoading]);
 
   const data = useMemo<DashboardV3Data>(() => {
-    // deep-ish copy so we never mutate the shared SAMPLE_DATA object
+    // deep-ish copy so we never mutate the shared EMPTY_DASHBOARD object
     const d: DashboardV3Data = {
-      ...SAMPLE_DATA,
-      sample: { ...SAMPLE_DATA.sample },
-      kpis: SAMPLE_DATA.kpis.map((k) => ({ ...k })),
+      ...EMPTY_DASHBOARD,
+      sample: { ...EMPTY_DASHBOARD.sample },
+      kpis: EMPTY_DASHBOARD.kpis.map((k) => ({ ...k })),
     };
 
     d.firstName = profile?.full_name?.split(" ")[0] ?? "there";
@@ -143,17 +147,49 @@ export function useDashboardV3Data() {
           ? `Scheduled · ${new Date(b.scheduled_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
           : b.status === "failed" ? `${b.failed_count} failed` : undefined,
       }));
-      d.sample.camp = false;
     }
 
     // ── Funnel from last-7-day broadcasts (real for the first four steps) ──
     if (week && week.length > 0) {
       const sum = (k: "sent_count" | "delivered_count" | "read_count" | "replied_count" | "failed_count") =>
         week.reduce((a, b) => a + (b[k] ?? 0), 0);
-      d.funnel = { sent: sum("sent_count"), delivered: sum("delivered_count"), read: sum("read_count"), replied: sum("replied_count"), leads: d.funnel.leads, won: d.funnel.won };
+      d.funnel = { sent: sum("sent_count"), delivered: sum("delivered_count"), read: sum("read_count"), replied: sum("replied_count"), leads: 0, won: 0 };
       d.goalActuals = { ...d.goalActuals, sent: d.funnel.sent, replies: d.funnel.replied };
-      d.sample.flow = "partial"; // leads + won + revenue still sample
       d.attention = { ...d.attention, failed: sum("failed_count") };
+
+      const unreplied = Math.max(d.funnel.read - d.funnel.replied, 0);
+      if (unreplied > 0) {
+        d.nextAction = {
+          ...d.nextAction,
+          title: "Biggest leak: read → reply.",
+          detail: `${unreplied.toLocaleString("en-IN")} people read your messages in the last 7 days but did not reply.`,
+          cta: "Create follow-up",
+        };
+      } else if (d.funnel.sent > 0) {
+        d.nextAction = { ...d.nextAction, title: "Keep the conversation going.", detail: "Everyone who read your messages has replied." };
+      }
+
+      // KPI tiles 2-4 come straight from the same real counts (no comparison period yet).
+      const f = d.funnel;
+      const rate = (a: number, b: number) => (b > 0 ? `${(Math.round((a / b) * 1000) / 10).toFixed(1)}%` : "—");
+      d.kpis[1] = { ...d.kpis[1], value: rate(f.delivered, f.sent), delta: "last 7 days" };
+      d.kpis[2] = { ...d.kpis[2], value: rate(f.read, f.sent), delta: "last 7 days" };
+      d.kpis[3] = { ...d.kpis[3], value: rate(f.replied, f.sent), delta: "last 7 days" };
+    }
+
+    // ── Volume: last 7 days, from broadcast counts bucketed by the day they were created ──
+    if (week) {
+      const days: { key: string; day: string; sent: number; read: number; failed: number }[] = [];
+      for (let i = 6; i >= 0; i--) {
+        const dt = new Date(Date.now() - i * 86400000);
+        days.push({ key: dt.toDateString(), day: dt.toLocaleDateString("en-IN", { weekday: "short" }), sent: 0, read: 0, failed: 0 });
+      }
+      for (const b of week) {
+        const slot = days.find((x) => x.key === new Date(b.created_at).toDateString());
+        if (!slot) continue;
+        slot.sent += b.sent_count ?? 0; slot.read += b.read_count ?? 0; slot.failed += b.failed_count ?? 0;
+      }
+      d.volume = days.map(({ day, sent, read, failed }) => ({ day, sent, read, failed }));
     }
 
     // ── KPI #1: messages sent, last 7 vs previous 7 days (real) ──
@@ -169,7 +205,6 @@ export function useDashboardV3Data() {
         deltaTone: delta != null && delta < 0 ? "down" : "up",
         spark: last,
       };
-      d.sample.kpi = "partial";
     }
 
     // ── WhatsApp health (real quality, tier, 24h quota) ──
@@ -186,14 +221,12 @@ export function useDashboardV3Data() {
           tier: tier?.label ?? "Tier 1",
           resetsIn: "a rolling 24h window",
         };
-        d.sample.health = "partial"; // opt-out and block rates still sample
       } else {
         d.health = { ...d.health, quality: "Offline", qualityNote: "Connect WhatsApp to see your rating", limitUsed: 0, limitMax: null, tier: "—", resetsIn: "—" };
-        d.sample.health = "partial";
       }
     }
 
-    // ── Leads: new + open deals real, qualified/won still sample ──
+    // ── Leads: new + open deals are real; qualified / won are not measured yet ──
     if (metrics) {
       d.leads = {
         ...d.leads,
@@ -202,13 +235,11 @@ export function useDashboardV3Data() {
         openValue: metrics.openDealsValue,
         openCount: metrics.openDealsCount,
       };
-      d.sample.leads = "partial";
     }
 
     // ── Activity (real) ──
     if (activity) {
       d.activity = activity.map((a) => ({ text: a.text, when: ago(a.at) }));
-      d.sample.act = false;
     }
 
     // ── Setup checklist (real) ──
@@ -226,20 +257,25 @@ export function useDashboardV3Data() {
       d.setup.done = d.setup.steps.filter((s) => s.done).length;
     }
 
-    // Template counts feed the "Templates" attention tile (rejected list still sample)
-    if (tpl) d.attention = { ...d.attention, inReview: tpl.pending };
+    // Template counts and the real rejected names feed the "Templates" attention tile
+    if (tpl) {
+      d.attention = {
+        ...d.attention,
+        inReview: tpl.pending,
+        rejectedTemplates: rejectedTpl.map((name) => ({ name, reason: "Rejected by Meta. Open Templates to edit and resubmit." })),
+      };
+    }
 
-    // ── Wallet balance + plan name (real). Spend, usage and invoices are still sample. ──
+    // ── Wallet balance + plan name (real). Spend and invoices are not measured yet. ──
     if (org) {
       d.wallet = { balance: org.balance, toppedUp: "", daysLeft: 0, spark: [], cats: [] };
       d.billing = { ...d.billing, plan: `${org.plan.charAt(0).toUpperCase()}${org.plan.slice(1)} plan` };
       // Runway needs real daily spend; until then do not show a made-up number.
       d.attention = { ...d.attention, balance: org.balance, runwayDays: 0, perDay: 0 };
-      d.sample.money = "partial";
     }
 
     return d;
-  }, [profile, recent, week, series, wa, quotaUsed, metrics, activity, tpl, contacts, org]);
+  }, [profile, recent, week, series, wa, quotaUsed, metrics, activity, tpl, rejectedTpl, contacts, org]);
 
   /** Called by the top-up modal so the card updates without a reload. */
   const setBalance = (b: number) => setOrg((o) => (o ? { ...o, balance: b } : o));

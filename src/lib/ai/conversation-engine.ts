@@ -8,6 +8,7 @@ import {
 } from './contextual-query'
 import { ensureRollingSummary } from './conversation-summary'
 import { aiInputTokenBudget, buildSystemPrompt } from './defaults'
+import { fitMessagesToTokenBudget } from './input-budget'
 import { retrieveKnowledge } from './knowledge'
 import { capKnowledgeExcerpts, shouldRetrieveKnowledge } from './knowledge-policy'
 import { latestUserMessage } from './query'
@@ -128,9 +129,9 @@ export async function prepareConversationAiTurn(opts: {
         : null),
   )
 
-  // Soft input budget: trim KB (then summary) before assembling the prompt.
+  // Soft input budget: fit history (incl. unusually long single messages),
+  // then trim KB, then summary — so total estimated input stays bounded.
   const budget = aiInputTokenBudget()
-  const historyTokens = estimateMessagesTokens(messages)
   let summaryForPrompt = summary
   let summaryTok = summaryTokens
   let knowledgeForPrompt = knowledge
@@ -141,15 +142,23 @@ export async function prepareConversationAiTurn(opts: {
       mode: opts.mode,
       knowledge: [],
       leadGateInstructions: opts.leadGateInstructions,
-      conversationSummary: summaryForPrompt,
+      conversationSummary: null,
       customerProfile: customerBlock,
     }),
   )
+  // Reserve ~15% of the budget for KB + summary after scaffold.
+  const historyBudget = Math.max(
+    500,
+    Math.floor((budget - scaffoldSansKb) * 0.7),
+  )
+  const fittedMessages = fitMessagesToTokenBudget(messages, historyBudget)
+  const historyTokens = estimateMessagesTokens(fittedMessages)
+
   let room = budget - historyTokens - scaffoldSansKb
   if (room < 0) room = 0
 
-  if (estimateTokenCount(knowledgeForPrompt.join('\n')) > room) {
-    const charBudget = Math.max(400, room * 4)
+  if (estimateTokenCount(knowledgeForPrompt.join('\n')) > Math.floor(room * 0.65)) {
+    const charBudget = Math.max(400, Math.floor(room * 0.65) * 4)
     knowledgeForPrompt = capKnowledgeExcerpts(knowledgeForPrompt, charBudget)
   }
 
@@ -180,7 +189,7 @@ export async function prepareConversationAiTurn(opts: {
   }
 
   return {
-    messages,
+    messages: fittedMessages,
     latestUserText,
     searchQuery,
     knowledge: knowledgeForPrompt,

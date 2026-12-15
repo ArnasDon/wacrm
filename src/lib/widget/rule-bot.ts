@@ -93,9 +93,11 @@ export async function dispatchWebsiteRuleBot(opts: {
   if (!gate.identityReady) {
     reply = leadGateAsk(gate, visitorText)
   } else if (!gate.complete && !purposeFromText && !purpose) {
-    reply = `Thanks, ${gate.name}. What do you need help with next — website, chatbot, digital marketing, CRM, training, or something else?`
+    reply =
+      'What do you need help with next — website, chatbot, digital marketing, CRM, training, or something else?'
   } else if (!gate.complete) {
     // Identity ready and they already stated a need — continue that thread.
+    // leadGateContinueAfterForm includes the one-time thanks after form submit.
     reply = leadGateContinueAfterForm(
       gate.name || 'there',
       purpose || purposeFromText,
@@ -107,24 +109,40 @@ export async function dispatchWebsiteRuleBot(opts: {
     )
   ) {
     reply =
-      `Thanks, ${gate.name}. Timelines and pricing depend on requirements and scope. ` +
+      'Timelines and pricing depend on requirements and scope. ' +
       'A human specialist can give a proper estimate after reviewing your brief. ' +
       'Could you share a bit more about the features you need?'
   } else if (/human|agent|person|speak to|talk to|manohar/.test(lower)) {
-    reply = `Understood, ${gate.name}. I am connecting you with our team so a specialist can continue.`
-    await db
-      .from('conversations')
-      .update({ ai_autoreply_disabled: true })
-      .eq('id', conversationId)
+    reply =
+      'Understood — I am connecting you with our team so a specialist can continue. You can keep typing here meanwhile.'
+    const handoffPatch: Record<string, unknown> = {
+      ai_autoreply_disabled: true,
+      ai_handoff_summary: `Website visitor asked for a human. Last message: “${visitorText.trim().slice(0, 160)}”`,
+    }
+    await db.from('conversations').update(handoffPatch).eq('id', conversationId)
+
+    // Prefer configured AI handoff agent — never overwrite an existing assignee.
+    const { data: aiRow } = await db
+      .from('ai_configs')
+      .select('handoff_agent_id')
+      .eq('account_id', accountId)
+      .maybeSingle()
+    if (aiRow?.handoff_agent_id) {
+      await db
+        .from('conversations')
+        .update({ assigned_agent_id: aiRow.handoff_agent_id })
+        .eq('id', conversationId)
+        .is('assigned_agent_id', null)
+    }
   } else if (
     !askedSuggested &&
     questions.length > 0 &&
     (botCount ?? 0) < questions.length + 2
   ) {
     const idx = Math.min(questions.length - 1, Math.max(0, (botCount ?? 1) - 1))
-    reply = `${gate.name}, ${questions[idx]}`
+    reply = questions[idx]
   } else {
-    reply = `Thanks, ${gate.name}. I have your details. How else can we help with ${gate.purpose || 'your requirement'}?`
+    reply = `How else can we help with ${gate.purpose || 'your requirement'}?`
   }
 
   if (!reply) return false

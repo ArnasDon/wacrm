@@ -56,6 +56,8 @@ export interface PublicWidgetConfig {
   continueWhatsappEnabled: boolean
   contactFields: string[]
   offlineMessage: string | null
+  /** Any teammate actively using DaniConnect (Inbox/dashboard). */
+  agentsOnline: boolean
 }
 
 export interface WidgetSessionClaims {

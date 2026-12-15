@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ChatMessage } from './types'
 import { aiContextMessageLimit } from './defaults'
+import { assertConversationInAccount } from '@/lib/whatsapp/conversation-scope'
 
 interface DbMessage {
   sender_type: 'customer' | 'agent' | 'bot'
@@ -15,12 +16,20 @@ interface DbMessage {
  *
  * Ordered oldest-first (chronological) so the transcript reads
  * naturally and the most recent customer message lands last.
+ *
+ * When `accountId` is provided, verifies the conversation belongs to
+ * that account before reading (required for service-role callers).
  */
 export async function buildConversationContext(
   db: SupabaseClient,
   conversationId: string,
   limit: number = aiContextMessageLimit(),
+  accountId?: string,
 ): Promise<ChatMessage[]> {
+  if (accountId) {
+    await assertConversationInAccount(db, conversationId, accountId)
+  }
+
   const { data, error } = await db
     .from('messages')
     .select('sender_type, content_text')
@@ -34,8 +43,16 @@ export async function buildConversationContext(
   const rows = ((data ?? []) as DbMessage[]).reverse()
   return rows
     .filter((m) => m.content_text && m.content_text.trim())
-    .map((m) => ({
-      role: m.sender_type === 'customer' ? 'user' : 'assistant',
-      content: m.content_text!.trim(),
-    }))
+    .map((m) => {
+      const text = m.content_text!.trim()
+      // Preserve who spoke: both bot and human map to assistant for the
+      // model API, but labels keep them distinguishable in-context.
+      if (m.sender_type === 'customer') {
+        return { role: 'user' as const, content: text }
+      }
+      if (m.sender_type === 'agent') {
+        return { role: 'assistant' as const, content: `[Human agent] ${text}` }
+      }
+      return { role: 'assistant' as const, content: text }
+    })
 }

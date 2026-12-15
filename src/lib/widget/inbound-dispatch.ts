@@ -2,13 +2,32 @@ import { after } from 'next/server'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { loadAiConfig } from '@/lib/ai/config'
+import { buildConversationContext } from '@/lib/ai/context'
+import {
+  allowZeroCostFaqReply,
+} from '@/lib/ai/conversation-engine'
+import {
+  buildContextualSearchQuery,
+  buildSearchVariants,
+  isStandaloneFaqQuery,
+} from '@/lib/ai/contextual-query'
+import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import { shouldRetrieveKnowledge } from '@/lib/ai/knowledge-policy'
 import { extractContactFromText } from '@/lib/enquiries/extract-contact'
 import {
   recordAttributionEvent,
   upsertEnquiryFromCapture,
 } from '@/lib/enquiries/upsert'
+import { persistBotMessage } from '@/lib/whatsapp/engine-send'
 import { accountOwnerUserId } from '@/lib/widget/sessions'
-import { extractPurposeFromText } from '@/lib/widget/lead-gate'
+import {
+  evaluateLeadGate,
+  extractPurposeFromText,
+} from '@/lib/widget/lead-gate'
+import {
+  formatFaqLocalReply,
+  isStrongRelevantFaqHit,
+} from '@/lib/widget/faq-reply'
 import { dispatchWebsiteRuleBot } from '@/lib/widget/rule-bot'
 import type { WebsiteWidget } from '@/lib/widget/types'
 
@@ -123,10 +142,15 @@ export function scheduleWebsiteInboundDispatch(opts: {
 
       const { data: conv } = await db
         .from('conversations')
-        .select('assigned_agent_id, ai_autoreply_disabled')
+        .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count')
         .eq('id', opts.conversationId)
+        .eq('account_id', opts.accountId)
         .maybeSingle()
-      if (conv?.assigned_agent_id || conv?.ai_autoreply_disabled) return
+      if (!conv) return
+      // Business rules: no bot replies after human takeover / handoff pause.
+      if (conv.assigned_agent_id || conv.ai_autoreply_disabled) return
+      // Align with rule-bot cap so FAQ local replies cannot run unbounded.
+      if ((conv.ai_reply_count ?? 0) >= 12) return
 
       const ownerUserId = await accountOwnerUserId(db, opts.accountId)
       if (!ownerUserId) return
@@ -135,19 +159,142 @@ export function scheduleWebsiteInboundDispatch(opts: {
         ? await loadAiConfig(db, opts.accountId).catch(() => null)
         : null
 
-      if (aiConfig?.autoReplyEnabled) {
+      // Conversation-aware FAQ retrieval (history + contextual search query).
+      const gate = evaluateLeadGate({
+        name: extracted.name || contactNow?.name,
+        email: extracted.email || contactNow?.email,
+        phone: extracted.phone || contactNow?.phone,
+        purpose,
+      })
+      const history = await buildConversationContext(
+        db,
+        opts.conversationId,
+        undefined,
+        opts.accountId,
+      ).catch(() => [])
+      const searchQuery = buildContextualSearchQuery(history, { purpose })
+      const faqMatches: string[] = []
+      if (
+        gate.identityReady &&
+        shouldRetrieveKnowledge({
+          queryText: opts.text,
+          identityReady: true,
+        })
+      ) {
+        const variants = buildSearchVariants(history, { purpose })
+        const seen = new Set<string>()
+        for (const variant of variants.slice(0, 3)) {
+          const batch = await retrieveKnowledge(
+            db,
+            opts.accountId,
+            // FTS-only for the public path — avoids an embeddings call per turn.
+            { embeddingsApiKey: null },
+            variant || opts.text,
+          ).catch(() => [])
+          for (const para of batch) {
+            const key = para.trim().slice(0, 160).toLowerCase()
+            if (seen.has(key)) continue
+            seen.add(key)
+            faqMatches.push(para)
+          }
+          if (faqMatches.length >= 12) break
+        }
+      }
+
+      const canBotReply = mode === 'ai_only' || mode === 'hybrid'
+      const aiOn = Boolean(aiConfig?.autoReplyEnabled)
+      const zeroCostOk =
+        allowZeroCostFaqReply({
+          latestUserText: opts.text,
+          aiEnabled: aiOn,
+        }) && isStandaloneFaqQuery(opts.text)
+
+      // One strong, relevant, standalone FAQ hit → $0 direct reply.
+      // Keyword length alone is not enough; follow-ups never take this
+      // shortcut when AI is on.
+      if (
+        canBotReply &&
+        zeroCostOk &&
+        isStrongRelevantFaqHit(searchQuery || opts.text, faqMatches)
+      ) {
+        const reply = formatFaqLocalReply(faqMatches)
+        if (reply) {
+          await persistBotMessage(db, {
+            accountId: opts.accountId,
+            conversationId: opts.conversationId,
+            row: {
+              content_type: 'text',
+              content_text: reply,
+              message_id: `web_faq_${crypto.randomUUID()}`,
+              status: 'sent',
+              ai_generated: false,
+            },
+            lastMessageText: reply,
+          })
+          const { data: convRow } = await db
+            .from('conversations')
+            .select('ai_reply_count')
+            .eq('id', opts.conversationId)
+            .maybeSingle()
+          await db
+            .from('conversations')
+            .update({
+              ai_reply_count: (convRow?.ai_reply_count ?? 0) + 1,
+              last_reply_at: new Date().toISOString(),
+            })
+            .eq('id', opts.conversationId)
+          return
+        }
+      }
+
+      if (aiOn) {
         await dispatchInboundToAiReply({
           accountId: opts.accountId,
           conversationId: opts.conversationId,
           contactId: opts.contactId,
           configOwnerUserId: ownerUserId,
+          // Contextual FAQ set (may be empty) — never the full library.
+          // Auto-reply engine also rebuilds history + may refine retrieval
+          // when override is empty and identity allows.
+          knowledgeOverride: faqMatches.length > 0 ? faqMatches : undefined,
         })
         return
       }
 
-      // No usable AI credentials / auto-reply off → rule-based fallback
-      // so the widget still qualifies without inventing facts.
-      if (mode === 'ai_only' || mode === 'hybrid') {
+      // AI off: still answer from matched FAQs when we have them.
+      if (canBotReply && faqMatches.length > 0) {
+        const reply = formatFaqLocalReply(faqMatches)
+        if (reply) {
+          await persistBotMessage(db, {
+            accountId: opts.accountId,
+            conversationId: opts.conversationId,
+            row: {
+              content_type: 'text',
+              content_text: reply,
+              message_id: `web_faq_${crypto.randomUUID()}`,
+              status: 'sent',
+              ai_generated: false,
+            },
+            lastMessageText: reply,
+          })
+          const { data: convRow } = await db
+            .from('conversations')
+            .select('ai_reply_count')
+            .eq('id', opts.conversationId)
+            .maybeSingle()
+          await db
+            .from('conversations')
+            .update({
+              ai_reply_count: (convRow?.ai_reply_count ?? 0) + 1,
+              last_reply_at: new Date().toISOString(),
+            })
+            .eq('id', opts.conversationId)
+          return
+        }
+      }
+
+      // No FAQ match and no AI → rule-based qualification fallback.
+      if (canBotReply) {
         await dispatchWebsiteRuleBot({
           db,
           accountId: opts.accountId,

@@ -1,12 +1,9 @@
 import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
-import { buildConversationContext } from './context'
-import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
-import { buildSystemPrompt } from './defaults'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
-import { latestUserMessage } from './query'
+import { prepareConversationAiTurn } from './conversation-engine'
 import {
   engineSendText,
   loadAccountMetaCredentials,
@@ -30,6 +27,11 @@ interface DispatchArgs {
    *  a typing indicator (which also marks it read) is shown while the
    *  reply is generated. Optional so older callers keep working. */
   inboundMessageId?: string
+  /**
+   * Prefetched FAQ excerpts (website FAQ-first path). When provided,
+   * skips a second knowledge retrieve and injects only this set.
+   */
+  knowledgeOverride?: string[]
 }
 
 /**
@@ -60,6 +62,7 @@ export async function dispatchInboundToAiReply(
     contactId,
     configOwnerUserId,
     inboundMessageId,
+    knowledgeOverride,
   } = args
 
   try {
@@ -91,6 +94,7 @@ export async function dispatchInboundToAiReply(
         'assigned_agent_id, ai_autoreply_disabled, ai_reply_count, channel',
       )
       .eq('id', conversationId)
+      .eq('account_id', accountId)
       .maybeSingle()
     if (convErr || !conv) return
     if (conv.assigned_agent_id) return // a human owns this thread
@@ -99,9 +103,6 @@ export async function dispatchInboundToAiReply(
     // below (this read can race a concurrent inbound).
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
     const isWebsite = conv.channel === 'website'
-
-    const messages = await buildConversationContext(db, conversationId)
-    if (messages.length === 0) return
 
     // Account-wide throttle on the shared BYO key. The per-conversation
     // cap bounds one thread; this bounds a burst across many threads (a
@@ -119,30 +120,22 @@ export async function dispatchInboundToAiReply(
       return
     }
 
-    // Every gate has passed — we're committed to attempting a reply, so
-    // show the customer "typing…" (and mark their message read) while the
-    // retrieval + LLM round trips run. Meta clears the indicator after
-    // 25 s or when our reply lands, whichever is first, so there's
-    // nothing to undo on the handoff / no-text path. Strictly
-    // best-effort: a failed indicator must never cost us the reply.
-    if (inboundMessageId) {
-      await showTypingIndicator(db, accountId, inboundMessageId)
-    }
-
-    // Ground the reply in the account's knowledge base (best-effort).
-    const knowledge = await retrieveKnowledge(
-      db,
-      accountId,
-      config,
-      latestUserMessage(messages),
-    )
-
     let leadGateInstructions: string | null = null
-    if (isWebsite) {
+    let identityReady: boolean | undefined
+    let purpose: string | null = null
+    let customerProfile: {
+      name?: string | null
+      email?: string | null
+      phone?: string | null
+      purpose?: string | null
+    } | null = null
+
+    {
       const { data: contactRow } = await db
         .from('contacts')
         .select('name, email, phone')
         .eq('id', contactId)
+        .eq('account_id', accountId)
         .maybeSingle()
       const { data: enquiryRow } = await db
         .from('enquiries')
@@ -150,28 +143,54 @@ export async function dispatchInboundToAiReply(
         .eq('account_id', accountId)
         .eq('conversation_id', conversationId)
         .maybeSingle()
-      const gate = evaluateLeadGate({
+      purpose =
+        enquiryRow?.project_or_product || enquiryRow?.requirement || null
+      customerProfile = {
         name: contactRow?.name,
         email: contactRow?.email,
         phone: contactRow?.phone,
-        purpose:
-          enquiryRow?.project_or_product || enquiryRow?.requirement || null,
-      })
-      leadGateInstructions = leadGatePromptBlock(gate)
+        purpose,
+      }
+      if (isWebsite) {
+        const gate = evaluateLeadGate({
+          name: contactRow?.name,
+          email: contactRow?.email,
+          phone: contactRow?.phone,
+          purpose,
+        })
+        identityReady = gate.identityReady
+        leadGateInstructions = leadGatePromptBlock(gate)
+      }
     }
 
-    const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
+    // History + contextual KB query + system prompt (shared engine).
+    const prepared = await prepareConversationAiTurn({
+      db,
+      accountId,
+      conversationId,
+      config,
       mode: 'auto_reply',
-      knowledge,
+      identityReady,
+      purpose,
       leadGateInstructions,
+      customerProfile,
+      knowledgeOverride,
+      persistSummary: true,
     })
+    if (prepared.messages.length === 0) return
 
+    // Show "typing…" only once we know there is transcript to answer.
+    if (inboundMessageId) {
+      await showTypingIndicator(db, accountId, inboundMessageId)
+    }
+
+    const startedAt = Date.now()
     const { text, handoff, usage } = await generateReply({
       config,
-      systemPrompt,
-      messages,
+      systemPrompt: prepared.systemPrompt,
+      messages: prepared.messages,
     })
+    const latencyMs = Date.now() - startedAt
 
     // Record token spend on the account's BYO key. Fire-and-forget so it
     // never adds latency to the customer-facing send: `logAiUsage`
@@ -182,9 +201,12 @@ export async function dispatchInboundToAiReply(
       accountId,
       conversationId,
       mode: 'auto_reply',
+      operation: 'auto_reply',
       provider: config.provider,
       model: config.model,
       usage,
+      estimates: prepared.estimates,
+      latencyMs,
     })
 
     if (handoff || !text) {
@@ -199,7 +221,7 @@ export async function dispatchInboundToAiReply(
       // Website chat: also send a visible handoff note. WhatsApp stays
       // silent here (do not auto-text the customer with a handoff stub).
       const summary = buildHandoffSummary({
-        messages,
+        messages: prepared.messages,
         replyCount: conv.ai_reply_count ?? 0,
       })
       await db
@@ -261,6 +283,22 @@ export async function dispatchInboundToAiReply(
       return
     }
     if (claimed !== true) return
+
+    // Human may have taken over while the model was generating — recheck
+    // pause / assignment before sending so we never compete with an agent.
+    const { data: liveConv } = await db
+      .from('conversations')
+      .select('assigned_agent_id, ai_autoreply_disabled')
+      .eq('id', conversationId)
+      .eq('account_id', accountId)
+      .maybeSingle()
+    if (
+      !liveConv ||
+      liveConv.assigned_agent_id ||
+      liveConv.ai_autoreply_disabled
+    ) {
+      return
+    }
 
     await engineSendText({
       accountId,

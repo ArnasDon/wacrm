@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AiConfig } from './types'
 import { chunkText } from './chunk'
+import { KNOWLEDGE_MATCH_COUNT } from './defaults'
+import { capKnowledgeExcerpts } from './knowledge-policy'
 import { embedTexts, toVectorLiteral } from './embeddings'
 
 // ============================================================
@@ -92,7 +94,7 @@ export async function retrieveKnowledge(
   accountId: string,
   config: Pick<AiConfig, 'embeddingsApiKey'>,
   queryText: string,
-  k = 5,
+  k: number = KNOWLEDGE_MATCH_COUNT,
 ): Promise<string[]> {
   const query = queryText.trim()
   if (!query || k <= 0) return []
@@ -151,5 +153,6 @@ export async function retrieveKnowledge(
     }
   }
 
-  return Array.from(picked.values()).slice(0, k)
+  // Soft char budget — keep all strong matches that fit; never the full library.
+  return capKnowledgeExcerpts(Array.from(picked.values()).slice(0, k))
 }

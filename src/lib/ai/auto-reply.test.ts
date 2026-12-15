@@ -4,8 +4,7 @@ import type { AiConfig } from './types'
 // Shared, hoisted mock state so the module mocks can close over it.
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
-  buildConversationContext: vi.fn(),
-  retrieveKnowledge: vi.fn(),
+  prepareConversationAiTurn: vi.fn(),
   generateReply: vi.fn(),
   engineSendText: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
@@ -21,9 +20,36 @@ const h = vi.hoisted(() => ({
   },
 }))
 
+function preparedTurn(
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    messages: [{ role: 'user', content: 'hi' }],
+    latestUserText: 'hi',
+    searchQuery: 'hi',
+    knowledge: [],
+    systemPrompt: 'system',
+    summary: null,
+    estimates: {
+      historyTokens: 1,
+      knowledgeTokens: 0,
+      systemTokens: 1,
+      summaryTokens: 0,
+    },
+    ...overrides,
+  }
+}
+
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
-vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
-vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }))
+vi.mock('./conversation-engine', async () => {
+  const actual = await vi.importActual<typeof import('./conversation-engine')>(
+    './conversation-engine',
+  )
+  return {
+    ...actual,
+    prepareConversationAiTurn: h.prepareConversationAiTurn,
+  }
+})
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
@@ -77,13 +103,15 @@ vi.mock('./admin-client', () => ({
         }
         return chain
       }
-      // conversations
+      // conversations — support .eq().eq().maybeSingle() and update.eq().eq()
+      const convFilter = {
+        maybeSingle: () =>
+          Promise.resolve({ data: h.state.conv, error: null }),
+        eq: () => convFilter,
+      }
       return {
         select: () => ({
-          eq: () => ({
-            maybeSingle: () =>
-              Promise.resolve({ data: h.state.conv, error: null }),
-          }),
+          eq: () => convFilter,
         }),
         update: (payload: Record<string, unknown>) => {
           h.state.updatePayload = { ...h.state.updatePayload, ...payload }
@@ -95,6 +123,7 @@ vi.mock('./admin-client', () => ({
               record.isNull.push(column)
               return result
             },
+            eq: () => filter,
           })
           return { eq: () => filter }
         },
@@ -146,8 +175,7 @@ beforeEach(() => {
   h.state.rpcCalls = []
   h.state.latestInbound = [{ message_id: 'wamid.inbound-1' }]
   h.loadAiConfig.mockResolvedValue(aiConfig())
-  h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'hi' }])
-  h.retrieveKnowledge.mockResolvedValue([])
+  h.prepareConversationAiTurn.mockResolvedValue(preparedTurn())
   h.generateReply.mockResolvedValue({ text: 'Hello!', handoff: false })
   h.engineSendText.mockResolvedValue({ whatsapp_message_id: 'm1' })
   h.loadAccountMetaCredentials.mockResolvedValue({
@@ -172,11 +200,57 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
   })
 
   it('grounds the reply in retrieved knowledge', async () => {
-    h.retrieveKnowledge.mockResolvedValue(['Returns accepted within 30 days.'])
+    h.prepareConversationAiTurn.mockResolvedValue(
+      preparedTurn({
+        messages: [
+          {
+            role: 'user',
+            content: 'What is your return policy for defective items?',
+          },
+        ],
+        latestUserText: 'What is your return policy for defective items?',
+        knowledge: ['Returns accepted within 30 days.'],
+        systemPrompt:
+          'system\nKnowledge base\nReturns accepted within 30 days.',
+      }),
+    )
     await dispatchInboundToAiReply(ARGS)
-    expect(h.retrieveKnowledge).toHaveBeenCalled()
+    expect(h.prepareConversationAiTurn).toHaveBeenCalled()
     const systemPrompt = h.generateReply.mock.calls[0][0].systemPrompt as string
     expect(systemPrompt).toContain('Returns accepted within 30 days.')
+  })
+
+  it('skips generation prep knowledge for light follow-ups via engine', async () => {
+    h.prepareConversationAiTurn.mockResolvedValue(
+      preparedTurn({
+        messages: [{ role: 'user', content: 'ok' }],
+        latestUserText: 'ok',
+        knowledge: [],
+      }),
+    )
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.prepareConversationAiTurn).toHaveBeenCalled()
+    expect(h.generateReply).toHaveBeenCalled()
+  })
+
+  it('passes knowledgeOverride into the conversation engine', async () => {
+    h.prepareConversationAiTurn.mockResolvedValue(
+      preparedTurn({
+        knowledge: ['Only this FAQ paragraph'],
+        systemPrompt: 'system\nOnly this FAQ paragraph',
+      }),
+    )
+    await dispatchInboundToAiReply({
+      ...ARGS,
+      knowledgeOverride: ['Only this FAQ paragraph'],
+    })
+    expect(h.prepareConversationAiTurn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        knowledgeOverride: ['Only this FAQ paragraph'],
+      }),
+    )
+    const systemPrompt = h.generateReply.mock.calls[0][0].systemPrompt as string
+    expect(systemPrompt).toContain('Only this FAQ paragraph')
   })
 
   it('stands down when an active message-level automation exists', async () => {
@@ -261,11 +335,28 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
   })
 
   it('skips when there is nothing to reply to', async () => {
-    h.buildConversationContext.mockResolvedValue([])
+    h.prepareConversationAiTurn.mockResolvedValue(
+      preparedTurn({ messages: [] }),
+    )
     await dispatchInboundToAiReply(ARGS)
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
     expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+  })
+
+  it('does not send when a human takes over during generation', async () => {
+    h.prepareConversationAiTurn.mockImplementation(async () => {
+      // Simulate takeover after prep / during LLM.
+      h.state.conv = {
+        assigned_agent_id: 'agent-9',
+        ai_autoreply_disabled: false,
+        ai_reply_count: 0,
+      }
+      return preparedTurn()
+    })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
   })
 })
 

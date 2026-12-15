@@ -14,6 +14,7 @@ interface FakeState {
   fts: { id: string; content: string }[]
   chunkCount: number
   rpcCalls: string[]
+  rpcArgs: { name: string; args: Record<string, unknown> }[]
   inserted: Record<string, unknown>[] | null
   deletedIds: string[] | null
   existingChunkIds: string[]
@@ -27,6 +28,7 @@ function makeDb() {
     fts: [],
     chunkCount: 5, // account has a non-empty KB by default
     rpcCalls: [],
+    rpcArgs: [],
     inserted: null,
     deletedIds: null,
     existingChunkIds: ['old-1', 'old-2'],
@@ -34,8 +36,9 @@ function makeDb() {
     insertError: null,
   }
   const db = {
-    rpc: (name: string) => {
+    rpc: (name: string, args?: Record<string, unknown>) => {
       state.rpcCalls.push(name)
+      state.rpcArgs.push({ name, args: args ?? {} })
       if (name === 'match_ai_knowledge_semantic')
         return Promise.resolve({ data: state.semantic, error: null })
       if (name === 'match_ai_knowledge_fts')
@@ -102,6 +105,16 @@ describe('retrieveKnowledge', () => {
     expect(out).toEqual(['F1'])
     expect(state.rpcCalls).toEqual(['match_ai_knowledge_fts'])
     expect(h.embedTexts).not.toHaveBeenCalled()
+  })
+
+  it('scopes FTS retrieval to the caller account_id', async () => {
+    const { db, state } = makeDb()
+    state.fts = [{ id: 'f1', content: 'F1' }]
+    await retrieveKnowledge(db, 'tenant-xyz', { embeddingsApiKey: null }, 'pricing')
+    expect(state.rpcArgs[0]).toMatchObject({
+      name: 'match_ai_knowledge_fts',
+      args: { p_account_id: 'tenant-xyz' },
+    })
   })
 
   it('uses semantic search when an embeddings key is present', async () => {

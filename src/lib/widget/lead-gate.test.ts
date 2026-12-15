@@ -64,8 +64,10 @@ describe('lead gate', () => {
         purpose: 'chatbot',
       }),
     )
-    expect(ready).toMatch(/Address the customer by name as "Rohan"/)
+    expect(ready).toMatch(/Rohan/)
     expect(ready).toMatch(/do NOT restart/i)
+    expect(ready).toMatch(/Do NOT open with Thanks/i)
+    expect(ready).not.toMatch(/Thank them briefly/i)
   })
 
   it('continues from the initial website ask after the form', () => {

@@ -7,9 +7,13 @@ import {
   signSessionClaims,
   verifySessionClaims,
 } from './session-token'
+import { accountHasAgentOnline } from './agents-online'
 import type { PublicWidgetConfig, WebsiteWidget } from './types'
 
-export function toPublicConfig(widget: WebsiteWidget): PublicWidgetConfig {
+export function toPublicConfig(
+  widget: WebsiteWidget,
+  opts?: { agentsOnline?: boolean },
+): PublicWidgetConfig {
   return {
     publicId: widget.public_id,
     name: widget.name,
@@ -27,6 +31,7 @@ export function toPublicConfig(widget: WebsiteWidget): PublicWidgetConfig {
       ? (widget.contact_fields as string[])
       : ['name', 'email', 'phone'],
     offlineMessage: widget.offline_message ?? null,
+    agentsOnline: opts?.agentsOnline ?? false,
   }
 }
 
@@ -224,12 +229,16 @@ export async function createVisitorSession(
     }
   }
 
+  const agentsOnline = await accountHasAgentOnline(db, widget.account_id).catch(
+    () => false,
+  )
+
   return {
     sessionToken,
     visitorKey,
     conversationId,
     sessionId: session.id,
-    config: toPublicConfig(widget),
+    config: toPublicConfig(widget, { agentsOnline }),
     contactReady,
     visitorName,
   }

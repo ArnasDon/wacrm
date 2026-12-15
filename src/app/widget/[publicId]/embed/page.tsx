@@ -31,6 +31,8 @@ type Config = {
   suggestedQuestions?: string[]
   replyMode?: string
   contactFields?: string[]
+  offlineMessage?: string | null
+  agentsOnline?: boolean
 }
 
 const VISITOR_KEY_PREFIX = 'dc_visitor_'
@@ -109,9 +111,12 @@ function WidgetEmbedInner() {
   const [formEmail, setFormEmail] = useState('')
   const [formSaving, setFormSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [awaitingReply, setAwaitingReply] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const pollAfter = useRef<string | null>(null)
   const sessionBootRef = useRef(false)
+  /** ISO time when we started waiting; ignore older bot bubbles after reload. */
+  const awaitingSinceRef = useRef<string | null>(null)
   const attribution = useMemo(
     () => readAttribution(searchParams),
     [searchParams],
@@ -176,6 +181,11 @@ function WidgetEmbedInner() {
     })
     if (!res.ok) return
     const data = await res.json()
+    if (typeof data.agentsOnline === 'boolean') {
+      setConfig((prev) =>
+        prev ? { ...prev, agentsOnline: data.agentsOnline } : prev,
+      )
+    }
     const batch = (data.messages ?? []) as Msg[]
     if (!pollAfter.current) {
       setMessages(batch)
@@ -204,12 +214,44 @@ function WidgetEmbedInner() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [visibleMessages, showContactForm])
+  }, [visibleMessages, showContactForm, awaitingReply])
+
+  // Clear typing once a bot/agent message arrives at/after we started waiting.
+  useEffect(() => {
+    if (!awaitingReply) return
+    const since = awaitingSinceRef.current
+    const hasNewAssistant = messages.some((m) => {
+      if (m.sender_type !== 'bot' && m.sender_type !== 'agent') return false
+      if (!since) return true
+      return m.created_at >= since
+    })
+    if (hasNewAssistant) {
+      awaitingSinceRef.current = null
+      setAwaitingReply(false)
+      return
+    }
+    const timeout = window.setTimeout(() => {
+      awaitingSinceRef.current = null
+      setAwaitingReply(false)
+    }, 12_000)
+    return () => window.clearTimeout(timeout)
+  }, [messages, awaitingReply])
+
+  const beginAwaitingReply = () => {
+    awaitingSinceRef.current = new Date().toISOString()
+    setAwaitingReply(true)
+  }
+
+  const clearAwaitingReply = () => {
+    awaitingSinceRef.current = null
+    setAwaitingReply(false)
+  }
 
   const sendText = async (outgoing: string) => {
     if (!sessionToken || !outgoing.trim() || sending || chatLocked) return
     setSending(true)
     setError(null)
+    beginAwaitingReply()
     try {
       const body: Record<string, unknown> = { text: outgoing.trim() }
       if (!attributionSent) {
@@ -227,6 +269,7 @@ function WidgetEmbedInner() {
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         setError(data.error || 'Send failed')
+        clearAwaitingReply()
         return
       }
       setMessages((prev) => [...prev, data.message as Msg])
@@ -235,6 +278,7 @@ function WidgetEmbedInner() {
       window.setTimeout(() => void loadMessages(), 2200)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error')
+      clearAwaitingReply()
     } finally {
       setSending(false)
     }
@@ -271,6 +315,7 @@ function WidgetEmbedInner() {
       }
       setContactReady(true)
       setFormError(null)
+      beginAwaitingReply()
       // Full reload — merge may retarget the conversation thread.
       pollAfter.current = null
       setMessages([])
@@ -278,6 +323,7 @@ function WidgetEmbedInner() {
       window.setTimeout(() => void loadMessages(), 1200)
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Network error')
+      clearAwaitingReply()
     } finally {
       setFormSaving(false)
     }
@@ -334,6 +380,18 @@ function WidgetEmbedInner() {
         margin: 0,
       }}
     >
+      <style>{`
+        @keyframes dc-typing-bounce {
+          0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+          30% { opacity: 1; transform: translateY(-2px); }
+        }
+        .dc-typing-dot {
+          display: inline-block;
+          animation: dc-typing-bounce 1.2s infinite ease-in-out;
+        }
+        .dc-typing-dot:nth-child(2) { animation-delay: 0.15s; }
+        .dc-typing-dot:nth-child(3) { animation-delay: 0.3s; }
+      `}</style>
       <header
         style={{
           padding: '12px 14px',
@@ -366,7 +424,29 @@ function WidgetEmbedInner() {
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 650, fontSize: 14 }}>{title}</div>
-          <div style={{ fontSize: 11, color: '#a1a1aa' }}>Live chat</div>
+          <div
+            style={{
+              fontSize: 11,
+              color: config?.agentsOnline ? '#86efac' : '#a1a1aa',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <span
+              aria-hidden
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: 999,
+                background: config?.agentsOnline ? '#22c55e' : '#71717a',
+                display: 'inline-block',
+              }}
+            />
+            {config?.agentsOnline
+              ? 'Agents online'
+              : config?.offlineMessage?.trim() || 'We are offline'}
+          </div>
         </div>
       </header>
 
@@ -562,6 +642,39 @@ function WidgetEmbedInner() {
                   {formSaving ? 'Saving…' : 'Continue'}
                 </button>
               </form>
+            ) : null}
+
+            {awaitingReply && !showContactForm ? (
+              <div
+                style={{ alignSelf: 'flex-start', maxWidth: '85%' }}
+                aria-live="polite"
+                aria-label="Assistant is typing"
+              >
+                <div
+                  style={{
+                    fontSize: 10,
+                    color: '#71717a',
+                    marginBottom: 3,
+                  }}
+                >
+                  Assistant
+                </div>
+                <div
+                  style={{
+                    background: '#27272a',
+                    color: '#a1a1aa',
+                    padding: '10px 14px',
+                    borderRadius: 12,
+                    fontSize: 18,
+                    letterSpacing: 2,
+                    lineHeight: 1,
+                  }}
+                >
+                  <span className="dc-typing-dot">·</span>
+                  <span className="dc-typing-dot">·</span>
+                  <span className="dc-typing-dot">·</span>
+                </div>
+              </div>
             ) : null}
 
             <div ref={bottomRef} />

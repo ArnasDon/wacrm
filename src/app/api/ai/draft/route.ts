@@ -2,11 +2,8 @@ import { NextResponse, after } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
-import { buildConversationContext } from '@/lib/ai/context'
-import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import { prepareConversationAiTurn } from '@/lib/ai/conversation-engine'
 import { generateReply } from '@/lib/ai/generate'
-import { buildSystemPrompt } from '@/lib/ai/defaults'
-import { latestUserMessage } from '@/lib/ai/query'
 import { logAiUsage } from '@/lib/ai/usage'
 import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { AiError } from '@/lib/ai/types'
@@ -79,10 +76,16 @@ export async function POST(request: Request) {
       )
     }
 
-    const messages = await buildConversationContext(supabase, conversationId)
+    const prepared = await prepareConversationAiTurn({
+      db: supabase,
+      accountId,
+      conversationId,
+      config,
+      mode: 'draft',
+    })
     // Nothing to draft from — a brand-new thread with no customer text
     // would otherwise produce a nonsensical reply-to-nothing.
-    if (messages.length === 0) {
+    if (prepared.messages.length === 0) {
       return NextResponse.json(
         {
           error: t('ai.noMessages'),
@@ -92,22 +95,13 @@ export async function POST(request: Request) {
       )
     }
 
-    // Ground the draft in the account's knowledge base (best-effort —
-    // returns [] when there's no KB or retrieval fails).
-    const knowledge = await retrieveKnowledge(
-      supabase,
-      accountId,
+    const startedAt = Date.now()
+    const { text, usage } = await generateReply({
       config,
-      latestUserMessage(messages),
-    )
-
-    const systemPrompt = buildSystemPrompt({
-      userPrompt: config.systemPrompt,
-      mode: 'draft',
-      knowledge,
+      systemPrompt: prepared.systemPrompt,
+      messages: prepared.messages,
     })
-
-    const { text, usage } = await generateReply({ config, systemPrompt, messages })
+    const latencyMs = Date.now() - startedAt
 
     // Record spend on the account's BYO key. Best-effort + via the
     // service role (the log has no `authenticated` INSERT policy). This
@@ -120,9 +114,12 @@ export async function POST(request: Request) {
           accountId,
           conversationId,
           mode: 'draft',
+          operation: 'draft',
           provider: config.provider,
           model: config.model,
           usage,
+          estimates: prepared.estimates,
+          latencyMs,
         })
       } catch (logErr) {
         console.error('[ai/draft] usage log skipped:', logErr)

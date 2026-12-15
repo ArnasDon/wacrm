@@ -24,6 +24,7 @@ describe('logAiUsage', () => {
       account_id: 'acct-1',
       conversation_id: 'conv-1',
       mode: 'auto_reply',
+      operation: 'auto_reply',
       provider: 'anthropic',
       model: 'claude-x',
       prompt_tokens: 30,
@@ -31,6 +32,37 @@ describe('logAiUsage', () => {
       total_tokens: 36,
     })
   })
+
+  it('records estimated component tokens and latency when provided', async () => {
+    const { db, insert } = fakeDb()
+    await logAiUsage(db, {
+      accountId: 'acct-1',
+      conversationId: 'conv-1',
+      mode: 'auto_reply',
+      operation: 'auto_reply',
+      provider: 'openai',
+      model: 'gpt-x',
+      usage: { promptTokens: 100, completionTokens: 20, totalTokens: 120 },
+      estimates: {
+        historyTokens: 40,
+        knowledgeTokens: 25,
+        systemTokens: 30,
+        summaryTokens: 15,
+      },
+      latencyMs: 812,
+    })
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        est_history_tokens: 40,
+        est_knowledge_tokens: 25,
+        est_system_tokens: 30,
+        est_summary_tokens: 15,
+        latency_ms: 812,
+        operation: 'auto_reply',
+      }),
+    )
+  })
+
 
   it('is a no-op when the provider reported no usage', async () => {
     const { db, from } = fakeDb()

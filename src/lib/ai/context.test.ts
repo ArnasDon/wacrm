@@ -26,7 +26,7 @@ describe('buildConversationContext', () => {
     const out = await buildConversationContext(fakeDb(rows), 'conv-1')
     expect(out).toEqual([
       { role: 'user', content: 'first' },
-      { role: 'assistant', content: 'second' },
+      { role: 'assistant', content: '[Human agent] second' },
       { role: 'user', content: 'third' },
     ])
   })
@@ -37,6 +37,16 @@ describe('buildConversationContext', () => {
       'conv-1',
     )
     expect(out).toEqual([{ role: 'assistant', content: 'auto reply' }])
+  })
+
+  it('labels human agent messages distinctly', async () => {
+    const out = await buildConversationContext(
+      fakeDb([{ sender_type: 'agent', content_text: 'We will call you.' }]),
+      'conv-1',
+    )
+    expect(out).toEqual([
+      { role: 'assistant', content: '[Human agent] We will call you.' },
+    ])
   })
 
   it('drops empty / whitespace-only messages', async () => {

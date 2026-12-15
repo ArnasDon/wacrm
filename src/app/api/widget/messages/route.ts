@@ -12,6 +12,7 @@ import {
   listConversationMessages,
   sanitizeVisitorText,
 } from '@/lib/widget/messages'
+import { accountHasAgentOnline } from '@/lib/widget/agents-online'
 import { scheduleWebsiteInboundDispatch } from '@/lib/widget/inbound-dispatch'
 import { resolveSession } from '@/lib/widget/sessions'
 
@@ -72,10 +73,16 @@ export async function GET(request: Request) {
       after,
       since: session.sessionCreatedAt,
     })
+    // Refresh agent presence on the same poll cadence as messages —
+    // avoids a separate endpoint while keeping online/offline current.
+    const agentsOnline = await accountHasAgentOnline(
+      db,
+      session.accountId,
+    ).catch(() => false)
     return jsonWithCors(
       request,
       session.widget.allowed_origins,
-      { messages },
+      { messages, agentsOnline },
       { status: 200 },
       { allowLocalhost },
     )

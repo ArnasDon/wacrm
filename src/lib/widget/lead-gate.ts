@@ -127,10 +127,10 @@ export function leadGatePromptBlock(state: LeadGateState): string {
 
   const lines = [
     'LEAD GATE (website chat) — contact form complete:',
-    `Address the customer by name as "${state.name}".`,
+    `You may address the customer as "${state.name}" when natural — do not start every reply with their name.`,
     known ? `Known fields: ${known}.` : '',
     'Continue from their earlier request in this conversation — do NOT restart with “How can I help you today?” or any fresh greeting.',
-    'Thank them briefly for the details, then pick up their original question/topic and ask 1–2 clarifying next-step questions.',
+    'Do NOT open with Thanks, Thank you, or Welcome back — the form acknowledgment was already sent. Go straight to the next useful sentence (answer or 1–2 clarifying questions).',
   ]
   if (!state.complete) {
     lines.push(

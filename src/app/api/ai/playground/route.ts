@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
+import { buildContextualSearchQuery } from '@/lib/ai/contextual-query'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import { shouldRetrieveKnowledge } from '@/lib/ai/knowledge-policy'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
@@ -75,12 +77,16 @@ export async function POST(request: Request) {
       )
     }
 
-    const knowledge = await retrieveKnowledge(
-      supabase,
-      accountId,
-      config,
-      latestUserMessage(messages),
-    )
+    const latest = latestUserMessage(messages)
+    const searchQuery = buildContextualSearchQuery(messages)
+    const knowledge = shouldRetrieveKnowledge({ queryText: latest })
+      ? await retrieveKnowledge(
+          supabase,
+          accountId,
+          config,
+          searchQuery || latest,
+        )
+      : []
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'auto_reply',

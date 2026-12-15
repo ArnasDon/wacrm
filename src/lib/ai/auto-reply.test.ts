@@ -32,6 +32,18 @@ vi.mock('@/lib/flows/meta-send', () => ({
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTypingIndicator: h.sendTypingIndicator,
 }))
+// Power Flow: la ficha y las etiquetas se prueban aparte; aquí no hacen nada.
+vi.mock('@/lib/powerflow/memory', () => ({
+  fichaParaPrompt: () => '',
+  loadMemory: () => Promise.resolve(null),
+  updateContactMemory: () => Promise.resolve(),
+}))
+vi.mock('@/lib/contacts/tag-events', () => ({
+  addContactTagAndDispatch: () => Promise.resolve(),
+}))
+// Sin la espera de varios mensajes seguidos (debounce) en las pruebas.
+process.env.AI_AUTOREPLY_DEBOUNCE_MS = '0'
+
 vi.mock('./admin-client', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
@@ -52,7 +64,22 @@ vi.mock('./admin-client', () => ({
           eq: () => chain,
           order: () => chain,
           limit: () =>
-            Promise.resolve({ data: h.state.latestInbound, error: null }),
+            Object.assign(
+              Promise.resolve({ data: h.state.latestInbound, error: null }),
+              {
+                // La espera de varios mensajes lee solo el último inbound.
+                maybeSingle: () =>
+                  Promise.resolve({ data: h.state.latestInbound[0] ?? null, error: null }),
+              },
+            ),
+        }
+        return chain
+      }
+      if (table === 'contacts') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          maybeSingle: () => Promise.resolve({ data: { name: 'Ana' }, error: null }),
         }
         return chain
       }

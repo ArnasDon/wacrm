@@ -24,6 +24,9 @@ import { readCappedBody } from '@/lib/whatsapp/webhook-body'
 import { resumeAwaitingReply, runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
+import { engineSendText } from '@/lib/flows/meta-send'
+import { pasarAudioAHumano } from '@/lib/powerflow/audio'
+import { manejarBotonRecordatorio } from '@/lib/powerflow/recordatorios'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
   applyBroadcastRecipientStatus,
@@ -941,6 +944,31 @@ async function processMessage(
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
+  }
+
+  // Power Flow: respuestas a los botones del recordatorio de clase y
+  // notas de voz (el bot no escucha audios: pasa el chat a un humano y
+  // avisa a Daniel). Ambos nunca lanzan.
+  if (!contentConsumed && interactiveReplyId) {
+    await manejarBotonRecordatorio({
+      db: supabaseAdmin(),
+      replyId: interactiveReplyId,
+      accountId,
+      contactId: contactRecord.id,
+      conversationId: conversation.id,
+      userId: configOwnerUserId,
+      sendText: engineSendText,
+    })
+  }
+  if (!contentConsumed && contentType === 'audio') {
+    await pasarAudioAHumano({
+      db: supabaseAdmin(),
+      accountId,
+      conversationId: conversation.id,
+      contactId: contactRecord.id,
+      userId: configOwnerUserId,
+      sendText: engineSendText,
+    })
   }
 
   // AI auto-reply. Runs only for plain-text inbound the deterministic

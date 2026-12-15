@@ -104,6 +104,7 @@ Campos (todos opcionales, en español, cortos):
   "preferencia": mañana/tarde, días que le sirven,
   "cita_fecha": "AAAA-MM-DD" de la primera clase apartada o null,
   "cita_hora": por ejemplo "6 pm",
+  "cita_hora24": la misma hora en formato 24 h "HH:MM" (por ejemplo "18:00" o "06:00"); solo si la hora quedó clara (am o pm), si no null,
   "cita_clase": por ejemplo "Upper Body",
   "oferta": promos u ofertas que ya se le dieron,
   "objecion": lo que la frena (precio, horario, nervios...),
@@ -128,6 +129,7 @@ function limpiarJson(raw: string): string {
 }
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
+const HORA24 = /^([01]\d|2[0-3]):[0-5]\d$/
 
 function sanear(nueva: Record<string, unknown>, anterior: Ficha): Ficha {
   const out: Ficha = { ...anterior }
@@ -135,6 +137,7 @@ function sanear(nueva: Record<string, unknown>, anterior: Ficha): Ficha {
     typeof v === 'string' ? v.trim().slice(0, max) : undefined
   const keys: (keyof Ficha)[] = [
     'nombre', 'estilo', 'meta', 'salud', 'acompanante', 'preferencia', 'cita_hora',
+    'cita_hora24',
     'cita_clase', 'oferta', 'objecion', 'ya_dijimos', 'nos_dijo', 'falta',
   ]
   for (const k of keys) {
@@ -144,6 +147,9 @@ function sanear(nueva: Record<string, unknown>, anterior: Ficha): Ficha {
   if (typeof nueva.personas === 'number' && nueva.personas > 0 && nueva.personas < 20) {
     out.personas = Math.round(nueva.personas)
   }
+  // Hora en 24 h: solo "HH:MM" válida; cualquier otra cosa se descarta.
+  if (nueva.cita_hora24 === null) delete out.cita_hora24
+  else if (typeof out.cita_hora24 === 'string' && !HORA24.test(out.cita_hora24)) delete out.cita_hora24
   for (const k of ['cita_fecha', 'proximo'] as const) {
     const v = nueva[k]
     if (v === null) out[k] = null

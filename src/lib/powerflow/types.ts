@@ -26,6 +26,8 @@ export interface Ficha {
   preferencia?: string
   cita_fecha?: string | null
   cita_hora?: string
+  /** La misma hora en 24 h ("18:00"); la usa el trigger de cita_at. */
+  cita_hora24?: string
   cita_clase?: string
   oferta?: string
   objecion?: string

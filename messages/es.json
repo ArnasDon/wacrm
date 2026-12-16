@@ -35,6 +35,7 @@
     "newContact": "Nuevo contacto",
     "snoozed": "Pospuestas",
     "conversationCount": "{count, plural, one {# conversación} other {# conversaciones}}",
+    "conversationCountPartial": "{count}+ conversaciones",
     "unreplied": "Sin responder",
     "contactProfile": "Contacto",
     "chatActions": "Acciones de conversación",
@@ -394,6 +395,8 @@
       "conversationDeleted": "Esta conversación se ha eliminado."
     },
     "conversationList": {
+      "loadFailed": "No se pudieron cargar las conversaciones.",
+      "retry": "Reintentar",
       "searchPlaceholder": "Buscar conversaciones...",
       "filterAll": "Todas",
       "filterUnread": "Sin leer",

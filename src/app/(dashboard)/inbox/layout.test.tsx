@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,25 @@ vi.mock('@/hooks/use-workspace-permissions', () => ({
   useWorkspacePermissions: () => ({ can: () => auth.canRead, loading: false }),
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
+vi.mock('@/hooks/use-realtime', () => ({
+  useRealtime: () => ({ isConnected: true }),
+}));
+vi.mock('next/navigation', () => ({ usePathname: () => '/inbox' }));
+vi.mock('@/lib/inbox/load-conversations', () => ({
+  conversationPages: async function* () {
+    yield [];
+  },
+  changedConversations: async () => [],
+}));
+vi.mock('@/lib/supabase/client', () => {
+  const query: Record<string, unknown> = {
+    then: (done: (value: unknown) => unknown) =>
+      Promise.resolve({ data: [], error: null }).then(done),
+  };
+  for (const name of ['select', 'eq', 'order', 'abortSignal'])
+    query[name] = () => query;
+  return { createClient: () => ({ from: () => query, rpc: () => query }) };
+});
 vi.mock('@/components/inbox/inbox-workspace', () => ({
   InboxWorkspace: () => {
     const [count, setCount] = useState(0);
@@ -21,7 +40,15 @@ vi.mock('@/components/inbox/inbox-workspace', () => ({
     );
   },
 }));
-const { default: InboxLayout } = await import('./layout');
+const { default: Layout } = await import('./layout');
+const { InboxDataProvider } = await import(
+  '@/components/inbox/inbox-data-provider'
+);
+const InboxLayout = ({ children }: { children: ReactNode }) => (
+  <InboxDataProvider>
+    <Layout>{children}</Layout>
+  </InboxDataProvider>
+);
 beforeEach(() => {
   auth.user = { id: 'user' };
   auth.accountId = 'A';

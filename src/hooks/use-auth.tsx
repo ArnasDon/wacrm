@@ -584,7 +584,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         }
       } catch {
-        // Authorization is rechecked by every server mutation and data policy.
+        // The request never got an answer, e.g. a phone waking up without
+        // network. That says nothing about access: keep the last answer for
+        // this same identity. Every server mutation and data policy rechecks.
+        if (id === requestId && !controller.signal.aborted) {
+          setPermissionSnapshot((previous) =>
+            previous?.identity === permissionIdentity
+              ? previous
+              : { identity: permissionIdentity, permissions: new Set() },
+          );
+        }
+        return;
       }
       if (id === requestId && !controller.signal.aborted) {
         setPermissionSnapshot({ identity: permissionIdentity, permissions: new Set(permissions) });

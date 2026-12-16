@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Conversation, Message } from '@/types';
 
 const mocks = vi.hoisted(() => ({
@@ -9,13 +10,6 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   resolve: vi.fn(),
   translate: (key: string) => key,
-  onMessage: (_event: {
-    eventType: string;
-    new: Message;
-    old: Partial<Message>;
-  }) => {
-    void _event;
-  },
 }));
 vi.mock('next/navigation', () => ({
   useParams: () => ({ conversationId: [mocks.routeId] }),
@@ -31,16 +25,13 @@ vi.mock('@/lib/supabase/client', () => ({
     auth: { getSession: async () => ({ data: { session: null } }) },
   }),
 }));
-vi.mock('@/hooks/use-realtime', () => ({
-  useRealtime: ({
-    onMessageEvent,
-  }: {
-    onMessageEvent: typeof mocks.onMessage;
-  }) => {
-    mocks.onMessage = onMessageEvent;
-    return { isConnected: true };
+vi.mock('@/lib/inbox/load-conversations', () => ({
+  conversationPages: async function* () {
+    yield conversations;
   },
+  changedConversations: async () => [],
 }));
+vi.mock('@/hooks/use-can', () => ({ useCan: () => false }));
 const conversations = ['A', 'B'].map((id) => ({
   id,
   status: 'open',
@@ -59,16 +50,11 @@ const row = (id: string, conversationId: string): Message => ({
 vi.mock('@/components/inbox/conversation-list', () => ({
   ConversationList: ({
     onSelect,
-    onConversationsLoaded,
   }: {
     onSelect: (conversation: Conversation) => void;
-    onConversationsLoaded: (conversations: Conversation[]) => void;
-  }) => {
-    useEffect(() => {
-      onConversationsLoaded(conversations);
-    }, [onConversationsLoaded]);
-    return <button onClick={() => onSelect(conversations[1])}>select B</button>;
-  },
+  }) => (
+    <button onClick={() => onSelect(conversations[1])}>select B</button>
+  ),
 }));
 vi.mock('@/components/inbox/contact-sidebar', () => ({
   ContactSidebar: () => null,
@@ -126,9 +112,14 @@ vi.mock('@/components/inbox/message-thread', () => ({
   },
 }));
 
-const { InboxWorkspace: InboxPage } = await import('./inbox-workspace');
-beforeEach(() => {
+const { InboxWorkspace } = await import('./inbox-workspace');
+const { InboxStore } = await import('@/lib/inbox/store');
+let store: InstanceType<typeof InboxStore>;
+const InboxPage = () => <InboxWorkspace store={store} />;
+beforeEach(async () => {
   mocks.routeId = 'A';
+  store = new InboxStore('account', {} as SupabaseClient);
+  await store.refresh();
 });
 
 it.each(['select B', 'close'])(
@@ -163,10 +154,9 @@ it('an incoming customer message does not delete a pending send', async () => {
   await screen.findByText('message A');
   fireEvent.click(screen.getByRole('button', { name: 'pending' }));
   act(() =>
-    mocks.onMessage({
+    store.onMessageEvent({
       eventType: 'INSERT',
       new: row('live customer', 'A'),
-      old: {},
     })
   );
   expect(screen.getByText('temp-send')).toBeVisible();
@@ -185,4 +175,18 @@ it('shows a retryable error when deep-link metadata fails, then recovers without
   expect(await screen.findByText(`message ${id}`)).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
   log.mockRestore();
+});
+
+it('shows the same list and thread at once after leaving the inbox and returning', async () => {
+  const first = render(<InboxPage />);
+  expect(await screen.findByText('message A')).toBeVisible();
+  first.unmount();
+  act(() =>
+    store.onMessageEvent({ eventType: 'INSERT', new: row('while away', 'A') })
+  );
+  render(<InboxPage />);
+  expect(screen.getByText('Cliente A')).toBeVisible();
+  expect(screen.getByText('message A')).toBeVisible();
+  expect(screen.getByText('while away')).toBeVisible();
+  expect(screen.queryByText('initial loading')).toBeNull();
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -66,17 +67,17 @@ function PipelinesContent() {
   const canEditSettings = useCan("edit-settings") && canCreateDeals;
   const { accountId, profile } = useAuth();
 
-  const [pipelines, setPipelines] = useState<Pipeline[]>([]);
-  const [selectedPipelineId, setSelectedPipelineId] = useState<string>("");
-  const [stages, setStages] = useState<PipelineStage[]>([]);
-  const [deals, setDeals] = useState<Deal[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [pipelines, setPipelines, known] = useRememberedState<Pipeline[]>("pipelines.list", []);
+  const [selectedPipelineId, setSelectedPipelineId] = useRememberedState<string>("pipelines.selected", "");
+  const [stages, setStages] = useRememberedState<PipelineStage[]>("pipelines.stages", []);
+  const [deals, setDeals] = useRememberedState<Deal[]>("pipelines.deals", []);
+  const [loading, setLoading] = useState(!known);
 
   // Vendor filter for the board — 'all', 'mine' (assigned_to === my own
   // profile id), or a specific teammate's profile id. Team roster is
   // loaded once; unrelated to which pipeline is selected.
-  const [teamProfiles, setTeamProfiles] = useState<Profile[]>([]);
-  const [assigneeFilter, setAssigneeFilter] = useState<string>("all");
+  const [teamProfiles, setTeamProfiles] = useRememberedState<Profile[]>("pipelines.team", []);
+  const [assigneeFilter, setAssigneeFilter] = useRememberedState<string>("pipelines.assignee", "all");
 
   // Dialog / sheet state
   const [newPipelineOpen, setNewPipelineOpen] = useState(false);
@@ -100,31 +101,31 @@ function PipelinesContent() {
       .order("created_at");
     if (error) {
       console.error("Failed to load pipelines:", error.message);
-      return [];
+      return null;
     }
     return data ?? [];
   }, [supabase]);
 
   const loadStages = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("pipeline_stages")
         .select("*")
         .eq("pipeline_id", pipelineId)
         .order("position");
-      return data ?? [];
+      return error ? null : (data as PipelineStage[]);
     },
     [supabase],
   );
 
   const loadDeals = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("deals")
         .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)")
         .eq("pipeline_id", pipelineId)
         .order("created_at", { ascending: false });
-      return (data ?? []) as Deal[];
+      return error ? null : (data as Deal[]);
     },
     [supabase],
   );
@@ -164,16 +165,20 @@ function PipelinesContent() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      setLoading(true);
       let list = await loadPipelines();
 
-      if (list.length === 0 && !seedAttempted.current) {
+      // A failed read is not an empty account: seed nothing, keep the board.
+      if (list?.length === 0 && !seedAttempted.current) {
         seedAttempted.current = true;
         const seeded = await seedDefaultPipeline();
         if (seeded) list = await loadPipelines();
       }
 
       if (cancelled) return;
+      if (!list) {
+        setLoading(false);
+        return;
+      }
       setPipelines(list);
       if (list.length > 0) {
         setSelectedPipelineId((prev) =>
@@ -187,7 +192,7 @@ function PipelinesContent() {
     return () => {
       cancelled = true;
     };
-  }, [loadPipelines, seedDefaultPipeline]);
+  }, [loadPipelines, seedDefaultPipeline, setPipelines, setSelectedPipelineId]);
 
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
@@ -195,9 +200,7 @@ function PipelinesContent() {
   // callbacks (not synchronous in the effect body).
   useEffect(() => {
     if (!selectedPipelineId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStages([]);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDeals([]);
       return;
     }
@@ -208,13 +211,14 @@ function PipelinesContent() {
         loadDeals(selectedPipelineId),
       ]);
       if (cancelled) return;
-      setStages(s);
-      setDeals(d);
+      // On failure keep what belongs to this pipeline, never another's.
+      setStages((prev) => s ?? prev.filter((x) => x.pipeline_id === selectedPipelineId));
+      setDeals((prev) => d ?? prev.filter((x) => x.pipeline_id === selectedPipelineId));
     })();
     return () => {
       cancelled = true;
     };
-  }, [selectedPipelineId, loadStages, loadDeals]);
+  }, [selectedPipelineId, loadStages, loadDeals, setDeals, setStages]);
 
   // Team roster for the vendor filter — loaded once, independent of
   // the selected pipeline. Same bare `profiles` query deal-form.tsx
@@ -228,7 +232,7 @@ function PipelinesContent() {
     return () => {
       cancelled = true;
     };
-  }, [supabase]);
+  }, [supabase, setTeamProfiles]);
 
   const filteredDeals = useMemo(() => {
     if (assigneeFilter === "all") return deals;
@@ -240,21 +244,24 @@ function PipelinesContent() {
 
   const refreshPipelines = useCallback(async () => {
     const list = await loadPipelines();
+    if (!list) return;
     setPipelines(list);
     if (list.length === 0) setSelectedPipelineId("");
     else if (!list.some((p) => p.id === selectedPipelineId))
       setSelectedPipelineId(list[0].id);
-  }, [loadPipelines, selectedPipelineId]);
+  }, [loadPipelines, selectedPipelineId, setPipelines, setSelectedPipelineId]);
 
   const refreshStages = useCallback(async () => {
     if (!selectedPipelineId) return;
-    setStages(await loadStages(selectedPipelineId));
-  }, [loadStages, selectedPipelineId]);
+    const next = await loadStages(selectedPipelineId);
+    if (next) setStages(next);
+  }, [loadStages, selectedPipelineId, setStages]);
 
   const refreshDeals = useCallback(async () => {
     if (!selectedPipelineId) return;
-    setDeals(await loadDeals(selectedPipelineId));
-  }, [loadDeals, selectedPipelineId]);
+    const next = await loadDeals(selectedPipelineId);
+    if (next) setDeals(next);
+  }, [loadDeals, selectedPipelineId, setDeals]);
 
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
@@ -275,7 +282,7 @@ function PipelinesContent() {
         refreshDeals();
       }
     },
-    [supabase, refreshDeals, t],
+    [supabase, refreshDeals, t, setDeals],
   );
 
   const handleAddDeal = useCallback(

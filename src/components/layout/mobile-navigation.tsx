@@ -1,12 +1,24 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft, Bell, Menu, MessageSquare, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { cn } from "@/lib/utils";
+
+/** Answers the tap at once when the next screen takes a moment. */
+function TabIcon({ icon: Icon, active }: { icon: typeof Bell; active: boolean }) {
+  const { pending } = useLinkStatus();
+  return (
+    <Icon className={cn(
+      "size-5 transition-transform duration-150 motion-reduce:transition-none",
+      active && "scale-110",
+      pending && "text-primary motion-waiting",
+    )} />
+  );
+}
 
 export function MobileNavigation() {
   const t = useTranslations("Mobile");
@@ -22,12 +34,12 @@ export function MobileNavigation() {
   ] as const;
   return (
     <nav aria-label={t("navigation")} className="bg-background flex shrink-0 border-t pb-[env(safe-area-inset-bottom)] lg:hidden">
-      {tabs.map(({ label, href, icon: Icon }) => (
-        <Link key={href} href={href} aria-current={section === label ? "page" : undefined} className={cn(
-          "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px]",
+      {tabs.map(({ label, href, icon }) => (
+        <Link key={href} href={href} prefetch aria-current={section === label ? "page" : undefined} className={cn(
+          "active:bg-muted relative flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] transition-colors duration-150",
           section === label ? "text-primary font-semibold" : "text-muted-foreground",
         )}>
-          <Icon className="size-5" />
+          <TabIcon icon={icon} active={section === label} />
           {label === "activity" && unread > 0 && <span aria-label={t("activityUnread", { count: unread })} className="absolute top-2 h-2 w-2 rounded-full bg-red-500 left-[calc(50%+6px)]" />}
           {t(label)}
         </Link>

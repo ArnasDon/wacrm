@@ -34,17 +34,36 @@ export function mergeUnreadState<T extends UnreadState>(
     : incoming;
 }
 
-export function mergeConversationSnapshot(
+/** Same stored row, so the copy on screen can keep its identity. */
+function unchanged(a: Conversation, b: Conversation) {
+  const tags = (row: Conversation) =>
+    (row.contact?.tags ?? [])
+      .map((tag) => `${tag.id}:${tag.name}:${tag.color}`)
+      .sort()
+      .join();
+  return (
+    !!a.updated_at &&
+    a.updated_at === b.updated_at &&
+    a.unread_count === b.unread_count &&
+    a.unread_revision === b.unread_revision &&
+    a.contact?.updated_at === b.contact?.updated_at &&
+    !a.contact === !b.contact &&
+    tags(a) === tags(b)
+  );
+}
+
+/** Add or update the fetched rows. Rows that were not fetched stay as they are. */
+export function mergeConversationRows(
   current: Conversation[],
   fetched: Conversation[],
   baseline: Conversation[]
-) {
+): Conversation[] {
   const before = new Map(baseline.map((row) => [row.id, row]));
-  const now = new Map(current.map((row) => [row.id, row]));
-  const result = new Map<string, Conversation>();
+  const result = new Map(current.map((row) => [row.id, row]));
   for (const row of fetched) {
-    if (before.has(row.id) && !now.has(row.id)) continue; // deleted during fetch
-    const latest = now.get(row.id);
+    const latest = result.get(row.id);
+    if (!latest && before.has(row.id)) continue; // deleted during fetch
+    if (latest && unchanged(latest, row)) continue;
     const aggregate = mergeUnreadState(latest, row);
     result.set(
       row.id,
@@ -52,13 +71,39 @@ export function mergeConversationSnapshot(
         ? {
             ...row,
             ...latest,
+            contact: row.contact ?? latest.contact,
             unread_count: aggregate.unread_count,
             unread_revision: aggregate.unread_revision,
           }
         : aggregate
     );
   }
-  for (const row of current)
-    if (!before.has(row.id) && !result.has(row.id)) result.set(row.id, row);
   return [...result.values()];
+}
+
+/** Like mergeConversationRows, for a complete fetch: what is missing was deleted. */
+export function mergeConversationSnapshot(
+  current: Conversation[],
+  fetched: Conversation[],
+  baseline: Conversation[]
+): Conversation[] {
+  const before = new Map(baseline.map((row) => [row.id, row]));
+  const found = new Set(fetched.map((row) => row.id));
+  // A row that changed while the pages were loading may have moved past them.
+  return mergeConversationRows(current, fetched, baseline).filter(
+    (row) => found.has(row.id) || before.get(row.id) !== row
+  );
+}
+
+/** Newest first. Returns the same array when it is already in order. */
+export function sortConversations(rows: Conversation[]): Conversation[] {
+  const keyed = rows.map((row) => ({
+    row,
+    at: Date.parse(row.last_message_at ?? row.created_at) || 0,
+  }));
+  const order = (a: (typeof keyed)[number], b: (typeof keyed)[number]) =>
+    b.at - a.at || (a.row.id < b.row.id ? 1 : a.row.id > b.row.id ? -1 : 0);
+  if (keyed.every((item, i) => i === 0 || order(keyed[i - 1], item) <= 0))
+    return rows;
+  return keyed.sort(order).map(({ row }) => row);
 }

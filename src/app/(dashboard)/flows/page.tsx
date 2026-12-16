@@ -1,5 +1,6 @@
 "use client";
 
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -89,8 +90,8 @@ export default function FlowsPage() {
   const allowed = useRequireRole("admin");
   const canCreate = useCan("send-messages");
   const t = useTranslations("Flows.list");
-  const [flows, setFlows] = useState<FlowRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [flows, setFlows, known] = useRememberedState<FlowRow[]>("flows", []);
+  const [loading, setLoading] = useState(!known);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -129,7 +130,7 @@ export default function FlowsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setFlows]);
 
   async function handleCreate() {
     if (!newName.trim()) return;

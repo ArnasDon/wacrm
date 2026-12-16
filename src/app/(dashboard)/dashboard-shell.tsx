@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { InboxReadProvider } from "@/components/inbox/inbox-read-provider";
+import { InboxDataProvider } from "@/components/inbox/inbox-data-provider";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileHeader, MobileNavigation } from "@/components/layout/mobile-navigation";
 import { PwaServiceWorker } from "@/components/pwa/pwa-controls";
@@ -11,10 +12,12 @@ import { Header } from "@/components/layout/header";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { AccountThemeSync } from "@/components/layout/account-theme-sync";
 import { CallProvider } from "@/components/calls/call-provider";
+import { ScreenMemoryProvider } from "@/hooks/use-remembered-state";
 import { useMfaGate } from "@/hooks/use-mfa-gate";
 import { recordAuthTrace } from "@/lib/diagnostics/auth-trace";
 import { buildLoginPath } from "@/lib/auth/next-path";
 import { useInboxViewport } from "@/hooks/use-inbox-viewport";
+import { play } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
@@ -63,6 +66,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     setHasAuthenticated(true);
   }
   const viewportRef = useInboxViewport(isInbox && hasAuthenticated);
+
+  // Fade in the new screen. Opening a chat is not a new screen: it has its
+  // own transition inside the inbox.
+  const mainRef = useRef<HTMLElement>(null);
+  const section = pathname.split("/")[1];
+  const shownSection = useRef(section);
+  useLayoutEffect(() => {
+    if (shownSection.current === section) return;
+    shownSection.current = section;
+    play(mainRef.current, [{ opacity: 0 }, { opacity: 1 }], 120);
+  }, [section]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -147,6 +161,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <MobileHeader onOpenSidebar={() => setSidebarOpen(true)} />
           {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
           <main
+            ref={mainRef}
             className={cn(
               "min-h-0 flex-1",
               isInbox ? "overflow-hidden" : "overflow-y-auto p-4 sm:p-6",
@@ -182,7 +197,11 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
       <InboxReadProvider>
-        <DashboardShellInner>{children}</DashboardShellInner>
+        <InboxDataProvider>
+          <ScreenMemoryProvider>
+            <DashboardShellInner>{children}</DashboardShellInner>
+          </ScreenMemoryProvider>
+        </InboxDataProvider>
       </InboxReadProvider>
     </AuthProvider>
   );

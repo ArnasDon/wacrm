@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { INBOX_CACHE_LIMIT, useInboxMessages } from './use-inbox-messages';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { INBOX_CACHE_LIMIT, InboxStore } from '@/lib/inbox/store';
+import { useInboxMessages } from './use-inbox-messages';
 import type { Message } from '@/types';
 
 const row = (
@@ -18,7 +20,8 @@ const row = (
 });
 
 it('restores a cached empty or populated thread and its own draft synchronously', () => {
-  const { result, rerender } = renderHook(({ id }) => useInboxMessages(id), {
+  const store = new InboxStore('account', {} as SupabaseClient);
+  const { result, rerender } = renderHook(({ id }) => useInboxMessages(store, id), {
     initialProps: { id: 'A' },
   });
   act(() => {
@@ -39,7 +42,8 @@ it('restores a cached empty or populated thread and its own draft synchronously'
 });
 
 it('updates inactive cached threads without affecting the selected one, including late send acknowledgements', () => {
-  const { result, rerender } = renderHook(({ id }) => useInboxMessages(id), {
+  const store = new InboxStore('account', {} as SupabaseClient);
+  const { result, rerender } = renderHook(({ id }) => useInboxMessages(store, id), {
     initialProps: { id: 'A' },
   });
   act(() => {
@@ -65,7 +69,8 @@ it('updates inactive cached threads without affecting the selected one, includin
 });
 
 it('evicts the least recently visited thread while protecting active and pending sends', () => {
-  const { result, rerender } = renderHook(({ id }) => useInboxMessages(id), {
+  const store = new InboxStore('account', {} as SupabaseClient);
+  const { result, rerender } = renderHook(({ id }) => useInboxMessages(store, id), {
     initialProps: { id: 'pending' },
   });
   act(() => {

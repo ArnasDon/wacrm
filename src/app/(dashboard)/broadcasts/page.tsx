@@ -1,7 +1,9 @@
 'use client';
 
+import { useRememberedState } from '@/hooks/use-remembered-state';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
 import { Broadcast } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -62,8 +64,8 @@ export default function BroadcastsPage() {
   const t = useTranslations('Broadcasts.page');
   const tStatus = useTranslations('Broadcasts.status');
   const canCreate = useCan('send-messages');
-  const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [broadcasts, setBroadcasts, known] = useRememberedState<Broadcast[]>('broadcasts', []);
+  const [loading, setLoading] = useState(!known);
   const [error, setError] = useState<string | null>(null);
 
   // Used to kick off polling only while something is actively sending.
@@ -80,7 +82,9 @@ export default function BroadcastsPage() {
       if (fetchError) throw fetchError;
       setBroadcasts(data ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('errorLoad'));
+      const message = err instanceof Error ? err.message : t('errorLoad');
+      setError(message);
+      if (known) toast.error(message, { id: 'broadcasts-load' });
     } finally {
       setLoading(false);
     }
@@ -139,7 +143,7 @@ export default function BroadcastsPage() {
     );
   }
 
-  if (error) {
+  if (error && !known) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
         <p className="text-sm text-red-400">{error}</p>

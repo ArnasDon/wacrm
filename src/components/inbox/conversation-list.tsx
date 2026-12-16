@@ -1,20 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { memo, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { ContactForm } from "@/components/contacts/contact-form";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  EMPTY_FILTER_STATE,
-  loadInboxFilterState,
-  saveInboxFilterState,
-} from "@/lib/inbox/filter-storage";
-import { createClient } from "@/lib/supabase/client";
-import {
-  CONVERSATION_SELECT,
-  matchesContactFilters,
-  normalizeConversations,
-} from "@/lib/inbox/conversations";
+import { useListPosition } from "@/hooks/use-list-position";
+import { matchesContactFilters } from "@/lib/inbox/conversations";
+import type { InboxQueue, InboxStore } from "@/lib/inbox/store";
+import { useInboxSlice } from "./inbox-data-provider";
+import { play } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
 import {
@@ -23,8 +17,6 @@ import {
   X,
   MoreVertical,
   Trash2,
-  AlertTriangle,
-  Loader2,
   Menu, UserRoundPlus, ArrowDownUp, Bot, UserRound, ArrowDownLeft, ArrowUpRight,
   BriefcaseBusiness, ChevronRight, Inbox, Settings, Users,
 } from "lucide-react";
@@ -34,16 +26,12 @@ import { ActionSheet, SheetOptions } from "@/components/layout/mobile-sheet";
 import { shortTimeAgo } from "@/lib/inbox/short-time";
 import { ContactAvatar, contactInitials } from "./contact-avatar";
 import { useLocale, useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { dateFnsLocale } from "@/lib/i18n/date-locale";
-import { useCan } from "@/hooks/use-can";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -57,27 +45,13 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface ConversationListProps {
+  store: InboxStore;
+  /** Newest first. */
+  conversations: Conversation[];
   activeConversationId: string | null;
   onSelect: (conversation: Conversation) => void;
-  conversations: Conversation[];
-  onConversationsLoaded: (
-    conversations: Conversation[],
-    baseline?: Conversation[],
-  ) => void;
-  /**
-   * Increment to force the fetch effect below to refire. The parent
-   * bumps this on realtime reconnect / tab visibility → visible so the
-   * list catches up on any events sent while the WS was disconnected
-   * or the tab was throttled. Optional so existing callers keep working.
-   */
-  resyncToken?: number;
-  /**
-   * Called after a conversation has been deleted server-side, so the
-   * parent can drop it from its own state and clear the open thread if
-   * that's the one that went. Optional — without it the menu still
-   * works, the parent just won't react.
-   */
-  onDeleted?: (conversationId: string) => void;
+  /** Only for who may delete. Omitted, the menu is not rendered. */
+  onRequestDelete?: (conversation: Conversation) => void;
 }
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
@@ -87,28 +61,20 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
 };
 
 type InboxFilter = ConversationStatus | "all" | "unread" | "snoozed";
-const MOBILE_QUEUES = ["all", "mine", "unassigned", "ai", "team"] as const;
-type Queue = typeof MOBILE_QUEUES[number];
-const QUEUE_ICON = { all: Inbox, mine: UserRound, unassigned: UserRoundPlus, ai: Bot, team: Users } satisfies Record<Queue, typeof Inbox>;
+const MOBILE_QUEUES = ["all", "mine", "unassigned", "ai", "team"] as const satisfies readonly InboxQueue[];
+const QUEUE_ICON = { all: Inbox, mine: UserRound, unassigned: UserRoundPlus, ai: Bot, team: Users } satisfies Record<InboxQueue, typeof Inbox>;
 const QUEUE_LINK = "flex min-h-12 items-center gap-3 border-b px-2 text-sm";
 
-export function ConversationList({
+export const ConversationList = memo(function ConversationList({
+  store,
+  conversations,
   activeConversationId,
   onSelect,
-  conversations,
-  onConversationsLoaded,
-  resyncToken = 0,
-  onDeleted,
+  onRequestDelete,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
   const mobile = useTranslations("Mobile");
   const { can } = useWorkspacePermissions();
-  const canDelete = useCan("delete-conversation");
-  // One dialog for the whole list rather than one per row; the pending
-  // conversation is the open/closed state.
-  const [pendingDelete, setPendingDelete] = useState<Conversation | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
   const FILTER_OPTIONS: { label: string; value: InboxFilter }[] = useMemo(
     () => [
       { label: t("filterAll"), value: "all" },
@@ -121,175 +87,30 @@ export function ConversationList({
     [t, mobile],
   );
 
-  const { accountId, user, account } = useAuth();
+  const { user, account } = useAuth();
   const nav = useTranslations("Sidebar");
+  // Everything the agent set up here lives in the store, so it is still
+  // there after visiting another screen.
+  const view = useInboxSlice(store, (state) => state.view);
+  const { search, filter, selectedTagIds, selectedCompany, queue, oldestFirst, unreplied } = view;
+  const loaded = useInboxSlice(store, (state) => state.loaded);
+  const complete = useInboxSlice(store, (state) => state.complete);
+  const failed = useInboxSlice(store, (state) => state.failed);
+  const agents = useInboxSlice(store, (state) => state.agents);
+  const stages = useInboxSlice(store, (state) => state.stages);
+  const tags = useInboxSlice(store, (state) => state.tags);
+  const hasAi = useInboxSlice(store, (state) => state.hasAi);
+  const { setView } = store;
   const [sortOpen, setSortOpen] = useState(false);
-  const [agents, setAgents] = useState<ReadonlyMap<string, string>>(() => new Map());
-  useEffect(() => {
-    if (!accountId) return;
-    const aborter = new AbortController();
-    void createClient().from("profiles").select("user_id, full_name").eq("account_id", accountId).abortSignal(aborter.signal)
-      .then(({ data }) => {
-        if (!aborter.signal.aborted && data) setAgents(new Map(data.map((row) => [row.user_id as string, (row.full_name as string | null) ?? ""])));
-      });
-    return () => aborter.abort();
-  }, [accountId]);
-  const [queue, setQueue] = useState<Queue>("all");
   const [queueOpen, setQueueOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
-  const [oldestFirst, setOldestFirst] = useState(false);
-  const [unreplied, setUnreplied] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [hasAi, setHasAi] = useState(false);
-  const [stages, setStages] = useState<Map<string, string>>(() => new Map());
   const readPipeline = can("pipeline.read");
+  // The relative times on screen age even when nothing else changes.
+  const [minute, setMinute] = useState(0);
   useEffect(() => {
-    if (!accountId || !readPipeline) return;
-    const aborter = new AbortController();
-    void createClient().from("deals").select("contact_id, stage:pipeline_stages(name)")
-      .eq("account_id", accountId).order("updated_at", { ascending: false }).abortSignal(aborter.signal)
-      .then(({ data }) => {
-        if (aborter.signal.aborted || !data) return;
-        const latest = new Map<string, string>();
-        for (const row of data) {
-          const stage = row.stage as unknown as { name: string } | null;
-          if (row.contact_id && stage?.name && !latest.has(row.contact_id)) latest.set(row.contact_id, stage.name);
-        }
-        setStages(latest);
-      });
-    return () => aborter.abort();
-  }, [accountId, readPipeline, resyncToken]);
-  useEffect(() => {
-    if (!accountId) return;
-    const aborter = new AbortController();
-    void fetch("/api/ai/config", { cache: "no-store", signal: aborter.signal })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => { if (!aborter.signal.aborted) setHasAi(Boolean(data?.configured && data?.is_active && data?.auto_reply_enabled)); })
-      .catch(() => {});
-    return () => aborter.abort();
-  }, [accountId]);
-
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<InboxFilter>("all");
-  const [loading, setLoading] = useState(true);
-  // Contact-based filters (issue #272). Tags use OR logic (a conversation
-  // matches if its contact carries any selected tag), consistent with
-  // Broadcast audience filtering. Company is an exact match on the field.
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
-
-  /**
-   * Restore the working context after mount (P0-BUG-06).
-   *
-   * Read here rather than in the `useState` initialisers on purpose:
-   * the server renders this component with the defaults, so reading
-   * storage synchronously would hydrate with different values and React
-   * would flag a mismatch. Same reasoning — and same shape — as the
-   * contact-panel toggle in the inbox page.
-   *
-   * Keyed on `accountId`, so switching accounts restores that account's
-   * context rather than inheriting the previous one. `restoredForRef`
-   * makes it fire once per account: without it, any later re-render
-   * would overwrite a filter the user had just changed.
-   */
-  const restoredForRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!accountId || restoredForRef.current === accountId) return;
-    restoredForRef.current = accountId;
-    const stored = loadInboxFilterState(accountId);
-    setSearch(stored.search);
-    setFilter(stored.filter);
-    setSelectedTagIds(stored.selectedTagIds);
-    setSelectedCompany(stored.selectedCompany);
-  }, [accountId]);
-
-  // Persist on every change. Cheap (one small JSON write) and avoids
-  // having to find every mutation site — there are six.
-  useEffect(() => {
-    if (!accountId || restoredForRef.current !== accountId) return;
-    saveInboxFilterState(accountId, {
-      ...EMPTY_FILTER_STATE,
-      search,
-      filter,
-      selectedTagIds,
-      selectedCompany,
-    });
-  }, [accountId, search, filter, selectedTagIds, selectedCompany]);
-
-  // Keep the latest callback in a ref so the fetch effect below can
-  // have a stable, empty-dep identity. Previously the fetch useCallback
-  // depended on `onConversationsLoaded`, which depends on the parent's
-  // `deepLinkConvId` — so every URL change (including one the parent
-  // triggered via router.replace after a click) caused a fresh
-  // conversations fetch. That extra refetch was the trigger for the
-  // deep-link auto-select running a second time and wiping the active
-  // thread's messages.
-  // Mutation lives in an effect (not render) per React 19's refs rule;
-  // the fetch runs once on mount so it's fine to read the slightly
-  // older value — the very next render updates the ref for any
-  // subsequent async completion.
-  const snapshotRef = useRef(conversations);
-  useEffect(() => {
-    snapshotRef.current = conversations;
-  });
-  const onConversationsLoadedRef = useRef(onConversationsLoaded);
-  useEffect(() => {
-    onConversationsLoadedRef.current = onConversationsLoaded;
-  });
-
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-
-    (async () => {
-      const baseline = snapshotRef.current;
-      const { data, error } = await supabase
-        .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .order("last_message_at", { ascending: false });
-
-      if (cancelled) return;
-
-      if (error) {
-        // Supabase errors have non-enumerable properties — log fields explicitly
-        console.error("Failed to fetch conversations:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
-        setLoading(false);
-        return;
-      }
-
-      onConversationsLoadedRef.current(
-        normalizeConversations(data ?? []),
-        baseline,
-      );
-      setLoading(false);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-    // `resyncToken` is included so the parent can force a refetch when
-    // the realtime channel reconnects or the tab regains focus — catches
-    // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken]);
-
-  // Tag definitions for the filter picker — loaded once so labels/colours
-  // stay stable regardless of which conversations happen to be loaded.
-  useEffect(() => {
-    const supabase = createClient();
-    let cancelled = false;
-    (async () => {
-      const { data } = await supabase.from("tags").select("*").order("name");
-      if (!cancelled && data) setTags(data as Tag[]);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const timer = setInterval(() => setMinute((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
   }, []);
 
   // Company options are derived from the loaded conversations — there's no
@@ -344,7 +165,7 @@ export function ConversationList({
     return result;
   }, [conversations, filter, search, selectedTagIds, selectedCompany]);
 
-  const inQueue = useCallback((c: Conversation, selected: Queue) => {
+  const inQueue = useCallback((c: Conversation, selected: InboxQueue) => {
     if (selected === "all") return true;
     if (selected === "mine") return c.assigned_agent_id === user?.id;
     if (selected === "unassigned") return !c.assigned_agent_id;
@@ -357,63 +178,18 @@ export function ConversationList({
     return result;
   }, [filtered, inQueue, oldestFirst, queue, unreplied]);
 
-  const toggleTag = useCallback((id: string) => {
-    setSelectedTagIds((prev) =>
-      prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id],
-    );
-  }, []);
+  const { viewportRef, onScroll, shown } = useListPosition(store, view, visibleConversations, activeConversationId);
 
-  const clearContactFilters = useCallback(() => {
-    setSelectedTagIds([]);
-    setSelectedCompany(null);
-  }, []);
+  const toggleTag = (id: string) =>
+    setView({
+      selectedTagIds: selectedTagIds.includes(id)
+        ? selectedTagIds.filter((t) => t !== id)
+        : [...selectedTagIds, id],
+    });
+  const clearContactFilters = () => setView({ selectedTagIds: [], selectedCompany: null });
 
   const hasContactFilters =
     selectedTagIds.length > 0 || selectedCompany !== null;
-
-  const handleSearchChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      setSearch(e.target.value);
-    },
-    [],
-  );
-
-  const handleSelect = useCallback(
-    (conv: Conversation) => {
-      onSelect(conv);
-    },
-    [onSelect],
-  );
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!pendingDelete) return;
-    setDeleting(true);
-    try {
-      const res = await fetch(`/api/conversations/${pendingDelete.id}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const payload = await res.json().catch(() => null);
-        throw new Error(payload?.error || `Delete failed: ${res.status}`);
-      }
-      // The list itself is a controlled view of the parent's state, so
-      // the parent does the removal — realtime would eventually deliver
-      // the same DELETE, but not fast enough to feel responsive.
-      onDeleted?.(pendingDelete.id);
-      toast.success(t("deleteSuccess"));
-      setPendingDelete(null);
-    } catch (err) {
-      console.error(err);
-      toast.error(err instanceof Error ? err.message : t("deleteError"));
-    } finally {
-      setDeleting(false);
-    }
-  }, [pendingDelete, onDeleted, t]);
-
-  const pendingName =
-    pendingDelete?.contact?.name ||
-    pendingDelete?.contact?.phone ||
-    t("unknown");
 
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
@@ -436,7 +212,7 @@ export function ConversationList({
           <Input
             ref={searchRef}
             value={search}
-            onChange={handleSearchChange}
+            onChange={(e) => setView({ search: e.target.value })}
             placeholder={t("searchPlaceholder")}
             className="h-10 text-base lg:h-9 border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 pl-9 text-sm"
           />
@@ -444,7 +220,7 @@ export function ConversationList({
 
         <div className="flex items-center gap-1.5 overflow-x-auto lg:hidden">
           {(["all", "open", "closed", "snoozed"] as const).map((option) => (
-            <button key={option} type="button" onClick={() => setFilter(option)} aria-pressed={filter === option}
+            <button key={option} type="button" onClick={() => setView({ filter: option })} aria-pressed={filter === option}
               className={cn("min-h-9 shrink-0 rounded-md px-3 text-xs font-semibold", filter === option ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground")}>
               {option === "snoozed" ? mobile("snoozed") : FILTER_OPTIONS.find(({ value }) => value === option)?.label}
             </button>
@@ -463,7 +239,7 @@ export function ConversationList({
               {FILTER_OPTIONS.map((opt) => (
                 <DropdownMenuItem
                   key={opt.value}
-                  onClick={() => setFilter(opt.value)}
+                  onClick={() => setView({ filter: opt.value })}
                   className={cn(
                     "text-sm",
                     filter === opt.value
@@ -539,7 +315,7 @@ export function ConversationList({
                 className="border-border bg-popover max-h-64 w-56"
               >
                 <DropdownMenuItem
-                  onClick={() => setSelectedCompany(null)}
+                  onClick={() => setView({ selectedCompany: null })}
                   className={cn(
                     "text-sm",
                     selectedCompany === null
@@ -552,7 +328,7 @@ export function ConversationList({
                 {companies.map((co) => (
                   <DropdownMenuItem
                     key={co}
-                    onClick={() => setSelectedCompany(co)}
+                    onClick={() => setView({ selectedCompany: co })}
                     className={cn(
                       "text-sm",
                       selectedCompany === co
@@ -593,7 +369,7 @@ export function ConversationList({
             })}
             {selectedCompany && (
               <button
-                onClick={() => setSelectedCompany(null)}
+                onClick={() => setView({ selectedCompany: null })}
                 className="bg-muted text-foreground hover:bg-muted/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
               >
                 <span className="max-w-24 truncate">{selectedCompany}</span>
@@ -616,9 +392,14 @@ export function ConversationList({
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
           parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
+      <ScrollArea className="min-h-0 flex-1" viewportRef={viewportRef} onViewportScroll={onScroll}>
+        {!loaded && failed ? (
+          <div role="alert" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+            <p className="text-muted-foreground text-sm">{t("loadFailed")}</p>
+            <Button variant="outline" size="sm" onClick={() => void store.refresh("full")}>{t("retry")}</Button>
+          </div>
+        ) : !loaded || (!complete && visibleConversations.length === 0) ? (
+          <div data-testid="conversation-list-loading" className="motion-late flex items-center justify-center py-12">
             <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
           </div>
         ) : visibleConversations.length === 0 ? (
@@ -631,17 +412,17 @@ export function ConversationList({
           // See the note on `message-thread`: the list preview and the
           // thread bubble carry the same text, so tests need to scope.
           <div className="flex flex-col max-lg:px-1.5 max-lg:pb-1.5" data-testid="conversation-list">
-            {visibleConversations.map((conv) => (
+            {shown.map((conv) => (
               <ConversationItem
                 key={conv.id}
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
-                onSelect={handleSelect}
-                onRequestDelete={canDelete ? setPendingDelete : undefined}
+                onSelect={onSelect}
+                onRequestDelete={onRequestDelete}
                 agentName={conv.assigned_agent_id ? agents.get(conv.assigned_agent_id) : undefined}
                 stageLabel={readPipeline ? stages.get(conv.contact_id) : undefined}
                 showAi={hasAi && !conv.assigned_agent_id && !conv.ai_autoreply_disabled}
-                t={t}
+                minute={minute}
               />
             ))}
           </div>
@@ -649,14 +430,14 @@ export function ConversationList({
       </ScrollArea>
 
       <div className="text-muted-foreground flex min-h-10 shrink-0 items-center justify-between gap-2 border-t px-3 text-xs lg:hidden">
-        <span>{mobile("conversationCount", { count: visibleConversations.length })}</span>
-        <button type="button" role="switch" aria-checked={unreplied} onClick={() => setUnreplied(!unreplied)} className="flex min-h-10 items-center gap-2">
-          <span className={cn("inline-flex h-4 w-7 items-center rounded-full p-0.5", unreplied ? "justify-end bg-primary" : "bg-muted-foreground/50")}><span className="size-3 rounded-full bg-white" /></span>
+        <span>{mobile(complete ? "conversationCount" : "conversationCountPartial", { count: visibleConversations.length })}</span>
+        <button type="button" role="switch" aria-checked={unreplied} onClick={() => setView({ unreplied: !unreplied })} className="flex min-h-10 items-center gap-2">
+          <span className={cn("inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150", unreplied ? "bg-primary" : "bg-muted-foreground/50")}><span className={cn("size-3 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none", unreplied && "translate-x-3")} /></span>
           {mobile("unreplied")}
         </button>
       </div>
       <ActionSheet title={mobile("sort")} open={sortOpen} onOpenChange={setSortOpen}>
-        <SheetOptions value={oldestFirst ? "oldest" : "newest"} onSelect={(value) => setOldestFirst(value === "oldest")}
+        <SheetOptions value={oldestFirst ? "oldest" : "newest"} onSelect={(value) => setView({ oldestFirst: value === "oldest" })}
           options={(["newest", "oldest"] as const).map((value) => ({ value, label: mobile(value), icon: ArrowDownUp }))} />
       </ActionSheet>
       <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
@@ -666,7 +447,7 @@ export function ConversationList({
           {MOBILE_QUEUES.map((option) => {
             const QueueIcon = QUEUE_ICON[option];
             return (
-              <button key={option} type="button" aria-pressed={queue === option} onClick={() => { setQueue(option); setQueueOpen(false); }}
+              <button key={option} type="button" aria-pressed={queue === option} onClick={() => { setView({ queue: option }); setQueueOpen(false); }}
                 className={cn(QUEUE_LINK, "shrink-0 text-left", queue === option && "rounded-md border-transparent bg-primary-soft text-primary")}>
                 <QueueIcon className={cn("size-5", queue === option ? "text-primary" : "text-muted-foreground")} />
                 {mobile(`queue.${option}`)}
@@ -688,46 +469,9 @@ export function ConversationList({
         </DialogContent>
       </Dialog>
       {contactOpen && <ContactForm open={contactOpen} onOpenChange={setContactOpen} onSaved={() => setContactOpen(false)} />}
-
-      <Dialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          // Never let a backdrop click strand an in-flight request.
-          if (!open && !deleting) setPendingDelete(null);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-amber-400" />
-              {t("deleteTitle")}
-            </DialogTitle>
-            <DialogDescription>
-              {t("deleteDescription", { name: pendingName })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={deleting}
-              onClick={() => setPendingDelete(null)}
-            >
-              {t("deleteCancel")}
-            </Button>
-            <Button
-              className="bg-red-600 text-white hover:bg-red-700"
-              disabled={deleting}
-              onClick={handleConfirmDelete}
-            >
-              {deleting && <Loader2 className="size-4 animate-spin" />}
-              {t("deleteConfirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
-}
+});
 
 interface ConversationItemProps {
   conversation: Conversation;
@@ -735,13 +479,14 @@ interface ConversationItemProps {
   onSelect: (conversation: Conversation) => void;
   /** Owner-only. Omitted for everyone else, which hides the menu entirely. */
   onRequestDelete?: (conversation: Conversation) => void;
-  t: ReturnType<typeof useTranslations>;
+  /** Not read: a new value makes the relative time render again. */
+  minute: number;
   showAi?: boolean;
   stageLabel?: string;
   agentName?: string;
 }
 
-function ConversationItem({
+const ConversationItem = memo(function ConversationItem({
   conversation,
   isActive,
   onSelect,
@@ -749,10 +494,8 @@ function ConversationItem({
   stageLabel,
   agentName,
   showAi,
-  t,
 }: ConversationItemProps) {
-  // `t` is threaded down as a prop, but the locale is a plain context
-  // read — cheap enough to take here rather than widen the props.
+  const t = useTranslations("Inbox.conversationList");
   const tCalls = useTranslations("Calls");
   const locale = useLocale();
   const contact = conversation.contact;
@@ -769,6 +512,18 @@ function ConversationItem({
         locale: dateFnsLocale(locale),
       })
     : "";
+
+  // Say which chat just changed, without moving the others around.
+  const rowRef = useRef<HTMLButtonElement>(null);
+  const shown = useRef({ at: conversation.last_message_at, unread: conversation.unread_count });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { at: conversation.last_message_at, unread: conversation.unread_count };
+    if (before.at !== conversation.last_message_at)
+      play(rowRef.current, [{ backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)", offset: 0 }], 600);
+    if (conversation.unread_count > before.unread)
+      play(rowRef.current?.querySelector("[data-unread-count]"), [{ transform: "scale(1)" }, { transform: "scale(1.2)" }, { transform: "scale(1)" }], 150, true);
+  }, [conversation.last_message_at, conversation.unread_count]);
 
   const lastMessagePreview = useMemo(() => {
     const text = conversation.last_message_text;
@@ -798,15 +553,16 @@ function ConversationItem({
     // inside it — it sits as an absolutely-positioned sibling instead.
     <div className="group/item relative">
       <button
+        ref={rowRef}
         onClick={handleClick}
         data-conversation-id={conversation.id}
         className={cn(
-          "hover:bg-muted/50 flex w-full items-start gap-3 px-3 py-3 text-left transition-colors",
+          "hover:bg-muted/50 active:bg-muted flex w-full items-start gap-3 px-1.5 py-3 text-left transition-colors lg:px-3",
           "min-h-[82px] border-b border-border lg:min-h-0 lg:border-b-0",
           conversation.unread_count > 0 && "max-lg:mb-[3px] max-lg:rounded-lg max-lg:border-transparent max-lg:bg-primary-soft",
           isActive && "border-primary bg-muted/70 border-l-2",
-          // Room for the menu button so a long preview doesn't slide under it.
-          onRequestDelete && "pr-9",
+          // Room for the menu button, which only desktop has.
+          onRequestDelete && "lg:pr-9",
         )}
       >
         {/* Avatar */}
@@ -873,7 +629,9 @@ function ConversationItem({
           <DropdownMenuTrigger
             aria-label={t("moreActions")}
             className={cn(
-              "text-muted-foreground absolute top-2 right-1.5 flex h-6 w-6 items-center justify-center rounded-md transition-opacity",
+              "text-muted-foreground absolute top-2 right-1.5 hidden h-6 w-6 items-center justify-center rounded-md transition-opacity lg:flex",
+              // Below lg there is no hover to reveal it: deleting lives in
+              // the chat's own actions there.
               "hover:bg-muted hover:text-foreground",
               // Hidden until hover/keyboard focus, but always visible while
               // its own menu is open — otherwise the trigger vanishes the
@@ -896,4 +654,4 @@ function ConversationItem({
       )}
     </div>
   );
-}
+});

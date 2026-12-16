@@ -102,4 +102,18 @@ describe('parseContactCsv', () => {
     expect(parseContactCsv('phone\tname\ttags\n+5511999990000\tAna\tVIP; Lead')).toEqual(expected);
     expect(parseContactCsv('\uFEFFphone,name,tags\n+5511999990000,Ana,"VIP, Lead"')).toEqual(expected);
   });
+
+  it('preserves apostrophes and escaped double quotes as contact data', () => {
+    const csv = `phone,name,email,company,tags
++14155550123,O'Connor,o'connor@example.com,"Pat's ""Best"", Inc.",Founder's Club`;
+    expect(parseContactCsv(csv).rows).toEqual([
+      {
+        phone: '+14155550123',
+        name: "O'Connor",
+        email: "o'connor@example.com",
+        company: 'Pat\'s "Best", Inc.',
+        tagNames: ["Founder's Club"],
+      },
+    ]);
+  });
 });

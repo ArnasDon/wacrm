@@ -63,6 +63,12 @@ export interface WhatsAppMessage {
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
   }
+  /**
+   * Set when the customer taps a QUICK_REPLY button on a *template*. Meta
+   * uses this envelope instead of `interactive`: the label in `text` and
+   * the value configured on the template in `payload`.
+   */
+  button?: { text?: string; payload?: string }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
   /**
@@ -752,7 +758,9 @@ async function processMessage(
     ? message.type
     : message.type === 'sticker'
       ? 'image'   // stickers are images
-      : 'text'    // reaction, unknown → text fallback
+      : message.type === 'button'
+        ? 'interactive' // template quick-reply tap
+        : 'text'  // reaction, unknown → text fallback
 
   // Determine whether this is the contact's very first inbound message
   // BEFORE we insert, so the count is accurate. Covers the case where
@@ -1076,6 +1084,19 @@ function parseMessageContent(message: WhatsAppMessage): {
         }
       }
       return { ...empty, contentText: '[Interactive reply]' }
+    }
+
+    case 'button': {
+      // Quick-reply tap on a template. `payload` is the stable value to
+      // route on and `text` the visible label; a template may carry only
+      // one of them.
+      const payload = message.button?.payload || null
+      const label = message.button?.text || null
+      return {
+        ...empty,
+        contentText: label || payload || '[Interactive reply]',
+        interactiveReplyId: payload || label,
+      }
     }
 
     default:

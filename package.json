@@ -28,6 +28,7 @@
     "node": ">=20.9.0"
   },
   "scripts": {
+    "preinstall": "node -e \"if(!/pnpm/.test(process.env.npm_config_user_agent||'')){console.error('Este proyecto se instala con pnpm: corepack enable && pnpm install --frozen-lockfile');process.exit(1)}\"",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -36,6 +37,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit --project dom",
+    "test:db": "vitest run --project db",
+    "check:bundles": "./scripts/deploy/check-bundles.sh",
     "test:watch": "vitest",
     "supabase:start:test": "supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,supavisor,storage-api,imgproxy,mailpit",
     "test:e2e": "playwright test",

@@ -16,7 +16,7 @@
 --   3. referencia  ninguna fila de `a` puede quedar apuntando a una de `b`, al
 --                  crearla ni al editarla. Las columnas salen de las claves
 --                  foráneas del catálogo;
---   4. storage     lectura, subida y borrado por carpeta y bucket;
+--   4. storage     lectura, subida, reemplazo y borrado por carpeta y bucket;
 --   5. reglas      casos sueltos que no son «tabla por operación».
 --
 -- AÑADIR UNA TABLA. La suite falla si una tabla de `public` no está en `casos`.
@@ -465,10 +465,13 @@ BEGIN
     INSERT INTO storage.objects (bucket_id, name) VALUES (caso.bucket, objeto);
     FOR quien IN SELECT empresa, rol, uid FROM actores WHERE empresa <> 'b' UNION ALL SELECT '-', 'sin_sesion', NULL LOOP
       suya := CASE caso.carpeta WHEN 'empresa' THEN quien.empresa = 'a' ELSE quien.empresa = 'a' AND quien.rol = 'agent' END;
-      FOREACH op IN ARRAY ARRAY['leer', 'crear', 'borrar'] LOOP
+      FOREACH op IN ARRAY ARRAY['leer', 'crear', 'reemplazar', 'borrar'] LOOP
         r := pg_temp.intento(quien.uid, CASE op
           WHEN 'leer' THEN format('SELECT count(*) FROM storage.objects WHERE bucket_id = %L AND name = %L', caso.bucket, objeto)
-          WHEN 'crear' THEN format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)', caso.bucket, objeto || '.nuevo')
+          -- Como la API de Storage: con RETURNING, que también exige leer.
+          WHEN 'crear' THEN format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L) RETURNING *', caso.bucket, objeto || '.nuevo')
+          WHEN 'reemplazar' THEN format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)
+            ON CONFLICT (bucket_id, name) DO UPDATE SET metadata = ''{}'' RETURNING *', caso.bucket, objeto)
           ELSE format('DELETE FROM storage.objects WHERE bucket_id = %L AND name = %L', caso.bucket, objeto) END);
         esperado := suya AND (op = 'leer' OR caso.escribir IS NULL
           OR public.account_role_rank(quien.rol::public.account_role_enum) >= public.account_role_rank(caso.escribir));

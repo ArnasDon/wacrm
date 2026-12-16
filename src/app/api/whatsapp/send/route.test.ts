@@ -36,6 +36,12 @@ const CONTACT = {
 function makeSupabaseMock() {
   function builder(table: string) {
     let didInsert = false
+    // Filters of this query. The double only returns a row that satisfies
+    // every `.eq()`; answering by table alone hid a missing account filter
+    // (TEST-004). What the filter does in Postgres is covered in src/test/db.
+    const filters: Array<[string, unknown]> = []
+    const matches = (row: Record<string, unknown> | null) =>
+      row && filters.every(([column, value]) => row[column] === value) ? row : null
 
     const selectResult = () => {
       switch (table) {
@@ -50,11 +56,11 @@ function makeSupabaseMock() {
         case 'accounts':
           return { data: { id: 'acct-1', name: 'Acme' }, error: null }
         case 'contacts':
-          return { data: contactRow, error: null }
+          return { data: matches(contactRow), error: null }
         case 'conversations':
           // Once created this request, a by-id reload returns it (with
           // its contact); otherwise fall back to the canned existing row.
-          return { data: createdConversation ?? existingConversation, error: null }
+          return { data: matches(createdConversation ?? existingConversation), error: null }
         case 'whatsapp_config':
           return {
             data: {
@@ -96,9 +102,13 @@ function makeSupabaseMock() {
 
     const b: Record<string, unknown> = {}
     const chain = () => b
-    for (const m of ['select', 'eq', 'in', 'order', 'limit', 'update', 'delete']) {
+    for (const m of ['select', 'in', 'order', 'limit', 'update', 'delete']) {
       b[m] = vi.fn(chain)
     }
+    b.eq = vi.fn((column: string, value: unknown) => {
+      filters.push([column, value])
+      return b
+    })
     b.insert = vi.fn((payload: Record<string, unknown>) => {
       didInsert = true
       if (table === 'conversations') {
@@ -268,6 +278,39 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     expect(res.status).toBe(404)
     expect(json.error).toMatch(/contact not found/i)
     expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('404s when the contact exists but belongs to another account', async () => {
+    contactRow = { ...CONTACT, account_id: 'acct-2' }
+
+    const res = await postContactTemplate()
+
+    expect(res.status).toBe(404)
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('404s for a conversation_id that belongs to another account', async () => {
+    existingConversation = {
+      id: 'conv-foreign',
+      account_id: 'acct-2',
+      contact_id: 'contact-9',
+      contact: CONTACT,
+    }
+
+    const res = await POST(
+      new Request('http://localhost/api/whatsapp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: 'conv-foreign',
+          message_type: 'text',
+          content_text: 'hola',
+        }),
+      }),
+    )
+
+    expect(res.status).toBe(404)
+    expect(messageInserts).toHaveLength(0)
   })
 
   it('blocks a supervisor immediately when conversation write access is revoked', async () => {

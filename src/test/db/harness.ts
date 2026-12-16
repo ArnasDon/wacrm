@@ -6,6 +6,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 
+import { generateApiKey } from "@/lib/api-keys/keys";
 import { encrypt } from "@/lib/whatsapp/encryption";
 
 import { assertLocalEnv } from "./preflight";
@@ -130,6 +131,29 @@ export async function createChat(company: Company, phone = `519${unique().slice(
     admin.from("conversations").insert({ ...base, contact_id: contact.id }).select("id").single(),
   );
   return { contactId: contact.id as string, conversationId: conversation.id as string, phone };
+}
+
+/** Clave de la API pública de la empresa; devuelve el texto que se presenta en `Authorization`. */
+export async function createApiKey(
+  company: Company,
+  scopes: string[] = ["messages:read", "contacts:read"],
+  createdBy: string = company.ownerId,
+) {
+  const key = generateApiKey();
+  await must(
+    admin
+      .from("api_keys")
+      .insert({
+        account_id: company.accountId,
+        created_by: createdBy,
+        name: "sintética",
+        key_prefix: key.prefix,
+        key_hash: key.hash,
+        scopes,
+      })
+      .select("id"),
+  );
+  return key.plaintext;
 }
 
 /** `count` contactos de la empresa, insertados de una vez. */

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { sendAccountPush } from '@/lib/push/deliver'
 import { isCommercialIntake } from '@/lib/ai/commercial-intake'
 import { normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
@@ -41,6 +42,12 @@ export interface WhatsAppMessage {
    * compiler keeps that path handled rather than trusting the doc.
    */
   from?: string
+  /**
+   * Meta's business-scoped id for the sender. It is the only identity in
+   * the payload when the customer uses a WhatsApp username and Meta
+   * withholds the number.
+   */
+  from_user_id?: string
   timestamp: string
   type: string
   text?: { body: string }
@@ -87,8 +94,10 @@ export interface WhatsAppMessage {
  * `message.from` (see `matchContactForMessage`).
  */
 export interface WhatsAppContact {
-  profile?: { name?: string }
+  profile?: { name?: string; username?: string }
   wa_id?: string
+  /** Same id as `message.from_user_id`. */
+  user_id?: string
 }
 
 export interface WhatsAppWebhookEntry {
@@ -153,10 +162,14 @@ export interface ProcessWebhookOptions {
  * the extra digit). The positional guess stays as the last resort so a
  * payload shaped differently than documented degrades to the old
  * behaviour rather than dropping the message.
+ *
+ * A message that only carries `from_user_id` pairs on that id and gets no
+ * positional guess: the guess would lend it another customer's number and
+ * file the message in their chat.
  */
 export function matchContactForMessage(
   contacts: WhatsAppContact[] | undefined,
-  message: Pick<WhatsAppMessage, 'from'>,
+  message: Pick<WhatsAppMessage, 'from' | 'from_user_id'>,
   index: number,
 ): WhatsAppContact | undefined {
   const list = contacts ?? []
@@ -167,6 +180,8 @@ export function matchContactForMessage(
     if (exact) return exact
     const variant = list.find((c) => c?.wa_id && phonesMatch(c.wa_id, from))
     if (variant) return variant
+  } else if (message?.from_user_id) {
+    return list.find((c) => c?.user_id === message.from_user_id)
   }
 
   return list[index] ?? list[0]
@@ -607,50 +622,23 @@ async function processMessage(
   // Automations started here and awaited by `processWebhook`.
   automations: Promise<void>[]
 ) {
-  // The sender's number is this message's whole identity — every lookup
-  // below keys off it. `message.from` is authoritative; the paired
-  // contact's `wa_id` is the same number and covers a payload that
-  // omits `from`.
-  //
-  // Bailing out when both are missing is not defensive noise, it is the
-  // difference between one thread and N. An empty phone yields
-  // `phone_normalized = ''`, which the UNIQUE index deliberately
-  // excludes (migration 022: `WHERE phone_normalized <> ''`) — so the
-  // de-dup lookup misses, the insert is NOT rejected, and every message
-  // from that sender forks a brand-new contact AND a brand-new
-  // conversation. `merge_duplicate_contacts()` skips those rows for the
-  // same reason, so the fragments are never cleaned up either.
-  const senderPhone =
-    normalizePhone(message.from ?? '') || normalizePhone(contact?.wa_id ?? '')
-  if (!senderPhone) {
-    // Dump the shapes, not just the ids. This branch means Meta sent
-    // something we have no model for, and the only way to find out what
-    // is to have the payload in the log the first time it happens —
-    // the previous incident left nothing to go on.
-    console.error(
-      '[webhook] message dropped — payload carries no sender phone (neither messages[].from nor contacts[].wa_id):',
-      {
-        wamid: message.id,
-        type: message.type,
-        rawFrom: message.from,
-        pairedContact: contact ?? null,
-      },
-    )
-    return
+  const sender = resolveSender(accountId, message, contact)
+  if (!sender.phone && !sender.userId) {
+    // Nothing says who wrote. The message is kept in a chat of its own;
+    // a reaction has no text to keep and no chat to belong to.
+    console.error('[webhook] payload identifies no sender:', {
+      wamid: message.id,
+      type: message.type,
+      fields: Object.keys(message),
+    })
+    if (message.type === 'reaction') return
   }
-
-  // Optional chaining, not a required shape: `findOrCreateContact` below
-  // already falls back to the phone number when the name is falsy, so a
-  // malformed or absent `profile` degrades to that same fallback instead
-  // of throwing and dropping the message.
-  const contactName = contact?.profile?.name ?? ''
 
   // Find or create contact
   const contactOutcome = await findOrCreateContact(
     accountId,
     configOwnerUserId,
-    senderPhone,
-    contactName
+    sender
   )
   if (!contactOutcome) return
   const contactRecord = contactOutcome.contact
@@ -853,27 +841,34 @@ async function processMessage(
   // runner has its own try/catch and never throws. Accounts with
   // no active flows take the runner's early-exit "no_match" path
   // basically for free (one indexed SELECT for the active run).
+  //
+  // Flows and the AI only exist to answer, and without a number there is
+  // nowhere to send the answer: both are skipped and the chat waits for
+  // the team. Automations still run — they can also tag or assign.
   // ============================================================
-  const flowResult = await dispatchInboundToFlows({
-    accountId,
-    userId: configOwnerUserId,
-    contactId: contactRecord.id,
-    conversationId: conversation.id,
-    message:
-      interactiveReplyId
-        ? {
-            kind: 'interactive_reply',
-            reply_id: interactiveReplyId,
-            reply_title: contentText ?? '',
-            meta_message_id: message.id,
-          }
-        : {
-            kind: 'text',
-            text: contentText ?? message.text?.body ?? '',
-            meta_message_id: message.id,
-          },
-    isFirstInboundMessage,
-  })
+  const canReply = Boolean(normalizePhone(contactRecord.phone ?? ''))
+  const flowResult = canReply
+    ? await dispatchInboundToFlows({
+        accountId,
+        userId: configOwnerUserId,
+        contactId: contactRecord.id,
+        conversationId: conversation.id,
+        message:
+          interactiveReplyId
+            ? {
+                kind: 'interactive_reply',
+                reply_id: interactiveReplyId,
+                reply_title: contentText ?? '',
+                meta_message_id: message.id,
+              }
+            : {
+                kind: 'text',
+                text: contentText ?? message.text?.body ?? '',
+                meta_message_id: message.id,
+              },
+        isFirstInboundMessage,
+      })
+    : { consumed: false }
   const flowConsumed = flowResult.consumed
 
   // Fire any automations that react to this webhook event. All dispatches
@@ -938,7 +933,7 @@ async function processMessage(
     : isPdf
       ? { type: 'document' as const, hasCaption: Boolean(message.document?.caption?.trim()) }
       : undefined
-  if (!flowConsumed && !interactiveReplyId && (inboundText.trim() || inboundMedia)) {
+  if (canReply && !flowConsumed && !interactiveReplyId && (inboundText.trim() || inboundMedia)) {
     await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,
@@ -1117,31 +1112,130 @@ interface ContactOutcome {
   wasCreated: boolean
 }
 
+interface Sender {
+  /** Digits only; '' when Meta withheld the number. */
+  phone: string
+  /** Meta's business-scoped id, when the payload has one. */
+  userId: string | null
+  /**
+   * Contact id for a sender known by something other than a phone. Being
+   * derived from that identity, the primary key does for them what the
+   * unique index on `phone_normalized` does for numbers: repeated and
+   * simultaneous deliveries land on one contact.
+   */
+  contactId: string | null
+  /** Profile name, or ''. */
+  name: string
+  /** Labels we put on the contact while its profile has no name. */
+  fallbackNames: string[]
+}
+
+function resolveSender(
+  accountId: string,
+  message: WhatsAppMessage,
+  contact: WhatsAppContact | undefined,
+): Sender {
+  // `message.from` is authoritative; the paired contact's `wa_id` is the
+  // same number and covers a payload that omits `from`.
+  const phone =
+    normalizePhone(message.from ?? '') || normalizePhone(contact?.wa_id ?? '')
+  // With a number, `contact` may be a positional guess, so its id is only
+  // trusted for a sender who has nothing else.
+  const userId =
+    message.from_user_id?.trim() || (!phone && contact?.user_id?.trim()) || null
+  const username = contact?.profile?.username?.trim().replace(/^@/, '')
+  // The message's own id as a last resort: one chat per message, never two
+  // strangers in the same one.
+  const key = userId ? `user:${userId}` : phone ? null : `message:${message.id}`
+
+  return {
+    phone,
+    userId,
+    contactId: key && derivedContactId(accountId, key),
+    name: contact?.profile?.name?.trim() ?? '',
+    fallbackNames: [username && `@${username}`, userId, 'WhatsApp'].filter(
+      (label): label is string => !!label,
+    ),
+  }
+}
+
+/** Stable UUID (version 8, RFC 9562) for an identity within an account. */
+function derivedContactId(accountId: string, key: string): string {
+  const bytes = createHash('sha256')
+    .update(`${accountId}:${key}`)
+    .digest()
+    .subarray(0, 16)
+  bytes[6] = (bytes[6] & 0x0f) | 0x80
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  return bytes
+    .toString('hex')
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
+}
+
+async function findSenderContact(
+  accountId: string,
+  sender: Sender,
+): Promise<ContactRow | null> {
+  // By phone first. The shared helper pre-filters in SQL by the
+  // last-8-digit suffix (so we don't pull every contact on every inbound
+  // message) then applies the strict `phonesMatch` in JS on the small
+  // candidate set. The same helper backs the manual contact form and CSV
+  // import, so all paths agree on what "same number" means (issue #212).
+  const byPhone = await findExistingContact(
+    supabaseAdmin(),
+    accountId,
+    sender.phone,
+  )
+  if (byPhone || !sender.contactId) return byPhone
+
+  const { data, error } = await supabaseAdmin()
+    .from('contacts')
+    .select('*')
+    .eq('account_id', accountId)
+    .eq('id', sender.contactId)
+    .maybeSingle()
+  if (error) console.error('Error finding contact by sender id:', error)
+  // Writing from another number than the one saved makes it another
+  // contact, as always: answering the saved one could reach someone else.
+  const saved = normalizePhone(data?.phone ?? '')
+  if (saved && sender.phone && !phonesMatch(saved, sender.phone)) return null
+  return data ?? null
+}
+
+/** False while the contact only carries its number or a label of ours. */
+function hasOwnName(contact: ContactRow, sender: Sender): boolean {
+  const name = (contact.name ?? '').trim()
+  if (!name || sender.fallbackNames.includes(name)) return false
+  // Usernames change, so an old `@handle` of ours may not be in the list.
+  if (contact.id === sender.contactId && /^@\S+$/.test(name)) return false
+  const looksLikePhone = /^[\d\s()+.-]+$/.test(name)
+  return !(looksLikePhone && phonesMatch(name, contact.phone ?? ''))
+}
+
 async function findOrCreateContact(
   accountId: string,
   configOwnerUserId: string,
-  phone: string,
-  name: string
+  sender: Sender
 ): Promise<ContactOutcome | null> {
-  // Find an existing contact for this account by phone. The shared
-  // helper pre-filters in SQL by the last-8-digit suffix (so we don't
-  // pull every contact on every inbound message) then applies the
-  // strict `phonesMatch` in JS on the small candidate set. The same
-  // helper backs the manual contact form and CSV import, so all three
-  // paths agree on what "same number" means (issue #212).
-  const existingContact = await findExistingContact(
-    supabaseAdmin(),
-    accountId,
-    phone,
-  )
+  const existingContact = await findSenderContact(accountId, sender)
 
   if (existingContact) {
-    // Update name if it changed
-    if (name && name !== existingContact.name) {
-      await supabaseAdmin()
+    // Only fill what is missing: a name the team wrote or imported wins
+    // over the WhatsApp profile, and so does a number already saved.
+    const patch: { name?: string; phone?: string } = {}
+    if (sender.name && !hasOwnName(existingContact, sender)) {
+      patch.name = sender.name
+    }
+    if (sender.phone && !normalizePhone(existingContact.phone ?? '')) {
+      patch.phone = sender.phone
+    }
+    if (Object.keys(patch).length > 0) {
+      const { error } = await supabaseAdmin()
         .from('contacts')
-        .update({ name, updated_at: new Date().toISOString() })
+        .update({ ...patch, updated_at: new Date().toISOString() })
         .eq('id', existingContact.id)
+      if (error) console.error('Error completing contact:', error)
+      else Object.assign(existingContact, patch)
     }
     return { contact: existingContact, wasCreated: false }
   }
@@ -1153,10 +1247,13 @@ async function findOrCreateContact(
   const { data: newContact, error: createError } = await supabaseAdmin()
     .from('contacts')
     .insert({
+      ...(sender.contactId ? { id: sender.contactId } : {}),
       account_id: accountId,
       user_id: configOwnerUserId,
-      phone,
-      name: name || phone,
+      // '' without a number: the column is NOT NULL, and the unique index
+      // leaves empty values out.
+      phone: sender.phone,
+      name: sender.name || sender.phone || sender.fallbackNames[0],
     })
     .select()
     .single()
@@ -1164,11 +1261,18 @@ async function findOrCreateContact(
   if (createError) {
     // Lost a race: a concurrent inbound delivery (or another path)
     // created this contact between our lookup and insert, and the
-    // unique index (migration 022) rejected the duplicate. Re-resolve
-    // the existing row instead of dropping the message.
+    // unique index (migration 022) or the primary key rejected the
+    // duplicate. Re-resolve the existing row instead of dropping the message.
     if (isUniqueViolation(createError)) {
-      const raced = await findExistingContact(supabaseAdmin(), accountId, phone)
+      const raced = await findSenderContact(accountId, sender)
       if (raced) return { contact: raced, wasCreated: false }
+      // The derived id is taken by a contact that isn't this sender's.
+      if (sender.contactId) {
+        return findOrCreateContact(accountId, configOwnerUserId, {
+          ...sender,
+          contactId: null,
+        })
+      }
     }
     console.error('Error creating contact:', createError)
     return null

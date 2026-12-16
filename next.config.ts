@@ -95,7 +95,13 @@ const SECURITY_HEADERS = [
       // reconstruir stacks de error del servidor. En producción ni
       // React ni Next lo necesitan, así que no se concede — verificado
       // contra un build real, no supuesto.
-      `script-src 'self' 'unsafe-inline'${IS_DEV ? " 'unsafe-eval'" : ""}`,
+      //
+      // `wasm-unsafe-eval` permite compilar WebAssembly y nada más: el
+      // `eval` de JavaScript sigue bloqueado. Lo necesita el codificador
+      // Opus de las notas de voz (/opus/encoderWorker.min.js). Sin él,
+      // en producción la grabación no arranca y el navegador no avisa
+      // de nada; en desarrollo lo tapaba `unsafe-eval`.
+      `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${IS_DEV ? " 'unsafe-eval'" : ""}`,
       // Tailwind y los atributos `style` en línea de 25 componentes,
       // más los que genera Recharts al dibujar.
       "style-src 'self' 'unsafe-inline'",

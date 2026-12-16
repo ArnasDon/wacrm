@@ -269,3 +269,55 @@ html[data-theme="rose"] {
     @apply font-sans;
   }
 }
+
+/*
+ * Motion. Short, opacity and transform only, and never needed to understand
+ * the screen. Each one runs when its element appears, leaves no transform
+ * behind (it would capture `position: fixed` children) and blocks no taps.
+ */
+@keyframes motion-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--motion-x, 0), var(--motion-y, 0), 0);
+  }
+}
+@keyframes motion-pending {
+  50% {
+    opacity: 0.45;
+  }
+}
+@utility motion-fade {
+  animation: motion-enter 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* A spinner that only shows up when the wait is long enough to notice. */
+@utility motion-late {
+  animation: motion-enter 120ms cubic-bezier(0.2, 0, 0, 1) 150ms backwards;
+}
+@utility motion-forward {
+  --motion-x: 12px;
+  animation: motion-enter 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+@utility motion-back {
+  --motion-x: -8px;
+  animation: motion-enter 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+@utility motion-message {
+  --motion-y: 6px;
+  animation: motion-enter 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+@utility motion-waiting {
+  animation: motion-pending 900ms ease-in-out 150ms infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-forward,
+  .motion-back,
+  .motion-message,
+  .max-lg\:motion-forward,
+  .max-lg\:motion-back {
+    --motion-x: 0;
+    --motion-y: 0;
+  }
+  .motion-waiting {
+    animation: none;
+  }
+}

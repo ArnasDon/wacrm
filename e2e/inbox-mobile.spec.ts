@@ -85,6 +85,15 @@ test('long names/URLs keep indicators and composer inside actual app geometry', 
       await row.click();
       const input = page.locator('textarea').first();
       await expect(input).toBeEnabled();
+      // The pane slides in: measure where it settles.
+      await page.evaluate(async () => {
+        await Promise.all(
+          document
+            .getAnimations()
+            .filter((item) => item.effect?.getTiming().iterations !== Infinity)
+            .map((item) => item.finished.catch(() => {}))
+        );
+      });
       const textBox = await fits(input, width);
       const sendBox = await fits(send(page), width);
       const plusBox = await fits(more(page), width);

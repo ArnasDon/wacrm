@@ -1,7 +1,8 @@
 "use client"
 
+import { useRememberedState } from '@/hooks/use-remembered-state';
 import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
 import { formatCurrency } from '@/lib/currency'
@@ -51,28 +52,28 @@ function DashboardContent() {
   const t = useTranslations('Dashboard.page')
   const mobile = useTranslations('Mobile')
   const { defaultCurrency } = useAuth()
-  const [metrics, setMetrics] = useState<MetricsBundle | null>(null)
-  const [metricsLoading, setMetricsLoading] = useState(true)
+  const [metrics, setMetrics] = useRememberedState<MetricsBundle | null>('dashboard.metrics', null)
+  const [metricsLoading, setMetricsLoading] = useState(metrics === null)
 
-  const [range, setRange] = useState<RangeDays>(30)
-  // Keep a cache per range so switching tabs doesn't re-fetch what we
-  // already have. Ranges the user hasn't opened yet stay null and
-  // trigger a fetch on first view.
-  const [series, setSeries] = useState<Record<RangeDays, ConversationsSeriesPoint[] | null>>({
+  const [range, setRange] = useRememberedState<RangeDays>('dashboard.range', 30)
+  const firstRange = useRef(range)
+  // Kept per range so switching tabs shows what we already have while it
+  // refreshes. Ranges the user hasn't opened yet stay null.
+  const [series, setSeries] = useRememberedState<Record<RangeDays, ConversationsSeriesPoint[] | null>>('dashboard.series', {
     7: null,
     30: null,
     90: null,
   })
-  const [seriesLoading, setSeriesLoading] = useState(true)
+  const [seriesLoading, setSeriesLoading] = useState(series[range] === null)
 
-  const [pipeline, setPipeline] = useState<PipelineDonutData | null>(null)
-  const [pipelineLoading, setPipelineLoading] = useState(true)
+  const [pipeline, setPipeline] = useRememberedState<PipelineDonutData | null>('dashboard.pipeline', null)
+  const [pipelineLoading, setPipelineLoading] = useState(pipeline === null)
 
-  const [responseTime, setResponseTime] = useState<ResponseTimeSummary | null>(null)
-  const [responseTimeLoading, setResponseTimeLoading] = useState(true)
+  const [responseTime, setResponseTime] = useRememberedState<ResponseTimeSummary | null>('dashboard.responseTime', null)
+  const [responseTimeLoading, setResponseTimeLoading] = useState(responseTime === null)
 
-  const [activity, setActivity] = useState<ActivityItem[] | null>(null)
-  const [activityLoading, setActivityLoading] = useState(true)
+  const [activity, setActivity] = useRememberedState<ActivityItem[] | null>('dashboard.activity', null)
+  const [activityLoading, setActivityLoading] = useState(activity === null)
 
   const loadAll = useCallback(() => {
     const db = createClient()
@@ -85,8 +86,9 @@ function DashboardContent() {
       .catch((err) => console.error('[dashboard] metrics failed:', err))
       .finally(() => setMetricsLoading(false))
 
-    void loadConversationsSeries(db, 30)
-      .then((s) => setSeries((prev) => ({ ...prev, 30: s })))
+    const shown = firstRange.current
+    void loadConversationsSeries(db, shown)
+      .then((s) => setSeries((prev) => ({ ...prev, [shown]: s })))
       .catch((err) => console.error('[dashboard] series failed:', err))
       .finally(() => setSeriesLoading(false))
 
@@ -107,7 +109,7 @@ function DashboardContent() {
       .then((a) => setActivity(a))
       .catch((err) => console.error('[dashboard] activity failed:', err))
       .finally(() => setActivityLoading(false))
-  }, [])
+  }, [setMetrics, setSeries, setPipeline, setResponseTime, setActivity])
 
   useEffect(() => {
     loadAll()
@@ -115,20 +117,18 @@ function DashboardContent() {
 
   // Range switch handler — kept in an event callback (not an effect)
   // so the setState calls stay out of the react-hooks/set-state-in-effect
-  // rule's way. The cached bucket check means switching back to a
-  // previously-viewed range is instant and doesn't re-fetch.
+  // rule's way. A previously viewed range shows at once and refreshes.
   const handleRangeChange = useCallback(
     (r: RangeDays) => {
       setRange(r)
-      if (series[r] !== null) return
-      setSeriesLoading(true)
+      setSeriesLoading(series[r] === null)
       const db = createClient()
       loadConversationsSeries(db, r)
         .then((s) => setSeries((prev) => ({ ...prev, [r]: s })))
         .catch((err) => console.error('[dashboard] series failed:', err))
         .finally(() => setSeriesLoading(false))
     },
-    [series],
+    [series, setRange, setSeries],
   )
 
   return (

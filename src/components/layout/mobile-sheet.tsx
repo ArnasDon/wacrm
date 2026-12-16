@@ -60,13 +60,14 @@ interface SheetItemProps {
   children: ReactNode;
   trailing?: ReactNode;
   disabled?: boolean;
+  destructive?: boolean;
   onClick: () => void;
 }
 
-export function SheetItem({ icon: Icon, children, trailing, disabled, onClick }: SheetItemProps) {
+export function SheetItem({ icon: Icon, children, trailing, disabled, destructive, onClick }: SheetItemProps) {
   return (
-    <Menu.Item disabled={disabled} onClick={onClick} className={ROW}>
-      <Icon className="text-muted-foreground size-5 shrink-0" />
+    <Menu.Item disabled={disabled} onClick={onClick} className={cn(ROW, destructive && "text-destructive")}>
+      <Icon className={cn("size-5 shrink-0", !destructive && "text-muted-foreground")} />
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {trailing ?? <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0" />}
     </Menu.Item>

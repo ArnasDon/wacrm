@@ -1,5 +1,6 @@
 "use client";
 
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -41,9 +42,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
   // has no idea what locale next-intl resolved.
   const locale = dateFnsLocale(useLocale());
   const router = useRouter();
-  const [notifications, setNotifications] = useState<Notification[] | null>(
-    null,
-  );
+  const [notifications, setNotifications, known] = useRememberedState<Notification[] | null>("notifications", null);
   const [error, setError] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
 
@@ -57,10 +56,12 @@ function NotificationsContent({ accountId }: { accountId: string }) {
       .limit(100);
     if (fetchErr) {
       setError(fetchErr.message);
+      if (known) toast.error(fetchErr.message, { id: "notifications-load" });
       return;
     }
+    setError(null);
     setNotifications((data ?? []) as Notification[]);
-  }, [accountId]);
+  }, [accountId, known, setNotifications]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -103,7 +104,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [accountId]);
+  }, [accountId, setNotifications]);
 
   const markRead = useCallback(
     async (id: string) => {
@@ -129,7 +130,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
         load();
       }
     },
-    [accountId, load, t],
+    [accountId, load, t, setNotifications],
   );
 
   const handleClick = useCallback(
@@ -162,9 +163,9 @@ function NotificationsContent({ accountId }: { accountId: string }) {
       toast.error(t("toastMarkAllFailed"));
       load();
     }
-  }, [accountId, unreadIds.length, load, t]);
+  }, [accountId, unreadIds.length, load, t, setNotifications]);
 
-  if (error) {
+  if (error && notifications === null) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
         <p className="text-sm text-destructive">{error}</p>
@@ -177,7 +178,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
 
   if (notifications === null) {
     return (
-      <div className="flex h-64 items-center justify-center">
+      <div className="motion-late flex h-64 items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />
       </div>
     );

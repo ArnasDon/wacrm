@@ -1,5 +1,6 @@
 'use client'
 
+import { useRememberedState } from '@/hooks/use-remembered-state'
 import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -44,16 +45,15 @@ function CampaignsContent() {
   const { canEditSettings, defaultCurrency } = useAuth()
   const supabase = createClient()
 
-  const [range, setRange] = useState<RangeDays>(30)
-  const [campaigns, setCampaigns] = useState<CampaignRow[]>([])
-  const [hasAdAccounts, setHasAdAccounts] = useState(true)
-  const [loading, setLoading] = useState(true)
+  const [range, setRange] = useRememberedState<RangeDays>('campaigns.range', 30)
+  const [campaigns, setCampaigns, known] = useRememberedState<CampaignRow[]>('campaigns.rows', [])
+  const [hasAdAccounts, setHasAdAccounts] = useRememberedState('campaigns.hasAccounts', true)
+  const [loading, setLoading] = useState(!known)
   const [error, setError] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [showPaused, setShowPaused] = useState(false)
 
   const fetchCampaigns = useCallback(async () => {
-    setLoading(true)
     setError(null)
     try {
       const result = await loadCampaigns(
@@ -67,7 +67,7 @@ function CampaignsContent() {
       setError(err instanceof Error ? err.message : 'Failed to load campaigns')
     }
     setLoading(false)
-  }, [supabase, range, defaultCurrency])
+  }, [supabase, range, defaultCurrency, setCampaigns, setHasAdAccounts])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -115,7 +115,12 @@ function CampaignsContent() {
               <button
                 key={r}
                 type="button"
-                onClick={() => setRange(r)}
+                onClick={() => {
+                  if (r === range) return
+                  // Never show one period's figures under another's label.
+                  setLoading(true)
+                  setRange(r)
+                }}
                 className={cn(
                   'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
                   range === r

@@ -1,5 +1,6 @@
 "use client"
 
+import { useRememberedState } from '@/hooks/use-remembered-state';
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -62,7 +63,7 @@ export default function AutomationsPage() {
   const router = useRouter()
   const canCreate = useCan("send-messages")
   const t = useTranslations("Automations.list")
-  const [automations, setAutomations] = useState<Automation[] | null>(null)
+  const [automations, setAutomations] = useRememberedState<Automation[] | null>('automations', null)
   const [error, setError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Automation | null>(null)
   const [deleting, setDeleting] = useState(false)

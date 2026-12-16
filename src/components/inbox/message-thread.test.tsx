@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { useState, type ReactNode } from 'react';
 import {
   act,
@@ -128,6 +129,7 @@ vi.mock('./template-picker', () => ({ TemplatePicker: () => null }));
 vi.mock('./ai-thread-banner', () => ({ AiThreadBanner: () => null }));
 
 const { MessageThread } = await import('./message-thread');
+const { InboxStore } = await import('@/lib/inbox/store');
 const row = (id = 'original', conversationId = 'A', minute = 0): Message => ({
   id,
   conversation_id: conversationId,
@@ -140,7 +142,10 @@ const row = (id = 'original', conversationId = 'A', minute = 0): Message => ({
 const contact = { id: 'contact', name: 'Cliente', phone: '123' } as Contact;
 function Harness({ id = 'A' }: { id?: string }) {
   const [token, setToken] = useState(0);
-  const state = useInboxMessages(id);
+  const [store] = useState(
+    () => new InboxStore('account', {} as SupabaseClient)
+  );
+  const state = useInboxMessages(store, id);
   return (
     <>
       <button onClick={() => setToken((n) => n + 1)}>resync</button>

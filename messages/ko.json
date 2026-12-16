@@ -35,6 +35,7 @@
     "newContact": "새 연락처",
     "snoozed": "보류됨",
     "conversationCount": "대화 {count}개",
+    "conversationCountPartial": "대화 {count}개 이상",
     "unreplied": "응답 대기",
     "contactProfile": "연락처",
     "chatActions": "대화 작업",
@@ -260,6 +261,8 @@
       "conversationDeleted": "이 대화가 삭제되었습니다."
     },
     "conversationList": {
+      "loadFailed": "대화를 불러오지 못했습니다.",
+      "retry": "다시 시도",
       "searchPlaceholder": "대화 검색...",
       "filterAll": "전체",
       "filterUnread": "읽지 않음",

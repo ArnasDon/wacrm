@@ -45,6 +45,15 @@ export function MessageActions({
   const [touchOpen, setTouchOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
+  // Only what comes in while the chat is open, or was just sent from here.
+  // The stored row that replaces a sent one must not enter a second time.
+  const [arrived] = useState(
+    () =>
+      message.id.startsWith("temp-") ||
+      (message.sender_type !== "agent" &&
+        Date.now() - Date.parse(message.created_at) < 5000),
+  );
+
   const isAgent =
     message.sender_type === "agent" || message.sender_type === "bot";
 
@@ -94,6 +103,7 @@ export function MessageActions({
       data-message-id={message.id}
       className={cn(
         "flex w-full",
+        arrived && "motion-message",
         isAgent ? "justify-end" : "justify-start",
         avatar && "max-lg:items-end max-lg:gap-1.5",
       )}

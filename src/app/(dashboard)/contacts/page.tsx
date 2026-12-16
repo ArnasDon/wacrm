@@ -1,5 +1,6 @@
 'use client';
 
+import { useRememberedState } from '@/hooks/use-remembered-state';
 import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -89,14 +90,15 @@ function ContactsContent() {
   const canEdit = can('contacts.write');
   const canEditSettings = useCan('edit-settings') && canEdit;
 
-  const [contacts, setContacts] = useState<ContactWithTags[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
+  const [contacts, setContacts, known] = useRememberedState<ContactWithTags[]>('contacts.rows', []);
+  // Nothing to show yet. Later fetches replace the rows when they arrive.
+  const [loading, setLoading] = useState(!known);
+  const [search, setSearch] = useRememberedState('contacts.search', '');
+  const [page, setPage] = useRememberedState('contacts.page', 0);
+  const [totalCount, setTotalCount] = useRememberedState('contacts.total', 0);
   // Tag filter — contacts shown must have ANY of these tags (OR).
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [sourceFilter, setSourceFilter] = useState('');
+  const [selectedTagIds, setSelectedTagIds] = useRememberedState<string[]>('contacts.tagFilter', []);
+  const [sourceFilter, setSourceFilter] = useRememberedState('contacts.source', '');
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);
@@ -115,13 +117,17 @@ function ContactsContent() {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   // All tags for display
-  const [tagsMap, setTagsMap] = useState<Record<string, Tag>>({});
+  const [tagsMap, setTagsMap] = useRememberedState<Record<string, Tag>>('contacts.tags', {});
 
   // Guards against out-of-order fetch responses: each fetchContacts run
   // claims a sequence number and only the latest is allowed to commit its
   // results. Without this, rapidly toggling tag filters could let a slower
   // earlier request resolve last and render stale rows.
   const fetchSeq = useRef(0);
+  const hasRows = useRef(known);
+  useEffect(() => {
+    hasRows.current = contacts.length > 0;
+  }, [contacts]);
 
   const fetchTags = useCallback(async () => {
     const { data } = await supabase.from('tags').select('*');
@@ -136,11 +142,11 @@ function ContactsContent() {
         return pruned.length === prev.length ? prev : pruned;
       });
     }
-  }, [supabase]);
+  }, [supabase, setSelectedTagIds, setTagsMap]);
 
   const fetchContacts = useCallback(async () => {
     const seq = ++fetchSeq.current;
-    setLoading(true);
+    if (!hasRows.current) setLoading(true);
     // The visible rows are about to change — drop any selection that
     // referred to the old page/search results so the bulk bar can't
     // act on rows the user can no longer see.
@@ -205,6 +211,8 @@ function ContactsContent() {
     }
 
     setTotalCount(count);
+    // The old rows stayed selectable while this loaded.
+    setSelected(new Set());
 
     if (contactRows.length === 0) {
       setContacts([]);
@@ -235,14 +243,13 @@ function ContactsContent() {
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, selectedTagIds, sourceFilter, tagsMap, t]);
+  }, [supabase, page, search, selectedTagIds, sourceFilter, tagsMap, t, setContacts, setTotalCount]);
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
   // synchronously in the effect body, so the cascade the lint rule
   // warns about doesn't apply here.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchTags();
   }, [fetchTags]);
 
@@ -642,7 +649,7 @@ function ContactsContent() {
             {loading ? (
               <TableRow className="border-border">
                 <TableCell colSpan={8} className="text-center py-12">
-                  <div className="flex flex-col items-center gap-2">
+                  <div className="motion-late flex flex-col items-center gap-2">
                     <Loader2 className="size-6 animate-spin text-primary" />
                     <p className="text-sm text-muted-foreground">{t('loading')}</p>
                   </div>

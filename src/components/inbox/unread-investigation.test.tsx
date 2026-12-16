@@ -1,5 +1,5 @@
 // Regression evidence: baseline 6549392 failed these four behaviors before the fix.
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
   act,
   fireEvent,
@@ -24,6 +24,7 @@ vi.mock('next/navigation', () => ({
     conversationId: mocks.routeId ? [mocks.routeId] : undefined,
   }),
   useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
+  usePathname: () => (mocks.routeId ? `/inbox/${mocks.routeId}` : '/inbox'),
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => mocks.translate,
@@ -101,21 +102,26 @@ vi.mock('@/lib/supabase/client', () => ({
     removeChannel: vi.fn(),
   }),
 }));
+vi.mock('@/lib/inbox/load-conversations', () => {
+  const rows = () => mocks.server.map((row) => ({ ...row }));
+  return {
+    conversationPages: async function* () {
+      yield rows();
+    },
+    changedConversations: async () => rows(),
+  };
+});
+vi.mock('@/hooks/use-workspace-permissions', () => ({
+  useWorkspacePermissions: () => ({ can: () => true, loading: false }),
+}));
 vi.mock('./conversation-list', () => ({
   ConversationList: ({
     conversations,
     onSelect,
-    onConversationsLoaded,
-    resyncToken,
   }: {
     conversations: Conversation[];
     onSelect: (row: Conversation) => void;
-    onConversationsLoaded: (rows: Conversation[]) => void;
-    resyncToken: number;
   }) => {
-    useEffect(() => {
-      onConversationsLoaded(mocks.server.map((row) => ({ ...row })));
-    }, [resyncToken]); // eslint-disable-line react-hooks/exhaustive-deps
     return (
       <>
         {conversations.map((row) => (
@@ -152,10 +158,19 @@ vi.mock('./template-picker', () => ({ TemplatePicker: () => null }));
 vi.mock('./ai-thread-banner', () => ({ AiThreadBanner: () => null }));
 
 const { InboxWorkspace } = await import('./inbox-workspace');
+const { InboxDataProvider, useInboxStore } = await import(
+  './inbox-data-provider'
+);
 const { InboxReadProvider } = await import('./inbox-read-provider');
+const Inbox = () => {
+  const store = useInboxStore();
+  return store && <InboxWorkspace store={store} />;
+};
 const Workspace = () => (
   <InboxReadProvider>
-    <InboxWorkspace />
+    <InboxDataProvider>
+      <Inbox />
+    </InboxDataProvider>
   </InboxReadProvider>
 );
 function message(id = 'A'): Message {
@@ -350,6 +365,11 @@ it('manual refresh retries an already pending receipt without waiting for backof
   });
   render(<Workspace />);
   await waitFor(() => expect(mocks.reset).toHaveBeenCalledTimes(1));
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'refreshConversation' })
+    ).toBeEnabled()
+  );
   fireEvent.click(screen.getByRole('button', { name: 'refreshConversation' }));
   await waitFor(() => expect(mocks.reset).toHaveBeenCalledTimes(2), {
     timeout: 300,

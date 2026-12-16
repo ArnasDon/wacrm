@@ -130,6 +130,8 @@ interface MessageThreadProps {
    * mobile only.
    */
   onBack?: () => void;
+  /** Only for who may delete conversations. */
+  onDelete?: () => void;
   /**
    * Increment to force the messages + reactions fetch effects to refire.
    * Parent bumps this on realtime reconnect / tab visibility → visible
@@ -240,6 +242,7 @@ export function MessageThread({
   onStatusChange,
   onAssignChange,
   onBack,
+  onDelete,
   resyncToken = 0,
   onRefresh,
   contactPanelOpen,
@@ -1490,6 +1493,7 @@ export function MessageThread({
           onViewContact={() => setProfileOpen(true)}
           onRefresh={onRefresh ? handleRefreshClick : undefined}
           refreshing={syncing}
+          onDelete={onDelete}
         />
       )}
       {profileOpen && contact && canViewContact && (

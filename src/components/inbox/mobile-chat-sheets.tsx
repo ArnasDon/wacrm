@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bot, BriefcaseBusiness, CircleCheck, Clock, RefreshCw, RotateCcw, UserRound, UserRoundPlus, UserRoundX, Users } from "lucide-react";
+import { Bot, BriefcaseBusiness, CircleCheck, Clock, RefreshCw, RotateCcw, Trash2, UserRound, UserRoundPlus, UserRoundX, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ActionSheet, SheetItem, SheetOptions } from "@/components/layout/mobile-sheet";
@@ -37,11 +37,13 @@ interface MobileChatSheetsProps {
   onViewContact: () => void;
   onRefresh?: () => void;
   refreshing: boolean;
+  onDelete?: () => void;
 }
 
 export function MobileChatSheets(props: MobileChatSheetsProps) {
   const { sheet, onSheetChange, owner, canWrite, canReadPipeline, contactDeal } = props;
   const t = useTranslations("Mobile");
+  const list = useTranslations("Inbox.conversationList");
   const [moving, setMoving] = useState(false);
   const control = (name: Exclude<ChatSheet, null>) => ({
     open: sheet === name,
@@ -73,6 +75,7 @@ export function MobileChatSheets(props: MobileChatSheetsProps) {
         {props.canViewContact && <SheetItem icon={Users} onClick={props.onViewContact}>{t("viewContact")}</SheetItem>}
         {canWrite && props.aiAvailable && owner.kind !== "ai" && <SheetItem icon={Bot} onClick={() => props.onAssign({ kind: "ai" })}>{t("handToAi")}</SheetItem>}
         {props.onRefresh && <SheetItem icon={RefreshCw} disabled={props.refreshing} onClick={props.onRefresh}>{t("refresh")}</SheetItem>}
+        {props.onDelete && <SheetItem icon={Trash2} destructive onClick={props.onDelete}>{list("deleteAction")}</SheetItem>}
       </ActionSheet>
 
       <ActionSheet title={t("quickActions")} {...control("quick")}>

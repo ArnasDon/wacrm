@@ -14,6 +14,15 @@ export class BlockedDestinationError extends Error {
   }
 }
 
+export class ResponseTooLargeError extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`Response is larger than ${maxBytes} bytes`)
+    this.name = 'ResponseTooLargeError'
+  }
+}
+
+export const DEFAULT_RESPONSE_MAX_BYTES = 1024 * 1024
+
 export function isBlockedDestinationError(err: unknown): boolean {
   let current: unknown = err
   for (let depth = 0; current instanceof Error && depth < 5; depth++) {
@@ -21,6 +30,10 @@ export function isBlockedDestinationError(err: unknown): boolean {
     current = current.cause
   }
   return false
+}
+
+export interface PinnedFetchOptions extends DeliverableUrlOptions {
+  maxResponseBytes?: number
 }
 
 export interface PinnedFetchInit {
@@ -86,11 +99,36 @@ function agentFor(options: DeliverableUrlOptions): Agent {
   return agent
 }
 
+function capResponseBytes(res: Response, maxBytes: number): Response {
+  if (!res.body) return res
+  let receivedBytes = 0
+  const capped = res.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        receivedBytes += chunk.byteLength
+        if (receivedBytes > maxBytes) {
+          controller.error(new ResponseTooLargeError(maxBytes))
+          return
+        }
+        controller.enqueue(chunk)
+      },
+    }),
+  )
+  return new Response(capped, {
+    status: res.status,
+    statusText: res.statusText,
+    headers: [...res.headers],
+  })
+}
+
 export async function pinnedFetch(
   url: string,
   init: PinnedFetchInit,
-  options: DeliverableUrlOptions = {},
+  options: PinnedFetchOptions = {},
 ): Promise<Response> {
-  const res = await undiciFetch(url, { ...init, dispatcher: agentFor(options) })
-  return res as unknown as Response
+  const res = (await undiciFetch(url, {
+    ...init,
+    dispatcher: agentFor(options),
+  })) as unknown as Response
+  return capResponseBytes(res, options.maxResponseBytes ?? DEFAULT_RESPONSE_MAX_BYTES)
 }

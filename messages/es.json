@@ -2806,7 +2806,7 @@
       "headerUrlStatus": "La URL del encabezado {kind} devolvió {status}. Debe ser accesible públicamente.",
       "headerWrongType": "El encabezado {kind} debe ser {formats} (recibido: {contentType}).",
       "headerEmpty": "El encabezado {kind} está vacío.",
-      "headerTooLarge": "El encabezado {kind} pesa {size} MB; el límite de Meta es {max} MB.",
+      "headerTooLarge": "El encabezado {kind} pesa más de {max} MB, que es el límite de Meta.",
       "headerTextValueRequired": "La variable {var} del encabezado de texto requiere un valor; envía headerText.",
       "mediaHeaderSendSource": "El encabezado {type} requiere un enlace o id de medio al enviar; define header_media_url en la plantilla o envía headerMediaUrl/headerMediaId.",
       "bodyValuesMissing": "El cuerpo tiene {count} variable(s), pero solo se proporcionaron {got} valor(es).",

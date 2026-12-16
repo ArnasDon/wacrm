@@ -2806,7 +2806,7 @@
       "headerUrlStatus": "A URL do cabeçalho {kind} retornou {status}. Ela precisa estar acessível publicamente.",
       "headerWrongType": "O cabeçalho {kind} deve ser {formats} (recebido: {contentType}).",
       "headerEmpty": "O cabeçalho {kind} está vazio.",
-      "headerTooLarge": "O cabeçalho {kind} tem {size} MB — o limite da Meta é {max} MB.",
+      "headerTooLarge": "O cabeçalho {kind} tem mais de {max} MB, que é o limite da Meta.",
       "headerTextValueRequired": "A variável {var} do cabeçalho de texto exige um valor — informe headerText.",
       "mediaHeaderSendSource": "O cabeçalho {type} exige um link ou id de mídia no envio — defina header_media_url no modelo ou informe headerMediaUrl/headerMediaId.",
       "bodyValuesMissing": "O corpo tem {count} variável(is), mas apenas {got} valor(es) foram informados.",

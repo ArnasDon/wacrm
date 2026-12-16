@@ -1,10 +1,16 @@
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
-// Two projects, split by file extension.
+const localEnv = loadEnv("test", process.cwd(), "");
+
+// Three projects, split by file extension.
 //
 //   *.test.ts   → node    — the long-standing suite: pure logic, route
 //                           handlers, SQL helpers. Untouched.
 //   *.test.tsx  → jsdom   — React component tests, which need a DOM.
+//   *.db.test.ts → node   — against a real local Supabase (src/test/db).
+//                           Needs `.env.local` with a loopback URL and
+//                           TEST_DB_URL; see docs/testing.
 //
 // Splitting by extension rather than by directory keeps the rule
 // mechanical: there is nothing to remember or configure when adding a
@@ -33,6 +39,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           include: ["src/**/*.test.ts"],
+          exclude: ["**/node_modules/**", "src/**/*.db.test.ts"],
         },
       },
       {
@@ -42,6 +49,25 @@ export default defineConfig({
           environment: "jsdom",
           include: ["src/**/*.test.tsx"],
           setupFiles: ["./src/test-setup.dom.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "db",
+          environment: "node",
+          include: ["src/**/*.db.test.ts"],
+          env: {
+            NEXT_PUBLIC_SUPABASE_URL: localEnv.NEXT_PUBLIC_SUPABASE_URL ?? "",
+            NEXT_PUBLIC_SUPABASE_ANON_KEY: localEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+            SUPABASE_SERVICE_ROLE_KEY: localEnv.SUPABASE_SERVICE_ROLE_KEY ?? "",
+            TEST_DB_URL: localEnv.TEST_DB_URL ?? "",
+            AUTOMATION_CRON_SECRET: "test-cron-secret",
+          },
+          // One shared database: files run one after another.
+          fileParallelism: false,
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
         },
       },
     ],

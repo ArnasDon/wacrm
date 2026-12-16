@@ -1,5 +1,19 @@
 import type { AutomationTriggerType } from '@/types'
 
+/** The triggers something in the app fires. The builder offers only these. */
+export const SUPPORTED_TRIGGERS: readonly AutomationTriggerType[] = [
+  'new_message_received',
+  'first_inbound_message',
+  'keyword_match',
+  'interactive_reply',
+  'new_contact_created',
+  'tag_added',
+]
+
+export function isSupportedTrigger(type: string): boolean {
+  return (SUPPORTED_TRIGGERS as readonly string[]).includes(type)
+}
+
 export interface TriggerMeta {
   label: string
   /** Tailwind classes for the Badge pill on the list row. */
@@ -24,7 +38,7 @@ const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
     pillClass: 'border-primary/30 bg-primary/10 text-primary',
   },
   conversation_assigned: {
-    label: 'Conversation Assigned',
+    label: 'Conversation Assigned (not available)',
     pillClass: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300',
   },
   tag_added: {
@@ -32,7 +46,7 @@ const TRIGGER_META: Record<AutomationTriggerType, TriggerMeta> = {
     pillClass: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   },
   time_based: {
-    label: 'Time-Based',
+    label: 'Time-Based (not available)',
     pillClass: 'border-slate-500/30 bg-slate-500/10 text-muted-foreground',
   },
   interactive_reply: {

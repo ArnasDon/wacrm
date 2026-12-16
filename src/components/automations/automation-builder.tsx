@@ -1,5 +1,7 @@
 "use client"
 
+import { TemplateMessagePreview } from "@/components/templates/template-message-preview";
+
 import {
   createContext,
   useContext,
@@ -290,6 +292,7 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
             .from("message_templates")
             .select("*")
             .eq("status", "APPROVED")
+            .ilike("name", "ops%")
             .order("name"),
           supabase.from("custom_fields").select("*").order("field_name"),
           supabase.from("pipelines").select("id, name").order("name"),
@@ -620,6 +623,7 @@ function SendTemplateFields({
   )
 
   return (
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
     <FieldBlock label={t("templates.templateLabel")}>
       <select
         value={current}
@@ -645,6 +649,8 @@ function SendTemplateFields({
         )}
       </select>
     </FieldBlock>
+    <TemplateMessagePreview template={templates.find((template) => toValue(template.name, template.language ?? "en_US") === current) ?? null} />
+    </div>
   )
 }
 

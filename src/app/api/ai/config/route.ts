@@ -8,8 +8,8 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
 import { embedTexts } from '@/lib/ai/embeddings'
-import { AiError, type AiProvider } from '@/lib/ai/types'
-import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-compatible'
+import { AiError, isAiProvider, requiresAiEndpoint, type AiProvider } from '@/lib/ai/types'
+import { normalizeAiBaseUrl } from '@/lib/ai/providers/endpoints'
 import { canReuseStoredAiKey } from '@/lib/ai/stored-key'
 import { getT } from '@/lib/i18n/translate'
 
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad(t('common.invalidRequestBody'))
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'openai_compatible') {
+    if (!isAiProvider(provider)) {
       return bad(t('ai.providerInvalid'))
     }
     const model = typeof body.model === 'string' ? body.model.trim() : ''
@@ -142,19 +142,18 @@ export async function POST(request: Request) {
 
     let apiKeyPlain: string
     let baseUrl: string | null = null
-    if (provider === 'openai_compatible') {
+    if (requiresAiEndpoint(provider)) {
       const candidate = baseUrlProvided
         ? requestedBaseUrl
-        : existing?.provider === 'openai_compatible'
+        : existing?.provider === provider
           ? (existing.base_url ?? '').trim()
           : ''
       if (!candidate) return bad(t('ai.baseUrlRequired'))
       try {
-        normalizeOpenAiCompatibleBaseUrl(candidate)
+        baseUrl = normalizeAiBaseUrl(provider, candidate)
       } catch (err) {
         return bad(err instanceof AiError ? err.message : t('ai.baseUrlInvalid'))
       }
-      baseUrl = candidate
     }
     if (rawKey) {
       apiKeyPlain = rawKey

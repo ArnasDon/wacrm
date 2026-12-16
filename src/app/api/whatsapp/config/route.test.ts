@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 let callerRole = 'admin'
 let signedIn = true
+let callerAccountId = 'acct-1'
 
 const configInserts: Record<string, unknown>[] = []
 const configUpdates: Record<string, unknown>[] = []
@@ -29,7 +30,7 @@ function makeSupabaseMock() {
       switch (table) {
         case 'profiles':
           return {
-            data: { account_id: 'acct-1', account_role: callerRole },
+            data: { account_id: callerAccountId, account_role: callerRole },
             error: null,
           }
         case 'accounts':
@@ -80,28 +81,35 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
 }))
 
-const serviceRole = vi.hoisted(() => ({ lookups: 0 }))
+const serviceRole = vi.hoisted(() => ({ lookups: 0, accountId: '', failRead: false }))
 
 vi.mock('@supabase/supabase-js', () => ({
   createClient: vi.fn(() => ({
-    from: vi.fn((table: string) => {
+    from: vi.fn(() => {
       serviceRole.lookups += 1
       const b: Record<string, unknown> = {}
-      for (const m of ['select', 'neq']) b[m] = vi.fn(() => b)
-      b.eq = vi.fn((column: string, value: unknown) => {
-        if (table === 'whatsapp_config') serviceRoleConfigScopes.push([column, value])
+      let conflictLookup = false
+      b.select = vi.fn(() => b)
+      b.eq = vi.fn((column: string, value: string) => {
+        if (column === 'account_id') serviceRole.accountId = value
+        serviceRoleConfigScopes.push([column, value])
         return b
       })
+      b.neq = vi.fn(() => { conflictLookup = true; return b })
+      b.maybeSingle = vi.fn(async () => ({
+        data: !conflictLookup && serviceRole.accountId === 'acct-1' ? storedConfig : null,
+        error: serviceRole.failRead ? { message: 'database unavailable' } : null,
+      }))
       b.insert = vi.fn((row: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configInserts.push(row)
+        configInserts.push(row)
         return b
       })
-      b.update = vi.fn((patch: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configUpdates.push(patch)
+      b.update = vi.fn((row: Record<string, unknown>) => {
+        configUpdates.push(row)
         return b
       })
-      b.maybeSingle = vi.fn(async () => ({ data: null, error: null }))
-      b.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null })
+      b.then = (resolve: (result: unknown) => unknown) =>
+        Promise.resolve(resolve({ data: null, error: null }))
       return b
     }),
   })),
@@ -154,6 +162,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   callerRole = 'admin'
   signedIn = true
+  callerAccountId = 'acct-1'
   storedConfig = null
   configInserts.length = 0
   configUpdates.length = 0
@@ -161,6 +170,8 @@ beforeEach(() => {
   serviceRoleConfigScopes.length = 0
   userClientConfigWrites = 0
   serviceRole.lookups = 0
+  serviceRole.accountId = ''
+  serviceRole.failRead = false
   supabaseMock = makeSupabaseMock()
   for (const fn of Object.values(meta)) fn.mockClear()
 })
@@ -302,5 +313,76 @@ describe('GET /api/whatsapp/config', () => {
     expect(body.connected).toBe(true)
     expect(JSON.stringify(body)).not.toContain('plaintext-token')
     expect(JSON.stringify(body)).not.toContain('enc-token')
+  })
+})
+
+
+describe('shared workspace configuration', () => {
+  it.each(['owner', 'admin', 'agent', 'viewer'])('loads the saved workspace metadata for %s without requesting secrets', async role => {
+    callerRole = role
+    storedConfig = STORED_CONFIG
+    const res = await GET(new Request('http://localhost/api/whatsapp/config?view=settings'))
+    const body = await res.json()
+    expect(res.status).toBe(200)
+    expect(body).toMatchObject({ configured: true, accountId: 'acct-1', config: { phone_number_id: '111222333', has_access_token: true } })
+    expect(body.config).not.toHaveProperty('access_token')
+    expect(body.config).not.toHaveProperty('verify_token')
+    expect(serviceRole.accountId).toBe('acct-1')
+    expect(metaCallCount()).toBe(0)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+  })
+
+  it('never loads a different workspace connection', async () => {
+    callerAccountId = 'another-workspace'
+    storedConfig = STORED_CONFIG
+    const res = await GET(new Request('http://localhost/api/whatsapp/config?view=settings'))
+    expect(await res.json()).toMatchObject({ connected: false, reason: 'no_config' })
+    expect(serviceRole.accountId).toBe('another-workspace')
+  })
+
+  it('ignores caller-supplied workspace IDs', async () => {
+    storedConfig = STORED_CONFIG
+    const res = await GET(new Request('http://localhost/api/whatsapp/config?view=settings&accountId=another-workspace'))
+    expect(await res.json()).toMatchObject({ accountId: 'acct-1' })
+    expect(serviceRole.accountId).toBe('acct-1')
+  })
+
+  it('does not describe a database failure as an unconfigured workspace', async () => {
+    serviceRole.failRead = true
+    const res = await GET(new Request('http://localhost/api/whatsapp/config?view=settings'))
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ reason: 'db_error' })
+  })
+
+  it('rejects invalid membership before looking up stored credentials', async () => {
+    callerRole = 'unknown'
+    const res = await GET(new Request('http://localhost/api/whatsapp/config?view=settings'))
+    expect(res.status).toBe(403)
+    expect(serviceRole.lookups).toBe(0)
+  })
+
+  it('requires a session for shared settings', async () => {
+    signedIn = false
+    const res = await GET(new Request('http://localhost/api/whatsapp/config?view=settings'))
+    expect(res.status).toBe(401)
+    expect(serviceRole.lookups).toBe(0)
+  })
+
+  it.each(['owner', 'admin'])('lets %s reuse the stored token when saving unchanged identity', async role => {
+    callerRole = role
+    storedConfig = { ...STORED_CONFIG, registered_at: '2026-01-01T00:00:00.000Z' }
+    const res = await saveConfig({ access_token: undefined, pin: undefined })
+    expect(res.status).toBe(200)
+    expect(meta.verifyPhoneNumber).toHaveBeenCalledWith({ phoneNumberId: '111222333', accessToken: 'plaintext-token' })
+    expect(configUpdates).toHaveLength(1)
+    expect(configUpdates[0].access_token).toBe('enc-token')
+  })
+
+  it('requires a replacement token for a different phone number', async () => {
+    storedConfig = STORED_CONFIG
+    const res = await saveConfig({ access_token: undefined, phone_number_id: '999888777' })
+    expect(res.status).toBe(400)
+    expect(metaCallCount()).toBe(0)
+    expect(configUpdates).toHaveLength(0)
   })
 })

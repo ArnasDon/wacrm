@@ -13,8 +13,6 @@ import {
 import { phoneCountryOptions } from '@/lib/contacts/phone-country';
 import { cn } from '@/lib/utils';
 
-const ANY_COUNTRY = 'any';
-
 interface PhoneCountrySelectProps {
   value: string | null;
   onChange: (callingCode: string | null) => void;
@@ -22,31 +20,27 @@ interface PhoneCountrySelectProps {
 }
 
 export function PhoneCountrySelect({
-  value,
   onChange,
   className,
 }: PhoneCountrySelectProps) {
   const t = useTranslations('PhoneCountrySelect');
   const locale = useLocale();
   const options = useMemo(() => phoneCountryOptions(locale), [locale]);
-  const selected = options.find((option) => option.callingCode === value);
+  const selected = options[0];
 
   return (
     <Select
-      value={selected ? selected.callingCode : ANY_COUNTRY}
-      onValueChange={(next) =>
-        onChange(!next || next === ANY_COUNTRY ? null : next)
-      }
+      value={selected.callingCode}
+      onValueChange={() => onChange(selected.callingCode)}
     >
       <SelectTrigger
         aria-label={t('label')}
         className={cn('border-border text-muted-foreground', className)}
       >
         <Globe className="size-4" />
-        <SelectValue>{selected ? selected.label : t('allCountries')}</SelectValue>
+        <SelectValue>{selected.label}</SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-72">
-        <SelectItem value={ANY_COUNTRY}>{t('allCountries')}</SelectItem>
         {options.map((option) => (
           <SelectItem key={option.callingCode} value={option.callingCode}>
             {option.label}

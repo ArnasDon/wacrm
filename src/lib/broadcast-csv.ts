@@ -20,7 +20,7 @@
  */
 
 import { dedupeByPhone } from '@/lib/contacts/dedupe';
-import { parseContactCsv } from '@/lib/contacts/parse-contact-csv';
+import { parseContactCsv, type ParseContactCsvResult } from '@/lib/contacts/parse-contact-csv';
 
 /** The shape the wizard hands to `createAndSendBroadcast`. */
 export interface BroadcastCsvContact {
@@ -50,7 +50,10 @@ export type ParseBroadcastCsvResult =
   | { ok: false; error: BroadcastCsvError };
 
 export function parseBroadcastCsv(text: string): ParseBroadcastCsvResult {
-  const { rows, hasPhoneColumn } = parseContactCsv(text);
+  return parseBroadcastContacts(parseContactCsv(text));
+}
+
+export function parseBroadcastContacts({ rows, hasPhoneColumn }: ParseContactCsvResult): ParseBroadcastCsvResult {
 
   if (!hasPhoneColumn) return { ok: false, error: 'missing_phone_column' };
 

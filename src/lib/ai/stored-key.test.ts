@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { canReuseStoredAiKey } from './stored-key'
 
 describe('canReuseStoredAiKey', () => {
+  it('reuses Azure keys only for the same normalized resource endpoint', () => {
+    const stored = { provider: 'azure_ai' as const, base_url: 'https://demo.openai.azure.com' }
+    expect(canReuseStoredAiKey(stored, 'azure_ai', 'https://demo.openai.azure.com/openai/v1/')).toBe(true)
+    expect(canReuseStoredAiKey(stored, 'azure_ai', 'https://other.openai.azure.com')).toBe(false)
+  })
+
+  it('reuses Bedrock keys only in the same region and never across providers', () => {
+    const stored = { provider: 'amazon_bedrock' as const, base_url: 'https://bedrock-runtime.us-east-1.amazonaws.com' }
+    expect(canReuseStoredAiKey(stored, 'amazon_bedrock', stored.base_url + '/')).toBe(true)
+    expect(canReuseStoredAiKey(stored, 'amazon_bedrock', 'https://bedrock-runtime.ap-south-1.amazonaws.com')).toBe(false)
+    expect(canReuseStoredAiKey(stored, 'openrouter', null)).toBe(false)
+    expect(canReuseStoredAiKey({ provider: 'openrouter', base_url: null }, 'openrouter', null)).toBe(true)
+  })
   it('reuses the key for the same hosted provider', () => {
     expect(canReuseStoredAiKey({ provider: 'openai', base_url: null }, 'openai', null)).toBe(true)
     expect(canReuseStoredAiKey({ provider: 'anthropic', base_url: null }, 'anthropic', null)).toBe(true)

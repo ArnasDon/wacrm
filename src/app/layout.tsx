@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const metadata: Metadata = {
   title: {
-    default: "wacrm",
+    default: "CRM",
     template: "%s — wacrm",
   },
   robots: {
@@ -38,7 +38,7 @@ const metadata: Metadata = {
     follow: false,
   },
   icons: {
-    icon: [{ url: "/icon" }],
+    icon: [{ url: "/bookizap-crm-icon.png", type: "image/png" }],
   },
   formatDetection: {
     email: false,

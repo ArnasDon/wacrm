@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { parseBroadcastCsv } from './broadcast-csv';
 
 describe('parseBroadcastCsv', () => {
+  it('supports separate country codes and de-duplicates their full-number equivalents', () => {
+    const result = parseBroadcastCsv('country_code,phone,name\n91,9876543210,Asha\n,+919876543210,Duplicate');
+    expect(result).toEqual({ ok: true, contacts: [{ phone: '+919876543210', name: 'Asha' }], duplicates: 1, invalid: 0 });
+  });
+
   it('parses phone + name into the audience shape', () => {
     const result = parseBroadcastCsv(
       `phone,name

@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { MessageTemplate } from "@/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { TemplateVariableInput, type TemplateRecipient } from "./template-variable-input";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { TemplateMessagePreview } from "@/components/templates/template-message-preview";
 import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
@@ -34,6 +34,8 @@ export interface TemplateSendValues {
 }
 
 interface TemplatePickerProps {
+  perContact?: boolean;
+  recipient?: TemplateRecipient | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (template: MessageTemplate, values: TemplateSendValues) => void;
@@ -81,6 +83,8 @@ function collectVariableSlots(template: MessageTemplate): {
 }
 
 export function TemplatePicker({
+  recipient,
+  perContact = false,
   open,
   onOpenChange,
   onSelect,
@@ -121,6 +125,7 @@ export function TemplatePicker({
         .from("message_templates")
         .select("*")
         .eq("status", "APPROVED")
+        .ilike("name", "ops%")
         .order("created_at", { ascending: false });
 
       if (cancelled) return;
@@ -152,15 +157,6 @@ export function TemplatePicker({
 
   function pickTemplate(template: MessageTemplate) {
     const slots = collectVariableSlots(template);
-    const noInputsNeeded =
-      slots.bodyVars.length === 0 &&
-      slots.headerVar === null &&
-      slots.urlButtonSlots.length === 0;
-    if (noInputsNeeded) {
-      onSelect(template, { body: [] });
-      handleOpenChange(false);
-      return;
-    }
     setSelected(template);
     setParams(new Array(slots.bodyVars.length).fill(""));
     setHeaderText("");
@@ -168,7 +164,7 @@ export function TemplatePicker({
   }
 
   function confirm() {
-    if (!selected) return;
+    if (!selected || !canConfirm) return;
     const values: TemplateSendValues = { body: params };
     if (headerText.trim()) values.headerText = headerText.trim();
     if (Object.keys(buttonParams).length > 0) {
@@ -195,8 +191,8 @@ export function TemplatePicker({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="border-border bg-popover sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden border-border bg-popover sm:max-w-4xl">
+        <DialogHeader className="shrink-0 pr-6">
           <DialogTitle className="flex items-center gap-2 text-popover-foreground">
             <LayoutTemplate className="h-4 w-4 text-primary" />
             {selected ? selected.name : t("sendTemplate")}
@@ -208,8 +204,10 @@ export function TemplatePicker({
           </DialogDescription>
         </DialogHeader>
 
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         {!selected ? (
-          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+          <div className="max-h-[55dvh] space-y-2 overflow-y-auto overscroll-contain">
             {loading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
@@ -255,63 +253,27 @@ export function TemplatePicker({
             )}
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="rounded-md border border-border bg-background/50 p-3">
-              <p className="mb-1 text-xs text-muted-foreground">{t("preview")}</p>
-              <p className="whitespace-pre-wrap text-sm text-popover-foreground">
-                {renderBodyPreview(selected.body_text, params)}
-              </p>
-              {selected.footer_text && (
-                <p className="mt-2 text-xs italic text-muted-foreground">
-                  {selected.footer_text}
-                </p>
-              )}
-            </div>
+          <div className="max-h-[55dvh] min-w-0 space-y-3 overflow-y-auto overscroll-contain p-1">
+            <p className="text-sm font-medium [overflow-wrap:anywhere]">{selected.name}</p>
             {slots?.headerVar && (
-              <div className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {t("headerVarLabel", { var: `{{${slots.headerVar}}}` })}
-                </Label>
-                <Input
-                  value={headerText}
-                  onChange={(e) => setHeaderText(e.target.value)}
-                  placeholder={t("headerValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+                <TemplateVariableInput key={selected.id + "-header"} recipient={recipient} perContact={perContact}
+                label={t("headerVarLabel", { var: "{{" + slots.headerVar + "}}" })}
+                value={headerText} onChange={setHeaderText} placeholder={t("headerValuePlaceholder")} />
             )}
-            {slots?.bodyVars.map((v, i) => (
-              <div key={v} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">{t("bodyVarLabel", { var: `{{${v}}}` })}</Label>
-                <Input
-                  value={params[i] ?? ""}
-                  onChange={(e) => {
-                    const next = [...params];
-                    next[i] = e.target.value;
-                    setParams(next);
-                  }}
-                  placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+            {slots?.bodyVars.map((variable, index) => (
+                <TemplateVariableInput key={selected.id + "-body-" + variable} recipient={recipient} perContact={perContact}
+                label={t("bodyVarLabel", { var: "{{" + variable + "}}" })}
+                value={params[index] ?? ""} onChange={value => setParams(previous => previous.map((current, position) => position === index ? value : current))}
+                placeholder={t("bodyValuePlaceholder", { val: "{{" + variable + "}}" })} />
             ))}
-            {slots?.urlButtonSlots.map((slot) => (
-              <div key={slot.index} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
-                </Label>
-                <Input
+            {slots?.urlButtonSlots.map(slot => (
+              <div key={selected.id + "-button-" + slot.index} className="space-y-1">
+                <TemplateVariableInput recipient={recipient} perContact={perContact}
+                  label={t("urlButtonVarLabel", { text: slot.text, var: "{{1}}" })}
                   value={buttonParams[slot.index] ?? ""}
-                  onChange={(e) =>
-                    setButtonParams((prev) => ({
-                      ...prev,
-                      [slot.index]: e.target.value,
-                    }))
-                  }
-                  placeholder={t("urlSuffixValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-                />
-                <p className="text-[10px] text-muted-foreground break-all">
+                  onChange={value => setButtonParams(previous => ({ ...previous, [slot.index]: value }))}
+                  placeholder={t("urlSuffixValuePlaceholder")} />
+                <p className="break-all text-[10px] text-muted-foreground">
                   {t("finalUrl", { url: slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}") })}
                 </p>
               </div>
@@ -319,7 +281,13 @@ export function TemplatePicker({
           </div>
         )}
 
-        <DialogFooter className="gap-2">
+        <TemplateMessagePreview template={selected}
+          bodyText={selected ? renderBodyPreview(selected.body_text, params) : undefined}
+          headerText={selected?.header_content ? renderBodyPreview(selected.header_content, [headerText]) : undefined} />
+        </div>
+        </div>
+
+        <DialogFooter className="shrink-0 gap-2 border-t border-border pt-3">
           {selected ? (
             <>
               <Button

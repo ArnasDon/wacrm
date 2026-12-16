@@ -9,6 +9,8 @@ import { HANDOFF_SENTINEL, aiRequestTimeoutMs } from './defaults'
 import { generateOpenAi } from './providers/openai'
 import { generateOpenAiCompatible } from './providers/openai-compatible'
 import { generateAnthropic } from './providers/anthropic'
+import { generateCloudChat } from './providers/cloud-chat'
+import { generateBedrock } from './providers/bedrock'
 
 export interface GenerateArgs {
   config: AiConfig
@@ -42,6 +44,13 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
       break
     case 'openai_compatible':
       result = await generateOpenAiCompatible(providerArgs)
+      break
+    case 'openrouter':
+    case 'azure_ai':
+      result = await generateCloudChat(config.provider, providerArgs)
+      break
+    case 'amazon_bedrock':
+      result = await generateBedrock(providerArgs)
       break
     case 'anthropic':
       result = await generateAnthropic(providerArgs)

@@ -1,4 +1,5 @@
-import type { AiProvider } from './types'
+import { requiresAiEndpoint, type AiProvider } from './types'
+import { normalizeAiBaseUrl } from './providers/endpoints'
 import { normalizeOpenAiCompatibleBaseUrl } from './providers/openai-compatible'
 
 export interface StoredAiCredentials {
@@ -6,8 +7,9 @@ export interface StoredAiCredentials {
   base_url: string | null
 }
 
-function sameEndpoint(a: string | null, b: string | null): boolean {
+function sameEndpoint(a: string | null, b: string | null, provider: AiProvider): boolean {
   try {
+    if (provider !== 'openai_compatible') return normalizeAiBaseUrl(provider, a ?? '') === normalizeAiBaseUrl(provider, b ?? '')
     return (
       normalizeOpenAiCompatibleBaseUrl(a ?? '') ===
       normalizeOpenAiCompatibleBaseUrl(b ?? '')
@@ -23,6 +25,6 @@ export function canReuseStoredAiKey(
   baseUrl: string | null,
 ): boolean {
   if (!stored || stored.provider !== provider) return false
-  if (provider !== 'openai_compatible') return true
-  return sameEndpoint(stored.base_url, baseUrl)
+  if (!requiresAiEndpoint(provider)) return true
+  return sameEndpoint(stored.base_url, baseUrl, provider)
 }

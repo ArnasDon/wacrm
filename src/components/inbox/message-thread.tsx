@@ -2,17 +2,20 @@
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { LeadStageSaveError, saveConversationLeadStage } from "@/lib/inbox/save-lead-stage";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
 import { cn } from "@/lib/utils";
+import { CONVERSATION_STATUS_OPTIONS, CONVERSATION_LEAD_STAGE_OPTIONS } from "@/lib/inbox/conversation-statuses";
 import type {
   Conversation,
   Message,
   MessageReaction,
   Contact,
   ConversationStatus,
+  ConversationLeadStage,
   MessageTemplate,
   Profile,
   InteractiveMessagePayload,
@@ -50,6 +53,7 @@ import {
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
+import { NewMessageButton } from "./new-message-button";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { buildReplyPreview } from "./reply-quote";
 import {
@@ -92,6 +96,7 @@ interface MessageThreadProps {
   onNewMessage: (message: Message) => void;
   onUpdateMessage: (id: string, updates: Partial<Message>) => void;
   onStatusChange: (conversationId: string, status: ConversationStatus) => void;
+  onLeadStageChange?: (conversationId: string, stage: ConversationLeadStage) => void;
   onAssignChange: (
     conversationId: string,
     assignedAgentId: string | null,
@@ -103,6 +108,7 @@ interface MessageThreadProps {
    * mobile only.
    */
   onBack?: () => void;
+  onNewConversation?: () => void;
   /**
    * Increment to force the messages + reactions fetch effects to refire.
    * Parent bumps this on realtime reconnect / tab visibility → visible
@@ -154,11 +160,7 @@ function groupMessagesByDate(messages: Message[]) {
   return groups;
 }
 
-const STATUS_OPTIONS: { label: string; value: ConversationStatus; color: string }[] = [
-  { label: "Open", value: "open", color: "text-primary" },
-  { label: "Pending", value: "pending", color: "text-amber-400" },
-  { label: "Closed", value: "closed", color: "text-muted-foreground" },
-];
+const STATUS_OPTIONS = CONVERSATION_STATUS_OPTIONS;
 
 /**
  * WhatsApp-style doodle background applied to the chat area (both the
@@ -173,6 +175,7 @@ const DOODLE_BG_CLASSES =
   "bg-background bg-[url('/inbox-doodle.svg')] bg-repeat";
 
 export function MessageThread({
+  onNewConversation,
   conversation,
   contact,
   messages,
@@ -181,6 +184,7 @@ export function MessageThread({
   onNewMessage,
   onUpdateMessage,
   onStatusChange,
+  onLeadStageChange,
   onAssignChange,
   onBack,
   resyncToken = 0,
@@ -196,6 +200,8 @@ export function MessageThread({
   const { user } = useAuth();
   const { getPresence, getRow, now } = usePresence();
   const [loading, setLoading] = useState(false);
+  const leadStageSavingRef = useRef(false);
+  const [leadStageSaving, setLeadStageSaving] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [olderPages, setOlderPages] = useState<{
@@ -754,14 +760,51 @@ export function MessageThread({
       if (!conversation) return;
 
       const supabase = createClient();
-      await supabase
+      const { data, error } = await supabase
         .from("conversations")
         .update({ status })
-        .eq("id", conversation.id);
+        .eq("id", conversation.id)
+        .select("id")
+        .single();
+      if (error || !data) {
+        toast.error(t("statusChangeFailed"));
+        return;
+      }
 
       onStatusChange(conversation.id, status);
     },
-    [conversation, onStatusChange]
+    [conversation, onStatusChange, t]
+  );
+
+  const handleLeadStageChange = useCallback(
+    async (stage: ConversationLeadStage) => {
+      if (!conversation || !onLeadStageChange || leadStageSavingRef.current) return;
+      leadStageSavingRef.current = true;
+      setLeadStageSaving(true);
+      try {
+        const savedStage = await saveConversationLeadStage(conversation.id, stage);
+        onLeadStageChange(conversation.id, savedStage);
+      } catch (error) {
+        const code = error instanceof LeadStageSaveError ? error.code : "lead_stage_save_failed";
+        const messages: Record<string, string> = {
+          lead_stage_schema_missing: t("leadStageSchemaMissing"),
+          lead_stage_schema_mismatch: t("leadStageSchemaMissing"),
+          unauthorized: t("leadStageSignInRequired"),
+          insufficient_role: t("leadStagePermissionDenied"),
+          origin_not_allowed: t("leadStageOriginDenied"),
+          lead_stage_write_denied: t("leadStageWriteDenied"),
+          access_denied: t("leadStageAccessDenied"),
+          forbidden: t("leadStageAccessDenied"),
+          conversation_not_found: t("leadStageConversationMissing"),
+          rate_limited: t("leadStageRateLimited"),
+        };
+        toast.error(messages[code] ?? t("leadStageChangeFailed"));
+      } finally {
+        leadStageSavingRef.current = false;
+        setLeadStageSaving(false);
+      }
+    },
+    [conversation, onLeadStageChange, t]
   );
 
   const handleOpenTemplates = useCallback(() => {
@@ -985,6 +1028,9 @@ export function MessageThread({
         <p className="mt-1 text-xs text-muted-foreground">
           {t("selectConversationHint")}
         </p>
+        {onNewConversation && (
+          <div className="mt-4"><NewMessageButton onClick={onNewConversation} /></div>
+        )}
       </div>
     );
   }
@@ -993,6 +1039,9 @@ export function MessageThread({
   const messageGroups = groupMessagesByDate(messages);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status
+  );
+  const currentLeadStage = CONVERSATION_LEAD_STAGE_OPTIONS.find(
+    (option) => option.value === (conversation.lead_stage ?? "pending"),
   );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
   const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
@@ -1123,6 +1172,27 @@ export function MessageThread({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {onLeadStageChange && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label={t("leadStage")}
+                disabled={leadStageSaving}
+                aria-busy={leadStageSaving}
+                className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs hover:bg-muted", currentLeadStage?.color)}
+              >
+                {t("leadStage")}: {currentLeadStage ? t("status" + currentLeadStage.label) : t("statusPending")}
+                <ChevronDown className="h-3 w-3" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="border-border bg-popover">
+                {CONVERSATION_LEAD_STAGE_OPTIONS.map((option) => (
+                  <DropdownMenuItem key={option.value} disabled={leadStageSaving} onClick={() => handleLeadStageChange(option.value)} className={option.color}>
+                    {t("status" + option.label)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           {/* Assign dropdown */}
           <DropdownMenu>
@@ -1308,6 +1378,7 @@ export function MessageThread({
       />
 
       <TemplatePicker
+        recipient={contact}
         open={templateModalOpen}
         onOpenChange={setTemplateModalOpen}
         onSelect={handleSendTemplate}

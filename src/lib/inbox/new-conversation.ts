@@ -5,11 +5,11 @@ import { contactSearchFilter } from "@/lib/contacts/search-filter";
 
 export type NewConversationContact = Pick<
   Contact,
-  "id" | "name" | "phone" | "wa_username" | "wa_user_id" | "avatar_url"
+  "id" | "name" | "phone" | "email" | "company" | "wa_username" | "wa_user_id" | "avatar_url"
 >;
 
 const NEW_CONVERSATION_CONTACT_COLUMNS =
-  "id, name, phone, wa_username, wa_user_id, avatar_url";
+  "id, name, phone, email, company, wa_username, wa_user_id, avatar_url";
 
 export async function searchNewConversationContacts(
   db: SupabaseClient,

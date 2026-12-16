@@ -30,7 +30,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Phone,
   Mail,
-  Building2,
+  MapPin,
   Copy,
   Check,
   Loader2,
@@ -61,6 +61,7 @@ export function ContactDetailView({
   onUpdated,
 }: ContactDetailViewProps) {
   const t = useTranslations('Contacts.detailView');
+  const tForm = useTranslations('Contacts.form');
   const locale = useLocale();
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
@@ -79,7 +80,7 @@ export function ContactDetailView({
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editEmail, setEditEmail] = useState('');
-  const [editCompany, setEditCompany] = useState('');
+  const [editLocation, setEditLocation] = useState('');
   const [savingDetails, setSavingDetails] = useState(false);
 
   // Tags tab
@@ -118,7 +119,7 @@ export function ContactDetailView({
       setEditName(data.name ?? '');
       setEditPhone(data.phone);
       setEditEmail(data.email ?? '');
-      setEditCompany(data.company ?? '');
+      setEditLocation(data.location ?? '');
     }
     setLoading(false);
   }, [contactId, supabase]);
@@ -226,7 +227,7 @@ export function ContactDetailView({
         name: editName.trim() || null,
         phone: editPhone.trim(),
         email: editEmail.trim() || null,
-        company: editCompany.trim() || null,
+        location: editLocation.trim() || null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', contactId);
@@ -419,10 +420,10 @@ export function ContactDetailView({
                         {contact.email}
                       </span>
                     )}
-                    {contact.company && (
+                    {contact.location && (
                       <span className="flex items-center gap-1">
-                        <Building2 className="size-3" />
-                        {contact.company}
+                        <MapPin className="size-3" />
+                        {contact.location}
                       </span>
                     )}
                   </div>
@@ -514,10 +515,10 @@ export function ContactDetailView({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('company')}</Label>
+                    <Label className="text-muted-foreground text-xs">{tForm('locationLabel')}</Label>
                     <Input
-                      value={editCompany}
-                      onChange={(e) => setEditCompany(e.target.value)}
+                      value={editLocation}
+                      onChange={(e) => setEditLocation(e.target.value)}
                       className="bg-muted border-border text-foreground h-8 text-sm"
                     />
                   </div>
@@ -750,6 +751,7 @@ export function ContactDetailView({
       </SheetContent>
     </Sheet>
     <TemplatePicker
+      recipient={contact}
       open={templatePickerOpen}
       onOpenChange={setTemplatePickerOpen}
       onSelect={handleSendTemplate}

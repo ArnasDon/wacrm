@@ -6,7 +6,16 @@
 // whether the account is on OpenAI or Anthropic.
 // ============================================================
 
-export type AiProvider = 'openai' | 'anthropic' | 'openai_compatible'
+export const AI_PROVIDERS = ['openai', 'anthropic', 'openai_compatible', 'openrouter', 'amazon_bedrock', 'azure_ai'] as const
+export type AiProvider = typeof AI_PROVIDERS[number]
+
+export function isAiProvider(value: unknown): value is AiProvider {
+  return typeof value === 'string' && (AI_PROVIDERS as readonly string[]).includes(value)
+}
+
+export function requiresAiEndpoint(provider: AiProvider): boolean {
+  return provider === 'openai_compatible' || provider === 'azure_ai' || provider === 'amazon_bedrock'
+}
 
 /**
  * Account AI setup, decrypted and ready to use. Produced by

@@ -2,11 +2,41 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function middleware(request: NextRequest) {
+  if (request.nextUrl.pathname === '/api/contacts/import-template') {
+    return NextResponse.next({ request })
+  }
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+  let configured = Boolean(supabaseUrl && supabaseKey && !['your-anon-key', 'your-public-key'].includes(supabaseKey))
+  if (configured) {
+    try {
+      const url = new URL(supabaseUrl!)
+      configured = ['http:', 'https:'].includes(url.protocol) && url.hostname !== 'your-project.supabase.co' && !url.username && !url.password
+    } catch {
+      configured = false
+    }
+  }
+  if (!configured || !supabaseUrl || !supabaseKey) {
+    const message = 'CRM database connection is not configured.'
+    if (request.nextUrl.pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: message, code: 'server_not_configured' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      })
+    }
+    const guidance = process.env.NODE_ENV === 'development'
+      ? '<p>Copy <code>.env.local.example</code> to <code>.env.local</code> in the CRM project root, then set your existing Supabase project values:</p><pre>NEXT_PUBLIC_SUPABASE_URL=your-project-url<br>NEXT_PUBLIC_SUPABASE_ANON_KEY=your-public-key</pre><p>Complete the other required settings from the example file and restart the development server. Never use the service-role key as the public key.</p>'
+      : '<p>Please ask your administrator to configure the database connection and restart the server.</p>'
+    return new NextResponse(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CRM setup required</title><style>body{margin:0;background:#f5f7fb;color:#172033;font:16px/1.6 system-ui,sans-serif;display:grid;min-height:100vh;place-items:center}main{box-sizing:border-box;width:min(640px,calc(100% - 32px));padding:32px;background:white;border-radius:20px;box-shadow:0 12px 40px #17203312}h1{font-size:26px;line-height:1.2}pre{padding:16px;background:#f0f3f9;border-radius:10px;overflow-x:auto;font-size:13px}code{font-size:14px}a{color:#4f46e5}</style></head><body><main><p>BOOKIZAP CRM</p><h1>Database setup required</h1><p>' + message + '</p>' + guidance + '<a href="">Retry connection</a></main></body></html>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } },
+    )
+  }
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseKey,
     {
       cookies: {
         getAll() {

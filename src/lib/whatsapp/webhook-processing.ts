@@ -1,7 +1,5 @@
 import { sendAccountPush } from '@/lib/push/deliver'
 import { isCommercialIntake } from '@/lib/ai/commercial-intake'
-import { decrypt } from '@/lib/whatsapp/encryption'
-import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
@@ -168,9 +166,28 @@ export function matchContactForMessage(
   return list[index] ?? list[0]
 }
 
+/**
+ * Resolves only once the automations it started have finished. The routes
+ * await it inside `after()`, and on shutdown the server waits for that and
+ * for nothing else. They run alongside the rest of the delivery, so a slow
+ * one never holds back another customer's message.
+ */
 export async function processWebhook(
   body: { entry?: WhatsAppWebhookEntry[] },
   options: ProcessWebhookOptions = {},
+) {
+  const automations: Promise<void>[] = []
+  try {
+    await processEntries(body, options, automations)
+  } finally {
+    await Promise.all(automations)
+  }
+}
+
+async function processEntries(
+  body: { entry?: WhatsAppWebhookEntry[] },
+  options: ProcessWebhookOptions,
+  automations: Promise<void>[],
 ) {
   if (!body.entry) return
 
@@ -260,8 +277,6 @@ export async function processWebhook(
       // Handle incoming messages.
       if (!value.messages?.length) continue
 
-      const decryptedAccessToken = decrypt(config.access_token)
-
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
         const contact = matchContactForMessage(value.contacts, message, i)
@@ -302,7 +317,7 @@ export async function processWebhook(
             // inserts that need it for NOT NULL FK compliance. Always
             // the admin who saved the WhatsApp config.
             config.user_id,
-            decryptedAccessToken
+            automations
           )
         } catch (err) {
           console.error(
@@ -583,7 +598,8 @@ async function processMessage(
   // (contacts, conversations). Always the admin who saved the
   // WhatsApp config; the choice is arbitrary post-017 but stable.
   configOwnerUserId: string,
-  accessToken: string
+  // Automations started here and awaited by `processWebhook`.
+  automations: Promise<void>[]
 ) {
   // The sender's number is this message's whole identity — every lookup
   // below keys off it. `message.from` is authoritative; the paired
@@ -701,7 +717,7 @@ async function processMessage(
 
   // Parse message content based on type
   const { contentText, mediaUrl, mediaType, interactiveReplyId } =
-    await parseMessageContent(message, accessToken)
+    parseMessageContent(message)
 
   // Resolve swipe-reply context if present. A missing parent is fine —
   // we just store NULL and the UI renders the message without a quote.
@@ -855,8 +871,8 @@ async function processMessage(
   // Fire any automations that react to this webhook event. All dispatches
   // run here (not earlier) so the contact, conversation, and inbound
   // message all exist before any step — including send_message — runs.
-  // Fire-and-forget: a slow or failing automation must not block the
-  // webhook's 200 OK response to Meta.
+  // Not awaited here, so a slow one doesn't hold back the AI reply or the
+  // next message; `processWebhook` waits for all of them before resolving.
   const inboundText = contentText ?? message.text?.body ?? ''
   const automationTriggers: (
     | 'new_contact_created'
@@ -889,7 +905,7 @@ async function processMessage(
   // using AI quoting, including when a deterministic responder runs first.
   const commercialIntake = automationTriggers.length > 0 && await isCommercialIntake(accountId)
   for (const triggerType of automationTriggers) {
-    runAutomationsForTrigger({
+    automations.push(runAutomationsForTrigger({
       accountId,
       triggerType,
       contactId: contactRecord.id,
@@ -901,7 +917,7 @@ async function processMessage(
         // trigger's exact-id match.
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
-    }).catch((err) => console.error('[automations] dispatch failed:', err))
+    }).catch((err) => console.error('[automations] dispatch failed:', err)))
   }
 
   // AI auto-reply also handles captionless images and PDFs. The agent
@@ -941,10 +957,7 @@ async function processMessage(
   })
 }
 
-async function parseMessageContent(
-  message: WhatsAppMessage,
-  accessToken: string
-): Promise<{
+function parseMessageContent(message: WhatsAppMessage): {
   contentText: string | null
   mediaUrl: string | null
   mediaType: string | null
@@ -956,28 +969,12 @@ async function parseMessageContent(
    * tap with the right affordance. Null for everything else.
    */
   interactiveReplyId: string | null
-}> {
-  // The authenticated webhook already supplies these opaque IDs. Keep
-  // image/document references even if the CDN is momentarily unavailable.
+} {
+  // The authenticated webhook already supplies these opaque IDs. Keep the
+  // reference without asking Meta first: the viewer resolves the file when
+  // it is opened, and a momentary outage must not lose it for good.
   const mediaPath = (id: string) =>
     /^[a-zA-Z0-9_-]{1,128}$/.test(id) ? `/api/whatsapp/media/${id}` : null
-
-  const verifyAndBuildUrl = async (
-    mediaId: string
-  ): Promise<string | null> => {
-    const path = mediaPath(mediaId)
-    if (!path) return null
-    try {
-      await getMediaUrl({ mediaId, accessToken })
-      return path
-    } catch (error) {
-      console.error(
-        `Failed to verify media ${mediaId} with Meta:`,
-        error instanceof Error ? error.message : error
-      )
-      return null
-    }
-  }
 
   // Default shape — each case overrides only the fields it cares about.
   // Keeps the new `interactiveReplyId` field DRY across every return site.
@@ -1008,7 +1005,7 @@ async function parseMessageContent(
         return {
           ...empty,
           contentText: message.video.caption || null,
-          mediaUrl: await verifyAndBuildUrl(message.video.id),
+          mediaUrl: mediaPath(message.video.id),
           mediaType: message.video.mime_type,
         }
       }
@@ -1030,7 +1027,7 @@ async function parseMessageContent(
       if (message.audio?.id) {
         return {
           ...empty,
-          mediaUrl: await verifyAndBuildUrl(message.audio.id),
+          mediaUrl: mediaPath(message.audio.id),
           mediaType: message.audio.mime_type,
         }
       }
@@ -1043,7 +1040,7 @@ async function parseMessageContent(
       if (message.sticker?.id) {
         return {
           ...empty,
-          mediaUrl: await verifyAndBuildUrl(message.sticker.id),
+          mediaUrl: mediaPath(message.sticker.id),
           mediaType: message.sticker.mime_type,
         }
       }

@@ -820,6 +820,8 @@
     },
     "board": {
       "dropDealHere": "여기에 딜을 놓으세요",
+      "overdueDeals": "마감일이 지난 딜 ({count, number})",
+      "noOverdueDeals": "이 파이프라인에는 마감일이 지난 진행 중인 딜이 없습니다.",
       "addDeal": "딜 추가"
     },
     "card": {

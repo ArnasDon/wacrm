@@ -4,10 +4,10 @@
 > contacts, sales pipelines, broadcasts, and no-code automations on the
 > official WhatsApp Business API. Fork it, brand it, host it.
 
-**Website and docs: [wacrm.tech](https://wacrm.tech?utm_source=github&utm_medium=readme)** ·
-[Docs](https://wacrm.tech/docs?utm_source=github&utm_medium=readme) ·
-[Compare with Kommo, Trengo, Chatwoot and others](https://wacrm.tech/alternatives?utm_source=github&utm_medium=readme) ·
-[Guides](https://wacrm.tech/blog?utm_source=github&utm_medium=readme)
+**Website and docs: [fabulacrm.tech](https://fabulacrm.tech?utm_source=github&utm_medium=readme)** (formerly wacrm.tech) ·
+[Docs](https://fabulacrm.tech/docs?utm_source=github&utm_medium=readme) ·
+[Compare with Kommo, Trengo, Chatwoot and others](https://fabulacrm.tech/alternatives?utm_source=github&utm_medium=readme) ·
+[Guides](https://fabulacrm.tech/blog?utm_source=github&utm_medium=readme)
 
 <p align="center">
   <a href="https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST">
@@ -24,11 +24,12 @@
 
 This repo is the product — clone or fork it to run your own CRM. The
 website, self-host docs and comparison guides are at
-[wacrm.tech](https://wacrm.tech?utm_source=github&utm_medium=readme).
+[fabulacrm.tech](https://fabulacrm.tech?utm_source=github&utm_medium=readme)
+(Fabula CRM, formerly wacrm.tech).
 
 > **Not to be confused with** the WACRM Chrome extension, the WACRM
 > Shopify app or wacrm.net. Those are separate products with a similar
-> name; this project is the open-source one at wacrm.tech.
+> name; this project is the open-source one at fabulacrm.tech.
 
 ## How wacrm compares
 
@@ -41,13 +42,13 @@ website, self-host docs and comparison guides are at
 | Public API | Included | Often limited to higher plans |
 
 Detailed, sourced head-to-heads, including where each competitor is
-the better pick: [wacrm vs Kommo](https://wacrm.tech/blog/wacrm-vs-kommo?utm_source=github&utm_medium=readme) ·
-[vs Trengo](https://wacrm.tech/blog/wacrm-vs-trengo?utm_source=github&utm_medium=readme) ·
-[vs Chatwoot](https://wacrm.tech/blog/wacrm-vs-chatwoot?utm_source=github&utm_medium=readme) ·
-[vs respond.io](https://wacrm.tech/blog/wacrm-vs-respond-io?utm_source=github&utm_medium=readme) ·
-[vs WATI](https://wacrm.tech/blog/wacrm-vs-wati?utm_source=github&utm_medium=readme) ·
-[vs Interakt](https://wacrm.tech/blog/wacrm-vs-interakt?utm_source=github&utm_medium=readme) ·
-[best open-source WhatsApp CRMs](https://wacrm.tech/blog/best-open-source-whatsapp-crm?utm_source=github&utm_medium=readme)
+the better pick: [wacrm vs Kommo](https://fabulacrm.tech/blog/wacrm-vs-kommo?utm_source=github&utm_medium=readme) ·
+[vs Trengo](https://fabulacrm.tech/blog/wacrm-vs-trengo?utm_source=github&utm_medium=readme) ·
+[vs Chatwoot](https://fabulacrm.tech/blog/wacrm-vs-chatwoot?utm_source=github&utm_medium=readme) ·
+[vs respond.io](https://fabulacrm.tech/blog/wacrm-vs-respond-io?utm_source=github&utm_medium=readme) ·
+[vs WATI](https://fabulacrm.tech/blog/wacrm-vs-wati?utm_source=github&utm_medium=readme) ·
+[vs Interakt](https://fabulacrm.tech/blog/wacrm-vs-interakt?utm_source=github&utm_medium=readme) ·
+[best open-source WhatsApp CRMs](https://fabulacrm.tech/blog/best-open-source-whatsapp-crm?utm_source=github&utm_medium=readme)
 
 ## What you get out of the box
 
@@ -133,8 +134,8 @@ Dockerfile + Docker Compose setup.
   </a>
 </p>
 <p align="center">
-  <a href="https://wacrm.tech/docs/deployment-hostinger?utm_source=github&amp;utm_medium=readme">
-    <img src="https://img.shields.io/badge/Step--by--step_guide-wacrm.tech%2Fdocs-111?style=for-the-badge" alt="Step-by-step guide" height="44">
+  <a href="https://fabulacrm.tech/docs/deployment-hostinger?utm_source=github&amp;utm_medium=readme">
+    <img src="https://img.shields.io/badge/Step--by--step_guide-fabulacrm.tech%2Fdocs-111?style=for-the-badge" alt="Step-by-step guide" height="44">
   </a>
 </p>
 
@@ -167,7 +168,7 @@ Kubernetes cluster.
    Every push to `main` after that redeploys.
 
 Full walkthrough with screenshots:
-**[wacrm.tech/docs/deployment-hostinger](https://wacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)**.
+**[fabulacrm.tech/docs/deployment-hostinger](https://fabulacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)**.
 
 > _Note: wacrm is MIT-licensed and runs anywhere Node.js does
 > (Vercel, Railway, your own VPS). Hostinger is recommended, not
@@ -177,16 +178,16 @@ Full walkthrough with screenshots:
 
 Full self-host documentation — Supabase migrations, WhatsApp Business
 API config, and production deploy — lives at
-**[wacrm.tech/docs](https://wacrm.tech/docs?utm_source=github&utm_medium=readme)**.
+**[fabulacrm.tech/docs](https://fabulacrm.tech/docs?utm_source=github&utm_medium=readme)**.
 
 Key pages:
-- [Getting started](https://wacrm.tech/docs/getting-started?utm_source=github&utm_medium=readme)
-- [Supabase setup](https://wacrm.tech/docs/supabase-setup?utm_source=github&utm_medium=readme)
-- [WhatsApp setup](https://wacrm.tech/docs/whatsapp-setup?utm_source=github&utm_medium=readme)
-- [Environment variables](https://wacrm.tech/docs/environment-variables?utm_source=github&utm_medium=readme)
-- [Deploy on Hostinger](https://wacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)
-- [Architecture](https://wacrm.tech/docs/architecture?utm_source=github&utm_medium=readme)
-- [Troubleshooting](https://wacrm.tech/docs/troubleshooting?utm_source=github&utm_medium=readme)
+- [Getting started](https://fabulacrm.tech/docs/getting-started?utm_source=github&utm_medium=readme)
+- [Supabase setup](https://fabulacrm.tech/docs/supabase-setup?utm_source=github&utm_medium=readme)
+- [WhatsApp setup](https://fabulacrm.tech/docs/whatsapp-setup?utm_source=github&utm_medium=readme)
+- [Environment variables](https://fabulacrm.tech/docs/environment-variables?utm_source=github&utm_medium=readme)
+- [Deploy on Hostinger](https://fabulacrm.tech/docs/deployment-hostinger?utm_source=github&utm_medium=readme)
+- [Architecture](https://fabulacrm.tech/docs/architecture?utm_source=github&utm_medium=readme)
+- [Troubleshooting](https://fabulacrm.tech/docs/troubleshooting?utm_source=github&utm_medium=readme)
 - [WhatsApp connection troubleshooting](./docs/whatsapp-connection-troubleshooting.md)
   — what each "Save Configuration" error means, and the Meta code /
   trace id to quote to Meta support

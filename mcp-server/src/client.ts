@@ -98,6 +98,20 @@ export class WacrmClient {
       throw new WacrmApiError(res.status, code, message);
     }
 
+    // Every v1 success is a `{ data }` envelope. Anything else (an HTML
+    // login page, another service's JSON, an empty body) means
+    // WACRM_BASE_URL is not pointing at the wacrm API; report that
+    // instead of handing the model an empty or garbled result.
+    if (!payload || typeof payload !== 'object' || !('data' in payload)) {
+      throw new WacrmApiError(
+        res.status,
+        'invalid_response',
+        `Expected a wacrm API response from ${url.origin}${url.pathname} but got ` +
+          `${text ? 'a body without a "data" field' : 'an empty body'} ` +
+          `(status ${res.status}). Check that WACRM_BASE_URL points at your wacrm instance.`,
+      );
+    }
+
     const envelope = payload as { data: T; meta?: { next_cursor: string | null } };
     return { data: envelope.data, meta: envelope.meta };
   }

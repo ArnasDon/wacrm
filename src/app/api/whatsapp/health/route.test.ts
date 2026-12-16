@@ -26,6 +26,18 @@ vi.mock('@/lib/auth/account', async () => {
 })
 
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain:${v}` }))
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => ({
+    from: () => {
+      const b: Record<string, unknown> = {}
+      b.select = () => b
+      b.eq = () => b
+      b.maybeSingle = async () => ({ data: storedConfig, error: null })
+      return b
+    },
+  }),
+}))
+
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   getPhoneNumberHealth: (args: unknown) => getPhoneNumberHealth(args),
 }))

@@ -80,10 +80,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!updated) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
     if (content !== undefined) {
-      const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-        supabase,
-        accountId,
-      )
+      const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(accountId)
       let ingest: IngestResult
       try {
         ingest = await ingestDocument(supabase, accountId, { embeddingsApiKey }, id, content)

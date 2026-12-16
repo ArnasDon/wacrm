@@ -30,6 +30,45 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
   GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
 
+-- The blanket GRANT above also undoes the column and table REVOKEs the
+-- migrations wrote, because the seed runs after them. Production never
+-- runs this file and keeps them, so restore every one here: otherwise a
+-- browser query that fails with "permission denied" in production
+-- passes locally. Keep this list in step with the migrations.
+REVOKE ALL ON
+  public.schema_release, public.ai_summary_content_versions, public.ai_summary_jobs,
+  public.ai_summary_daily_state, public.workspace_permission_rules, public.workspace_role_permissions,
+  public.call_workspace_settings, public.call_agent_schedule, public.call_transcription_consents,
+  public.call_transcripts, public.whatsapp_call_grants, public.web_push_subscriptions
+FROM anon, authenticated;
+
+REVOKE ALL ON public.ai_configs, public.ai_conversation_summaries FROM anon, authenticated;
+GRANT SELECT (id, account_id, is_active, auto_reply_enabled) ON public.ai_configs TO authenticated;
+GRANT SELECT ON public.ai_conversation_summaries TO authenticated;
+
+REVOKE SELECT ON public.ad_accounts FROM anon, authenticated;
+GRANT SELECT (
+  id, account_id, platform, external_id, name, currency, token_expires_at,
+  status, last_error, last_synced_at, created_by, created_at, updated_at, timezone
+) ON public.ad_accounts TO authenticated;
+
+REVOKE UPDATE ON public.accounts FROM authenticated;
+GRANT UPDATE (name, default_currency) ON public.accounts TO authenticated;
+
+REVOKE UPDATE ON public.notifications FROM authenticated;
+GRANT UPDATE (read_at) ON public.notifications TO authenticated;
+
+REVOKE INSERT, UPDATE, DELETE ON public.automations, public.automation_steps FROM anon, authenticated;
+REVOKE ALL ON public.ai_reply_dispatches FROM anon, authenticated;
+
+REVOKE UPDATE ON public.contact_tasks FROM authenticated;
+GRANT UPDATE (title, notes, due_at, completed_at, notified_at, updated_at) ON public.contact_tasks TO authenticated;
+
+REVOKE SELECT ON public.call_sessions FROM anon, authenticated;
+GRANT SELECT (id, account_id, conversation_id, contact_id, status, direction, ring_user_ids,
+  answered_by, answered_at, ended_at, created_at, expires_at, duration_seconds, outcome)
+  ON public.call_sessions TO authenticated;
+
 -- RLS still applies to anon/authenticated; only service_role bypasses
 -- it. These grants restore the table-level privileges RLS builds on,
 -- they do not weaken any policy.

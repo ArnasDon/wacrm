@@ -206,6 +206,11 @@ test.describe("P0-BUG-01 · diagnóstico de transiciones de auth", () => {
     const session = JSON.parse(Buffer.from(payload, "base64").toString("utf8"));
     session.expires_at = Math.floor(Date.now() / 1000) - 3600;
     session.expires_in = 0;
+    // The refresh token has to be dead for the server too. Returning to the
+    // tab re-reads the account permissions, and the proxy refreshes on that
+    // request where `page.route` cannot see it: with a valid token it would
+    // legitimately recover the session and there would be nothing to expel.
+    session.refresh_token = "e2e-revoked-refresh-token";
     await context.addCookies([
       {
         ...authCookie,

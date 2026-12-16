@@ -6,6 +6,9 @@ registra que corrieron. La única respuesta honesta a *"¿qué me falta?"* la da
 `check-applied.sql`, y la única respuesta honesta a *"¿y funciona?"* la da
 probarlo.
 
+> **Entrega WACRM Next (059 a 069): seguir [wacrm-next.md](wacrm-next.md),**
+> no las reglas generales de esta página. Sus cambios no son solo aditivos.
+
 > **El orden importa, y este es el seguro: primero el SQL, después el
 > redeploy.** Todos los cambios de esquema de esta tanda son aditivos, así que
 > el código que ya está corriendo en producción sigue funcionando contra el
@@ -73,10 +76,10 @@ local, no de producción; está explicado en [README.md](README.md#nota-sobre-su
 Un solo archivo, una sola vez:
 
 ```
-docs/deploy/full-install.sql          -- migraciones 001 → 058
+docs/deploy/full-install.sql          -- migraciones 001 → 069
 ```
 
-Pesa ~300 KB. Si el editor se atraganta o reporta un error de sintaxis que no
+Pesa ~420 KB. Si el editor se atraganta o reporta un error de sintaxis que no
 tiene sentido, no es el SQL: es su separador de sentencias del lado del
 cliente. Cada migración empieza con un banner `-- ####`; se puede correr por
 tramos copiando de banner a banner.

@@ -13,6 +13,12 @@ está en **[coolify.md](coolify.md)**: el orden de los bundles, las dos
 comprobaciones que el catálogo no puede hacer por ti, y los cambios de
 comportamiento que conviene avisar antes de desplegar.
 
+## WACRM Next (059 a 069)
+
+La entrega más reciente, y la única que **no** es solo aditiva: rompe la
+aplicación anterior si se aplica sin su puente. El orden, los ensayos y la
+vuelta atrás están en **[wacrm-next.md](wacrm-next.md)**.
+
 ## Inbox: lectura compartida (054)
 
 El bundle incremental es `inbox-read-state.sql`. Preserva los contadores
@@ -38,7 +44,7 @@ para construir y probar esta entrega, igual que en CI.
 
 ### `full-install.sql` — instalación nueva
 
-Contiene las 58 migraciones (001 a 058) en orden, en un solo archivo. Es lo
+Contiene las 69 migraciones (001 a 069) en orden, en un solo archivo. Es lo
 que hay que correr cuando se levanta el CRM en una cuenta de Supabase nueva:
 otro cliente, otro entorno, una migración de proveedor.
 
@@ -71,7 +77,14 @@ Reaplicar un bundle no duplica filas ni reescribe la fecha
 (`ON CONFLICT DO NOTHING`): la primera aplicación es el dato con valor
 forense, la repetición no.
 
-> **Pesa ~305 KB.** Si el editor de Supabase se atraganta o reporta un error
+> **No es reejecutable.** Se detiene al empezar si el CRM ya está instalado:
+> la 054 confirma su propia transacción, así que repetirlo dejaría funciones y
+> políticas viejas encima de las nuevas. También confirma tras la 060, porque
+> Postgres no deja usar un valor de enum en la misma transacción que lo crea;
+> los avisos sobre `COMMIT` son normales. Si falla a medias, empezar otra vez
+> en un proyecto vacío.
+>
+> **Pesa ~420 KB.** Si el editor de Supabase se atraganta o reporta un error
 > de sintaxis que no tiene sentido, no es el SQL: es su separador de
 > sentencias del lado del cliente. Cada migración empieza con un banner
 > `-- ####` y son independientes en ese orden, así que se puede correr por
@@ -98,28 +111,27 @@ imposible de responder. `full-install.sql` no los reemplaza — resuelve un
 problema distinto (empezar de cero, donde no hay historial que consultar).
 
 **No corras `full-install.sql` sobre una base en producción** para "ponerla al
-día". Es idempotente y no destruye datos, pero reejecuta 53 migraciones
-enteras —incluidos rehacer políticas y restricciones— cuando lo que
-necesitas son las dos que faltan. Usa `check-applied.sql` para saber cuáles
+día". Reejecuta todas las migraciones cuando lo que necesitas son las que
+faltan, y se detiene con error si el CRM ya está instalado. Usa `check-applied.sql` para saber cuáles
 son y corre solo esos bundles.
 
 ## Regenerar
 
-Tras añadir una migración nueva, hay tres cosas que actualizar:
+Tras añadir una migración nueva, hay cuatro cosas que hacer:
 
 ```bash
 # 1. El bundle de la release nueva
 TITLE="mi release" ./scripts/deploy/bundle-migrations.sh docs/deploy/mi-release.sql 054
 
-# 2. El de instalación completa (hay que listar TODAS las migraciones)
-TITLE="full install (fresh deployment, all migrations)" \
-  ./scripts/deploy/bundle-migrations.sh docs/deploy/full-install.sql \
-  001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 \
-  021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 \
-  041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058
+# 2. Los de WACRM Next y el de instalación completa (toma todas las
+#    migraciones de la carpeta)
+./scripts/deploy/build-wacrm-next.sh
+
+# 3. Ensayarlos en bases desechables
+./scripts/deploy/prove-wacrm-next.sh
 ```
 
-3. Añadir la fila correspondiente en `check-applied.sql`, detectando algo que
+4. Añadir la fila correspondiente en `check-applied.sql`, detectando algo que
    solo esa migración cree.
 
 > El script recibe los números como argumentos separados. En zsh, pasar una

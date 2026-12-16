@@ -1,0 +1,7 @@
+--
+-- Pegar y ejecutar SOLO, antes de wacrm-next-2-main.sql. Postgres no
+-- deja usar un valor de enum en la misma transaccion que lo crea, y el
+-- editor de Supabase envia cada ejecucion como una sola transaccion.
+--
+-- Inocuo para la version de la aplicacion que ya esta en marcha, y
+-- reejecutable: no hay que coordinarlo con ningun deploy.

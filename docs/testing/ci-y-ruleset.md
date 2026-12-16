@@ -23,8 +23,8 @@ diff y súbelo junto con la migración que lo causó.
 
 ## Ruleset de `main` (preparado, sin activar)
 
-`.github/rulesets/main.json` exige PR, los cuatro checks de la tabla, historial lineal sin
-force-push y sin borrado de la rama. No exige aprobación de terceros: con un solo mantenedor
+`.github/rulesets/main.json` exige PR, los cuatro checks de la tabla, sin force-push
+y sin borrado de la rama. No exige aprobación de terceros: con un solo mantenedor
 bloquearía el trabajo. Está con `"enforcement": "disabled"`: importarlo no cambia nada.
 
 **No lo actives hasta que Actions vuelva a crear ejecuciones.** Un check obligatorio que nunca
@@ -51,7 +51,7 @@ Mientras Coolify despliegue cada push a `main`, el ruleset impide que llegue có
 no ata el despliegue al orden «SQL antes que código». Opciones, de menos a más trabajo:
 
 - En toda entrega con migraciones, apagar el autodespliegue en Coolify, pegar el SQL y volver a
-  encenderlo (procedimiento en `docs/deploy/coolify.md`).
+  encenderlo.
 - Desactivar el autodespliegue y llamar al webhook de Coolify desde un job que dependa de los
   checks. Necesita un secreto nuevo con el token de despliegue; no se ha implementado.
 

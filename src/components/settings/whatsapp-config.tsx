@@ -31,6 +31,7 @@ import {
   AccordionTrigger,
   AccordionContent,
 } from '@/components/ui/accordion';
+import { CONNECTION_ERRORS } from '@/app/api/whatsapp/config/connection-error';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 
 const MASKED_TOKEN = '••••••••••••••••';
@@ -232,8 +233,15 @@ export function WhatsAppConfig() {
       const data = await res.json();
 
       if (!res.ok) {
-        toast.error(data.error || 'Failed to save configuration');
-        setSaving(false);
+        // Con código decimos qué revisar; sin él (sesión, rol, segundo factor)
+        // habla la propia ruta.
+        const code = CONNECTION_ERRORS.find((known) => known === data.code);
+        toast.error(
+          code
+            ? t(`errors.${code}`, { detail: data.detail || '?' })
+            : data.error || t('errors.server', { detail: String(res.status) }),
+          { duration: 12000 },
+        );
         return;
       }
 
@@ -244,10 +252,9 @@ export function WhatsAppConfig() {
       //                         and a retry path. registration_error
       //                         is human-readable from Meta.
       if (data.registered === false && data.registration_error) {
-        toast.error(
-          `Saved, but Meta couldn't register the number: ${data.registration_error}`,
-          { duration: 12000 },
-        );
+        toast.error(t('errors.registration', { detail: data.registration_error }), {
+          duration: 12000,
+        });
       } else if (data.registration_skipped) {
         // Credentials saved + verified, but /register was skipped
         // because no PIN was supplied (e.g. a Meta test number).
@@ -273,7 +280,7 @@ export function WhatsAppConfig() {
       if (accountId) await fetchConfig(accountId);
     } catch (err) {
       console.error('Save error:', err);
-      toast.error('Failed to save configuration');
+      toast.error(t('errors.network'));
     } finally {
       setSaving(false);
     }

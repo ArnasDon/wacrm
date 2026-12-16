@@ -8,6 +8,7 @@ import {
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
 import { withRoute } from '@/lib/auth/guard';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { metaConnectionError } from './connection-error';
 
 // Lazy-initialised service-role client. We need it to detect a
 // phone_number_id already claimed by a *different* user — under RLS,
@@ -151,7 +152,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
 
     if (!access_token || !phone_number_id) {
       return NextResponse.json(
-        { error: 'access_token and phone_number_id are required' },
+        { error: 'access_token and phone_number_id are required', code: 'missing_fields' },
         { status: 400 }
       );
     }
@@ -159,7 +160,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
     if (pin !== undefined && pin !== null && pin !== '') {
       if (typeof pin !== 'string' || !/^\d{6}$/.test(pin)) {
         return NextResponse.json(
-          { error: 'PIN must be exactly 6 digits.' },
+          { error: 'PIN must be exactly 6 digits.', code: 'invalid_pin' },
           { status: 400 }
         );
       }
@@ -182,7 +183,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
     if (claimedError) {
       console.error('Error checking phone_number_id ownership:', claimedError);
       return NextResponse.json(
-        { error: 'Failed to validate configuration' },
+        { error: 'Failed to validate configuration', code: 'server', detail: claimedError.code },
         { status: 500 }
       );
     }
@@ -192,6 +193,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
         {
           error:
             'This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one CRM user.',
+          code: 'number_taken',
         },
         { status: 409 }
       );
@@ -209,7 +211,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
         err instanceof Error ? err.message : 'Unknown Meta API error';
       console.error('Meta API verification failed during save:', message);
       return NextResponse.json(
-        { error: `Meta API error: ${message}` },
+        { error: `Meta API error: ${message}`, code: metaConnectionError(err), detail: message },
         { status: 400 }
       );
     }
@@ -228,6 +230,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
         {
           error:
             'Failed to encrypt token. Check that ENCRYPTION_KEY is a valid 64-character hex string in your environment variables.',
+          code: 'encryption',
         },
         { status: 500 }
       );
@@ -340,7 +343,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
       if (updateError) {
         console.error('Error updating whatsapp_config:', updateError);
         return NextResponse.json(
-          { error: 'Failed to update configuration' },
+          { error: 'Failed to update configuration', code: 'server', detail: updateError.code },
           { status: 500 }
         );
       }
@@ -360,7 +363,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
       if (insertError) {
         console.error('Error inserting whatsapp_config:', insertError);
         return NextResponse.json(
-          { error: 'Failed to save configuration' },
+          { error: 'Failed to save configuration', code: 'server', detail: insertError.code },
           { status: 500 }
         );
       }
@@ -393,7 +396,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
   } catch (error) {
     console.error('Error in WhatsApp config POST:', error);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'Internal server error', code: 'server', detail: '500' },
       { status: 500 }
     );
   }

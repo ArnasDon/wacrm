@@ -2078,6 +2078,19 @@
         "clearConfirm": "This clears your App ID and App Secret and reverts this account to the deployment's shared Meta app. Continue?",
         "savedToast": "Meta app settings saved.",
         "clearedToast": "Reverted to the shared Meta app."
+      },
+      "errors": {
+        "missing_fields": "The phone number ID or the access token is missing.",
+        "invalid_pin": "The PIN must be exactly 6 digits.",
+        "number_taken": "This number is already connected to another company. Disconnect it there before using it here.",
+        "meta_token": "Meta rejected the access token. Check that it is complete, has not expired and is permanent.",
+        "meta_number": "Meta could not find that number. Check the phone number ID and that the token has access to it.",
+        "meta_unreachable": "Meta is not responding. Your credentials may be correct: try again in a few minutes.",
+        "meta_other": "Meta rejected the connection: {detail}",
+        "encryption": "The server cannot encrypt the token. Your credentials are not the problem: ask support to check ENCRYPTION_KEY.",
+        "server": "We could not save it because of an error on our side (code {detail}). Your credentials are not the problem: try again or contact support.",
+        "registration": "Credentials saved, but Meta could not register the number: {detail}",
+        "network": "The server did not respond. Check your connection and try again."
       }
     },
     "sections": {

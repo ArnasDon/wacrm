@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { InboxReadProvider } from "@/components/inbox/inbox-read-provider";
 import { Sidebar } from "@/components/layout/sidebar";
+import { MobileHeader, MobileNavigation } from "@/components/layout/mobile-navigation";
+import { PwaServiceWorker } from "@/components/pwa/pwa-controls";
 import { Header } from "@/components/layout/header";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { AccountThemeSync } from "@/components/layout/account-theme-sync";
@@ -126,10 +128,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <div
         ref={viewportRef}
         className={cn(
-          "bg-background flex overflow-hidden",
+          "bg-background flex overflow-hidden pt-[env(safe-area-inset-top)] lg:pt-0",
           isInbox
             ? "fixed inset-x-0 top-[var(--inbox-viewport-top,0px)] h-[var(--inbox-viewport-height,100dvh)] lg:relative lg:top-auto lg:h-dvh"
-            : "relative h-screen",
+            : "relative h-dvh lg:h-screen",
         )}
       >
         {/* Reports this tab's online/away presence once we know a user is
@@ -140,7 +142,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <AccountThemeSync />
         <Sidebar open={sidebarOpen} onClose={closeSidebar} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Header onOpenSidebar={() => setSidebarOpen(true)} />
+          <PwaServiceWorker />
+          <div className="hidden lg:block"><Header onOpenSidebar={() => setSidebarOpen(true)} /></div>
+          <MobileHeader onOpenSidebar={() => setSidebarOpen(true)} />
           {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
           <main
             className={cn(
@@ -150,6 +154,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           >
             {children}
           </main>
+          <MobileNavigation />
         </div>
 
         {/* Covers the app while the session is being re-established.

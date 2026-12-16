@@ -12,7 +12,8 @@
 // snapshot of the markup (the same HTML comes back) but is exactly what
 // loses the state, so counting is the only assertion that catches it.
 
-import { render, screen } from "@testing-library/react";
+import { render as renderBare, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,6 +31,10 @@ vi.mock("@/components/layout/account-theme-sync", () => ({
 }));
 vi.mock("@/components/calls/call-provider", () => ({
   CallProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+// The mobile navigation renders for real; only its realtime count is stubbed.
+vi.mock("@/hooks/use-unread-notifications", () => ({
+  useUnreadNotifications: () => 0,
 }));
 vi.mock("@/lib/diagnostics/auth-trace", () => ({
   recordAuthTrace: vi.fn(),
@@ -75,6 +80,7 @@ let authState: {
   loading: boolean;
   accountRole?: string | null;
   profileLoading?: boolean;
+  workspacePermissions?: ReadonlySet<string>;
 } = {
   user: null,
   loading: true,
@@ -87,6 +93,18 @@ vi.mock("@/hooks/use-auth", () => ({
 }));
 
 const { DashboardShell } = await import("./dashboard-shell");
+const messages = (await import("../../../messages/es.json")).default;
+
+/** Same provider the root layout mounts around the shell. */
+function render(ui: React.ReactElement) {
+  return renderBare(ui, {
+    wrapper: ({ children }) => (
+      <NextIntlClientProvider locale="es" timeZone="UTC" messages={messages}>
+        {children}
+      </NextIntlClientProvider>
+    ),
+  });
+}
 
 /**
  * A child that records how many times it has been mounted and keeps a
@@ -269,5 +287,20 @@ describe("DashboardShell — el segundo factor es opcional (P0-SEC-09)", () => {
     expect(String(replace.mock.calls[0][0])).toContain("/mfa");
     expect(onMount).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("child")).toBeTruthy();
+  });
+});
+
+describe("DashboardShell — navegación móvil", () => {
+  it("ofrece Actividad y Más, y Bandeja solo con permiso para leer conversaciones", () => {
+    authState = { user: { id: "u1" }, loading: false };
+    const view = render(<DashboardShell>{null}</DashboardShell>);
+    const nav = screen.getByRole("navigation", { name: "Navegación" });
+    expect(nav).toHaveTextContent("Actividad");
+    expect(nav).toHaveTextContent("Más");
+    expect(nav).not.toHaveTextContent("Bandeja");
+
+    authState = { ...authState, workspacePermissions: new Set(["conversations.read"]) };
+    view.rerender(<DashboardShell>{null}</DashboardShell>);
+    expect(nav).toHaveTextContent("Bandeja");
   });
 });

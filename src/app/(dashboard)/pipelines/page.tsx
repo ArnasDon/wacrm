@@ -1,5 +1,6 @@
 "use client";
 
+import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage, Deal, Profile } from "@/types";
@@ -27,9 +28,12 @@ import { Label } from "@/components/ui/label";
 import { GitBranch, Plus, ChevronDown, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useAuth } from "@/hooks/use-auth";
 import { GatedButton } from "@/components/ui/gated-button";
 import { useTranslations } from "next-intl";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { MobileDeals } from "./mobile-deals";
 
 // Pipeline creation is admin-class (settings-tier write under
 // the new RLS); deal creation is operational and only requires
@@ -46,10 +50,20 @@ const SPEC_DEFAULT_STAGES = [
 ];
 
 export default function PipelinesPage() {
+  return (
+    <RequireWorkspacePermission permission="pipeline.read">
+      <PipelinesContent />
+    </RequireWorkspacePermission>
+  );
+}
+
+function PipelinesContent() {
   const t = useTranslations("Pipelines.page");
   const supabase = createClient();
-  const canEditSettings = useCan("edit-settings");
-  const canCreateDeals = useCan("send-messages");
+  const { can } = useWorkspacePermissions();
+  const canCreateDeals = can("pipeline.write");
+  const isMobile = useMediaQuery("(max-width: 63.99rem)");
+  const canEditSettings = useCan("edit-settings") && canCreateDeals;
   const { accountId, profile } = useAuth();
 
   const [pipelines, setPipelines] = useState<Pipeline[]>([]);
@@ -248,11 +262,15 @@ export default function PipelinesPage() {
       setDeals((prev) =>
         prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d)),
       );
-      const { error } = await supabase
+      // Read the row back: a write blocked by RLS is not an error, it just
+      // matches nothing.
+      const { data, error } = await supabase
         .from("deals")
         .update({ stage_id: newStageId })
-        .eq("id", dealId);
-      if (error) {
+        .eq("id", dealId)
+        .select("id")
+        .maybeSingle();
+      if (error || !data) {
         toast.error(t("toastFailedMoveDeal"));
         refreshDeals();
       }
@@ -457,6 +475,16 @@ export default function PipelinesPage() {
             {t("createPipeline")}
           </GatedButton>
         </div>
+      ) : isMobile ? (
+        <MobileDeals
+          stages={stages}
+          deals={filteredDeals}
+          teamDeals={deals}
+          canMove={canCreateDeals}
+          canOpenChat={can("conversations.read")}
+          onMove={handleDealMoved}
+          onEdit={handleEditDeal}
+        />
       ) : (
         <>
           <PipelineAnalytics stages={stages} deals={filteredDeals} teamDeals={deals} />

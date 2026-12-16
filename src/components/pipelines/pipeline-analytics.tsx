@@ -39,7 +39,7 @@ interface PipelineAnalyticsProps {
  * First stage ≈ 10%, stages interpolate up to 90% before the final stage,
  * final stage (Won) = 100%. Lost deals excluded.
  */
-function computeStageProbability(
+export function computeStageProbability(
   stage: PipelineStage,
   sortedStages: PipelineStage[],
 ): number {

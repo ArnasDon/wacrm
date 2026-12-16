@@ -145,6 +145,10 @@ export function useIncomingCalls() {
     }
     const refresh = () => { if (!document.hidden) void recover().catch(() => {}) }
     refresh()
+    // A phone rings for under a minute. Realtime drops events above its rate
+    // limit, for example during a broadcast, and while reconnecting. This still
+    // finds the call in time to answer it.
+    const safety = setInterval(() => { if (!incoming.current && !activeId.current) refresh() }, 5000)
     document.addEventListener('visibilitychange', refresh)
     const channel = db.channel(`call_sessions:${accountId}`).on('postgres_changes', {
       event: '*', schema: 'public', table: 'call_sessions', filter: `account_id=eq.${accountId}`,
@@ -162,6 +166,7 @@ export function useIncomingCalls() {
 
     return () => {
       controller.abort()
+      clearInterval(safety)
       document.removeEventListener('visibilitychange', refresh)
       void db.removeChannel(channel)
     }
@@ -180,7 +185,15 @@ export function useIncomingCalls() {
     if (!incomingSession) return
     const wait = Math.max(0, new Date(incomingSession.expiresAt).getTime() - Date.now())
     const timer = window.setTimeout(() => clearIncoming(incomingSession.id), wait)
-    return () => window.clearTimeout(timer)
+    // For the same reason, stop ringing once the caller gives up or a colleague
+    // answers, even if that event never arrives.
+    const controller = new AbortController()
+    const check = window.setInterval(() => {
+      void getCall(incomingSession.id, controller.signal).then((call) => {
+        if (!call?.canAnswer && !controller.signal.aborted) clearIncoming(incomingSession.id)
+      }).catch(() => {})
+    }, 3000)
+    return () => { window.clearTimeout(timer); window.clearInterval(check); controller.abort() }
   }, [clearIncoming, incomingSession])
 
   useEffect(() => {

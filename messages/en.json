@@ -2670,6 +2670,7 @@
       "parkForReplyFailed": "could not park for reply: {message}",
       "pausedWhileWaiting": "automation paused while waiting",
       "stepRemovedWhileWaiting": "the step this run was waiting at was removed or moved out of its branch",
+      "stepCycle": "automation steps form a loop",
       "scheduleWaitFailed": "could not schedule the wait: {message}",
       "supersededByNewerRun": "superseded by a newer run of this automation for the same contact",
       "destinationNotAllowed": "send_webhook: destination not allowed",

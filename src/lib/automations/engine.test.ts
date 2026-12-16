@@ -1079,6 +1079,30 @@ describe("wait_for_reply", () => {
       });
     });
 
+    it("fails the run instead of looping when the step parents form a cycle", async () => {
+      h.state.steps = [
+        step("c1", "condition", 0, contains("x"), { id: "c2", branch: "yes" }),
+        step("c2", "condition", 0, contains("x"), { id: "c1", branch: "yes" }),
+      ];
+
+      await resumePendingExecution({
+        id: "p1",
+        automation_id: "a1",
+        account_id: ACCOUNT,
+        user_id: "u1",
+        contact_id: "c1",
+        log_id: "log1",
+        parent_step_id: "c1",
+        branch: "yes",
+        next_step_position: 0,
+        context: { message_text: "x" },
+      });
+
+      expect(h.state.logUpdates).toContainEqual(
+        expect.objectContaining({ error_message: "automation steps form a loop" }),
+      );
+    });
+
     it("expires a time wait when the automation was paused", async () => {
       h.state.steps = waitInBranch();
       await trigger("Hii");

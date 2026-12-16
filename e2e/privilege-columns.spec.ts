@@ -27,6 +27,10 @@
 // que la prueba tiene que llegar como llega el navegador —un JWT de
 // usuario contra PostgREST— y no con la clave de servicio, que pasaría
 // por el camino legítimo y no probaría nada.
+//
+// La 070 extiende la regla al alta: el perfil lo crea el disparador de
+// registro, nunca el navegador. La matriz completa, por tabla, rol y
+// operación, está en supabase/tests/isolation_matrix.sql.
 // ============================================================
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -154,6 +158,45 @@ test.describe("034 · columnas de privilegio en profiles", () => {
       .eq("user_id", userId);
 
     expect(error?.code).toBe("42501");
+  });
+
+  test("una sesión sin perfil no se crea uno", async () => {
+    const admin = adminClient();
+    const email = `e2e-sin-perfil-${Date.now()}@example.com`;
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email,
+      password: E2E_PASSWORD,
+      email_confirm: true,
+    });
+    expect(createError).toBeNull();
+    const userId = created.user!.id;
+    try {
+      // El alta le da perfil; se retira con su empresa para quedar sin él.
+      await admin.from("accounts").delete().eq("owner_user_id", userId);
+      const { data: acme } = await admin
+        .from("accounts")
+        .select("id")
+        .eq("name", ACCOUNTS.acme.name)
+        .single();
+
+      const client = createClient(SUPABASE_URL, ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      await client.auth.signInWithPassword({ email, password: E2E_PASSWORD });
+      const { error } = await client.from("profiles").insert({
+        user_id: userId,
+        email,
+        full_name: "Sin perfil",
+        account_id: acme!.id,
+        account_role: "viewer",
+      });
+
+      expect(error?.code).toBe("42501");
+      const { data: after } = await admin.from("profiles").select("id").eq("user_id", userId);
+      expect(after).toEqual([]);
+    } finally {
+      await admin.auth.admin.deleteUser(userId);
+    }
   });
 
   // ── Los contrapesos ───────────────────────────────────────────

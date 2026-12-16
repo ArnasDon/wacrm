@@ -2078,6 +2078,19 @@
         "clearConfirm": "Esto borra tu ID de app y Secreto de app, y esta cuenta vuelve a usar la app de Meta compartida del despliegue. ¿Continuar?",
         "savedToast": "Configuración de la app de Meta guardada.",
         "clearedToast": "Se volvió a la app de Meta compartida."
+      },
+      "errors": {
+        "missing_fields": "Faltan el ID del número de teléfono o el token de acceso.",
+        "invalid_pin": "El PIN debe tener exactamente 6 dígitos.",
+        "number_taken": "Este número ya está conectado a otra empresa. Desconéctalo allí antes de usarlo aquí.",
+        "meta_token": "Meta rechazó el token de acceso. Comprueba que esté completo, que no haya caducado y que sea permanente.",
+        "meta_number": "Meta no encontró ese número. Revisa el ID del número de teléfono y que el token tenga permiso sobre él.",
+        "meta_unreachable": "Meta no responde. Tus credenciales pueden ser correctas: inténtalo de nuevo en unos minutos.",
+        "meta_other": "Meta rechazó la conexión: {detail}",
+        "encryption": "El servidor no puede cifrar el token. Tus credenciales no son el problema: avisa a soporte para que revise ENCRYPTION_KEY.",
+        "server": "No se pudo guardar por un error nuestro (código {detail}). Tus credenciales no son el problema: inténtalo de nuevo o avisa a soporte.",
+        "registration": "Credenciales guardadas, pero Meta no pudo registrar el número: {detail}",
+        "network": "No hubo respuesta del servidor. Revisa tu conexión e inténtalo de nuevo."
       }
     },
     "sections": {

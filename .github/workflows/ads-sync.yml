@@ -32,6 +32,10 @@ on:
   # schedule.
   workflow_dispatch:
 
+# Solo llama a una URL con curl: no necesita escribir en el repositorio.
+permissions:
+  contents: read
+
 concurrency:
   group: ads-sync
   cancel-in-progress: false

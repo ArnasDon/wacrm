@@ -21,9 +21,10 @@ opinions become yours.
 git clone https://github.com/<your-username>/wacrm.git
 cd wacrm
 
+# Node 24 (jsdom no arranca en Node 20)
+corepack enable && pnpm install --frozen-lockfile
 cp .env.local.example .env.local   # fill in Supabase + Meta creds
-npm install
-npm run dev
+pnpm run dev
 ```
 
 Full setup (Supabase migrations, WhatsApp Business API, deploy) lives in
@@ -84,7 +85,7 @@ If you do send a PR, the usual rules apply:
 
 - Branch off the latest `main` (don't push to a merged branch — commits
   end up orphaned).
-- Run `npm run typecheck` and `npm run format` locally first.
+- Run `pnpm run typecheck` and `pnpm run format` locally first.
 - Fill in the PR template, especially the **Test plan**.
 - One logical change per PR.
 - Commit-message first line is imperative + terse; the body explains
@@ -110,12 +111,14 @@ in your fork:
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Turbopack dev server on port 3000. |
-| `npm run build` | Production build. Next also runs its own typecheck here. |
-| `npm run typecheck` | `tsc --noEmit`. Fast TS-only pass. |
-| `npm run lint` | ESLint. |
-| `npm run format` | Prettier write. |
-| `npm run format:check` | Prettier in check-only mode. Useful in CI. |
+| `pnpm run dev` | Turbopack dev server on port 3000. |
+| `pnpm run build` | Production build. Next also runs its own typecheck here. |
+| `pnpm run typecheck` | `tsc --noEmit`. Fast TS-only pass. |
+| `pnpm run lint` | ESLint. |
+| `pnpm run format` | Prettier write. |
+| `pnpm run format:check` | Prettier in check-only mode. Useful in CI. |
+| `pnpm test` | All vitest projects, including `db`, which needs a local Supabase ([`docs/testing/db.md`](./docs/testing/db.md)). |
+| `pnpm run test:unit` | Unit and component tests only; no database needed. |
 
 ## Licensing
 

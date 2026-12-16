@@ -5,6 +5,14 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # Diario: un aviso nuevo de dependencias debe saltar aunque nadie empuje
+  # (SUP-001). Solo corre la auditoría.
+  schedule:
+    - cron: '17 6 * * *'
+
+# El token no necesita más que leer el repositorio (SUP-003).
+permissions:
+  contents: read
 
 # Cancel older CI runs for the same branch when a new commit arrives —
 # saves minutes when someone pushes a stack of fixes to one PR.
@@ -15,7 +23,9 @@ concurrency:
 jobs:
   check:
     name: Lint, typecheck, test, build
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Dummy env vars so `next build` doesn't fail when it reads the
     # public Supabase config at build time. These never leave CI and
     # never hit a real service — they just satisfy the `!` non-null
@@ -30,11 +40,11 @@ jobs:
       ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
       META_APP_SECRET: 'ci-dummy-meta-secret'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Node 24, no 20.
           #
@@ -61,15 +71,80 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      # Unitarias y de componentes. El proyecto `db` necesita una base
+      # real y corre en el job «Pruebas con base real».
       - name: Test
-        run: pnpm run test
+        run: pnpm run test:unit
+
+      # Regenera docs/deploy desde supabase/migrations y falla si el
+      # resultado difiere de lo versionado: lo que se pega en Supabase es
+      # lo que se probó (OPS-004).
+      - name: Bundles de docs/deploy al día
+        run: pnpm run check:bundles
 
       - name: Build
         run: pnpm run build
 
+  db:
+    name: Pruebas con base real
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # La misma clave dummy que el resto: el banco cifra con ella y los
+    # servicios locales no la leen.
+    env:
+      ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+      META_APP_SECRET: 'ci-dummy-meta-secret'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Node 24: ver el comentario del job `check`.
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.117.0
+
+      # Aplica supabase/migrations y supabase/seed.sql. Solo Auth, REST y
+      # Postgres hacen falta aquí.
+      - name: Start Supabase (test services only)
+        run: pnpm run supabase:start:test
+
+      - name: Export Supabase credentials
+        run: |
+          supabase status -o env \
+            | sed 's/^API_URL=/NEXT_PUBLIC_SUPABASE_URL=/' \
+            | sed 's/^ANON_KEY=/NEXT_PUBLIC_SUPABASE_ANON_KEY=/' \
+            | sed 's/^SERVICE_ROLE_KEY=/SUPABASE_SERVICE_ROLE_KEY=/' \
+            | sed 's/^DB_URL=/TEST_DB_URL=/' \
+            | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|TEST_DB_URL)=' \
+            | tr -d '"' >> "$GITHUB_ENV"
+
+      # Cada suite abre su transacción y la revierte. Corren como
+      # supabase_admin porque el esquema realtime es suyo.
+      - name: Suites SQL (supabase/tests)
+        run: |
+          admin_url="${TEST_DB_URL/postgres:postgres@/supabase_admin:postgres@}"
+          for f in supabase/tests/*.sql; do
+            echo "== $f"
+            psql "$admin_url" -v ON_ERROR_STOP=1 -q -f "$f" > /dev/null
+          done
+
+      - name: Pruebas db (vitest)
+        run: pnpm run test:db
+
   audit:
     name: Auditoría de dependencias
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Job aparte del de lint/typecheck/test/build a propósito.
     #
     # Corren en paralelo, así que no alarga el CI; y cuando falla, falla
@@ -77,11 +152,11 @@ jobs:
     # "CI en rojo" junto a un build correcto, que es la forma más rápida
     # de que alguien lo lea por encima y lo dé por un fallo del pipeline.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # Node 24, no 20.
           #

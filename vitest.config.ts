@@ -10,7 +10,7 @@ const localEnv = loadEnv("test", process.cwd(), "");
 //   *.test.tsx  → jsdom   — React component tests, which need a DOM.
 //   *.db.test.ts → node   — against a real local Supabase (src/test/db).
 //                           Needs `.env.local` with a loopback URL and
-//                           TEST_DB_URL; see docs/testing.
+//                           TEST_DB_URL; see docs/testing/db.md.
 //
 // Splitting by extension rather than by directory keeps the rule
 // mechanical: there is nothing to remember or configure when adding a
@@ -49,6 +49,9 @@ export default defineConfig({
           environment: "jsdom",
           include: ["src/**/*.test.tsx"],
           setupFiles: ["./src/test-setup.dom.ts"],
+          // Renders pesados en jsdom: con la máquina ocupada los 5 s por
+          // defecto dan rojos falsos (TEST-007).
+          testTimeout: 20_000,
         },
       },
       {
@@ -64,6 +67,8 @@ export default defineConfig({
             TEST_DB_URL: localEnv.TEST_DB_URL ?? "",
             AUTOMATION_CRON_SECRET: "test-cron-secret",
           },
+          // Si no hay base local, se detiene aquí con la causa.
+          globalSetup: ["./src/test/db/global-setup.ts"],
           // One shared database: files run one after another.
           fileParallelism: false,
           testTimeout: 30_000,

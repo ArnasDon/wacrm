@@ -6,13 +6,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 
+import { generateApiKey } from "@/lib/api-keys/keys";
 import { encrypt } from "@/lib/whatsapp/encryption";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const host = SUPABASE_URL ? new URL(SUPABASE_URL).hostname : "";
-if (!["127.0.0.1", "localhost"].includes(host)) {
-  throw new Error("Las pruebas db solo aceptan un Supabase local");
-}
+import { assertLocalEnv } from "./preflight";
+
+// Antes de crear ningún cliente: sin base local, un mensaje claro.
+assertLocalEnv();
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 
 export type Role = "owner" | "admin" | "supervisor" | "agent" | "viewer";
 export const ROLES: Role[] = ["owner", "admin", "supervisor", "agent", "viewer"];
@@ -130,6 +131,44 @@ export async function createChat(company: Company, phone = `519${unique().slice(
     admin.from("conversations").insert({ ...base, contact_id: contact.id }).select("id").single(),
   );
   return { contactId: contact.id as string, conversationId: conversation.id as string, phone };
+}
+
+/** Clave de la API pública de la empresa; devuelve el texto que se presenta en `Authorization`. */
+export async function createApiKey(
+  company: Company,
+  scopes: string[] = ["messages:read", "contacts:read"],
+  createdBy: string = company.ownerId,
+) {
+  const key = generateApiKey();
+  await must(
+    admin
+      .from("api_keys")
+      .insert({
+        account_id: company.accountId,
+        created_by: createdBy,
+        name: "sintética",
+        key_prefix: key.prefix,
+        key_hash: key.hash,
+        scopes,
+      })
+      .select("id"),
+  );
+  return key.plaintext;
+}
+
+/** `count` contactos de la empresa, insertados de una vez. */
+export async function createContacts(company: Company, count: number, prefix = "Contacto") {
+  const base = `518${unique().slice(-7)}`;
+  const rows = Array.from({ length: count }, (_, i) => ({
+    account_id: company.accountId,
+    user_id: company.ownerId,
+    phone: `${base}${String(i).padStart(5, "0")}`,
+    name: `${prefix} ${i}`,
+  }));
+  for (let at = 0; at < rows.length; at += 500) {
+    await must(admin.from("contacts").insert(rows.slice(at, at + 500)).select("id"));
+  }
+  return rows;
 }
 
 /**

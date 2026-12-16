@@ -9,15 +9,15 @@
 - Para proponer conocimiento, abre un chat de una empresa con respuestas automáticas y usa **Proponer aprendizaje**. Revisa las propuestas en **Agentes de IA → Configuración**. Una aprobación publica el texto revisado y lo incorpora al índice léxico en la misma transacción.
 - Los datos vigentes se pueden consultar en **Memoria comercial** dentro de la ficha del contacto. Los permisos de la empresa determinan quién puede editarlos. El cron existente de resúmenes purga hasta 500 datos vencidos por ejecución. El acceso para el asistente vence aunque el cron esté detenido.
 
-## Instrucciones de Expert Farma
+## Instrucciones de la cuenta piloto
 
-La aplicación ya anula en todas las empresas las órdenes de derivar o callar tras el cierre comercial, aunque sigan escritas. Conviene ajustar también el texto guardado para que no se contradiga. En **Agentes de IA → Configuración**, revisa las instrucciones de la cuenta cuyo identificador empieza por `433c14`:
+La aplicación ya anula en todas las empresas las órdenes de derivar o callar tras el cierre comercial, aunque sigan escritas. Conviene ajustar también el texto guardado para que no se contradiga. En **Agentes de IA → Configuración**, revisa las instrucciones de la cuenta piloto (`<ID-CUENTA-PILOTO>`):
 
 1. Elimina las frases que ordenan transferir, dejar de responder o empezar de nuevo después de cerrar un pedido.
 2. Elimina los precios, descuentos, plazos de entrega y enlaces a catálogos.
-3. Añade este texto:
+3. Añade este texto, adaptado al catálogo de la empresa:
 
-> Reúne los datos de la solicitud: producto, presentación, cantidad, ciudad y nombre. Confirma que los anotaste, sin afirmar precio, stock ni fecha de entrega. Si el cliente escribe de nuevo y cambia algo, reconoce el cambio y actualiza solo ese dato. No vuelvas a pedir lo que ya te dio. Una persona del equipo validará la cotización.
+> Reúne los datos de la solicitud: producto, cantidad, ciudad y nombre. Confirma que los anotaste, sin afirmar precio, stock ni fecha de entrega. Si el cliente escribe de nuevo y cambia algo, reconoce el cambio y actualiza solo ese dato. No vuelvas a pedir lo que ya te dio. Una persona del equipo validará la cotización.
 
 Guarda una copia del texto anterior antes de cambiarlo. Este cambio se hace en producción y requiere autorización.
 
@@ -37,7 +37,7 @@ pnpm test src/lib/ai src/app/api/ai src/components/inbox/contact-sidebar.test.ts
 psql -v ON_ERROR_STOP=1 -f supabase/tests/ai_continuity_and_learning.sql
 ```
 
-Ejecuta la prueba SQL con el entorno aislado ya migrado. La transacción revierte sus datos de prueba. La comprobación de una conversación y entrega reales de Expert Farma requiere las autorizaciones de la ejecución y un destinatario de prueba.
+Ejecuta la prueba SQL con el entorno aislado ya migrado. La transacción revierte sus datos de prueba. La comprobación de una conversación y entrega reales de la cuenta piloto requiere las autorizaciones de la ejecución y un destinatario de prueba.
 
 ## Reversión
 

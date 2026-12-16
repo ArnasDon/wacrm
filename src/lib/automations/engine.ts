@@ -27,6 +27,7 @@ import { pickRoundRobinDealAssignee, resolveAssigneeProfileId } from './round-ro
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { stepPermission } from './step-permission'
+import { canReply } from './can-reply'
 
 // ------------------------------------------------------------
 // Public API
@@ -153,6 +154,13 @@ export async function resumePendingExecution(pending: {
   if (error || !automation) {
     console.error('[automations] resume: missing automation', pending.automation_id, error)
     await markPending(pending.id, 'failed')
+    return
+  }
+
+  // Turning an automation off also stops the runs it left waiting.
+  if (!(automation as Automation).is_active) {
+    await markPending(pending.id, 'failed')
+    await finalizeLog(pending.log_id, 'partial', 'automation was turned off during the wait')
     return
   }
 
@@ -359,8 +367,8 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     return 'Commercial intake requires a human to manage the pipeline'
   }
 
-  // A permission withdrawn from the author stops what they automated. An author
-  // who has left the company can no longer change it, so it keeps running.
+  // A permission withdrawn from the author stops what they automated. Once the
+  // author has left, the automation is still the company's, so it keeps running.
   const permission = stepPermission(step.step_type)
   if (permission) {
     const { data: author } = await db.from('profiles').select('user_id')
@@ -499,17 +507,22 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
     case 'assign_conversation': {
       const cfg = step.step_config as AssignConversationStepConfig
       if (!args.contactId) throw new Error('assign_conversation needs a contact')
-      let agentId = cfg.agent_id
+      let candidates = cfg.agent_id ? [cfg.agent_id] : []
       if (cfg.mode === 'round_robin') {
-        // Pick any member of the account. The existing implementation
-        // only ever returned the automation's author; preserving that
-        // shape until a real round-robin algorithm replaces it.
+        // Not a real rotation yet: the first member able to reply takes it.
         const { data: profiles } = await db
           .from('profiles')
           .select('user_id')
           .eq('account_id', args.automation.account_id)
-          .limit(1)
-        agentId = profiles?.[0]?.user_id
+          .order('created_at')
+        candidates = (profiles ?? []).map((p: { user_id: string }) => p.user_id)
+      }
+      let agentId: string | undefined
+      for (const candidate of candidates) {
+        if (await canReply(db, args.automation.account_id, candidate)) {
+          agentId = candidate
+          break
+        }
       }
       if (!agentId) return 'no agent resolved'
       await db

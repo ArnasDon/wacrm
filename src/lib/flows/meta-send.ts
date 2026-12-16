@@ -16,6 +16,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { assertConversationInScope } from '@/lib/automations/conversation-scope'
 
 // ------------------------------------------------------------
 // Flows-side Meta sender (interactive variants).
@@ -76,6 +77,7 @@ export async function engineSendText(
   if (contactErr || !contact?.phone) {
     throw new Error('contact not found for this account')
   }
+  await assertConversationInScope(db, args)
 
   const sanitized = sanitizePhoneForMeta(contact.phone)
   if (!isValidE164(sanitized)) {
@@ -146,6 +148,7 @@ export async function engineSendText(
       updated_at: new Date().toISOString(),
     })
     .eq('id', args.conversationId)
+    .eq('account_id', args.accountId)
 
   return { whatsapp_message_id: waMessageId }
 }
@@ -186,6 +189,7 @@ export async function engineSendMedia(
   if (contactErr || !contact?.phone) {
     throw new Error('contact not found for this account')
   }
+  await assertConversationInScope(db, args)
 
   const sanitized = sanitizePhoneForMeta(contact.phone)
   if (!isValidE164(sanitized)) {
@@ -263,6 +267,7 @@ export async function engineSendMedia(
       updated_at: new Date().toISOString(),
     })
     .eq('id', args.conversationId)
+    .eq('account_id', args.accountId)
 
   return { whatsapp_message_id: waMessageId }
 }
@@ -338,6 +343,7 @@ async function sendInteractiveViaMeta(
   if (contactErr || !contact?.phone) {
     throw new Error('contact not found for this account')
   }
+  await assertConversationInScope(db, input)
 
   const sanitized = sanitizePhoneForMeta(contact.phone)
   if (!isValidE164(sanitized)) {
@@ -456,6 +462,7 @@ async function sendInteractiveViaMeta(
       updated_at: new Date().toISOString(),
     })
     .eq('id', input.conversationId)
+    .eq('account_id', input.accountId)
 
   return { whatsapp_message_id: waMessageId }
 }

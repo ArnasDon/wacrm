@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { runAutomationsForTrigger, type AutomationContext } from '@/lib/automations/engine'
+import { conversationInScope } from '@/lib/automations/conversation-scope'
 import { assertStepPermissions } from '@/lib/automations/step-permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import type { AutomationTriggerType } from '@/types'
@@ -29,6 +30,13 @@ export async function POST(request: Request) {
       .eq('automations.is_active', true)
     if (error) throw error
     await assertStepPermissions(ctx, steps)
+    const conversationId: unknown = body.context?.conversation_id
+    if (
+      conversationId != null &&
+      !(await conversationInScope(supabaseAdmin(), conversationId, accountId, body.contact_id))
+    ) {
+      return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
+    }
   } catch (err) {
     return toErrorResponse(err)
   }

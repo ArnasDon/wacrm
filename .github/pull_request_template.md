@@ -25,9 +25,10 @@ How did you verify this works? How should the reviewer verify it?
 Tick the boxes as you go.
 -->
 
-- [ ] `npm run typecheck` clean.
-- [ ] `npm run lint` — no new errors beyond the pre-existing backlog.
-- [ ] `npm run build` succeeds.
+- [ ] `pnpm run typecheck` clean.
+- [ ] `pnpm run lint` — no new errors beyond the pre-existing backlog.
+- [ ] `pnpm run build` succeeds.
+- [ ] `pnpm test` passes (needs a local Supabase for the `db` project; `pnpm run test:unit` otherwise).
 - [ ] Feature / fix manually exercised in the browser (or the reason it can't be).
 
 ## Related

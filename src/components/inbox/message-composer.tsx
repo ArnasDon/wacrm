@@ -52,6 +52,7 @@ import {
   deleteAccountMedia,
   MEDIA_MAX_BYTES_BY_KIND,
 } from "@/lib/storage/upload-media";
+import { shrinkImage } from "@/lib/media/shrink-image";
 import { ReplyQuote } from "./reply-quote";
 import { useTranslations } from "next-intl";
 import {
@@ -491,7 +492,7 @@ export function MessageComposer({
       const max = MEDIA_MAX_BYTES_BY_KIND[kind];
       setBusy(true);
       try {
-        const file = picked;
+        const file = kind === "image" && picked.size > max ? await shrinkImage(picked, max) : picked;
         if (file.size > max) {
           toast.error(t("fileTooLarge", { size: (file.size / 1024 / 1024).toFixed(1), max: Math.round(max / 1024 / 1024) }));
           return;

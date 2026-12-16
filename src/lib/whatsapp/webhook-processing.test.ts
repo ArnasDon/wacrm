@@ -169,6 +169,25 @@ describe('matchContactForMessage', () => {
     expect(matchContactForMessage([tatiana], { from: '' }, 0)).toBe(tatiana)
   })
 
+  it('pairs by user id when the number is withheld', () => {
+    const rosa = { profile: { name: 'Rosa' }, user_id: 'PE.1' }
+
+    expect(
+      matchContactForMessage([bruno, rosa], { from_user_id: 'PE.1' }, 0),
+    ).toBe(rosa)
+  })
+
+  it('never lends a withheld sender someone else’s entry', () => {
+    const rosa = { profile: { name: 'Rosa' }, user_id: 'PE.1' }
+
+    expect(
+      matchContactForMessage([bruno, tatiana], { from_user_id: 'PE.1' }, 0),
+    ).toBe(undefined)
+    expect(matchContactForMessage([rosa], { from_user_id: 'PE.2' }, 0)).toBe(
+      undefined,
+    )
+  })
+
   it('returns undefined for an absent contacts array', () => {
     expect(matchContactForMessage(undefined, { from: '51987654321' }, 0)).toBe(
       undefined,

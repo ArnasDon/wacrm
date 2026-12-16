@@ -153,9 +153,9 @@ export async function findOrCreateContact(
 
 /**
  * Replace a contact's tags to exactly match `tagNames` (case-
- * insensitive; missing tags are created). A no-op when `tagNames` is
- * undefined — pass `[]` to clear all tags. Reuses `resolveImportTagIds`
- * so API and CSV-import tag handling stay consistent.
+ * insensitive; missing tags are created). Pass `[]` to clear all tags.
+ * Reuses `resolveImportTagIds` so API and CSV-import tag handling stay
+ * consistent.
  */
 export async function setContactTags(
   db: SupabaseClient,
@@ -164,13 +164,40 @@ export async function setContactTags(
   contactId: string,
   tagNames: string[]
 ): Promise<void> {
+  await syncContactTags(db, accountId, auditUserId, contactId, tagNames, true);
+}
+
+/** Add `tagNames` to a contact and keep every tag it already had. */
+export async function addContactTags(
+  db: SupabaseClient,
+  accountId: string,
+  auditUserId: string,
+  contactId: string,
+  tagNames: string[]
+): Promise<void> {
+  await syncContactTags(db, accountId, auditUserId, contactId, tagNames, false);
+}
+
+async function syncContactTags(
+  db: SupabaseClient,
+  accountId: string,
+  auditUserId: string,
+  contactId: string,
+  tagNames: string[],
+  removeUnrequested: boolean
+): Promise<void> {
   const { tagIdByKey } = await resolveImportTagIds(db, {
     accountId,
     userId: auditUserId,
     tagNames,
     canCreateTags: true,
   });
-  const desired = new Set(tagIdByKey.values());
+  // Only what was asked for, whatever else the map may carry.
+  const desired = new Set(
+    tagNames
+      .map((name) => tagIdByKey.get(name.trim().toLowerCase()))
+      .filter((id): id is string => !!id)
+  );
 
   // Diff against the current joins rather than delete-all-then-insert:
   // a diff only touches tags that actually change, so a mid-operation
@@ -189,7 +216,9 @@ export async function setContactTags(
   );
 
   const toAdd = [...desired].filter((id) => !existing.has(id));
-  const toRemove = [...existing].filter((id) => !desired.has(id));
+  const toRemove = removeUnrequested
+    ? [...existing].filter((id) => !desired.has(id))
+    : [];
 
   if (toRemove.length > 0) {
     const { error } = await db

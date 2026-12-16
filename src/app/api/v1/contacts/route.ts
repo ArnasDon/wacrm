@@ -5,7 +5,8 @@
 // List is keyset-paginated (see src/lib/api/v1/pagination.ts) and
 // supports `?search=` (name/phone) and `?tag=<tagId>` filters. Create
 // is find-or-create by phone: an existing match returns 200 with
-// `created: false`; a new row returns 201 with `created: true`.
+// `created: false`; a new row returns 201 with `created: true`. `tags`
+// are added to whatever the contact has; PATCH is what replaces them.
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';
@@ -19,7 +20,7 @@ import {
   CONTACT_SELECT,
   serializeContact,
   findOrCreateContact,
-  setContactTags,
+  addContactTags,
   getContactById,
   resolveAuditUserId,
   ContactError,
@@ -125,7 +126,7 @@ export async function POST(request: Request) {
     );
 
     if (Array.isArray(body.tags)) {
-      await setContactTags(
+      await addContactTags(
         ctx.supabase,
         ctx.accountId,
         auditUserId,

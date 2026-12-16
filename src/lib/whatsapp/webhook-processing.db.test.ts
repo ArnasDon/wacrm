@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
+import { conversationPages } from '@/lib/inbox/load-conversations'
 import {
   admin,
   createChat,
@@ -235,15 +236,16 @@ describe('remitente sin teléfono', () => {
       unread_count: 2,
       contacts: { name: 'Rosa', phone: '' },
     })
-    // Lo ve el equipo con su propia sesión, no solo el servicio.
-    const inbox = await must(
-      company.members.agent.client
-        .from('conversations')
-        .select('id, contact:contacts(name), messages(content_text)')
-        .eq('id', a.conversation_id),
+    // La lista de la bandeja y el chat, con la sesión de un agente.
+    const { client } = company.members.agent
+    const [page] = await Array.fromAsync(
+      conversationPages(client, new AbortController().signal),
     )
-    expect(inbox).toHaveLength(1)
-    expect(inbox[0].messages).toHaveLength(2)
+    expect(page.find((c) => c.id === a.conversation_id)?.contact?.name).toBe('Rosa')
+    const chat = await must(
+      client.from('messages').select('content_text').eq('conversation_id', a.conversation_id),
+    )
+    expect(chat.map((m) => m.content_text).sort()).toEqual(['hola', '¿siguen ahí?'])
   })
 
   test('dos entregas simultáneas crean un solo contacto', async () => {

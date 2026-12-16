@@ -29,6 +29,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import { encrypt } from '@/lib/whatsapp/encryption'
 import { verifyAdAccount } from '@/lib/ads/meta'
 import { ensureManualAdAccount, isManualPlatform } from '@/lib/ads/manual-account'
@@ -134,7 +135,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: message }, { status: 422 })
     }
 
-    const { data, error } = await ctx.supabase
+    // Browser sessions cannot read the stored token, and an upsert that
+    // replaces it needs to. The owner check above is the authorization.
+    const { data, error } = await supabaseAdmin()
       .from('ad_accounts')
       .upsert(
         {

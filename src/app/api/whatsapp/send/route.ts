@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import {
   checkRateLimit,
@@ -24,7 +25,7 @@ import {
 // Sending a message is an operation, so `agent`. A `viewer` is
 // read-only by definition and, until P0-SEC-02, could call this route
 // and message a customer.
-export const POST = withRoute({ minRole: 'agent' }, async (ctx, request) => {
+export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.read', 'conversations.write'] }, async (ctx, request) => {
   const { supabase, userId, accountId } = ctx;
   try {
     // Per-user rate limit. Bucket key is scoped to this route so
@@ -161,7 +162,7 @@ export const POST = withRoute({ minRole: 'agent' }, async (ctx, request) => {
         templateMessageParams: template_message_params,
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
-      });
+      }, supabaseAdmin());
 
       return NextResponse.json({
         success: true,

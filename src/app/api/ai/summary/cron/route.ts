@@ -32,6 +32,8 @@ export async function GET(request: Request) {
     }
 
     const work = await runAiSummaryJobs(admin, { limit: 4 })
+    const { error: purgeError } = await admin.rpc('prune_expired_ai_memory')
+    if (purgeError) console.warn('[ai summary cron] expired memory cleanup failed')
     return NextResponse.json({ batches, queued, ...work }, { headers: NO_STORE })
   } catch (error) {
     console.error('[ai summary cron] failed', error)

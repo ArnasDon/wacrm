@@ -8,7 +8,7 @@ import type { CallSessionData } from "@/hooks/use-incoming-calls";
 
 interface IncomingCallOverlayProps {
   session: CallSessionData;
-  onAnswer: () => void;
+  onAnswer: (skipTranscription: boolean) => void;
   onReject: () => void;
 }
 
@@ -18,34 +18,27 @@ export function IncomingCallOverlay({
   onReject,
 }: IncomingCallOverlayProps) {
   const t = useTranslations("Calls");
-  const [secondsLeft, setSecondsLeft] = useState(30);
-
+  const [skipTranscription, setSkipTranscription] = useState(false);
+  const remaining = () => Math.max(0, Math.ceil((new Date(session.expiresAt).getTime() - Date.now()) / 1000));
+  const [secondsLeft, setSecondsLeft] = useState(remaining);
   useEffect(() => {
-    const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(interval);
-          onReject();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(interval);
-  }, [onReject]);
+    const deadline = new Date(session.expiresAt).getTime();
+    const timer = window.setInterval(() => {
+      setSecondsLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [session.expiresAt]);
 
   const contactName = session.contact?.name || session.contact?.phone || t("unknownContact");
   const contactPhone = session.contact?.phone || "";
   const contextLine = session.contact?.lastMessageText;
   const initial = contactName.charAt(0).toUpperCase();
 
-  const secondsElapsed = 30 - secondsLeft;
-  const formattedSeconds = `0:${secondsElapsed < 10 ? "0" : ""}${secondsElapsed}`;
-  const strokeDashoffset = 125.6 * (1 - secondsLeft / 30);
+  const formattedSeconds = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+  const strokeDashoffset = 125.6 * (1 - Math.min(secondsLeft, 60) / 60);
 
   return (
-    <div className="fixed top-4 right-4 z-50 w-full max-w-sm px-4 sm:px-0 transition-all duration-300 animate-in fade-in slide-in-from-top-4">
+    <div className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 sm:left-auto sm:right-4 sm:w-96 transition-all duration-300 animate-in fade-in slide-in-from-top-4">
       <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-2xl backdrop-blur-md">
         <div className="flex items-start gap-4">
           {/* Pulsing Ring & Circular Countdown Progress Arc */}
@@ -112,13 +105,17 @@ export function IncomingCallOverlay({
           </div>
         </div>
 
+        <label className="mt-3 flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={skipTranscription} onChange={(event) => setSkipTranscription(event.target.checked)} />
+          {t("skipTranscription")}
+        </label>
         {/* Action Buttons */}
         <div className="mt-4 flex items-center justify-end gap-2 pt-2 border-t border-border/50">
           <Button
             variant="ghost"
             size="sm"
             onClick={onReject}
-            className="flex-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="min-h-11 flex-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
             <PhoneOff className="mr-1.5 h-4 w-4" />
             {t("reject")}
@@ -126,8 +123,9 @@ export function IncomingCallOverlay({
 
           <Button
             size="sm"
-            onClick={onAnswer}
-            className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
+            onClick={() => onAnswer(skipTranscription)}
+            disabled={secondsLeft === 0}
+            className="min-h-11 flex-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
           >
             <Phone className="mr-1.5 h-4 w-4" />
             {t("answer")}

@@ -217,6 +217,47 @@ html[data-theme="rose"] {
   --sidebar-ring: oklch(0.645 0.22 16);
 }
 
+/* Mobile, dark mode. The mobile design sets small text and outlines in the
+ * accent straight on the background, where the desktop accents are too dark
+ * to read. Same hue per account theme, lighter, with dark text on fills. */
+@media (max-width: 63.99rem) {
+  html[data-mode="dark"][data-theme="violet"] {
+    --primary: oklch(0.75 0.14 293);
+    --primary-foreground: oklch(0.18 0.03 293);
+    --primary-soft: oklch(0.75 0.14 293 / 0.16);
+    --primary-soft-2: oklch(0.75 0.14 293 / 0.26);
+    --ring: oklch(0.75 0.14 293);
+  }
+  html[data-mode="dark"][data-theme="emerald"] {
+    --primary: oklch(0.74 0.15 162);
+    --primary-foreground: oklch(0.18 0.03 162);
+    --primary-soft: oklch(0.74 0.15 162 / 0.16);
+    --primary-soft-2: oklch(0.74 0.15 162 / 0.26);
+    --ring: oklch(0.74 0.15 162);
+  }
+  html[data-mode="dark"][data-theme="cobalt"] {
+    --primary: oklch(0.75 0.13 254);
+    --primary-foreground: oklch(0.18 0.03 254);
+    --primary-soft: oklch(0.75 0.13 254 / 0.16);
+    --primary-soft-2: oklch(0.75 0.13 254 / 0.26);
+    --ring: oklch(0.75 0.13 254);
+  }
+  html[data-mode="dark"][data-theme="amber"] {
+    --primary: oklch(0.78 0.15 65);
+    --primary-foreground: oklch(0.18 0.03 65);
+    --primary-soft: oklch(0.78 0.15 65 / 0.16);
+    --primary-soft-2: oklch(0.78 0.15 65 / 0.26);
+    --ring: oklch(0.78 0.15 65);
+  }
+  html[data-mode="dark"][data-theme="rose"] {
+    --primary: oklch(0.75 0.14 16);
+    --primary-foreground: oklch(0.18 0.03 16);
+    --primary-soft: oklch(0.75 0.14 16 / 0.16);
+    --primary-soft-2: oklch(0.75 0.14 16 / 0.26);
+    --ring: oklch(0.75 0.14 16);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

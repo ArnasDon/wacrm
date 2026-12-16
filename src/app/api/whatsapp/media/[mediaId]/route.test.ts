@@ -7,6 +7,7 @@ vi.mock('@/lib/auth/account', () => ({
   requireRole: vi.fn(),
   toErrorResponse: (error: { status: number }) => new Response(null, { status: error.status }),
 }));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ from }) }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'meta-token' }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   downloadMedia: vi.fn(),
@@ -34,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(requireRole).mockResolvedValue({
     accountId: 'allowed-account',
-    supabase: { from },
+    supabase: { from, rpc: async () => ({ data: true, error: null }) },
   } as unknown as Awaited<ReturnType<typeof requireRole>>);
   messageLookup.maybeSingle.mockResolvedValue({ data: { id: 'inbox-message' }, error: null });
   configLookup.single.mockResolvedValue({ data: { access_token: 'encrypted' }, error: null });

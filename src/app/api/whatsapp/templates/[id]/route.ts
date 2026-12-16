@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   deleteMessageTemplate,
@@ -124,7 +125,7 @@ export const PATCH = withRoute(
       }
 
       if (!isDryRun()) {
-        const { data: config, error: configError } = await supabase
+        const { data: config, error: configError } = await supabaseAdmin()
           .from('whatsapp_config')
           .select('*')
           .eq('account_id', accountId)
@@ -246,7 +247,7 @@ export const DELETE = withRoute(
       }
 
       if (existing.meta_template_id && !isDryRun()) {
-        const { data: config, error: configError } = await supabase
+        const { data: config, error: configError } = await supabaseAdmin()
           .from('whatsapp_config')
           .select('*')
           .eq('account_id', accountId)

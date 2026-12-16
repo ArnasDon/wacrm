@@ -1,300 +1,234 @@
-/**
- * WebRTC Peer Connection State Machine for WhatsApp Incoming Calls.
- *
- * Enforces strict 10-step handshake sequence:
- * 1. getUserMedia({audio: true}) -> fail before touching Meta if mic denied
- * 2. new RTCPeerConnection({iceServers})
- * 3. addTrack(...) -> BEFORE createAnswer
- * 4. ontrack -> remote audio stream callback
- * 5. setRemoteDescription(offer)
- * 6. createAnswer() -> setLocalDescription()
- * 7. wait iceGatheringState === 'complete' (timeout 3s)
- * 8. POST /api/calls/[id]/answer -> claim + pre_accept
- * 9. wait connectionState === 'connected'
- * 10. POST /api/calls/[id]/connected -> accept with saved SDP
- */
-
 export type CallPeerState =
-  | 'idle'
-  | 'requesting_media'
-  | 'gathering_ice'
-  | 'answering'
-  | 'pre_accepted'
-  | 'connecting'
-  | 'connected'
-  | 'ended'
-  | 'failed'
+  | 'idle' | 'requesting_media' | 'gathering_ice' | 'answering' | 'pre_accepted'
+  | 'connecting' | 'connected' | 'ended' | 'failed'
 
 export interface CallPeerOptions {
   callSessionId: string
   offerSdp: string
+  skipTranscription?: boolean
   iceServers?: RTCIceServer[]
   onStateChange?: (state: CallPeerState, error?: string) => void
   onRemoteTrack?: (track: MediaStreamTrack, stream: MediaStream) => void
 }
 
-function resolveIceServers(customServers?: RTCIceServer[]): RTCIceServer[] {
-  if (customServers && customServers.length > 0) {
-    return customServers
-  }
-
-  const servers: RTCIceServer[] = [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ]
-
-  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL || process.env.TURN_URL
-  const turnUsername = process.env.NEXT_PUBLIC_TURN_USERNAME || process.env.TURN_USERNAME
-  const turnCredential = process.env.NEXT_PUBLIC_TURN_CREDENTIAL || process.env.TURN_CREDENTIAL
-
-  if (turnUrl) {
-    const turnEntry: RTCIceServer = { urls: turnUrl }
-    if (turnUsername) turnEntry.username = turnUsername
-    if (turnCredential) turnEntry.credential = turnCredential
-    servers.push(turnEntry)
-  }
-
-  return servers
+function iceServers(custom?: RTCIceServer[]): RTCIceServer[] {
+  if (custom?.length) return custom
+  return [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }]
 }
 
 export class CallPeerSession {
-  private callSessionId: string
-  private offerSdp: string
-  private iceServers: RTCIceServer[]
-  private onStateChange?: (state: CallPeerState, error?: string) => void
-  private onRemoteTrack?: (track: MediaStreamTrack, stream: MediaStream) => void
-
   private pc: RTCPeerConnection | null = null
-  private localStream: MediaStream | null = null
-  private currentState: CallPeerState = 'idle'
-  private isMuted = false
+  private stream: MediaStream | null = null
+  private state: CallPeerState = 'idle'
+  private muted = false
+  private disposed = false
+  private claimed = false
+  private connectTimer?: ReturnType<typeof setTimeout>
+  private remoteAttached = false
+  private outgoing = false
+  private pickedUp = false
 
-  constructor(options: CallPeerOptions) {
-    this.callSessionId = options.callSessionId
-    this.offerSdp = options.offerSdp
-    this.iceServers = resolveIceServers(options.iceServers)
-    this.onStateChange = options.onStateChange
-    this.onRemoteTrack = options.onRemoteTrack
+  constructor(private readonly options: CallPeerOptions) {}
+
+  getState(): CallPeerState {
+    return this.state
   }
 
-  public getState(): CallPeerState {
-    return this.currentState
+  private setState(state: CallPeerState, error?: string) {
+    this.state = state
+    this.options.onStateChange?.(state, error)
   }
 
-  private setState(newState: CallPeerState, error?: string) {
-    this.currentState = newState
-    if (this.onStateChange) {
-      this.onStateChange(newState, error)
+  private async openMicrophone() {
+    this.setState('requesting_media')
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    if (this.disposed) {
+      stream.getTracks().forEach((track) => track.stop())
+      throw new Error('call_unavailable')
     }
+    this.stream = stream
+    return stream
   }
 
-  /**
-   * Start answer flow adhering to 10-step handshake.
-   */
-  public async answer(): Promise<boolean> {
+  private createConnection(stream: MediaStream) {
+    const pc = new RTCPeerConnection({ iceServers: iceServers(this.options.iceServers) })
+    this.pc = pc
+    for (const track of stream.getTracks()) {
+      track.enabled = false
+      pc.addTrack(track, stream)
+    }
+    pc.ontrack = (event) => this.options.onRemoteTrack?.(event.track, event.streams[0] ?? new MediaStream([event.track]))
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected' && this.state === 'pre_accepted') void this.confirmMedia()
+      if (pc.connectionState === 'failed') this.fail('connection_failed')
+    }
+    return pc
+  }
+
+  async answer(): Promise<boolean> {
     try {
-      // Step 1: getUserMedia({ audio: true })
-      this.setState('requesting_media')
-      try {
-        this.localStream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Microphone access denied'
-        console.error('[peer] Microphone access failed:', err)
-        this.setState('failed', `Microphone access denied: ${msg}`)
+      const stream = await this.openMicrophone()
+      // Win the call before negotiating: the same offer reached every phone that
+      // rang, and a second negotiation can take the audio from the winner.
+      const claim = await this.post('claim', { skipTranscription: this.options.skipTranscription })
+      if (!claim.ok) {
+        this.fail(claim.status === 409 ? 'call_unavailable' : 'connection_failed')
         return false
       }
-
-      // Step 2: new RTCPeerConnection
-      this.pc = new RTCPeerConnection({ iceServers: this.iceServers })
-
-      // Step 3: addTrack BEFORE createAnswer
-      this.localStream.getTracks().forEach((track) => {
-        if (this.pc && this.localStream) {
-          this.pc.addTrack(track, this.localStream)
-        }
-      })
-
-      // Step 4: ontrack remote audio
-      this.pc.ontrack = (event) => {
-        if (this.onRemoteTrack && event.track) {
-          const stream = event.streams[0] || new MediaStream([event.track])
-          this.onRemoteTrack(event.track, stream)
-        }
-      }
-
-      // Monitor connection state
-      this.pc.onconnectionstatechange = () => {
-        if (!this.pc) return
-        const state = this.pc.connectionState
-        if (state === 'connected' && this.currentState === 'pre_accepted') {
-          void this.onConnectedStateReached()
-        } else if (state === 'failed' || state === 'closed') {
-          if (this.currentState !== 'ended' && this.currentState !== 'failed') {
-            this.setState('failed', 'WebRTC connection failed')
-          }
-        }
-      }
-
-      // Step 5: setRemoteDescription(offer)
-      await this.pc.setRemoteDescription(
-        new RTCSessionDescription({ type: 'offer', sdp: this.offerSdp })
-      )
-
-      // Step 6: createAnswer() -> setLocalDescription()
+      this.claimed = true
+      if (this.disposed) throw new Error('call_unavailable')
+      const pc = this.createConnection(stream)
+      await pc.setRemoteDescription({ type: 'offer', sdp: this.options.offerSdp })
       this.setState('gathering_ice')
-      const answer = await this.pc.createAnswer()
-      await this.pc.setLocalDescription(answer)
+      await pc.setLocalDescription(await pc.createAnswer())
+      const sdp = await this.gather(pc)
 
-      // Step 7: Wait for iceGatheringState === 'complete' (timeout 3s)
-      await this.waitForIceGathering(3000)
-
-      const localSdp = this.pc.localDescription?.sdp
-      if (!localSdp) {
-        throw new Error('Failed to generate local SDP answer')
-      }
-
-      // Step 8: POST /api/calls/[id]/answer (claim + pre_accept)
       this.setState('answering')
-      const answerRes = await fetch(`/api/calls/${this.callSessionId}/answer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userSdp: localSdp }),
-      })
-
-      if (answerRes.status === 409) {
-        // Claimed by another agent
-        console.log('[peer] Call already claimed by another agent')
-        this.cleanup()
-        this.setState('ended', 'Claimed by another agent')
+      const result = await this.post('answer', { userSdp: sdp })
+      if (!result.ok) {
+        this.fail(result.status === 409 ? 'call_unavailable' : 'connection_failed')
         return false
       }
-
-      if (!answerRes.ok) {
-        const errJson = await answerRes.json().catch(() => ({}))
-        throw new Error(errJson.error || `Answer route failed (${answerRes.status})`)
-      }
-
-      // Step 9: State pre_accepted, wait for connectionState === 'connected'
-      this.setState('pre_accepted')
-
-      // If connection state already connected, complete step 10 immediately
-      if (this.pc.connectionState === 'connected') {
-        await this.onConnectedStateReached()
-      }
-
-      return true
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Call answer error'
-      console.error('[peer] Error during call answer flow:', err)
-      this.cleanup()
-      this.setState('failed', msg)
+      return await this.awaitMedia(pc)
+    } catch {
+      // Hung up while the call was being claimed.
+      if (this.disposed && this.claimed) void this.post('hangup').catch(() => {})
+      if (!this.disposed) this.fail(this.state === 'requesting_media' ? 'microphone_denied' : 'connection_failed')
       return false
     }
   }
 
-  /**
-   * Step 10: Called when connectionState === 'connected' to send accept with saved SDP.
-   */
-  private async onConnectedStateReached(): Promise<void> {
-    if (this.currentState === 'connected') return
-
+  async dial(conversationId: string): Promise<boolean> {
+    this.outgoing = true
     try {
-      this.setState('connecting')
-      const connectedRes = await fetch(`/api/calls/${this.callSessionId}/connected`, {
-        method: 'POST',
+      const pc = this.createConnection(await this.openMicrophone())
+      this.setState('gathering_ice')
+      await pc.setLocalDescription(await pc.createOffer())
+      const sdp = await this.gather(pc)
+      this.setState('answering')
+      const result = await fetch('/api/calls/outbound', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversationId, id: this.options.callSessionId, sdp,
+          skipTranscription: this.options.skipTranscription }),
       })
-
-      if (!connectedRes.ok) {
-        const errJson = await connectedRes.json().catch(() => ({}))
-        throw new Error(errJson.error || `Connected route failed (${connectedRes.status})`)
+      if (!result.ok) {
+        const body = await result.json().catch(() => null)
+        this.fail(body?.code === 'call_permission_required' ? body.code : 'connection_failed')
+        return false
       }
+      this.claimed = true
+      return await this.awaitMedia(pc, 120_000)
+    } catch {
+      if (!this.disposed) this.fail(this.state === 'requesting_media' ? 'microphone_denied' : 'connection_failed')
+      return false
+    }
+  }
 
-      this.setState('connected')
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Connected route error'
-      console.error('[peer] Failed to notify connected endpoint:', err)
-      this.setState('failed', msg)
+  async setOutgoingAnswer(sdp: string) {
+    if (!this.pc || this.remoteAttached || this.disposed) return
+    this.remoteAttached = true
+    try {
+      await this.pc.setRemoteDescription({ type: 'answer', sdp })
+    } catch {
+      this.fail('connection_failed')
     }
   }
 
   /**
-   * Helper to wait for ICE gathering completion or timeout.
+   * The customer picked up. Media can connect while their phone is still
+   * ringing: until this arrives the microphone stays closed and the call is
+   * not shown as established.
    */
-  private waitForIceGathering(timeoutMs: number): Promise<void> {
-    return new Promise((resolve) => {
-      if (!this.pc || this.pc.iceGatheringState === 'complete') {
-        resolve()
-        return
-      }
+  async setPickedUp() {
+    if (this.pickedUp || this.disposed) return
+    this.pickedUp = true
+    if (this.pc?.connectionState === 'connected') await this.confirmMedia()
+  }
 
-      let timeoutId: number | null = null
+  private async awaitMedia(pc: RTCPeerConnection, timeout = 17_000) {
+    if (this.disposed) {
+      void this.post('hangup').catch(() => {})
+      return false
+    }
+    this.setState('pre_accepted')
+    this.connectTimer = setTimeout(() => this.fail('connection_failed'), timeout)
+    if (pc.connectionState === 'connected') await this.confirmMedia()
+    return !this.disposed
+  }
 
-      const checkState = () => {
-        if (this.pc && this.pc.iceGatheringState === 'complete') {
-          if (timeoutId !== null) window.clearTimeout(timeoutId)
-          if (this.pc) this.pc.onicegatheringstatechange = null
-          resolve()
+  private async confirmMedia() {
+    if (this.state !== 'pre_accepted' || (this.outgoing && !this.pickedUp)) return
+    this.setState('connecting')
+    try {
+      // For incoming calls, this is the step that makes Meta open the audio.
+      if (!this.outgoing && !(await this.post('connected')).ok) throw new Error('Meta call could not be established')
+      if (this.disposed) return
+      clearTimeout(this.connectTimer)
+      this.stream?.getAudioTracks().forEach((track) => { track.enabled = !this.muted })
+      this.setState('connected')
+    } catch {
+      this.fail('connection_failed')
+    }
+  }
+
+  private async gather(pc: RTCPeerConnection) {
+    if (pc.iceGatheringState !== 'complete') {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 3500)
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === 'complete') {
+            clearTimeout(timer)
+            resolve()
+          }
         }
-      }
+      })
+      pc.onicegatheringstatechange = null
+    }
+    const sdp = pc.localDescription?.sdp
+    if (!sdp || this.disposed) throw new Error('No active local SDP')
+    return sdp
+  }
 
-      if (this.pc) {
-        this.pc.onicegatheringstatechange = checkState
-      }
-
-      timeoutId = window.setTimeout(() => {
-        if (this.pc) this.pc.onicegatheringstatechange = null
-        resolve()
-      }, timeoutMs)
+  private post(path: string, body?: object) {
+    return fetch(`/api/calls/${this.options.callSessionId}/${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
     })
   }
 
-  /**
-   * Mute or unmute local audio tracks.
-   */
-  public toggleMute(muted?: boolean): boolean {
-    this.isMuted = muted !== undefined ? muted : !this.isMuted
-    if (this.localStream) {
-      this.localStream.getAudioTracks().forEach((track) => {
-        track.enabled = !this.isMuted
-      })
-    }
-    return this.isMuted
+  toggleMute(): boolean {
+    this.muted = !this.muted
+    this.stream?.getAudioTracks().forEach((track) => { track.enabled = this.state === 'connected' && !this.muted })
+    return this.muted
   }
 
-  public getIsMuted(): boolean {
-    return this.isMuted
-  }
-
-  /**
-   * Hangup call and cleanup resources.
-   */
-  public hangup(): void {
-    if (this.currentState === 'ended') return
-
-    // Fire and forget hangup beacon/request
-    if (typeof window !== 'undefined' && window.navigator?.sendBeacon) {
-      try {
-        window.navigator.sendBeacon(`/api/calls/${this.callSessionId}/hangup`, JSON.stringify({}))
-      } catch {
-        void fetch(`/api/calls/${this.callSessionId}/hangup`, { method: 'POST' })
-      }
-    } else {
-      void fetch(`/api/calls/${this.callSessionId}/hangup`, { method: 'POST' })
-    }
-
+  private fail(code: string) {
+    if (this.disposed) return
+    if (this.claimed) void this.post('hangup').catch(() => {})
     this.cleanup()
-    this.setState('ended')
+    this.setState('failed', code)
   }
 
-  /**
-   * Cleanup RTCPeerConnection and local media streams.
-   */
-  public cleanup(): void {
-    if (this.localStream) {
-      this.localStream.getTracks().forEach((track) => track.stop())
-      this.localStream = null
+  async hangup(): Promise<boolean> {
+    this.cleanup()
+    try {
+      if (this.claimed && !(await this.post('hangup')).ok) {
+        this.setState('failed', 'connection_failed')
+        return false
+      }
+      this.setState('ended')
+      return true
+    } catch {
+      this.setState('failed', 'connection_failed')
+      return false
     }
+  }
 
+  cleanup() {
+    this.disposed = true
+    clearTimeout(this.connectTimer)
+    this.stream?.getTracks().forEach((track) => track.stop())
+    this.stream = null
     if (this.pc) {
       this.pc.onconnectionstatechange = null
       this.pc.onicegatheringstatechange = null

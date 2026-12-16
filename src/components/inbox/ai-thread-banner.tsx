@@ -1,46 +1,14 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Sparkles, Hand, Undo2, Loader2 } from "lucide-react";
+import { Sparkles, Hand, Undo2, Loader2, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { ProposeLearning } from "@/components/settings/ai-learning";
+import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { useAuth } from "@/hooks/use-auth";
-
-// ------------------------------------------------------------
-// Account AI status is the same for every conversation, so cache it per
-// account and reuse it across thread switches instead of hitting
-// /api/ai/config every time the agent opens a chat.
-//
-// Keyed by accountId (a multi-account user switching workspaces must not
-// see the previous account's status), and only *successful* fetches are
-// cached — a transient failure returns a default without poisoning the
-// cache, so it retries on the next thread open rather than hiding the
-// banner for the whole session.
-// ------------------------------------------------------------
-interface AiAccountStatus {
-  autoReplyOn: boolean;
-}
-const statusCache = new Map<string, AiAccountStatus>();
-
-async function fetchAiAccountStatus(accountId: string): Promise<AiAccountStatus> {
-  const cached = statusCache.get(accountId);
-  if (cached) return cached;
-  try {
-    const res = await fetch("/api/ai/config", { cache: "no-store" });
-    if (!res.ok) return { autoReplyOn: false }; // don't cache a transient failure
-    const j = await res.json();
-    const status = {
-      // AI auto-reply is "live" only when configured, the master switch
-      // is on, and the inbound bot is enabled.
-      autoReplyOn: !!(j?.configured && j?.is_active && j?.auto_reply_enabled),
-    };
-    statusCache.set(accountId, status);
-    return status;
-  } catch {
-    return { autoReplyOn: false }; // don't cache
-  }
-}
+import { useAiAutoReply } from "@/hooks/use-ai-auto-reply";
 
 interface AiThreadBannerProps {
   conversationId: string;
@@ -79,8 +47,12 @@ export function AiThreadBanner({
   onChange,
 }: AiThreadBannerProps) {
   const t = useTranslations("Inbox.aiBanner");
+  const commercial = useTranslations("AiCommercial");
+  const mobile = useTranslations("Mobile");
   const { accountId } = useAuth();
-  const [autoReplyOn, setAutoReplyOn] = useState<boolean | null>(null);
+  const { can } = useWorkspacePermissions();
+  const canControl = can("conversations.write");
+  const autoReplyOn = useAiAutoReply(accountId);
   const [busy, setBusy] = useState(false);
   // Optimistic local mirror of the pause flag so the banner flips
   // instantly on click; re-seeds whenever the thread (or its server
@@ -88,24 +60,15 @@ export function AiThreadBanner({
   const [paused, setPaused] = useState(disabled);
   useEffect(() => setPaused(disabled), [conversationId, disabled]);
 
-  useEffect(() => {
-    if (!accountId) return;
-    let alive = true;
-    fetchAiAccountStatus(accountId).then((s) => alive && setAutoReplyOn(s.autoReplyOn));
-    return () => {
-      alive = false;
-    };
-  }, [accountId]);
-
   const toggle = useCallback(
-    async (paused: boolean) => {
+    async (paused: boolean, inactive = false) => {
       setBusy(true);
       try {
         const res = await fetch(`/api/ai/autoreply/${conversationId}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           // "Take over" also assigns the thread to the acting agent.
-          body: JSON.stringify({ paused, assign_to_me: paused }),
+          body: JSON.stringify({ paused, assign_to_me: paused && !inactive, ...(inactive ? { reason: "inactive" } : {}) }),
         });
         if (!res.ok) {
           const j = await res.json().catch(() => ({}));
@@ -119,19 +82,19 @@ export function AiThreadBanner({
           // the caller's own assignment. The realtime UPDATE reconciles
           // the exact value either way.
           ...(paused
-            ? currentUserId
+            ? currentUserId && !inactive
               ? { assigned_agent_id: currentUserId }
               : {}
             : { assigned_agent_id: null }),
         });
-        toast.success(paused ? t("tookOver") : t("resumed"));
+        toast.success(inactive ? commercial("idleReason") : paused ? t("tookOver") : t("resumed"));
       } catch {
         toast.error(t("networkError"));
       } finally {
         setBusy(false);
       }
     },
-    [conversationId, currentUserId, onChange, t],
+    [conversationId, currentUserId, onChange, t, commercial],
   );
 
   // Account has no auto-reply → nothing to show. (Still loading → nothing.)
@@ -149,15 +112,18 @@ export function AiThreadBanner({
             </p>
           )}
         </div>
-        <BannerButton onClick={() => toggle(false)} busy={busy} icon={Undo2}>
+        <ProposeLearning conversationId={conversationId} />
+        {canControl && <BannerButton onClick={() => toggle(false)} busy={busy} icon={Undo2}>
           {t("resume")}
-        </BannerButton>
+        </BannerButton>}
       </Banner>
     );
   }
 
   // Active, but a human already owns it → the bot won't fire; no banner.
-  if (assignedAgentId) return null;
+  if (assignedAgentId) return can("learning.propose") ? (
+    <div className="flex justify-end border-b px-3"><ProposeLearning conversationId={conversationId} /></div>
+  ) : null;
 
   // Active on this thread.
   return (
@@ -165,12 +131,19 @@ export function AiThreadBanner({
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-primary" />
         <span className="truncate font-medium text-foreground">
-          {t("activeText")}
+          <span className="max-lg:hidden">{t("activeText")}</span>
+          <span className="text-primary lg:hidden">{mobile("aiReplying")}</span>
         </span>
       </div>
-      <BannerButton onClick={() => toggle(true)} busy={busy} icon={Hand}>
-        {t("takeOver")}
-      </BannerButton>
+      <ProposeLearning conversationId={conversationId} />
+      {canControl && <button type="button" title={commercial("pauseIdle")} aria-label={commercial("pauseIdle")}
+        disabled={busy} onClick={() => toggle(true, true)} className="px-1 text-current">
+        <Clock className="size-4" />
+      </button>}
+      {canControl && <BannerButton onClick={() => toggle(true)} busy={busy} icon={Hand} accent>
+        <span className="max-lg:hidden">{t("takeOver")}</span>
+        <span className="lg:hidden">{mobile("takeControl")}</span>
+      </BannerButton>}
     </Banner>
   );
 }
@@ -185,9 +158,9 @@ function Banner({
   return (
     <div
       className={cn(
-        "flex items-center gap-3 border-b px-3 py-2 text-xs sm:px-4",
+        "flex items-center gap-3 border-b px-3 py-2 text-xs sm:px-4 max-lg:border-b-0",
         tone === "primary"
-          ? "border-primary/20 bg-primary/5"
+          ? "border-primary/20 bg-primary/5 max-lg:bg-primary-soft"
           : "border-border bg-muted/40",
       )}
     >
@@ -200,11 +173,14 @@ function BannerButton({
   onClick,
   busy,
   icon: Icon,
+  accent,
   children,
 }: {
   onClick: () => void;
   busy: boolean;
   icon: typeof Hand;
+  /** The mobile design outlines the main action in the account's accent. */
+  accent?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -212,7 +188,10 @@ function BannerButton({
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+      className={cn(
+        "inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60 max-lg:min-h-8",
+        accent && "max-lg:border-primary max-lg:bg-transparent max-lg:font-semibold max-lg:text-primary max-lg:[&>svg:not(.animate-spin)]:hidden",
+      )}
     >
       {busy ? (
         <Loader2 className="h-3 w-3 animate-spin" />

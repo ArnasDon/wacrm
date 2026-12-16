@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { runAutomationsForTrigger } from '@/lib/automations/engine'
+import { runAutomationsForTrigger, type AutomationContext } from '@/lib/automations/engine'
+import { assertStepPermissions } from '@/lib/automations/step-permissions'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import type { AutomationTriggerType } from '@/types'
 
 /**
@@ -12,16 +14,23 @@ export async function POST(request: Request) {
   // Firing automations sends outbound WhatsApp — a write action. Require
   // at least `agent`; a viewer must not be able to trigger sends.
   let accountId: string
+  let body: { trigger_type?: string; contact_id?: string; context?: AutomationContext } | null
   try {
     const ctx = await requireRole('agent')
     accountId = ctx.accountId
+    body = await request.json().catch(() => null)
+    if (!body?.trigger_type) {
+      return NextResponse.json({ error: 'trigger_type required' }, { status: 400 })
+    }
+    // Anything this call can set off must be within the caller's own reach.
+    const { data: steps, error } = await supabaseAdmin().from('automation_steps')
+      .select('step_type, automations!inner(account_id, trigger_type, is_active)')
+      .eq('automations.account_id', accountId).eq('automations.trigger_type', body.trigger_type)
+      .eq('automations.is_active', true)
+    if (error) throw error
+    await assertStepPermissions(ctx, steps)
   } catch (err) {
     return toErrorResponse(err)
-  }
-
-  const body = await request.json().catch(() => null)
-  if (!body?.trigger_type) {
-    return NextResponse.json({ error: 'trigger_type required' }, { status: 400 })
   }
 
   await runAutomationsForTrigger({

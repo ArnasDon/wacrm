@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api';
@@ -137,7 +138,7 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`;
       metaStatus = 'PENDING';
     } else {
-      const { data: config, error: configError } = await supabase
+      const { data: config, error: configError } = await supabaseAdmin()
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)

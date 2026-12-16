@@ -64,10 +64,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
-import { RequireRole } from '@/components/auth/require-role';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
-import { ASSIGNABLE_ROLES, type AccountRole } from '@/lib/auth/roles';
+import { ASSIGNABLE_ROLES, roleRank, type AccountRole } from '@/lib/auth/roles';
 import { presenceLabel, summarize } from '@/lib/presence';
 import {
   PRESENCE_DOT_CLASS,
@@ -89,7 +89,7 @@ interface Member {
 
 interface Invitation {
   id: string;
-  role: 'admin' | 'agent' | 'viewer';
+  role: 'admin' | 'supervisor' | 'agent' | 'viewer';
   label: string | null;
   created_at: string;
   expires_at: string;
@@ -138,7 +138,9 @@ function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, stri
 export function MembersTab() {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
-  const { user, canManageMembers } = useAuth();
+  const { user, accountRole, isOwner } = useAuth();
+  const { can } = useWorkspacePermissions();
+  const canManageMembers = can('members.manage');
   const { getPresence, getRow, now } = usePresence();
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -298,22 +300,22 @@ export function MembersTab() {
         title={t('title')}
         description={t('description')}
         action={
-          <RequireRole min="owner">
+          canManageMembers ? (
             <div className="flex items-center gap-2">
-              <Button
+              {isOwner && <Button
                 variant="outline"
                 onClick={() => setAddMemberOpen(true)}
                 className="border-border text-muted-foreground hover:bg-muted"
               >
                 <UserPlus className="size-4" />
                 {t('addMember')}
-              </Button>
+              </Button>}
               <Button onClick={() => setInviteOpen(true)}>
                 <Plus className="size-4" />
                 {t('inviteMember')}
               </Button>
             </div>
-          </RequireRole>
+          ) : null
         }
       />
 
@@ -351,7 +353,7 @@ export function MembersTab() {
               const roleMeta = ROLE_META[member.role];
               const RoleIcon = roleMeta.icon;
               const isSelf = member.user_id === user?.id;
-              const isOwnerRow = member.role === 'owner';
+              const manageableRole = accountRole !== null && roleRank(accountRole) > roleRank(member.role);
               const isBusy = pendingMemberAction === member.user_id;
               const presence = getPresence(member.user_id);
               const presenceRow = getRow(member.user_id);
@@ -435,7 +437,7 @@ export function MembersTab() {
                     {/* Role display / editor. Inline Select is admin+
                         only AND not allowed on the owner row (owner
                         changes go through transfer, which lands later). */}
-                    {canManageMembers && !isOwnerRow && !isSelf ? (
+                    {canManageMembers && manageableRole && !isSelf ? (
                       <Select
                         value={member.role}
                         onValueChange={(v) =>
@@ -453,7 +455,7 @@ export function MembersTab() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {roleOptionsFor(member.role).map((r) => (
+                          {roleOptionsFor(member.role).filter((r) => accountRole && roleRank(r) < roleRank(accountRole)).map((r) => (
                             <SelectItem key={r} value={r}>
                               {tRoles(r)}
                             </SelectItem>
@@ -476,7 +478,7 @@ export function MembersTab() {
                         user moused over. Now red is the default
                         state with a darker shade on hover so the
                         affordance reads at-a-glance. */}
-                    {canManageMembers && !isOwnerRow && !isSelf && (
+                    {canManageMembers && manageableRole && !isSelf && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -496,7 +498,7 @@ export function MembersTab() {
       </Card>
 
       {/* Pending invitations — admin+ only */}
-      <RequireRole min="owner">
+      {canManageMembers && (
         <div>
           <div className="mb-2 flex items-center gap-2">
             <UsersRound className="size-4 text-muted-foreground" />
@@ -580,7 +582,7 @@ export function MembersTab() {
             </Card>
           )}
         </div>
-      </RequireRole>
+      )}
 
       <AddMemberDialog
         open={addMemberOpen}

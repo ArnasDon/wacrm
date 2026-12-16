@@ -72,3 +72,33 @@ it('cleans an upload that finishes after its composer has been abandoned', async
   );
   expect(mocks.remove).toHaveBeenCalledWith('chat-media', 'account/test.png');
 });
+
+it('keeps an internal note out of the customer draft and of every send path', async () => {
+  const media = vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) => ({ matches: true, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList
+  );
+  const onSend = vi.fn();
+  const onDraftChange = vi.fn();
+  const onSaveNote = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  render(<MessageComposer {...props} onSend={onSend} onSaveNote={onSaveNote} draftText="hola cliente" onDraftChange={onDraftChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'internalNote' }));
+  const input = screen.getByRole('textbox');
+  expect(input).toHaveValue('');
+  expect(screen.queryByRole('button', { name: 'send' })).toBeNull();
+  fireEvent.change(input, { target: { value: 'paga tarde' } });
+  await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+  expect(onSaveNote).toHaveBeenCalledWith('paga tarde');
+  expect(input).toHaveValue('paga tarde'); // a failed save keeps the text
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'saveNote' })));
+  expect(input).toHaveValue('');
+  fireEvent.click(screen.getByRole('button', { name: 'internalNote' }));
+  expect(screen.getByRole('textbox')).toHaveValue('hola cliente');
+  expect(onSend).not.toHaveBeenCalled();
+  expect(onDraftChange).not.toHaveBeenCalled();
+  media.mockRestore();
+});
+
+it('offers no internal note to a role that cannot write contact notes', () => {
+  render(<MessageComposer {...props} />);
+  expect(screen.queryByRole('button', { name: 'internalNote' })).toBeNull();
+});

@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import {
   registerPhoneNumber,
@@ -8,29 +7,7 @@ import {
 } from '@/lib/whatsapp/meta-api';
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
 import { withRoute } from '@/lib/auth/guard';
-
-/**
- * Resolve the caller's account_id from their profile. Inlined here
- * (rather than going through `@/lib/auth/account.getCurrentAccount`)
- * because the GET handler wants to return shaped 200s for every
- * non-auth failure mode, not throw — keeping the helper minimal lets
- * the existing response branches stay as-is.
- *
- * Returns null if the user has no profile or no account; callers
- * should treat that the same as "not connected".
- */
-async function resolveAccountId(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  userId: string
-): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('account_id')
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (error || !data?.account_id) return null;
-  return data.account_id as string;
-}
+import { requireRole, toErrorResponse } from '@/lib/auth/account';
 
 // Lazy-initialised service-role client. We need it to detect a
 // phone_number_id already claimed by a *different* user — under RLS,
@@ -63,27 +40,13 @@ function supabaseAdmin() {
  */
 export async function GET() {
   try {
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const accountId = await resolveAccountId(supabase, user.id);
-    if (!accountId) {
-      return NextResponse.json(
-        {
-          connected: false,
-          reason: 'no_account',
-          message: 'Your profile is not linked to an account.',
-        },
-        { status: 200 }
-      );
+    const { supabase, accountId, role } = await requireRole('viewer');
+    if (role !== 'owner') {
+      const { data, error } = await supabase.rpc('get_whatsapp_connection_status', {
+        target_account_id: accountId,
+      });
+      if (error) throw error;
+      return NextResponse.json({ configured: data !== null, status: data });
     }
 
     const { data: config, error: configError } = await supabase
@@ -159,11 +122,7 @@ export async function GET() {
       );
     }
   } catch (error) {
-    console.error('Error in WhatsApp config GET:', error);
-    return NextResponse.json(
-      { connected: false, reason: 'unknown', message: 'Internal server error' },
-      { status: 500 }
-    );
+    return toErrorResponse(error);
   }
 }
 

@@ -75,6 +75,7 @@ describe('CallPeerSession WebRTC Core', () => {
 
     vi.mocked(global.fetch).mockImplementation(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/claim')) return { ok: true, status: 200 } as Response
       if (url.includes('/answer')) {
         return { ok: true, status: 200, json: async () => ({ success: true }) } as Response
       }
@@ -98,5 +99,23 @@ describe('CallPeerSession WebRTC Core', () => {
     expect(stateHistory).toContain('gathering_ice')
     expect(stateHistory).toContain('answering')
     expect(stateHistory).toContain('pre_accepted')
+  })
+
+  it('never negotiates when someone else has won the call', async () => {
+    const track = { stop: vi.fn(), enabled: true }
+    Object.defineProperty(global, 'navigator', {
+      value: { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [track], getAudioTracks: () => [track] }) } },
+      configurable: true, writable: true,
+    })
+    const connection = vi.fn()
+    Object.defineProperty(global, 'RTCPeerConnection', { value: connection, configurable: true, writable: true })
+    vi.mocked(global.fetch).mockResolvedValue({ ok: false, status: 409 } as Response)
+    const onStateChange = vi.fn()
+    const session = new CallPeerSession({ callSessionId: 'cs_1', offerSdp: 'v=0', onStateChange })
+    expect(await session.answer()).toBe(false)
+    expect(connection).not.toHaveBeenCalled()
+    expect(track.stop).toHaveBeenCalled()
+    expect(onStateChange).toHaveBeenLastCalledWith('failed', 'call_unavailable')
+    expect(global.fetch).toHaveBeenCalledTimes(1)
   })
 })

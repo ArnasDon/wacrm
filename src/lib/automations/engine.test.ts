@@ -5,6 +5,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 const h = vi.hoisted(() => ({
   state: {
     owned: null as { id: string } | null,
+    author: null as { user_id: string } | null,
+    authorAllowed: true,
     ownedCustomField: null as { id: string } | null,
     automations: [] as Record<string, unknown>[],
     steps: [] as Record<string, unknown>[],
@@ -44,6 +46,7 @@ vi.mock("@/lib/supabase/admin", () => {
       }
       return { data: null, error: null };
     }
+    if (table === "profiles") return { data: state.author, error: null };
     if (table === "automations") return { data: state.automations, error: null };
     if (table === "automation_logs") {
       if (type === "insert") return { data: { id: "log1" }, error: null };
@@ -89,7 +92,7 @@ vi.mock("@/lib/supabase/admin", () => {
         state.fromCalls.push(t);
         return builder(t);
       },
-      rpc: () => Promise.resolve({ error: null }),
+      rpc: () => Promise.resolve({ data: state.authorAllowed, error: null }),
     }),
   };
 });
@@ -107,6 +110,8 @@ const ACCOUNT = "acct-1";
 
 beforeEach(() => {
   h.state.owned = null;
+  h.state.author = null;
+  h.state.authorAllowed = true;
   h.state.ownedCustomField = null;
   h.state.automations = [];
   h.state.steps = [];
@@ -116,7 +121,38 @@ beforeEach(() => {
   h.state.logUpdates = [];
 });
 
+describe("permissions of the automation author", () => {
+  it.each([[false, 0], [true, 1]])("updates the contact only while allowed (%s)", async (allowed, writes) => {
+    h.state.owned = { id: "c1" };
+    h.state.author = { user_id: "u1" };
+    h.state.authorAllowed = allowed;
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    await runAutomationsForTrigger({ accountId: ACCOUNT, triggerType: "new_message_received", contactId: "c1" });
+    expect(h.state.updateCalls).toHaveLength(writes);
+    expect(JSON.stringify(h.state.logUpdates).includes("no longer has the contacts.write")).toBe(!allowed);
+  });
+});
+
 describe("runAutomationsForTrigger — tenant isolation", () => {
+  it.each(["create_deal", "assign_deal"])("skips %s requested by an intake automation", async (stepType) => {
+    h.state.owned = { id: "c1" };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [{ ...updateStep(), step_type: stepType, step_config: {
+      pipeline_id: "p1", stage_id: "p-stage-1", mode: "round_robin",
+    } }];
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: "new_message_received",
+      contactId: "c1",
+      context: { commercial_intake: true, message_text: "Cambiar de cinco a siete" },
+    });
+    expect(h.state.fromCalls).not.toContain("deals");
+    expect(h.state.logUpdates.some((entry) =>
+      JSON.stringify(entry).includes("Commercial intake requires a human"),
+    )).toBe(true);
+  });
+
   it("refuses to dispatch when the contact is not in the account (GHSA-63cv-2c49-m5v3)", async () => {
     // Ownership lookup returns nothing — the contact belongs to another tenant.
     h.state.owned = null;

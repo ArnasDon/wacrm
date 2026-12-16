@@ -5,7 +5,6 @@ import {
   useRef,
   useCallback,
   useEffect,
-  useSyncExternalStore,
   KeyboardEvent,
 } from "react";
 import {
@@ -16,11 +15,15 @@ import {
   Video,
   FileText,
   Mic,
+  Phone,
   Square,
   X,
   Loader2,
   Sparkles,
   Plus,
+  Camera,
+  ChevronDown,
+  StickyNote,
   MessageSquareDashed,
   Zap,
 } from "lucide-react";
@@ -30,7 +33,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -41,6 +43,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { ActionSheet, SheetItem } from "@/components/layout/mobile-sheet";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -114,6 +118,12 @@ interface MediaDraft {
 interface MessageComposerProps {
   conversationId: string;
   loading?: boolean;
+  writeAllowed?: boolean;
+  /**
+   * Saves an internal note about the contact; resolves false when it was
+   * not stored. Omit it when the role cannot write contact notes.
+   */
+  onSaveNote?: (text: string) => Promise<boolean>;
   draftText?: string;
   onDraftChange?: (text: string) => void;
   sessionExpired: boolean;
@@ -139,21 +149,32 @@ function formatDuration(seconds: number): string {
  *  Meta-accepted format means no server ffmpeg / transcode step. */
 const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
-const DESKTOP_COMPOSER_QUERY = "(min-width: 40rem)";
+const COMPACT_COMPOSER_QUERY = "(max-width: 39.99rem)";
+const MOBILE_INBOX_QUERY = "(max-width: 63.99rem)";
 
-function subscribeToComposerViewport(onChange: () => void) {
-  const media = window.matchMedia(DESKTOP_COMPOSER_QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
+type VoiceRecorder = import("opus-recorder").default;
 
-function isCompactComposer() {
-  return !window.matchMedia(DESKTOP_COMPOSER_QUERY).matches;
+/**
+ * Ends a take and frees what it holds. `stop()` flushes the encoder and
+ * releases the microphone but leaves its AudioContext open, and iOS only
+ * allows a handful per page: without `close()` recording stops working
+ * after a few notes.
+ */
+async function releaseRecorder(recorder: VoiceRecorder | null) {
+  if (!recorder) return;
+  try {
+    await recorder.stop();
+    await recorder.close();
+  } catch {
+    // A recorder that never finished starting has nothing left to free.
+  }
 }
 
 export function MessageComposer({
   conversationId,
   loading = false,
+  writeAllowed,
+  onSaveNote,
   draftText,
   onDraftChange,
   sessionExpired,
@@ -165,11 +186,9 @@ export function MessageComposer({
   onClearReply,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
-  const compact = useSyncExternalStore(
-    subscribeToComposerViewport,
-    isCompactComposer,
-    () => false,
-  );
+  const mobile = useTranslations("Mobile");
+  const compact = useMediaQuery(COMPACT_COMPOSER_QUERY);
+  const isMobile = useMediaQuery(MOBILE_INBOX_QUERY);
 
   const [localText, setLocalText] = useState("");
   const text = draftText ?? localText;
@@ -182,6 +201,13 @@ export function MessageComposer({
     [onDraftChange, text],
   );
   const [sending, setSending] = useState(false);
+  // Internal notes have their own draft and their own save path. Sharing
+  // the message draft would leave a private note one tap away from being
+  // sent to the customer.
+  const [composingNote, setComposingNote] = useState(false);
+  const [noteText, setNoteText] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const noteMode = composingNote && isMobile && Boolean(onSaveNote);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -196,6 +222,7 @@ export function MessageComposer({
   // attachment; `busy` covers the upload/transcode window.
   const [draft, setDraft] = useState<MediaDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const documentInputRef = useRef<HTMLInputElement>(null);
@@ -217,7 +244,9 @@ export function MessageComposer({
   // (opus-recorder) so there's no server-side transcode.
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
-  const recorderRef = useRef<import("opus-recorder").default | null>(null);
+  const recorderRef = useRef<VoiceRecorder | null>(null);
+  // Set while the permission prompt is up, when `recording` is still false.
+  const startingRef = useRef(false);
   const cancelledRef = useRef(false);
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -226,7 +255,7 @@ export function MessageComposer({
   // For solo users this is always true — single-owner accounts pass
   // every capability — so the disabled branch is a no-op there.
   const canSend = useCan("send-messages");
-  const readOnly = !canSend;
+  const readOnly = !(writeAllowed ?? canSend);
   // Media (like free-form text) is only allowed inside the 24h window.
   const inputsDisabled = loading || readOnly || sessionExpired;
 
@@ -246,8 +275,7 @@ export function MessageComposer({
       mountedRef.current = false;
       clearTimer();
       cancelledRef.current = true;
-      // stop() releases the mic stream + audio context inside opus-recorder.
-      void recorderRef.current?.stop().catch(() => {});
+      void releaseRecorder(recorderRef.current);
       removeStaged(draftRef.current?.path);
     };
   }, [clearTimer, removeStaged]);
@@ -259,6 +287,31 @@ export function MessageComposer({
     // Max 4 lines (~96px)
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, []);
+
+  // The two drafts differ in length, so refit when the mode changes.
+  useEffect(() => {
+    adjustHeight();
+  }, [noteMode, adjustHeight]);
+
+  const toggleNote = useCallback(() => {
+    setComposingNote((current) => !current);
+    textareaRef.current?.focus();
+  }, []);
+
+  const handleSaveNote = useCallback(async () => {
+    const note = noteText.trim();
+    if (!note || savingNote || !onSaveNote) return;
+    setSavingNote(true);
+    try {
+      if (await onSaveNote(note)) {
+        // Keep anything typed while the request was in flight.
+        setNoteText((current) => (current.trim() === note ? "" : current));
+        requestAnimationFrame(adjustHeight);
+      }
+    } finally {
+      setSavingNote(false);
+    }
+  }, [noteText, savingNote, onSaveNote, adjustHeight]);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
@@ -280,18 +333,20 @@ export function MessageComposer({
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        handleSend();
+        if (noteMode) void handleSaveNote();
+        else void handleSend();
       }
     },
-    [handleSend],
+    [handleSend, handleSaveNote, noteMode],
   );
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      setText(e.target.value);
+      if (noteMode) setNoteText(e.target.value);
+      else setText(e.target.value);
       adjustHeight();
     },
-    [adjustHeight, setText],
+    [adjustHeight, noteMode, setText],
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -309,17 +364,15 @@ export function MessageComposer({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (data.code === "ai_not_configured") {
-          toast.error(
-            "AI isn't set up yet — enable it in Settings → AI Assistant.",
-          );
+          toast.error(t("aiNotConfigured"));
         } else {
-          toast.error(data.error ?? "Couldn't draft a reply.");
+          toast.error(data.error ?? t("draftFailed"));
         }
         return;
       }
       const draftText = typeof data.draft === "string" ? data.draft.trim() : "";
       if (!draftText) {
-        toast.error("The assistant didn't return a reply.");
+        toast.error(t("draftEmpty"));
         return;
       }
       if (!mountedRef.current) return;
@@ -335,11 +388,11 @@ export function MessageComposer({
         }
       });
     } catch {
-      toast.error("Couldn't reach the AI assistant.");
+      toast.error(t("draftFailed"));
     } finally {
       setDrafting(false);
     }
-  }, [drafting, inputsDisabled, conversationId, adjustHeight, setText]);
+  }, [drafting, inputsDisabled, conversationId, adjustHeight, setText, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -431,21 +484,18 @@ export function MessageComposer({
 
   // Upload a captured file to chat-media and stage it as a draft.
   const stageUpload = useCallback(
-    async (kind: ComposerMediaKind, file: File) => {
+    async (kind: ComposerMediaKind, picked: File) => {
       // Per-kind ceiling mirrors Meta's caps (image 5 MB, etc.) so we
       // reject before upload rather than orphaning an object that Meta
       // would then refuse at send.
       const max = MEDIA_MAX_BYTES_BY_KIND[kind];
-      if (file.size > max) {
-        toast.error(
-          `File is ${(file.size / 1024 / 1024).toFixed(1)} MB — ${kind} limit is ${Math.round(
-            max / 1024 / 1024,
-          )} MB.`,
-        );
-        return;
-      }
       setBusy(true);
       try {
+        const file = picked;
+        if (file.size > max) {
+          toast.error(t("fileTooLarge", { size: (file.size / 1024 / 1024).toFixed(1), max: Math.round(max / 1024 / 1024) }));
+          return;
+        }
         const { publicUrl, path } = await uploadAccountMedia(
           CHAT_MEDIA_BUCKET,
           file,
@@ -464,12 +514,13 @@ export function MessageComposer({
           caption: "",
         });
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Upload failed.");
+        console.error("[composer] upload failed:", err);
+        toast.error(t("uploadFailed"));
       } finally {
         setBusy(false);
       }
     },
-    [removeStaged],
+    [removeStaged, t],
   );
 
   const handlePicked = useCallback(
@@ -496,7 +547,7 @@ export function MessageComposer({
       );
       if (file.size === 0) return; // cancelled / empty take
       if (file.size > MEDIA_MAX_BYTES_BY_KIND.audio) {
-        toast.error("Recording is too long (over 16 MB).");
+        toast.error(t("recordingTooLarge"));
         return;
       }
       setBusy(true);
@@ -518,23 +569,25 @@ export function MessageComposer({
           caption: "",
         });
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Upload failed.");
+        console.error("[composer] upload failed:", err);
+        toast.error(t("uploadFailed"));
       } finally {
         setBusy(false);
       }
     },
-    [removeStaged],
+    [removeStaged, t],
   );
 
   const startRecording = useCallback(async () => {
-    if (inputsDisabled || busy || recording) return;
+    if (inputsDisabled || busy || recording || startingRef.current) return;
     if (
       !navigator.mediaDevices?.getUserMedia ||
       typeof AudioContext === "undefined"
     ) {
-      toast.error("Voice recording isn't supported in this browser.");
+      toast.error(mobile("micUnsupported"));
       return;
     }
+    startingRef.current = true;
     try {
       // Lazy-load the encoder (≈400 KB worker) only when the user records,
       // keeping it out of the main bundle.
@@ -555,7 +608,7 @@ export function MessageComposer({
       recorderRef.current = recorder;
       await recorder.start();
       if (!mountedRef.current) {
-        await recorder.stop().catch(() => {});
+        await releaseRecorder(recorder);
         return;
       }
       setRecording(true);
@@ -565,23 +618,27 @@ export function MessageComposer({
         1000,
       );
     } catch {
-      void recorderRef.current?.stop().catch(() => {});
+      void releaseRecorder(recorderRef.current);
       recorderRef.current = null;
-      toast.error("Microphone access denied or unavailable.");
+      toast.error(mobile("micDenied"));
+    } finally {
+      startingRef.current = false;
     }
-  }, [inputsDisabled, busy, recording, finalizeRecording]);
+  }, [inputsDisabled, busy, recording, finalizeRecording, mobile]);
 
   const stopRecording = useCallback(() => {
     clearTimer();
     setRecording(false);
-    void recorderRef.current?.stop().catch(() => {});
+    void releaseRecorder(recorderRef.current);
+    recorderRef.current = null;
   }, [clearTimer]);
 
   const cancelRecording = useCallback(() => {
     cancelledRef.current = true;
     clearTimer();
     setRecording(false);
-    void recorderRef.current?.stop().catch(() => {});
+    void releaseRecorder(recorderRef.current);
+    recorderRef.current = null;
   }, [clearTimer]);
 
   // Auto-stop at the cap so a forgotten recording can't blow the
@@ -625,8 +682,19 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="border-border bg-card min-w-0 shrink-0 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3">
-      {replyTo && (
+    <div className="border-border bg-card min-w-0 shrink-0 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 max-lg:bg-background">
+      {!draft && !recording && (
+        <div className="text-muted-foreground -mt-1 mb-1 flex min-h-9 items-center justify-between px-1 text-[11px] lg:hidden">
+          <span className="flex items-center gap-1.5"><Phone className="size-3.5 text-emerald-600" /> WhatsApp Business</span>
+          {onSaveNote && !loading && (
+            <button type="button" onClick={toggleNote} aria-label={mobile(noteMode ? "switchToMessage" : "switchToNote")}
+              className="text-primary flex min-h-9 items-center gap-1 pl-4 font-semibold">
+              {mobile(noteMode ? "internalNote" : "message")} <ChevronDown className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+      {replyTo && !noteMode && (
         <div className="mb-2">
           <ReplyQuote
             authorLabel={replyTo.authorLabel}
@@ -635,7 +703,7 @@ export function MessageComposer({
           />
         </div>
       )}
-      {sessionExpired && (
+      {sessionExpired && !noteMode && (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">{t("sessionExpiredHint")}</p>
           <Button
@@ -652,6 +720,8 @@ export function MessageComposer({
       )}
 
       {/* Hidden file inputs driven by the attach menu. */}
+      <input ref={cameraInputRef} type="file" capture="environment" accept={PICKER_ACCEPT.image} disabled={inputsDisabled} className="hidden"
+        onChange={(event) => { handlePicked("image", event.target.files?.[0]); event.target.value = ""; }} />
       <input
         ref={imageInputRef}
         type="file"
@@ -724,6 +794,7 @@ export function MessageComposer({
         </div>
       ) : (
         <div className="flex min-w-0 items-end gap-1 sm:gap-2">
+          {!noteMode && <>
           {/* Attach menu — photo / video / document / voice. */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -769,95 +840,70 @@ export function MessageComposer({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Mobile keeps secondary actions in one menu so the text field
+          {/* Mobile keeps secondary actions in one sheet so the text field
               has room. Desktop retains the dedicated shortcuts. */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={loading || readOnly || busy}
-              aria-label={t("moreActions")}
-              title={
-                readOnly
-                  ? t("readOnlyTitle")
-                  : inputsDisabled
-                    ? undefined
-                    : t("moreActions")
-              }
-              className="text-muted-foreground hover:text-foreground inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md p-0 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-9"
+          {compact ? (
+            <ActionSheet
+              title={mobile("attach")}
+              triggerProps={{
+                disabled: loading || readOnly || busy,
+                "aria-label": t("moreActions"),
+                className:
+                  "text-muted-foreground inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md disabled:opacity-50",
+              }}
+              trigger={busy ? <Loader2 className="size-5 animate-spin" /> : <Plus className="size-5" />}
             >
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="h-4 w-4" />
-              )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              className="border-border bg-popover w-64 sm:w-auto"
-            >
-              <div className="sm:hidden [&_[role=menuitem]]:min-h-11">
-                <DropdownMenuItem
-                  disabled={inputsDisabled}
-                  onClick={() => imageInputRef.current?.click()}
-                >
-                  <ImageIcon className="mr-2 h-4 w-4" />
-                  {t("photo")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={inputsDisabled}
-                  onClick={() => videoInputRef.current?.click()}
-                >
-                  <Video className="mr-2 h-4 w-4" />
-                  {t("video")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={inputsDisabled}
-                  onClick={() => documentInputRef.current?.click()}
-                >
-                  <FileText className="mr-2 h-4 w-4" />
-                  {t("document")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={inputsDisabled}
-                  onClick={() => void startRecording()}
-                >
-                  <Mic className="mr-2 h-4 w-4" />
-                  {t("voiceNote")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onOpenTemplates}>
-                  <LayoutTemplate className="mr-2 h-4 w-4" />
-                  {t("sendTemplate")}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={drafting || inputsDisabled}
-                  onClick={handleDraft}
-                >
-                  {drafting ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="mr-2 h-4 w-4" />
-                  )}
-                  {t("draftWithAI")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </div>
-              <DropdownMenuItem
-                className="min-h-11 sm:min-h-0"
-                disabled={inputsDisabled}
-                onClick={() => openInteractiveBuilder()}
+              <SheetItem icon={Camera} disabled={inputsDisabled} onClick={() => cameraInputRef.current?.click()}>{mobile("camera")}</SheetItem>
+              <SheetItem icon={ImageIcon} disabled={inputsDisabled} onClick={() => imageInputRef.current?.click()}>{t("photo")}</SheetItem>
+              <SheetItem icon={Video} disabled={inputsDisabled} onClick={() => videoInputRef.current?.click()}>{t("video")}</SheetItem>
+              <SheetItem icon={FileText} disabled={inputsDisabled} onClick={() => documentInputRef.current?.click()}>{t("document")}</SheetItem>
+              <SheetItem icon={Mic} disabled={inputsDisabled} onClick={() => void startRecording()}>{t("voiceNote")}</SheetItem>
+              <SheetItem icon={LayoutTemplate} onClick={onOpenTemplates}>{t("sendTemplate")}</SheetItem>
+              <SheetItem icon={Sparkles} disabled={drafting || inputsDisabled} onClick={() => void handleDraft()}>{t("draftWithAI")}</SheetItem>
+              <SheetItem icon={MessageSquareDashed} disabled={inputsDisabled} onClick={() => openInteractiveBuilder()}>{t("interactiveMessage")}</SheetItem>
+              <SheetItem icon={Zap} disabled={inputsDisabled} onClick={() => setQuickReplyOpen(true)}>{t("quickReplies")}</SheetItem>
+            </ActionSheet>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={loading || readOnly || busy}
+                aria-label={t("moreActions")}
+                title={
+                  readOnly
+                    ? t("readOnlyTitle")
+                    : inputsDisabled
+                      ? undefined
+                      : t("moreActions")
+                }
+                className="text-muted-foreground hover:text-foreground inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <MessageSquareDashed className="mr-2 h-4 w-4" />
-                {t("interactiveMessage")}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="min-h-11 sm:min-h-0"
-                disabled={inputsDisabled}
-                onClick={() => setQuickReplyOpen(true)}
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                className="border-border bg-popover w-auto"
               >
-                <Zap className="mr-2 h-4 w-4" />
-                {t("quickReplies")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <DropdownMenuItem
+                  disabled={inputsDisabled}
+                  onClick={() => openInteractiveBuilder()}
+                >
+                  <MessageSquareDashed className="mr-2 h-4 w-4" />
+                  {t("interactiveMessage")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={inputsDisabled}
+                  onClick={() => setQuickReplyOpen(true)}
+                >
+                  <Zap className="mr-2 h-4 w-4" />
+                  {t("quickReplies")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           <div className="hidden shrink-0 gap-2 sm:flex">
             <GatedButton
@@ -891,52 +937,94 @@ export function MessageComposer({
             </GatedButton>
           </div>
 
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              readOnly
-                ? t("readOnlyPlaceholder")
-                : sessionExpired
-                  ? t("sessionExpiredPlaceholder")
-                  : t(
-                      compact
-                        ? "typeMessagePlaceholderMobile"
-                        : "typeMessagePlaceholder",
-                    )
-            }
-            disabled={inputsDisabled}
-            rows={1}
-            // Textarea keeps its own inline title — the GatedButton
-            // wrapping pattern doesn't apply to non-button inputs.
-            // The placeholder text also surfaces the read-only state.
-            title={readOnly ? t("readOnlyTitle") : undefined}
-            className={cn(
-              "border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 min-h-11 min-w-0 flex-1 resize-none rounded-xl border px-3 py-2.5 text-base leading-6 transition-colors outline-none sm:min-h-0 sm:px-4 sm:text-sm sm:leading-5",
-              (sessionExpired || readOnly) && "cursor-not-allowed opacity-50",
-            )}
-          />
+          </>}
 
-          <GatedButton
-            size="sm"
-            canAct={!readOnly}
-            gateReason="send messages"
-            disabled={!text.trim() || inputsDisabled || sending}
-            aria-label={t("send")}
-            onClick={handleSend}
-            className="bg-primary hover:bg-primary/90 h-11 w-11 shrink-0 p-0 disabled:opacity-40 sm:h-9 sm:w-9"
-          >
-            <Send className="h-4 w-4" />
-          </GatedButton>
+          <div className="relative flex min-w-0 flex-1">
+            <textarea
+              ref={textareaRef}
+              data-composer-input
+              value={noteMode ? noteText : text}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                noteMode
+                  ? mobile("notePlaceholder")
+                  : readOnly
+                    ? t("readOnlyPlaceholder")
+                    : sessionExpired
+                      ? t("sessionExpiredPlaceholder")
+                      : t(
+                          compact
+                            ? "typeMessagePlaceholderMobile"
+                            : "typeMessagePlaceholder",
+                        )
+              }
+              disabled={noteMode ? savingNote : inputsDisabled}
+              rows={1}
+              // Textarea keeps its own inline title — the GatedButton
+              // wrapping pattern doesn't apply to non-button inputs.
+              // The placeholder text also surfaces the read-only state.
+              title={readOnly && !noteMode ? t("readOnlyTitle") : undefined}
+              className={cn(
+                "border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 min-h-11 min-w-0 flex-1 resize-none rounded-xl border px-3 py-2.5 text-base leading-6 transition-colors outline-none sm:min-h-0 sm:px-4 sm:text-sm sm:leading-5",
+                compact && !noteMode && "bg-background rounded-lg pr-10",
+                noteMode
+                  ? "border-amber-500/60 bg-amber-500/15"
+                  : (sessionExpired || readOnly) && "cursor-not-allowed opacity-50",
+              )}
+            />
+            {compact && !noteMode && (
+              <button type="button" aria-label={t("draftWithAI")} disabled={inputsDisabled || drafting} onClick={() => void handleDraft()}
+                className="text-primary absolute right-0 bottom-0 grid h-11 w-10 place-items-center disabled:opacity-40">
+                {drafting ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-[18px]" />}
+              </button>
+            )}
+          </div>
+
+          {noteMode ? (
+            <Button
+              size="sm"
+              disabled={!noteText.trim() || savingNote}
+              aria-label={mobile("saveNote")}
+              onClick={() => void handleSaveNote()}
+              className="h-11 w-11 shrink-0 bg-amber-500 p-0 text-black hover:bg-amber-500/90 disabled:opacity-40"
+            >
+              {savingNote ? <Loader2 className="size-4 animate-spin" /> : <StickyNote className="size-4" />}
+            </Button>
+          ) : (
+            <GatedButton
+              size="sm"
+              canAct={!readOnly}
+              gateReason="send messages"
+              disabled={!text.trim() || inputsDisabled || sending}
+              aria-label={t("send")}
+              onClick={handleSend}
+              className="bg-primary hover:bg-primary/90 h-11 w-11 shrink-0 p-0 disabled:opacity-40 sm:h-9 sm:w-9"
+            >
+              <Send className="h-4 w-4" />
+            </GatedButton>
+          )}
+        </div>
+      )}
+
+      {!draft && !recording && (
+        <div className="text-muted-foreground flex min-h-10 items-center gap-1 sm:hidden [&>button]:grid [&>button]:size-10 [&>button]:place-items-center [&>button]:rounded-lg [&>button:disabled]:opacity-40">
+          {noteMode ? <span className="px-1 text-xs">{mobile("noteHint")}</span> : <>
+            <button type="button" aria-label={t("document")} disabled={inputsDisabled || busy} onClick={() => documentInputRef.current?.click()}><Paperclip className="size-[18px]" /></button>
+            <button type="button" aria-label={t("voiceNote")} disabled={inputsDisabled || busy} onClick={() => void startRecording()}><Mic className="size-[18px]" /></button>
+            <button type="button" aria-label={t("quickReplies")} disabled={inputsDisabled || busy} onClick={() => setQuickReplyOpen(true)}><FileText className="size-[18px]" /></button>
+          </>}
+          {onSaveNote && !loading && (
+            <button type="button" aria-label={mobile("internalNote")} aria-pressed={noteMode} onClick={toggleNote}
+              className={cn(noteMode && "bg-primary-soft text-primary order-first")}><StickyNote className="size-[18px]" /></button>
+          )}
         </div>
       )}
 
       {/* Hint sits outside the flex row so its height doesn't push
           `items-end` buttons below the textarea. Indented to line up
           under the textarea left edge. */}
-      {!draft && !recording && (
+      {!draft && !recording && !noteMode && (
         <p className="text-muted-foreground mt-1 hidden pl-[5.5rem] text-[10px] sm:block">
           {t("draftHint")}
         </p>

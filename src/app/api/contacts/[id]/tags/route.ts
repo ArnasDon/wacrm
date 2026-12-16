@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
+import { requirePermission } from '@/lib/auth/permissions-server';
 
-import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { toErrorResponse } from '@/lib/auth/account';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import {
   ContactTagWriteError,
@@ -25,7 +26,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireRole('agent');
+    const ctx = await requirePermission('contacts.write');
     const { id: contactId } = await params;
     const tagId = await readTagId(request);
     if (!tagId) {
@@ -53,7 +54,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireRole('agent');
+    const ctx = await requirePermission('contacts.write');
     const { id: contactId } = await params;
     const tagId = await readTagId(request);
     if (!tagId) {

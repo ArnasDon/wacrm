@@ -29,8 +29,8 @@ const CONFIG_COLUMNS =
  * (mismatched `ENCRYPTION_KEY`), so that distinct failure surfaces
  * rather than looking like "not configured".
  *
- * Works with any client: pass the RLS-scoped SSR client from a
- * dashboard route, or the service-role admin client from the webhook.
+ * Use the server service-role client with an already-authorized account ID.
+ * Browser claims cannot read even the ciphertext columns.
  */
 export async function loadAiConfig(
   db: SupabaseClient,

@@ -38,7 +38,7 @@ import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { ASSIGNABLE_ROLES } from '@/lib/auth/roles';
 
-type MemberRole = 'admin' | 'agent';
+type MemberRole = 'admin' | 'supervisor' | 'agent';
 
 const MIN_PASSWORD_LEN = 8;
 const MAX_NAME_LEN = 80;
@@ -327,7 +327,7 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  {tRoles(`${role}Hint` as 'adminHint' | 'agentHint')}
+                  {tRoles(`${role}Hint` as 'adminHint' | 'supervisorHint' | 'agentHint')}
                 </p>
               </div>
             </div>

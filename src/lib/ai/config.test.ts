@@ -52,7 +52,7 @@ describe('loadAiConfig requireActive', () => {
 
   it('returns the default attachment and scheduling settings', async () => {
     const config = await loadAiConfig(dbReturning({ ...ROW, is_active: true }), 'acct')
-    expect(config).toMatchObject(DEFAULT_AI_ACCOUNT_SETTINGS)
+    expect(config).toMatchObject({ ...DEFAULT_AI_ACCOUNT_SETTINGS, autoReplyMaxPerConversation: ROW.auto_reply_max_per_conversation })
   })
 
   it('loads the account settings and normalizes the SQL time of day', async () => {

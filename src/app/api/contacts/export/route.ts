@@ -1,22 +1,24 @@
 // ============================================================
-// GET /api/contacts/export — owner-only CSV export of contacts
+// GET /api/contacts/export — permission-gated CSV export of contacts
 //
 // Exports contacts for the account in CSV format.
 // Columns are symmetric with contact import (phone, name, email,
 // company, tags) plus read-only extras: source, origin_campaign, created_at.
-// Gated by requireRole('owner') — returns 403 for admin and other roles.
+// The role permission also governs direct requests.
 // ============================================================
 
 import { NextResponse } from 'next/server';
+import { assertAccountPermission, requirePermission } from '@/lib/auth/permissions-server';
 
-import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { toCsv } from '@/lib/export/csv';
 import { fetchAllPages } from '@/lib/export/paginate';
 
 export async function GET() {
   try {
-    const ctx = await requireRole('owner');
+    const ctx = await requirePermission('contacts.export');
+    await assertAccountPermission(ctx, 'contacts.read');
     const admin = supabaseAdmin();
 
     const [contacts, campaigns] = await Promise.all([

@@ -38,13 +38,13 @@ import {
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
-import { ASSIGNABLE_ROLES } from '@/lib/auth/roles';
+import { ASSIGNABLE_ROLES, roleRank } from '@/lib/auth/roles';
 
 // Stays a three-way union even though the picker only offers two: the
 // API still accepts `viewer`, and narrowing this type would make the
 // server contract and the client disagree. Which roles a human can
 // pick is ASSIGNABLE_ROLES' job, not the type's.
-type InviteRole = 'admin' | 'agent' | 'viewer';
+type InviteRole = 'admin' | 'supervisor' | 'agent' | 'viewer';
 
 interface InviteMemberDialogProps {
   open: boolean;
@@ -81,7 +81,7 @@ export function InviteMemberDialog({
 }: InviteMemberDialogProps) {
   const t = useTranslations('Settings.invite');
   const tRoles = useTranslations('Settings.roles');
-  const { account } = useAuth();
+  const { account, accountRole } = useAuth();
   const [role, setRole] = useState<InviteRole>('agent');
   const [expiry, setExpiry] = useState<string>('7');
   const [label, setLabel] = useState('');
@@ -282,7 +282,7 @@ export function InviteMemberDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {ASSIGNABLE_ROLES.map((r) => (
+                    {ASSIGNABLE_ROLES.filter((r) => accountRole && roleRank(r) < roleRank(accountRole)).map((r) => (
                       <SelectItem key={r} value={r}>
                         {tRoles(r)}
                       </SelectItem>
@@ -290,7 +290,7 @@ export function InviteMemberDialog({
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  {tRoles(`${role}Hint` as 'adminHint' | 'agentHint' | 'viewerHint')}
+                  {tRoles(`${role}Hint` as 'adminHint' | 'supervisorHint' | 'agentHint' | 'viewerHint')}
                 </p>
               </div>
 

@@ -22,7 +22,14 @@ export interface PreAcceptCallOptions extends MetaCallsApiOptions {
   userSdp: string
 }
 
+export interface MetaTranscription {
+  status: 'ENABLED'
+  purpose: string
+  announcement_language: 'es'
+}
+
 export interface AcceptCallOptions extends MetaCallsApiOptions {
+  transcription?: MetaTranscription
   waCallId: string
   userSdp: string
 }
@@ -83,7 +90,7 @@ interface ResolvedMetaConfig {
   accessToken: string
 }
 
-async function resolveCredentials(options: MetaCallsApiOptions): Promise<ResolvedMetaConfig> {
+export async function resolveCallCredentials(options: MetaCallsApiOptions): Promise<ResolvedMetaConfig> {
   if (options.phoneNumberId && options.accessToken) {
     return {
       phoneNumberId: options.phoneNumberId,
@@ -105,6 +112,9 @@ async function resolveCredentials(options: MetaCallsApiOptions): Promise<Resolve
     throw new Error(`WhatsApp not configured for account ${options.accountId}`)
   }
 
+  if (options.phoneNumberId && options.phoneNumberId !== config.phone_number_id) {
+    throw new Error('Calling line has changed')
+  }
   const accessToken = decrypt(config.access_token)
   return {
     phoneNumberId: config.phone_number_id,
@@ -116,11 +126,12 @@ async function resolveCredentials(options: MetaCallsApiOptions): Promise<Resolve
  * Perform a pre_accept handshake for an incoming call offer.
  */
 export async function preAcceptCall(options: PreAcceptCallOptions): Promise<{ success: boolean }> {
-  const { phoneNumberId, accessToken } = await resolveCredentials(options)
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
   const url = `${META_CALLS_API_BASE}/${phoneNumberId}/calls`
 
   const response = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
@@ -129,7 +140,7 @@ export async function preAcceptCall(options: PreAcceptCallOptions): Promise<{ su
       messaging_product: 'whatsapp',
       call_id: options.waCallId,
       action: 'pre_accept',
-      sdp: options.userSdp,
+      session: { sdp_type: 'answer', sdp: options.userSdp },
     }),
   })
 
@@ -137,6 +148,8 @@ export async function preAcceptCall(options: PreAcceptCallOptions): Promise<{ su
     await throwMetaError(response, `Failed to pre-accept call ${options.waCallId}`)
   }
 
+  const result = (await response.json()) as { success?: boolean }
+  if (result.success !== true) throw new Error('Meta did not confirm the call action')
   return { success: true }
 }
 
@@ -145,11 +158,12 @@ export async function preAcceptCall(options: PreAcceptCallOptions): Promise<{ su
  * Note: userSdp must be byte-identical to the userSdp sent during preAcceptCall.
  */
 export async function acceptCall(options: AcceptCallOptions): Promise<{ success: boolean }> {
-  const { phoneNumberId, accessToken } = await resolveCredentials(options)
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
   const url = `${META_CALLS_API_BASE}/${phoneNumberId}/calls`
 
   const response = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
@@ -158,7 +172,8 @@ export async function acceptCall(options: AcceptCallOptions): Promise<{ success:
       messaging_product: 'whatsapp',
       call_id: options.waCallId,
       action: 'accept',
-      sdp: options.userSdp,
+      session: { sdp_type: 'answer', sdp: options.userSdp },
+      transcription: options.transcription,
     }),
   })
 
@@ -166,6 +181,8 @@ export async function acceptCall(options: AcceptCallOptions): Promise<{ success:
     await throwMetaError(response, `Failed to accept call ${options.waCallId}`)
   }
 
+  const result = (await response.json()) as { success?: boolean }
+  if (result.success !== true) throw new Error('Meta did not confirm the call action')
   return { success: true }
 }
 
@@ -173,11 +190,12 @@ export async function acceptCall(options: AcceptCallOptions): Promise<{ success:
  * Reject an incoming call offer.
  */
 export async function rejectCall(options: RejectCallOptions): Promise<{ success: boolean }> {
-  const { phoneNumberId, accessToken } = await resolveCredentials(options)
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
   const url = `${META_CALLS_API_BASE}/${phoneNumberId}/calls`
 
   const response = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
@@ -193,6 +211,8 @@ export async function rejectCall(options: RejectCallOptions): Promise<{ success:
     await throwMetaError(response, `Failed to reject call ${options.waCallId}`)
   }
 
+  const result = (await response.json()) as { success?: boolean }
+  if (result.success !== true) throw new Error('Meta did not confirm the call action')
   return { success: true }
 }
 
@@ -200,11 +220,12 @@ export async function rejectCall(options: RejectCallOptions): Promise<{ success:
  * Terminate an active call session.
  */
 export async function terminateCall(options: TerminateCallOptions): Promise<{ success: boolean }> {
-  const { phoneNumberId, accessToken } = await resolveCredentials(options)
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
   const url = `${META_CALLS_API_BASE}/${phoneNumberId}/calls`
 
   const response = await fetch(url, {
     method: 'POST',
+    signal: AbortSignal.timeout(8000),
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
@@ -220,6 +241,8 @@ export async function terminateCall(options: TerminateCallOptions): Promise<{ su
     await throwMetaError(response, `Failed to terminate call ${options.waCallId}`)
   }
 
+  const result = (await response.json()) as { success?: boolean }
+  if (result.success !== true) throw new Error('Meta did not confirm the call action')
   return { success: true }
 }
 
@@ -234,7 +257,7 @@ export async function terminateCall(options: TerminateCallOptions): Promise<{ su
  * enabled.
  */
 export async function getCallSettings(options: GetCallSettingsOptions): Promise<CallSettingsResult> {
-  const { phoneNumberId, accessToken } = await resolveCredentials(options)
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
   const url = `${META_CALLS_API_BASE}/${phoneNumberId}/settings`
 
   const response = await fetch(url, {
@@ -264,4 +287,75 @@ export async function getCallSettings(options: GetCallSettingsOptions): Promise<
     callIconVisibility: data.calling?.call_icon_visibility ?? null,
     callbackPermissionStatus: data.calling?.callback_permission_status ?? null,
   }
+}
+
+
+// The permission query and the call action are independent. If Meta is
+// unreachable or returns an unknown shape, no call request is sent.
+export async function verifyOutboundPermission(options: MetaCallsApiOptions & {
+  recipient: string
+  explicitGrantRequired: boolean
+  explicitGrantRecorded?: boolean
+}): Promise<boolean> {
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
+  const query = new URLSearchParams({ user_wa_id: options.recipient })
+  const response = await fetch(`${META_CALLS_API_BASE}/${phoneNumberId}/call_permissions?${query}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!response.ok) throw new Error('Could not verify Meta call permission')
+  const { permission, actions } = await response.json()
+  if (!Array.isArray(actions) || !actions.some((action) =>
+    action?.action_name === 'start_call' && action.can_perform_action === true)) return false
+  if (permission?.status === 'temporary') {
+    return Number(permission.expiration_time ?? permission.expiration) * 1000 > Date.now()
+  }
+  return permission?.status === 'permanent' &&
+    (!options.explicitGrantRequired || options.explicitGrantRecorded === true)
+}
+
+export async function connectOutboundCall(options: MetaCallsApiOptions & {
+  recipient: string
+  sdp: string
+  sessionId: string
+  transcription?: MetaTranscription
+}): Promise<string> {
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
+  const response = await fetch(`${META_CALLS_API_BASE}/${phoneNumberId}/calls`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      action: 'connect',
+      to: options.recipient,
+      session: { sdp_type: 'offer', sdp: options.sdp },
+      biz_opaque_callback_data: options.sessionId,
+      transcription: options.transcription,
+    }),
+  })
+  if (!response.ok) throw new Error('Meta rejected the outbound call')
+  const result = await response.json()
+  if (typeof result.calls?.[0]?.id !== 'string') throw new Error('Meta did not return a call identifier')
+  return result.calls[0].id
+}
+
+export async function sendCallPermissionRequest(options: MetaCallsApiOptions & {
+  recipient: string
+  text: string
+}): Promise<string> {
+  const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
+  const response = await fetch(`${META_CALLS_API_BASE}/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({
+      messaging_product: 'whatsapp', recipient_type: 'individual', to: options.recipient, type: 'interactive',
+      interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: options.text } },
+    }),
+  })
+  if (!response.ok) throw new Error('Meta rejected the permission request')
+  const data = await response.json()
+  if (typeof data.messages?.[0]?.id !== 'string') throw new Error('Meta did not return a message identifier')
+  return data.messages[0].id
 }

@@ -3,7 +3,7 @@
 //
 // Mirrors the `account_role_enum` Postgres type from migration
 // 017_account_sharing.sql. The hierarchy is intentionally a flat
-// ordinal (owner=4 … viewer=1) — it matches the same CASE
+// ordinal (owner=5 … viewer=1) — it matches the same CASE
 // expression the `is_account_member(account_id, min_role)` SQL
 // helper uses, so server-side TypeScript guards and database-side
 // RLS speak the same language.
@@ -15,12 +15,13 @@
 // changes a one-file diff.
 // ============================================================
 
-export type AccountRole = "owner" | "admin" | "agent" | "viewer";
+export type AccountRole = "owner" | "admin" | "supervisor" | "agent" | "viewer";
 
 /** Ordered list of every valid role, lowest privilege first. */
 export const ACCOUNT_ROLES: readonly AccountRole[] = [
   "viewer",
   "agent",
+  "supervisor",
   "admin",
   "owner",
 ] as const;
@@ -41,7 +42,7 @@ export const ACCOUNT_ROLES: readonly AccountRole[] = [
  * Do NOT use this for authorisation checks — it is a UI affordance
  * list. Permission questions go through the predicates below.
  */
-export const ASSIGNABLE_ROLES: readonly AccountRole[] = ["agent", "admin"] as const;
+export const ASSIGNABLE_ROLES: readonly AccountRole[] = ["agent", "supervisor", "admin"] as const;
 
 /**
  * Numeric rank of a role. Higher = more privileged. Mirrors the
@@ -50,8 +51,10 @@ export const ASSIGNABLE_ROLES: readonly AccountRole[] = ["agent", "admin"] as co
 export function roleRank(role: AccountRole): number {
   switch (role) {
     case "owner":
-      return 4;
+      return 5;
     case "admin":
+      return 4;
+    case "supervisor":
       return 3;
     case "agent":
       return 2;

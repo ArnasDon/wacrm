@@ -3,16 +3,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForbiddenError } from '@/lib/auth/account';
 
 const mocks = vi.hoisted(() => ({
-  requireRole: vi.fn(),
+  requirePermission: vi.fn(),
   supabaseAdmin: vi.fn(),
+}));
+
+vi.mock('@/lib/auth/permissions-server', () => ({
+  assertAccountPermission: vi.fn(),
+  requirePermission: mocks.requirePermission,
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/auth/account')>();
   return {
     ...actual,
-    requireRole: mocks.requireRole,
-  };
+    };
 });
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -30,21 +34,21 @@ const context = {
 };
 
 beforeEach(() => {
-  mocks.requireRole.mockReset();
+  mocks.requirePermission.mockReset();
   mocks.supabaseAdmin.mockReset();
 });
 
 describe('GET /api/contacts/export', () => {
   it('rejects non-owner callers with 403', async () => {
-    mocks.requireRole.mockRejectedValue(new ForbiddenError('Owner role required'));
+    mocks.requirePermission.mockRejectedValue(new ForbiddenError('Owner role required'));
 
     const response = await GET();
     expect(response.status).toBe(403);
-    expect(mocks.requireRole).toHaveBeenCalledWith('owner');
+    expect(mocks.requirePermission).toHaveBeenCalledWith('contacts.export');
   });
 
   it('exports contacts in CSV format on happy path', async () => {
-    mocks.requireRole.mockResolvedValue(context);
+    mocks.requirePermission.mockResolvedValue(context);
 
     const mockAdmin = {
       from: vi.fn().mockImplementation((table: string) => {

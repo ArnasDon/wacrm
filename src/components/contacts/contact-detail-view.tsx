@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
 import { useAiSummaryNote } from '@/hooks/use-ai-summary-note';
+import { CommercialMemory } from './commercial-memory';
 import { AiSummaryNoteCard } from './ai-summary-note';
 import { formatCurrency } from '@/lib/currency';
 import {
@@ -639,6 +640,7 @@ export function ContactDetailView({
 
                 <div className="flex-1 overflow-y-auto space-y-2">
                   {aiSummary && <AiSummaryNoteCard note={aiSummary} />}
+                  {contactId && <CommercialMemory key={contactId} contactId={contactId} />}
                   {loadingNotes || (notes.length === 0 && loadingAiSummary) ? (
                     <div className="flex items-center justify-center py-8">
                       <Loader2 className="size-5 animate-spin text-muted-foreground" />

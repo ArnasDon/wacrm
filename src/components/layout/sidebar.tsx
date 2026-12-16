@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { BRAND_LOGO_SIZES, resolveBrand } from "@/lib/branding/brand";
+import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
+import type { WorkspacePermission } from "@/lib/auth/permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
@@ -52,6 +54,11 @@ const ROLE_CHIP: Record<
     className:
       "border-primary/40 bg-primary/10 text-primary",
   },
+  supervisor: {
+    icon: UsersRound,
+    labelKey: "roleSupervisor",
+    className: "border-primary/40 bg-primary/10 text-primary",
+  },
   agent: {
     icon: UserCog,
     labelKey: "roleAgent",
@@ -96,15 +103,16 @@ interface NavItem {
    * useRequireRole), this just keeps the link from appearing at all.
    */
   minRole?: AccountRole;
+  permission?: WorkspacePermission;
 }
 
 const navItems: NavItem[] = [
-  { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
-  { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
+  { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard, permission: "reports.read" },
+  { href: "/inbox", labelKey: "inbox", icon: MessageSquare, permission: "conversations.read" },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
-  { href: "/contacts", labelKey: "contacts", icon: Users },
-  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
-  { href: "/campaigns", labelKey: "campaigns", icon: Megaphone },
+  { href: "/contacts", labelKey: "contacts", icon: Users, permission: "contacts.read" },
+  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch, permission: "pipeline.read" },
+  { href: "/campaigns", labelKey: "campaigns", icon: Megaphone, permission: "reports.read" },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
   { href: "/automations", labelKey: "automations", icon: Zap },
   { href: "/flows", labelKey: "flows", icon: Workflow, beta: true, minRole: "admin" },
@@ -131,7 +139,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   // Fail closed: while the role is still loading, gated items stay
   // hidden rather than flashing in and then disappearing once the
   // real (insufficient) role resolves.
+  const { can } = useWorkspacePermissions();
   const visibleNavItems = navItems.filter((item) => {
+    if (item.permission && !can(item.permission)) return false;
     if (!item.minRole) return true;
     if (profileLoading || !accountRole) return false;
     return hasMinRole(accountRole, item.minRole);
@@ -218,8 +228,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
           "fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r border-border bg-card",
-          "transition-transform duration-200 ease-out will-change-transform",
-          open ? "translate-x-0" : "-translate-x-full",
+          "transition-[transform,visibility] duration-200 ease-out will-change-transform",
+          // A closed drawer must also leave the tab order and the
+          // accessibility tree, not just slide off screen.
+          open ? "translate-x-0" : "-translate-x-full max-lg:invisible",
           // Desktop: static, always visible — reset all the mobile framing.
           "lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
         )}

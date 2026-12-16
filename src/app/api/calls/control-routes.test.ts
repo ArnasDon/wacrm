@@ -1,240 +1,128 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { POST as answerPOST } from './[id]/answer/route'
-import { POST as connectedPOST } from './[id]/connected/route'
-import { POST as hangupPOST } from './[id]/hangup/route'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeDb, has, writes, type RecordedQuery } from '@/lib/calls/test-db'
 
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: vi.fn(),
-  toErrorResponse: vi.fn((err: unknown) => {
-    const errorObj = err as { message?: string; status?: number }
-    return new Response(JSON.stringify({ error: errorObj.message || 'Error' }), {
-      status: errorObj.status || 500,
-    })
-  }),
+  toErrorResponse: (error: { message: string; status?: number }) =>
+    Response.json({ error: error.message }, { status: error.status ?? 500 }),
 }))
-
-vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: vi.fn(),
-}))
-
+vi.mock('@/lib/auth/permissions-server', () => ({ requirePermission: vi.fn() }))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: vi.fn() }))
+vi.mock('@/lib/calls/transcription', () => ({ prepareCallTranscription: vi.fn() }))
 vi.mock('@/lib/whatsapp/calls-api', () => ({
-  preAcceptCall: vi.fn().mockResolvedValue({ success: true }),
-  acceptCall: vi.fn().mockResolvedValue({ success: true }),
-  rejectCall: vi.fn().mockResolvedValue({ success: true }),
-  terminateCall: vi.fn().mockResolvedValue({ success: true }),
+  preAcceptCall: vi.fn(), acceptCall: vi.fn(), rejectCall: vi.fn(), terminateCall: vi.fn(),
 }))
 
-import { requireRole } from '@/lib/auth/account'
+import { requirePermission } from '@/lib/auth/permissions-server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { preAcceptCall, acceptCall, rejectCall, terminateCall } from '@/lib/whatsapp/calls-api'
+import { prepareCallTranscription } from '@/lib/calls/transcription'
+import { acceptCall, preAcceptCall, rejectCall, terminateCall } from '@/lib/whatsapp/calls-api'
+import { POST as claim } from './[id]/claim/route'
+import { POST as answer } from './[id]/answer/route'
+import { POST as connected } from './[id]/connected/route'
+import { POST as hangup } from './[id]/hangup/route'
 
-describe('Call Control Routes', () => {
+const meta = { accountId: 'acc', phoneNumberId: 'line', waCallId: 'wacid' }
+const row = { id: 'call', phone_number_id: 'line', wa_call_id: 'wacid', answer_sdp: 'v=0 saved', contact_id: 'contact', transcription_skipped: false }
+
+function setup(answerQuery: (query: RecordedQuery) => unknown = () => row) {
+  const db = fakeDb(answerQuery)
+  vi.mocked(supabaseAdmin).mockReturnValue(db.client)
+  return db
+}
+const run = (route: typeof answer, body?: object) => route(
+  new Request('http://localhost/', { method: 'POST', body: body && JSON.stringify(body) }),
+  { params: Promise.resolve({ id: 'call' }) },
+)
+
+describe('call control routes', () => {
   beforeEach(() => {
-    vi.restoreAllMocks()
-    vi.mocked(requireRole).mockResolvedValue({
-      userId: 'usr_agent1',
-      accountId: 'acc_100',
-    } as unknown as Awaited<ReturnType<typeof requireRole>>)
+    vi.resetAllMocks()
+    vi.mocked(requirePermission).mockResolvedValue({ userId: 'me', accountId: 'acc' } as never)
+    vi.mocked(rejectCall).mockResolvedValue({ success: true })
+    vi.mocked(terminateCall).mockResolvedValue({ success: true })
   })
 
-  describe('POST /api/calls/[id]/answer', () => {
-    it('claims ringing call and invokes preAcceptCall when authorized', async () => {
-      const mockFrom = vi.fn().mockImplementation((table: string) => {
-        if (table === 'call_sessions') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  maybeSingle: async () => ({
-                    data: {
-                      id: 'cs_10',
-                      account_id: 'acc_100',
-                      ring_user_ids: ['usr_agent1'],
-                      status: 'ringing',
-                    },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-            update: () => ({
-              eq: () => ({
-                eq: () => ({
-                  eq: () => ({
-                    is: () => ({
-                      select: async () => ({
-                        data: [
-                          {
-                            id: 'cs_10',
-                            account_id: 'acc_100',
-                            wa_call_id: 'wacid_10',
-                            offer_sdp: 'v=0...',
-                          },
-                        ],
-                        error: null,
-                      }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          }
-        }
-        return {}
-      })
-
-      vi.mocked(supabaseAdmin).mockReturnValue({
-        from: mockFrom as unknown as ReturnType<typeof supabaseAdmin>['from'],
-      } as unknown as ReturnType<typeof supabaseAdmin>)
-
-      const req = new Request('http://localhost/api/calls/cs_10/answer', {
-        method: 'POST',
-        body: JSON.stringify({ userSdp: 'v=0...' }),
-      })
-
-      const res = await answerPOST(req, { params: Promise.resolve({ id: 'cs_10' }) })
-      expect(res.status).toBe(200)
-
-      const json = await res.json()
-      expect(json.success).toBe(true)
-      expect(preAcceptCall).toHaveBeenCalledWith({
-        accountId: 'acc_100',
-        waCallId: 'wacid_10',
-        userSdp: 'v=0...',
-      })
-    })
-
-    it('returns 403 when user is not in ring_user_ids', async () => {
-      const mockFrom = vi.fn().mockImplementation((table: string) => {
-        if (table === 'call_sessions') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  maybeSingle: async () => ({
-                    data: {
-                      id: 'cs_10',
-                      account_id: 'acc_100',
-                      ring_user_ids: ['usr_agent2'],
-                      status: 'ringing',
-                    },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          }
-        }
-        return {}
-      })
-
-      vi.mocked(supabaseAdmin).mockReturnValue({
-        from: mockFrom as unknown as ReturnType<typeof supabaseAdmin>['from'],
-      } as unknown as ReturnType<typeof supabaseAdmin>)
-
-      const req = new Request('http://localhost/api/calls/cs_10/answer', {
-        method: 'POST',
-        body: JSON.stringify({ userSdp: 'v=0...' }),
-      })
-
-      const res = await answerPOST(req, { params: Promise.resolve({ id: 'cs_10' }) })
-      expect(res.status).toBe(403)
-
-      const json = await res.json()
-      expect(json.error).toContain('not authorized')
-    })
+  it('refuses every action without calls.control, before touching Meta or the database', async () => {
+    vi.mocked(requirePermission).mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }))
+    for (const route of [claim, answer, connected, hangup]) expect((await run(route, { userSdp: 'v=0' })).status).toBe(403)
+    expect(requirePermission).toHaveBeenCalledWith('calls.control')
+    expect(supabaseAdmin).not.toHaveBeenCalled()
   })
 
-  describe('POST /api/calls/[id]/connected', () => {
-    it('accepts call with saved answer_sdp', async () => {
-      const mockFrom = vi.fn().mockImplementation((table: string) => {
-        if (table === 'call_sessions') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  maybeSingle: async () => ({
-                    data: {
-                      id: 'cs_10',
-                      account_id: 'acc_100',
-                      wa_call_id: 'wacid_10',
-                      answered_by: 'usr_agent1',
-                      answer_sdp: 'v=0...saved_sdp',
-                    },
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-            update: () => ({
-              eq: () => ({
-                eq: async () => ({ data: null, error: null }),
-              }),
-            }),
-          }
-        }
-        return {}
-      })
-
-      vi.mocked(supabaseAdmin).mockReturnValue({
-        from: mockFrom as unknown as ReturnType<typeof supabaseAdmin>['from'],
-      } as unknown as ReturnType<typeof supabaseAdmin>)
-
-      const req = new Request('http://localhost/api/calls/cs_10/connected', {
-        method: 'POST',
-      })
-
-      const res = await connectedPOST(req, { params: Promise.resolve({ id: 'cs_10' }) })
-      expect(res.status).toBe(200)
-
-      expect(acceptCall).toHaveBeenCalledWith({
-        accountId: 'acc_100',
-        waCallId: 'wacid_10',
-        userSdp: 'v=0...saved_sdp',
-      })
-    })
+  it('reserves a ringing call addressed to this agent, for one person only', async () => {
+    let db = setup()
+    expect((await run(claim, { skipTranscription: true })).status).toBe(200)
+    const [write] = writes(db.queries, 'call_sessions')
+    expect(write.calls[0]).toEqual(['update', expect.objectContaining({ answered_by: 'me', status: 'claimed', transcription_skipped: true })])
+    expect(has(write, 'eq', 'account_id', 'acc')).toBe(true)
+    expect(has(write, 'eq', 'status', 'ringing')).toBe(true)
+    expect(has(write, 'is', 'answered_by', null)).toBe(true)
+    expect(has(write, 'contains', 'ring_user_ids', ['me'])).toBe(true)
+    db = setup(() => null)
+    expect((await run(claim)).status).toBe(409)
   })
 
-  describe('POST /api/calls/[id]/hangup', () => {
-    it('rejects ringing call when hangup requested', async () => {
-      const mockFrom = vi.fn().mockReturnValue({
-        select: () => ({
-          eq: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: {
-                  id: 'cs_10',
-                  account_id: 'acc_100',
-                  wa_call_id: 'wacid_10',
-                  status: 'ringing',
-                },
-                error: null,
-              }),
-            }),
-          }),
-        }),
-        update: () => ({
-          eq: () => ({
-            eq: async () => ({ data: null, error: null }),
-          }),
-        }),
-      })
+  it('pre-accepts only the call this agent has reserved', async () => {
+    const db = setup()
+    expect((await run(answer, { userSdp: 'v=0 mine' })).status).toBe(200)
+    const [write] = writes(db.queries, 'call_sessions')
+    expect(has(write, 'eq', 'answered_by', 'me')).toBe(true)
+    expect(has(write, 'eq', 'status', 'claimed')).toBe(true)
+    expect(has(write, 'is', 'answer_sdp', null)).toBe(true)
+    expect(preAcceptCall).toHaveBeenCalledWith({ ...meta, userSdp: 'v=0 mine' })
+    setup(() => null)
+    vi.mocked(preAcceptCall).mockClear()
+    expect((await run(answer, { userSdp: 'v=0' })).status).toBe(409)
+    expect(preAcceptCall).not.toHaveBeenCalled()
+  })
 
-      vi.mocked(supabaseAdmin).mockReturnValue({
-        from: mockFrom as unknown as ReturnType<typeof supabaseAdmin>['from'],
-      } as unknown as ReturnType<typeof supabaseAdmin>)
+  it('rejects a malformed answer and reports a refusal from Meta', async () => {
+    setup()
+    expect((await run(answer, { userSdp: 'nope' })).status).toBe(400)
+    vi.mocked(preAcceptCall).mockRejectedValue(new Error('meta'))
+    const db = setup()
+    expect((await run(answer, { userSdp: 'v=0' })).status).toBe(502)
+    expect(writes(db.queries, 'call_sessions')[1].calls[0]).toEqual(['update', { status: 'failed', end_reason: 'pre_accept_failed' }])
+    expect(rejectCall).toHaveBeenCalledWith(meta)
+  })
 
-      const req = new Request('http://localhost/api/calls/cs_10/hangup', {
-        method: 'POST',
-      })
+  it('accepts with the same SDP, adds transcription only when authorized, and records the connection', async () => {
+    const transcription = { status: 'ENABLED', purpose: 'Calidad', announcement_language: 'es' } as const
+    vi.mocked(prepareCallTranscription).mockResolvedValue(transcription)
+    const db = setup()
+    expect((await run(connected)).status).toBe(200)
+    expect(prepareCallTranscription).toHaveBeenCalledWith('acc', 'call', 'contact', false)
+    expect(acceptCall).toHaveBeenCalledWith({ ...meta, userSdp: 'v=0 saved', transcription })
+    expect(writes(db.queries, 'call_sessions').at(-1)!.calls[0]).toEqual(['update', { status: 'connected', connected_at: expect.any(String) }])
+  })
 
-      const res = await hangupPOST(req, { params: Promise.resolve({ id: 'cs_10' }) })
-      expect(res.status).toBe(200)
+  it('still connects the call when there is no consent', async () => {
+    setup()
+    expect((await run(connected)).status).toBe(200)
+    expect(acceptCall).toHaveBeenCalledWith({ ...meta, userSdp: 'v=0 saved', transcription: undefined })
+  })
 
-      expect(rejectCall).toHaveBeenCalledWith({
-        accountId: 'acc_100',
-        waCallId: 'wacid_10',
-      })
-    })
+  it('rejects a ringing call and terminates an active one', async () => {
+    let db = setup()
+    expect((await run(hangup, { action: 'reject' })).status).toBe(200)
+    expect(rejectCall).toHaveBeenCalledWith(meta)
+    expect(has(writes(db.queries, 'call_sessions')[0], 'contains', 'ring_user_ids', ['me'])).toBe(true)
+    db = setup()
+    expect((await run(hangup)).status).toBe(200)
+    expect(terminateCall).toHaveBeenCalledWith(meta)
+    expect(has(writes(db.queries, 'call_sessions')[0], 'eq', 'answered_by', 'me')).toBe(true)
+  })
+
+  it('cancels an outbound call that has no Meta identifier yet', async () => {
+    setup(() => ({ ...row, wa_call_id: 'pending:call' }))
+    expect((await run(hangup)).status).toBe(200)
+    expect(terminateCall).not.toHaveBeenCalled()
+  })
+
+  it('lets the agent try again when Meta could not end the call', async () => {
+    vi.mocked(terminateCall).mockRejectedValue(new Error('meta'))
+    const db = setup()
+    expect((await run(hangup)).status).toBe(502)
+    expect(writes(db.queries, 'call_sessions')[1].calls[0]).toEqual(['update', { hangup_started_at: null, end_reason: null }])
   })
 })

@@ -57,6 +57,7 @@ export async function generateOpenAi(args: ProviderArgs): Promise<ProviderResult
       },
       body: JSON.stringify({
         model,
+        store: args.store,
         messages: [
           { role: 'system', content: systemPrompt },
           ...mergeConsecutive(messages).map(({ role, content }) => ({

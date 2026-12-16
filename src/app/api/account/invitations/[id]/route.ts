@@ -14,8 +14,9 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/auth/permissions-server";
 
-import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { toErrorResponse } from "@/lib/auth/account";
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -27,7 +28,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const ctx = await requireRole("owner");
+    const ctx = await requirePermission("members.manage");
 
     const limit = checkRateLimit(
       `admin:inviteRevoke:${ctx.userId}`,

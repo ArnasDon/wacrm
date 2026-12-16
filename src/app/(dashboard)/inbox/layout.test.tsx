@@ -6,6 +6,11 @@ const auth = vi.hoisted(() => ({
   user: { id: 'user' } as { id: string } | null,
   accountId: 'A' as string | null,
   loading: false,
+  canRead: true,
+}));
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('@/hooks/use-workspace-permissions', () => ({
+  useWorkspacePermissions: () => ({ can: () => auth.canRead, loading: false }),
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 vi.mock('@/components/inbox/inbox-workspace', () => ({
@@ -21,6 +26,7 @@ beforeEach(() => {
   auth.user = { id: 'user' };
   auth.accountId = 'A';
   auth.loading = false;
+  auth.canRead = true;
 });
 
 it('preserves the workspace when the route child or transient auth state changes', () => {
@@ -72,4 +78,13 @@ it('does not expose the previous user cache while the next user profile is still
   auth.accountId = 'next-account';
   view.rerender(<InboxLayout>{null}</InboxLayout>);
   expect(screen.getByText('workspace 0')).toBeVisible();
+});
+
+it('unmounts the inbox when conversation access is revoked', () => {
+  const view = render(<InboxLayout>{null}</InboxLayout>);
+  expect(screen.getByText('workspace 0')).toBeVisible();
+  auth.canRead = false;
+  view.rerender(<InboxLayout>{null}</InboxLayout>);
+  expect(screen.queryByText('workspace 0')).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('denied');
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account'
+import { assertStepPermissions } from '@/lib/automations/step-permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import {
   loadStepsTree,
@@ -52,8 +53,9 @@ export async function PATCH(
   // Editing an automation is a write — the RLS automations_update policy
   // requires `agent`, but this route mutates via the service-role client
   // which bypasses RLS, so enforce the role here.
+  let ctx: AccountContext
   try {
-    await requireRole('agent')
+    ctx = await requireRole('agent')
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -75,6 +77,15 @@ export async function PATCH(
     .maybeSingle()
   if (!existing || existing.user_id !== user.id) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  // Saving new steps, or leaving the saved ones active, needs the permissions
+  // behind each step.
+  try {
+    if (Array.isArray(body.steps)) await assertStepPermissions(ctx, body.steps)
+    else if (body.is_active ?? existing.is_active) await assertStepPermissions(ctx, await loadStepsTree(id))
+  } catch (err) {
+    return toErrorResponse(err)
   }
 
   const update: Record<string, unknown> = {}

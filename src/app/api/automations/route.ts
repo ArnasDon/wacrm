@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account'
+import { assertStepPermissions } from '@/lib/automations/step-permissions'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { getTemplate } from '@/lib/automations/templates'
 import { insertSteps, type BuilderStepInput } from '@/lib/automations/steps-tree'
@@ -28,8 +29,9 @@ export async function POST(request: Request) {
   // Creating an automation is a write — the RLS automations_insert policy
   // requires `agent`, but this route inserts via the service-role client
   // which bypasses RLS, so the role must be enforced here.
+  let ctx: AccountContext
   try {
-    await requireRole('agent')
+    ctx = await requireRole('agent')
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -83,6 +85,12 @@ export async function POST(request: Request) {
       { error: 'name and trigger_type are required' },
       { status: 400 },
     )
+  }
+
+  try {
+    await assertStepPermissions(ctx, effectiveSteps)
+  } catch (err) {
+    return toErrorResponse(err)
   }
 
   // Block activation of a clearly broken automation up-front instead of

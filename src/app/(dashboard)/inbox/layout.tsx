@@ -2,7 +2,21 @@
 
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import { useTranslations } from 'next-intl';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { InboxWorkspace } from '@/components/inbox/inbox-workspace';
+
+function AuthorizedInbox({ hasResolvedAccount }: { hasResolvedAccount: boolean }) {
+  const { can, loading } = useWorkspacePermissions();
+  const t = useTranslations('Settings.permissions');
+  const [allowed, setAllowed] = useState(false);
+  const access = can('conversations.read');
+  // Keep an already-authorized workspace during transient auth refreshes.
+  // This component is keyed by the user and account in the layout below.
+  if (hasResolvedAccount && allowed !== access) setAllowed(access);
+  if (allowed) return <InboxWorkspace />;
+  return <p className="p-4 text-sm text-muted-foreground" role="status">{t(loading ? 'loading' : 'denied')}</p>;
+}
 
 export default function InboxLayout({ children }: { children: ReactNode }) {
   const { user, accountId, loading } = useAuth();
@@ -16,7 +30,7 @@ export default function InboxLayout({ children }: { children: ReactNode }) {
   return (
     <>
       {scope ? (
-        <InboxWorkspace key={scope} />
+        <AuthorizedInbox key={scope} hasResolvedAccount={resolvedScope === scope} />
       ) : (
         <div className="bg-background h-full" aria-busy="true" />
       )}

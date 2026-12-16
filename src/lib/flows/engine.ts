@@ -40,6 +40,7 @@ import {
   engineSendText,
 } from "./meta-send";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
+import { isCommercialIntake } from "@/lib/ai/commercial-intake";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
 import {
@@ -718,6 +719,8 @@ async function advanceFromNodeKey(
             context: {
               conversation_id: run.conversation_id ?? undefined,
               vars: run.vars,
+              // A flow always starts from an inbound message.
+              commercial_intake: await isCommercialIntake(run.account_id),
             },
           });
         } else {

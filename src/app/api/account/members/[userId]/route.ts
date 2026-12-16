@@ -15,9 +15,10 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/auth/permissions-server";
 import type { PostgrestError } from "@supabase/supabase-js";
 
-import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { toErrorResponse } from "@/lib/auth/account";
 import { isAccountRole } from "@/lib/auth/roles";
 import {
   checkRateLimit,
@@ -47,7 +48,7 @@ export async function PATCH(
   { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
-    const ctx = await requireRole("owner");
+    const ctx = await requirePermission("members.manage");
 
     const limit = checkRateLimit(
       `admin:memberRole:${ctx.userId}`,
@@ -64,7 +65,7 @@ export async function PATCH(
 
     if (!isAccountRole(role)) {
       return NextResponse.json(
-        { error: "'role' must be one of owner, admin, agent, viewer" },
+        { error: "'role' must be one of owner, admin, supervisor, agent, viewer" },
         { status: 400 },
       );
     }
@@ -99,7 +100,7 @@ export async function DELETE(
   { params }: { params: Promise<{ userId: string }> },
 ) {
   try {
-    const ctx = await requireRole("owner");
+    const ctx = await requirePermission("members.manage");
 
     const limit = checkRateLimit(
       `admin:memberRemove:${ctx.userId}`,

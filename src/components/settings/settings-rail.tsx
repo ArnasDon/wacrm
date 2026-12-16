@@ -4,6 +4,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { hasMinRole } from '@/lib/auth/roles';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useAuth } from '@/hooks/use-auth';
 import {
   RAIL_GROUPS,
@@ -34,10 +36,11 @@ export function SettingsRail({
 }) {
   const t = useTranslations('Settings');
   const activeRef = useRef<HTMLButtonElement>(null);
-  const { isOwner, profileLoading } = useAuth();
+  const { accountRole, isAdmin, isOwner, profileLoading } = useAuth();
   // Fail closed while the role is still resolving, same as
   // <RequireRole> — an owner-only item must never flash into view for
   // a non-owner during the loading window.
+  const { can } = useWorkspacePermissions();
   const showOwnerOnly = !profileLoading && isOwner;
 
   // When horizontal (mobile), keep the active chip in view. On desktop
@@ -63,9 +66,14 @@ export function SettingsRail({
     >
       {RAIL_GROUPS.map(({ label, group }) => {
         const items = SETTINGS_SECTIONS.filter(
-          (s) =>
-            SECTION_META[s].group === group &&
-            (!SECTION_META[s].ownerOnly || showOwnerOnly),
+          (section) => {
+            const meta = SECTION_META[section];
+            return meta.group === group
+              && (!meta.ownerOnly || showOwnerOnly)
+              && (!meta.adminOnly || (!profileLoading && (isAdmin || isOwner)))
+              && (!meta.supervisorOnly || (!profileLoading && accountRole && hasMinRole(accountRole, 'supervisor')))
+              && (!meta.permissions || meta.permissions.some(can));
+          },
         );
         if (items.length === 0) return null;
         return (

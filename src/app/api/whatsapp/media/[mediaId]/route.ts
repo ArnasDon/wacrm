@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { withRoute } from '@/lib/auth/guard';
@@ -33,7 +34,7 @@ function mediaFilename(mediaId: string, contentType: string): string {
 // A viewer can read inbox media. Check the stored attachment first because
 // multiple CRM accounts can use Meta credentials with access to the same WABA.
 export const GET = withRoute(
-  { minRole: 'viewer' },
+  { minRole: 'viewer', permissions: ['conversations.read'] },
   async (
     ctx,
     request,
@@ -68,7 +69,7 @@ export const GET = withRoute(
       }
 
       // Fetch and decrypt WhatsApp config
-      const { data: config, error: configError } = await supabase
+      const { data: config, error: configError } = await supabaseAdmin()
         .from('whatsapp_config')
         .select('*')
         .eq('account_id', accountId)

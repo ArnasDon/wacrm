@@ -1,4 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
+import { usePathname } from 'next/navigation'
+import { useTranslations } from 'next-intl'
+import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
 import { CallPeerSession, type CallPeerState } from '@/lib/calls/peer'
@@ -17,256 +20,274 @@ export interface CallSessionData {
   accountId: string
   conversationId: string | null
   contactId: string | null
-  waCallId: string
-  offerSdp: string
+  waCallId?: string
+  offerSdp?: string
+  direction?: 'USER_INITIATED' | 'BUSINESS_INITIATED'
   status: 'ringing' | 'claimed' | 'connected' | 'ended' | 'rejected' | 'failed'
   expiresAt: string
   contact?: CallContactContext
 }
 
+interface CallSnapshot extends CallSessionData {
+  canAnswer: boolean
+  canControl: boolean
+  outgoingAnswer?: string
+  outcome?: 'accepted' | 'missed' | 'rejected' | 'failed'
+}
+
+async function getCall(id: string, signal?: AbortSignal): Promise<CallSnapshot | null> {
+  const response = await fetch(`/api/calls/${id}`, { cache: 'no-store', signal })
+  if ([401, 403, 404].includes(response.status)) return null
+  if (!response.ok) throw new Error('Call status unavailable')
+  return response.json()
+}
+
+async function callContext<T extends Pick<CallSessionData, 'accountId' | 'contactId' | 'contact'>>(call: T): Promise<T> {
+  if (!call.contactId) return call
+  const { data } = await createClient().from('contacts').select('id, name, phone, avatar_url')
+    .eq('account_id', call.accountId).eq('id', call.contactId).maybeSingle()
+  return data ? { ...call, contact: { id: data.id, name: data.name, phone: data.phone, avatarUrl: data.avatar_url } } : call
+}
+
 export function useIncomingCalls() {
   const { user, account } = useAuth()
+  const accountId = account?.id
+  const userId = user?.id
+  const pathname = usePathname()
+  const t = useTranslations('Calls')
   const [incomingSession, setIncomingSession] = useState<CallSessionData | null>(null)
   const [activeSession, setActiveSession] = useState<CallSessionData | null>(null)
   const [peerState, setPeerState] = useState<CallPeerState>('idle')
   const [isMuted, setIsMuted] = useState(false)
   const [callDuration, setCallDuration] = useState(0)
+  const [audioBlocked, setAudioBlocked] = useState(false)
+  const peer = useRef<CallPeerSession | null>(null)
+  const audio = useRef<HTMLAudioElement | null>(null)
+  const incoming = useRef<CallSessionData | null>(null)
+  const linkSeen = useRef('')
+  const activeId = useRef<string | null>(null)
+  const ringGeneration = useRef(0)
 
-  const peerRef = useRef<CallPeerSession | null>(null)
-  const remoteAudioRef = useRef<HTMLAudioElement | null>(null)
-
-  // Attach persistent hidden audio element for remote WebRTC track
-  useEffect(() => {
-    if (typeof document !== 'undefined' && !remoteAudioRef.current) {
-      const audio = document.createElement('audio')
-      audio.autoplay = true
-      audio.style.display = 'none'
-      document.body.appendChild(audio)
-      remoteAudioRef.current = audio
-    }
-
-    return () => {
-      if (remoteAudioRef.current && remoteAudioRef.current.parentNode) {
-        remoteAudioRef.current.parentNode.removeChild(remoteAudioRef.current)
-        remoteAudioRef.current = null
-      }
-    }
-  }, [])
-
-  // Audio unlock listener
-  useEffect(() => {
-    const cleanup = registerAudioUnlockListener()
-    return cleanup
-  }, [])
-
-  // Fetch contact & conversation context line when ringing call arrives
-  const loadCallContext = useCallback(async (session: CallSessionData): Promise<CallSessionData> => {
-    const supabase = createClient()
-    let contact: CallContactContext = {}
-
-    if (session.contactId) {
-      const { data: cnt } = await supabase
-        .from('contacts')
-        .select('id, name, phone, avatar_url')
-        .eq('id', session.contactId)
-        .maybeSingle()
-
-      if (cnt) {
-        contact = {
-          id: cnt.id,
-          name: cnt.name || cnt.phone,
-          phone: cnt.phone,
-          avatarUrl: cnt.avatar_url,
-        }
-      }
-    }
-
-    if (session.conversationId) {
-      const { data: conv } = await supabase
-        .from('conversations')
-        .select('last_message_text')
-        .eq('id', session.conversationId)
-        .maybeSingle()
-
-      if (conv?.last_message_text) {
-        contact.lastMessageText = conv.last_message_text
-      }
-    }
-
-    return { ...session, contact }
-  }, [])
-
-  // Realtime subscription to `call_sessions`
-  useEffect(() => {
-    if (!user || !account?.id) return
-
-    const supabase = createClient()
-
-    const channel = supabase
-      .channel(`call_sessions:${account.id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'call_sessions',
-          filter: `account_id=eq.${account.id}`,
-        },
-        async (payload) => {
-          const row = payload.new as Record<string, unknown> | null
-          if (!row || !row.id || typeof row.id !== 'string') return
-
-          const ringUserIds: string[] = (row.ring_user_ids as string[]) || []
-          const isTargetUser =
-            ringUserIds.length === 0 ||
-            ringUserIds.includes(user.id) ||
-            row.answered_by === user.id
-
-          if (!isTargetUser) return
-
-          const sessionData: CallSessionData = {
-            id: row.id,
-            accountId: row.account_id as string,
-            conversationId: (row.conversation_id as string) || null,
-            contactId: (row.contact_id as string) || null,
-            waCallId: row.wa_call_id as string,
-            offerSdp: row.offer_sdp as string,
-            status: row.status as CallSessionData['status'],
-            expiresAt: row.expires_at as string,
-          }
-
-          if (row.status === 'ringing') {
-            const enriched = await loadCallContext(sessionData)
-            setIncomingSession(enriched)
-            startRingtone()
-          } else if (row.status === 'claimed') {
-            if (row.answered_by !== user.id) {
-              // Another agent claimed the call
-              stopRingtone()
-              setIncomingSession(null)
-            }
-          } else if (row.status === 'ended' || row.status === 'rejected' || row.status === 'failed') {
-            stopRingtone()
-            setIncomingSession(null)
-            if (activeSession?.id === row.id) {
-              setActiveSession(null)
-              if (peerRef.current) {
-                peerRef.current.cleanup()
-                peerRef.current = null
-              }
-            }
-          }
-        }
-      )
-      .subscribe()
-
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [user, account?.id, loadCallContext, activeSession?.id])
-
-  // Duration timer for active call
-  useEffect(() => {
-    if (!activeSession || peerState !== 'connected') {
-      return
-    }
-
-    const interval = window.setInterval(() => {
-      setCallDuration((prev) => prev + 1)
-    }, 1000)
-
-    return () => {
-      window.clearInterval(interval)
-    }
-  }, [activeSession, peerState])
-
-  // Answer call action
-  const answerCall = useCallback(async () => {
-    if (!incomingSession) return
-
-    stopRingtone()
-    const targetSession = incomingSession
+  const clearIncoming = useCallback((id?: string) => {
+    if (id && incoming.current?.id !== id) return
+    ++ringGeneration.current
+    incoming.current = null
     setIncomingSession(null)
-    setActiveSession(targetSession)
-    setCallDuration(0)
+    stopRingtone()
+  }, [])
 
-    const peer = new CallPeerSession({
-      callSessionId: targetSession.id,
-      offerSdp: targetSession.offerSdp,
-      onStateChange: (state) => {
+  const clearActive = useCallback(() => {
+    peer.current?.cleanup()
+    peer.current = null
+    activeId.current = null
+    if (audio.current) audio.current.srcObject = null
+    setAudioBlocked(false)
+    setActiveSession(null)
+  }, [])
+
+  useEffect(() => {
+    const element = document.createElement('audio')
+    element.autoplay = false
+    element.setAttribute('playsinline', '')
+    element.hidden = true
+    document.body.appendChild(element)
+    audio.current = element
+    const unregister = registerAudioUnlockListener()
+    return () => {
+      element.remove()
+      audio.current = null
+      unregister()
+    }
+  }, [])
+
+  const playAudio = useCallback(() => {
+    if (!audio.current?.srcObject) return
+    void audio.current.play().then(() => setAudioBlocked(false), () => setAudioBlocked(true))
+  }, [])
+
+  useEffect(() => {
+    if (!userId || !accountId) return
+    const db = createClient()
+    const controller = new AbortController()
+    async function reveal(id: string, linked = false) {
+      const version = ++ringGeneration.current
+      const row = await getCall(id, controller.signal)
+      if (controller.signal.aborted || version !== ringGeneration.current) return
+      if (row && row.accountId === accountId && row.canAnswer && !activeId.current) {
+        const enriched = await callContext(row)
+        if (controller.signal.aborted || version !== ringGeneration.current ||
+          activeId.current || new Date(row.expiresAt).getTime() <= Date.now()) return
+        incoming.current = enriched
+        setIncomingSession(enriched)
+        startRingtone()
+      } else if (linked) {
+        const description = row?.outcome === 'missed' ? t('missedCall')
+          : row?.status === 'rejected' ? t('rejectedCall')
+          : row?.status === 'claimed' || row?.status === 'connected' ? t('handledByTeam')
+          : row?.status === 'ended' ? t('callEnded') : t('callUnavailable')
+        toast.info(description)
+      } else {
+        clearIncoming(id)
+      }
+    }
+    async function recover() {
+      const callId = new URLSearchParams(window.location.search).get('call')
+      const link = `${accountId}:${callId}`
+      if (callId && linkSeen.current !== link) {
+        linkSeen.current = link
+        await reveal(callId, true)
+        return
+      }
+      const { data } = await db.from('call_sessions').select('id').eq('account_id', accountId)
+        .eq('status', 'ringing').gt('expires_at', new Date().toISOString())
+        .contains('ring_user_ids', [userId]).order('expires_at').limit(1).maybeSingle()
+      if (data && !controller.signal.aborted) await reveal(data.id)
+    }
+    const refresh = () => { if (!document.hidden) void recover().catch(() => {}) }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    const channel = db.channel(`call_sessions:${accountId}`).on('postgres_changes', {
+      event: '*', schema: 'public', table: 'call_sessions', filter: `account_id=eq.${accountId}`,
+    }, ({ new: row }) => {
+      if (!('id' in row) || typeof row.id !== 'string') return
+      if (row.status === 'ringing' && row.ring_user_ids?.includes(userId)) {
+        void reveal(row.id).catch(() => {})
+      } else if (['claimed', 'connected', 'ended', 'rejected', 'failed'].includes(row.status)) {
+        // An event may overtake the contact lookup for an earlier ringing event.
+        if (row.ring_user_ids?.includes(userId)) ++ringGeneration.current
+        clearIncoming(row.id)
+        if (activeId.current === row.id && ['ended', 'rejected', 'failed'].includes(row.status)) clearActive()
+      }
+    }).subscribe((status) => { if (status === 'SUBSCRIBED') refresh() })
+
+    return () => {
+      controller.abort()
+      document.removeEventListener('visibilitychange', refresh)
+      void db.removeChannel(channel)
+    }
+  }, [accountId, userId, pathname, t, clearActive, clearIncoming])
+
+  useEffect(() => () => {
+    stopRingtone()
+    peer.current?.cleanup()
+    peer.current = null
+    activeId.current = null
+    incoming.current = null
+    if (audio.current) audio.current.srcObject = null
+  }, [accountId, userId])
+
+  useEffect(() => {
+    if (!incomingSession) return
+    const wait = Math.max(0, new Date(incomingSession.expiresAt).getTime() - Date.now())
+    const timer = window.setTimeout(() => clearIncoming(incomingSession.id), wait)
+    return () => window.clearTimeout(timer)
+  }, [clearIncoming, incomingSession])
+
+  useEffect(() => {
+    if (!activeSession || !['pre_accepted', 'connecting', 'connected'].includes(peerState)) return
+    const controller = new AbortController()
+    let fetching = false
+    const seconds = Date.now() - callDuration * 1000
+    async function refresh() {
+      if (fetching || !activeSession) return
+      fetching = true
+      try {
+        const call = await getCall(activeSession.id, controller.signal)
+        if (controller.signal.aborted) return
+        if (!call?.canControl || ['ended', 'rejected', 'failed'].includes(call.status)) {
+          clearActive()
+          toast.info(t(activeSession.direction === 'BUSINESS_INITIATED' && peerState !== 'connected'
+            ? call?.outcome === 'rejected' ? 'customerDeclined' : 'customerUnavailable' : 'callEnded'))
+          return
+        }
+        if (activeSession.direction === 'BUSINESS_INITIATED' && peerState === 'pre_accepted') {
+          if (call.outgoingAnswer) await peer.current?.setOutgoingAnswer(call.outgoingAnswer)
+          if (call.status === 'connected') await peer.current?.setPickedUp()
+        }
+        if (peerState === 'connected') setCallDuration(Math.floor((Date.now() - seconds) / 1000))
+      } catch {
+        // Realtime and the next poll can recover from a transient network loss.
+      } finally {
+        fetching = false
+      }
+    }
+    void refresh()
+    const timer = setInterval(() => void refresh(), 1000)
+    return () => { clearInterval(timer); controller.abort() }
+    // The clock is anchored on the transition to a connected peer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSession, peerState, clearActive, t])
+
+  const makePeer = useCallback(async (session: CallSessionData, skipTranscription: boolean) => {
+    if (activeId.current) return null
+    activeId.current = session.id
+    setActiveSession(session)
+    setPeerState('idle')
+    setCallDuration(0)
+    setIsMuted(false)
+    const ice = await fetch('/api/calls/ice', { cache: 'no-store' })
+      .then((result) => result.ok ? result.json() : null).catch(() => null)
+    if (activeId.current !== session.id) return null
+    const connection = new CallPeerSession({
+      callSessionId: session.id, offerSdp: session.offerSdp ?? '', skipTranscription,
+      iceServers: ice?.servers,
+      onStateChange: (state, error) => {
+        if (activeId.current !== session.id) return
         setPeerState(state)
-        if (state === 'ended' || state === 'failed') {
-          setActiveSession(null)
+        if (state === 'connected') playAudio()
+        if (state === 'failed' || state === 'ended') {
+          clearActive()
+          if (error) toast.error(t(error))
         }
       },
-      onRemoteTrack: (track, stream) => {
-        if (remoteAudioRef.current) {
-          remoteAudioRef.current.srcObject = stream
-          remoteAudioRef.current.play().catch(() => {})
-        }
+      onRemoteTrack: (_track, stream) => {
+        if (!audio.current) return
+        audio.current.srcObject = stream
+        if (peer.current?.getState() === 'connected') playAudio()
       },
     })
+    peer.current = connection
+    return connection
+  }, [clearActive, playAudio, t])
 
-    peerRef.current = peer
-    const success = await peer.answer()
-    if (!success) {
-      setActiveSession(null)
-    }
-  }, [incomingSession])
+  const answerCall = useCallback(async (skipTranscription = false) => {
+    const target = incoming.current
+    if (!target) return
+    clearIncoming()
+    const connection = await makePeer(target, skipTranscription)
+    await connection?.answer()
+  }, [clearIncoming, makePeer])
 
-  // Reject call action
-  const rejectCall = useCallback(async () => {
-    if (!incomingSession) return
-
-    stopRingtone()
-    const sessionId = incomingSession.id
-    setIncomingSession(null)
-
-    await fetch(`/api/calls/${sessionId}/hangup`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'reject' }),
+  const dialCall = useCallback(async (conversationId: string, contactId: string | null, skipTranscription: boolean) => {
+    if (!accountId || incoming.current || activeId.current) return
+    const connection = await makePeer({
+      id: crypto.randomUUID(), accountId, conversationId, contactId, status: 'claimed', direction: 'BUSINESS_INITIATED',
+      expiresAt: new Date(Date.now() + 120_000).toISOString(),
+    }, skipTranscription)
+    if (!connection) return
+    // The name is decoration: it must not hold back the call.
+    void callContext<Pick<CallSessionData, 'accountId' | 'contactId' | 'contact'>>({ accountId, contactId }).then(({ contact }) => {
+      if (contact && peer.current === connection) setActiveSession((current) => current && { ...current, contact })
     }).catch(() => {})
-  }, [incomingSession])
+    await connection.dial(conversationId)
+  }, [accountId, makePeer])
 
-  // Hangup call action
+  const rejectCall = useCallback(async () => {
+    const target = incoming.current
+    if (!target) return
+    const response = await fetch(`/api/calls/${target.id}/hangup`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reject' }),
+    }).catch(() => null)
+    if (response?.ok || response?.status === 409) clearIncoming(target.id)
+    else toast.error(t('connection_failed'))
+  }, [clearIncoming, t])
+
   const hangupCall = useCallback(async () => {
-    stopRingtone()
-    setIncomingSession(null)
+    if (peer.current) await peer.current.hangup()
+    else clearActive()
+  }, [clearActive])
+  const toggleMute = useCallback(() => { if (peer.current) setIsMuted(peer.current.toggleMute()) }, [])
 
-    if (peerRef.current) {
-      peerRef.current.hangup()
-      peerRef.current = null
-    }
-
-    if (activeSession) {
-      const sessionId = activeSession.id
-      setActiveSession(null)
-      await fetch(`/api/calls/${sessionId}/hangup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'terminate' }),
-      }).catch(() => {})
-    }
-  }, [activeSession])
-
-  // Toggle mute
-  const toggleMute = useCallback(() => {
-    if (peerRef.current) {
-      const muted = peerRef.current.toggleMute()
-      setIsMuted(muted)
-    }
-  }, [])
-
-  return {
-    incomingSession,
-    activeSession,
-    peerState,
-    isMuted,
-    callDuration,
-    answerCall,
-    rejectCall,
-    hangupCall,
-    toggleMute,
-  }
+  return { incomingSession, activeSession, callDuration, peerState, isMuted, audioBlocked, playAudio,
+    answerCall, dialCall, rejectCall, hangupCall, toggleMute }
 }

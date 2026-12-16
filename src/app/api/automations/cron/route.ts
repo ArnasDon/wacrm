@@ -31,6 +31,9 @@ export async function GET(request: Request) {
   }
 
   const admin = supabaseAdmin()
+  const { error: snoozeError } = await admin.rpc('reopen_due_conversations')
+  if (snoozeError) console.warn('[automations-cron] Could not reopen snoozed conversations', snoozeError.code)
+
   const { data: due, error } = await admin
     .from('automation_pending_executions')
     .select('*')

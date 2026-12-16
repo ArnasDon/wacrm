@@ -1,0 +1,68 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
+
+export function TranscriptionConsent({ contactId }: { contactId: string }) {
+  const { can } = useWorkspacePermissions();
+  const t = useTranslations("Calls");
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"granted" | "notGranted">("notGranted");
+  const [purpose, setPurpose] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const ctrl = new AbortController();
+    void fetch(`/api/calls/consent?contact=${contactId}`, { signal: ctrl.signal, cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((payload) => {
+        if (ctrl.signal.aborted) return;
+        const consent = payload?.consent;
+        setStatus(consent?.granted && (!consent.valid_until || new Date(consent.valid_until) > new Date()) ? "granted" : "notGranted");
+        setPurpose(consent?.purpose ?? "");
+      }).catch(() => {});
+    return () => ctrl.abort();
+  }, [contactId, open]);
+
+  if (!can("contacts.write")) return null;
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>{t("consent")}</Button>
+      <DialogContent>
+        <DialogTitle>{t("consent")}</DialogTitle>
+        <p className="text-sm text-muted-foreground">{t(status)}</p>
+        <form className="space-y-3" onSubmit={async (event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const granted = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "grant";
+          setBusy(true);
+          try {
+            const response = await fetch("/api/calls/consent", { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ contactId, granted, source: data.get("source"), reference: data.get("reference"), purpose }) });
+            if (!response.ok) throw new Error();
+            toast.success(t("saved"));
+            setOpen(false);
+          } catch {
+            toast.error(t("saveFailed"));
+          } finally {
+            setBusy(false);
+          }
+        }}>
+          <label className="block text-sm">{t("evidenceSource")}<Input name="source" required maxLength={100} /></label>
+          <label className="block text-sm">{t("evidenceReference")}<Input name="reference" required maxLength={250} /></label>
+          <label className="block text-sm">{t("purpose")}<Input name="purpose" value={purpose} onChange={(event) => setPurpose(event.target.value)} required maxLength={250} /></label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" value="grant" disabled={busy}>{t("recordGrant")}</Button>
+            <Button type="submit" value="revoke" variant="outline" disabled={busy}>{t("recordRevocation")}</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

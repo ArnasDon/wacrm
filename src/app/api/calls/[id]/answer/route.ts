@@ -1,94 +1,49 @@
 import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { toErrorResponse } from '@/lib/auth/account'
+import { requirePermission } from '@/lib/auth/permissions-server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { preAcceptCall } from '@/lib/whatsapp/calls-api'
+import { preAcceptCall, rejectCall } from '@/lib/whatsapp/calls-api'
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const ctx = await requireRole('agent')
-    const { id: callSessionId } = await params
-
-    const body = (await request.json().catch(() => null)) as { userSdp?: string } | null
-    if (!body?.userSdp) {
-      return NextResponse.json({ error: 'userSdp is required' }, { status: 400 })
+    const ctx = await requirePermission('calls.control')
+    const { id } = await params
+    const body = await request.json().catch(() => null)
+    const sdp = body?.userSdp
+    if (typeof sdp !== 'string' || !sdp.startsWith('v=0') || sdp.length > 65536) {
+      return NextResponse.json({ error: 'Invalid SDP answer' }, { status: 400 })
     }
 
-    // 1. Verify tenant membership & ring authorization for this call session
-    const { data: existingSession, error: fetchErr } = await supabaseAdmin()
-      .from('call_sessions')
-      .select('account_id, ring_user_ids, status')
-      .eq('id', callSessionId)
-      .eq('account_id', ctx.accountId)
-      .maybeSingle()
-
-    if (fetchErr || !existingSession) {
-      return NextResponse.json({ error: 'Call session not found' }, { status: 404 })
-    }
-
-    const ringUserIds: string[] = existingSession.ring_user_ids || []
-    if (ringUserIds.length > 0 && !ringUserIds.includes(ctx.userId)) {
-      return NextResponse.json(
-        { error: 'User is not authorized to answer this call' },
-        { status: 403 }
-      )
-    }
-
-    // 2. Atomic claim in Postgres via service role scoped to account_id
+    const db = supabaseAdmin()
     const now = new Date().toISOString()
-    const { data: updatedSessions, error: claimErr } = await supabaseAdmin()
-      .from('call_sessions')
-      .update({
-        answered_by: ctx.userId,
-        status: 'claimed',
-        answered_at: now,
-        answer_sdp: body.userSdp,
-      })
-      .eq('id', callSessionId)
-      .eq('account_id', ctx.accountId)
-      .eq('status', 'ringing')
-      .is('answered_by', null)
-      .select()
+    const { data: session, error } = await db.from('call_sessions')
+      .update({ answer_sdp: sdp })
+      .eq('id', id).eq('account_id', ctx.accountId).eq('direction', 'USER_INITIATED')
+      .eq('status', 'claimed').eq('answered_by', ctx.userId).is('answer_sdp', null).is('hangup_started_at', null)
+      .gt('expires_at', now)
+      .select('phone_number_id, wa_call_id').maybeSingle()
+    if (error) throw error
+    if (!session) return NextResponse.json({ error: 'Call is no longer available' }, { status: 409 })
 
-    if (claimErr) {
-      console.error('[calls/answer] Claim error:', claimErr)
-      return NextResponse.json({ error: 'Database error claiming call' }, { status: 500 })
-    }
-
-    if (!updatedSessions || updatedSessions.length === 0) {
-      // 409 Conflict: call was already claimed by another agent or ended
-      return NextResponse.json(
-        { error: 'Call already claimed or no longer ringing' },
-        { status: 409 }
-      )
-    }
-
-    const session = updatedSessions[0]
-
-    // 3. Pre-accept call via Meta Graph API v23.0
     try {
-      await preAcceptCall({
-        accountId: session.account_id,
-        waCallId: session.wa_call_id,
-        userSdp: body.userSdp,
-      })
-    } catch (metaErr: unknown) {
-      const msg = metaErr instanceof Error ? metaErr.message : 'Meta preAcceptCall failed'
-      console.error('[calls/answer] Meta preAcceptCall failed:', metaErr)
-      // Revert session status to failed
-      await supabaseAdmin()
-        .from('call_sessions')
-        .update({ status: 'failed', end_reason: msg })
-        .eq('id', callSessionId)
-        .eq('account_id', ctx.accountId)
-
-      return NextResponse.json({ error: msg }, { status: 502 })
+      await preAcceptCall({ accountId: ctx.accountId, phoneNumberId: session.phone_number_id,
+        waCallId: session.wa_call_id, userSdp: sdp })
+    } catch {
+      await db.from('call_sessions').update({ status: 'failed', end_reason: 'pre_accept_failed' })
+        .eq('id', id).eq('account_id', ctx.accountId).eq('status', 'claimed')
+      // Nobody can answer it any more: do not leave the customer waiting.
+      await rejectCall({ accountId: ctx.accountId, phoneNumberId: session.phone_number_id, waCallId: session.wa_call_id }).catch(() => {})
+      return NextResponse.json({ error: 'Meta could not pre-accept the call' }, { status: 502 })
     }
 
-    return NextResponse.json({ success: true, callSession: session })
-  } catch (err) {
-    return toErrorResponse(err)
+    const { data: ready, error: readyError } = await db.from('call_sessions')
+      .update({ pre_accepted_at: new Date().toISOString() })
+      .eq('id', id).eq('account_id', ctx.accountId).eq('status', 'claimed').is('hangup_started_at', null)
+      .select('id').maybeSingle()
+    if (readyError) throw readyError
+    if (!ready) return NextResponse.json({ error: 'Call is no longer available' }, { status: 409 })
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    return toErrorResponse(error)
   }
 }

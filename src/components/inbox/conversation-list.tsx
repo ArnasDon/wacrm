@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { ContactForm } from "@/components/contacts/contact-form";
+import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import {
   EMPTY_FILTER_STATE,
@@ -23,8 +25,14 @@ import {
   Trash2,
   AlertTriangle,
   Loader2,
+  Menu, UserRoundPlus, ArrowDownUp, Bot, UserRound, ArrowDownLeft, ArrowUpRight,
+  BriefcaseBusiness, ChevronRight, Inbox, Settings, Users,
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import Link from "next/link";
+import { ActionSheet, SheetOptions } from "@/components/layout/mobile-sheet";
+import { shortTimeAgo } from "@/lib/inbox/short-time";
+import { ContactAvatar, contactInitials } from "./contact-avatar";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { dateFnsLocale } from "@/lib/i18n/date-locale";
@@ -78,7 +86,11 @@ const STATUS_COLORS: Record<ConversationStatus, string> = {
   closed: "bg-muted-foreground",
 };
 
-type InboxFilter = ConversationStatus | "all" | "unread";
+type InboxFilter = ConversationStatus | "all" | "unread" | "snoozed";
+const MOBILE_QUEUES = ["all", "mine", "unassigned", "ai", "team"] as const;
+type Queue = typeof MOBILE_QUEUES[number];
+const QUEUE_ICON = { all: Inbox, mine: UserRound, unassigned: UserRoundPlus, ai: Bot, team: Users } satisfies Record<Queue, typeof Inbox>;
+const QUEUE_LINK = "flex min-h-12 items-center gap-3 border-b px-2 text-sm";
 
 export function ConversationList({
   activeConversationId,
@@ -89,6 +101,8 @@ export function ConversationList({
   onDeleted,
 }: ConversationListProps) {
   const t = useTranslations("Inbox.conversationList");
+  const mobile = useTranslations("Mobile");
+  const { can } = useWorkspacePermissions();
   const canDelete = useCan("delete-conversation");
   // One dialog for the whole list rather than one per row; the pending
   // conversation is the open/closed state.
@@ -102,11 +116,58 @@ export function ConversationList({
       { label: t("filterOpen"), value: "open" },
       { label: t("filterPending"), value: "pending" },
       { label: t("filterClosed"), value: "closed" },
+      { label: mobile("snoozed"), value: "snoozed" },
     ],
-    [t],
+    [t, mobile],
   );
 
-  const { accountId } = useAuth();
+  const { accountId, user, account } = useAuth();
+  const nav = useTranslations("Sidebar");
+  const [sortOpen, setSortOpen] = useState(false);
+  const [agents, setAgents] = useState<ReadonlyMap<string, string>>(() => new Map());
+  useEffect(() => {
+    if (!accountId) return;
+    const aborter = new AbortController();
+    void createClient().from("profiles").select("user_id, full_name").eq("account_id", accountId).abortSignal(aborter.signal)
+      .then(({ data }) => {
+        if (!aborter.signal.aborted && data) setAgents(new Map(data.map((row) => [row.user_id as string, (row.full_name as string | null) ?? ""])));
+      });
+    return () => aborter.abort();
+  }, [accountId]);
+  const [queue, setQueue] = useState<Queue>("all");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [oldestFirst, setOldestFirst] = useState(false);
+  const [unreplied, setUnreplied] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [hasAi, setHasAi] = useState(false);
+  const [stages, setStages] = useState<Map<string, string>>(() => new Map());
+  const readPipeline = can("pipeline.read");
+  useEffect(() => {
+    if (!accountId || !readPipeline) return;
+    const aborter = new AbortController();
+    void createClient().from("deals").select("contact_id, stage:pipeline_stages(name)")
+      .eq("account_id", accountId).order("updated_at", { ascending: false }).abortSignal(aborter.signal)
+      .then(({ data }) => {
+        if (aborter.signal.aborted || !data) return;
+        const latest = new Map<string, string>();
+        for (const row of data) {
+          const stage = row.stage as unknown as { name: string } | null;
+          if (row.contact_id && stage?.name && !latest.has(row.contact_id)) latest.set(row.contact_id, stage.name);
+        }
+        setStages(latest);
+      });
+    return () => aborter.abort();
+  }, [accountId, readPipeline, resyncToken]);
+  useEffect(() => {
+    if (!accountId) return;
+    const aborter = new AbortController();
+    void fetch("/api/ai/config", { cache: "no-store", signal: aborter.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (!aborter.signal.aborted) setHasAi(Boolean(data?.configured && data?.is_active && data?.auto_reply_enabled)); })
+      .catch(() => {});
+    return () => aborter.abort();
+  }, [accountId]);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>("all");
@@ -254,6 +315,8 @@ export function ConversationList({
 
     if (filter === "unread") {
       result = result.filter((c) => c.unread_count > 0);
+    } else if (filter === "snoozed") {
+      result = result.filter((c) => c.status === "pending" && c.snoozed_until);
     } else if (filter !== "all") {
       result = result.filter((c) => c.status === filter);
     }
@@ -280,6 +343,19 @@ export function ConversationList({
 
     return result;
   }, [conversations, filter, search, selectedTagIds, selectedCompany]);
+
+  const inQueue = useCallback((c: Conversation, selected: Queue) => {
+    if (selected === "all") return true;
+    if (selected === "mine") return c.assigned_agent_id === user?.id;
+    if (selected === "unassigned") return !c.assigned_agent_id;
+    if (selected === "ai") return hasAi && !c.assigned_agent_id && !c.ai_autoreply_disabled && c.status === "open";
+    return Boolean(c.assigned_agent_id && c.assigned_agent_id !== user?.id);
+  }, [hasAi, user?.id]);
+  const visibleConversations = useMemo(() => {
+    let result = filtered.filter((c) => inQueue(c, queue) && (!unreplied || c.last_inbox_sender === "customer"));
+    if (oldestFirst) result = result.toReversed();
+    return result;
+  }, [filtered, inQueue, oldestFirst, queue, unreplied]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -345,20 +421,36 @@ export function ConversationList({
     // w-full on mobile so the list occupies the whole viewport when it's
     // the single pane showing; fixed 320px on desktop where it shares the
     // row with the thread + contact sidebar.
-    <div className="border-border bg-card flex h-full w-full min-w-0 flex-col border-r lg:w-80">
+    <div className="border-border bg-background flex h-full w-full min-w-0 flex-col lg:bg-card lg:border-r lg:w-80">
+      <header className="flex min-h-12 shrink-0 items-center px-2 lg:hidden">
+        <button type="button" className="text-muted-foreground grid size-11 place-items-center" onClick={() => setQueueOpen(true)} aria-label={mobile("queues")}><Menu className="size-5" /></button>
+        <h1 className="flex-1 text-lg font-semibold">{mobile(`queue.${queue}`)}</h1>
+        <button type="button" className="text-muted-foreground grid size-11 place-items-center" onClick={() => searchRef.current?.focus()} aria-label={mobile("search")}><Search className="size-5" /></button>
+        {can("contacts.write") && <button type="button" className="text-primary grid size-11 place-items-center" onClick={() => setContactOpen(true)} aria-label={mobile("newContact")}><UserRoundPlus className="size-5" /></button>}
+        <button type="button" className={cn("grid size-11 place-items-center", oldestFirst ? "text-primary" : "text-muted-foreground")} onClick={() => setSortOpen(true)} aria-haspopup="menu" aria-label={mobile("sort")}><ArrowDownUp className="size-5" /></button>
+      </header>
       {/* Search + Filter */}
-      <div className="border-border space-y-2 border-b p-3">
+      <div className="border-border space-y-2.5 p-3 pt-1 pb-2.5 lg:space-y-2 lg:border-b lg:pt-3 lg:pb-3">
         <div className="relative">
           <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
+            ref={searchRef}
             value={search}
             onChange={handleSearchChange}
             placeholder={t("searchPlaceholder")}
-            className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 pl-9 text-sm"
+            className="h-10 text-base lg:h-9 border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 pl-9 text-sm"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto lg:hidden">
+          {(["all", "open", "closed", "snoozed"] as const).map((option) => (
+            <button key={option} type="button" onClick={() => setFilter(option)} aria-pressed={filter === option}
+              className={cn("min-h-9 shrink-0 rounded-md px-3 text-xs font-semibold", filter === option ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground")}>
+              {option === "snoozed" ? mobile("snoozed") : FILTER_OPTIONS.find(({ value }) => value === option)?.label}
+            </button>
+          ))}
+        </div>
+        <div className="hidden flex-wrap items-center gap-1 lg:flex">
           <DropdownMenu>
             <DropdownMenuTrigger className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs">
               {activeFilter?.label ?? t("filterAll")}
@@ -529,7 +621,7 @@ export function ConversationList({
           <div className="flex items-center justify-center py-12">
             <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
           </div>
-        ) : filtered.length === 0 ? (
+        ) : visibleConversations.length === 0 ? (
           <div className="px-4 py-12 text-center">
             <p className="text-muted-foreground text-sm">
               {t("noConversations")}
@@ -538,20 +630,64 @@ export function ConversationList({
         ) : (
           // See the note on `message-thread`: the list preview and the
           // thread bubble carry the same text, so tests need to scope.
-          <div className="flex flex-col" data-testid="conversation-list">
-            {filtered.map((conv) => (
+          <div className="flex flex-col max-lg:px-1.5 max-lg:pb-1.5" data-testid="conversation-list">
+            {visibleConversations.map((conv) => (
               <ConversationItem
                 key={conv.id}
                 conversation={conv}
                 isActive={conv.id === activeConversationId}
                 onSelect={handleSelect}
                 onRequestDelete={canDelete ? setPendingDelete : undefined}
+                agentName={conv.assigned_agent_id ? agents.get(conv.assigned_agent_id) : undefined}
+                stageLabel={readPipeline ? stages.get(conv.contact_id) : undefined}
+                showAi={hasAi && !conv.assigned_agent_id && !conv.ai_autoreply_disabled}
                 t={t}
               />
             ))}
           </div>
         )}
       </ScrollArea>
+
+      <div className="text-muted-foreground flex min-h-10 shrink-0 items-center justify-between gap-2 border-t px-3 text-xs lg:hidden">
+        <span>{mobile("conversationCount", { count: visibleConversations.length })}</span>
+        <button type="button" role="switch" aria-checked={unreplied} onClick={() => setUnreplied(!unreplied)} className="flex min-h-10 items-center gap-2">
+          <span className={cn("inline-flex h-4 w-7 items-center rounded-full p-0.5", unreplied ? "justify-end bg-primary" : "bg-muted-foreground/50")}><span className="size-3 rounded-full bg-white" /></span>
+          {mobile("unreplied")}
+        </button>
+      </div>
+      <ActionSheet title={mobile("sort")} open={sortOpen} onOpenChange={setSortOpen}>
+        <SheetOptions value={oldestFirst ? "oldest" : "newest"} onSelect={(value) => setOldestFirst(value === "oldest")}
+          options={(["newest", "oldest"] as const).map((value) => ({ value, label: mobile(value), icon: ArrowDownUp }))} />
+      </ActionSheet>
+      <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
+        <DialogContent className="bg-background left-0 top-0 flex h-dvh w-[85vw] max-w-sm translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(16_19_27/0.35)] lg:hidden data-open:zoom-in-100 data-open:slide-in-from-left data-closed:zoom-out-100 data-closed:slide-out-to-left">
+          <DialogHeader><DialogTitle className="truncate py-2 pr-8 text-[17px] font-semibold">{account?.brand_name || account?.name || "WACRM"}</DialogTitle></DialogHeader>
+          <h2 className="text-muted-foreground mt-3 mb-1.5 text-[11px] font-semibold tracking-wide uppercase">{mobile("inboxes")}</h2>
+          {MOBILE_QUEUES.map((option) => {
+            const QueueIcon = QUEUE_ICON[option];
+            return (
+              <button key={option} type="button" aria-pressed={queue === option} onClick={() => { setQueue(option); setQueueOpen(false); }}
+                className={cn(QUEUE_LINK, "shrink-0 text-left", queue === option && "rounded-md border-transparent bg-primary-soft text-primary")}>
+                <QueueIcon className={cn("size-5", queue === option ? "text-primary" : "text-muted-foreground")} />
+                {mobile(`queue.${option}`)}
+                <span className="text-muted-foreground ml-auto text-xs">{conversations.filter((c) => inQueue(c, option)).length}</span>
+              </button>
+            );
+          })}
+          <h2 className="text-muted-foreground mt-5 mb-1.5 text-[11px] font-semibold tracking-wide uppercase">{mobile("shortcuts")}</h2>
+          {[
+            { href: "/contacts", label: nav("contacts"), icon: Users, visible: can("contacts.read") },
+            { href: "/pipelines", label: nav("pipelines"), icon: BriefcaseBusiness, visible: readPipeline },
+            { href: "/more", label: mobile("more"), icon: Settings, visible: true },
+          ].filter((link) => link.visible).map(({ href, label, icon: LinkIcon }) => (
+            <Link key={href} href={href} className={cn(QUEUE_LINK, "shrink-0")}>
+              <LinkIcon className="text-muted-foreground size-5" /> {label}
+              <ChevronRight aria-hidden className="text-muted-foreground ml-auto size-4" />
+            </Link>
+          ))}
+        </DialogContent>
+      </Dialog>
+      {contactOpen && <ContactForm open={contactOpen} onOpenChange={setContactOpen} onSaved={() => setContactOpen(false)} />}
 
       <Dialog
         open={pendingDelete !== null}
@@ -600,6 +736,9 @@ interface ConversationItemProps {
   /** Owner-only. Omitted for everyone else, which hides the menu entirely. */
   onRequestDelete?: (conversation: Conversation) => void;
   t: ReturnType<typeof useTranslations>;
+  showAi?: boolean;
+  stageLabel?: string;
+  agentName?: string;
 }
 
 function ConversationItem({
@@ -607,6 +746,9 @@ function ConversationItem({
   isActive,
   onSelect,
   onRequestDelete,
+  stageLabel,
+  agentName,
+  showAi,
   t,
 }: ConversationItemProps) {
   // `t` is threaded down as a prop, but the locale is a plain context
@@ -660,13 +802,16 @@ function ConversationItem({
         data-conversation-id={conversation.id}
         className={cn(
           "hover:bg-muted/50 flex w-full items-start gap-3 px-3 py-3 text-left transition-colors",
+          "min-h-[82px] border-b border-border lg:min-h-0 lg:border-b-0",
+          conversation.unread_count > 0 && "max-lg:mb-[3px] max-lg:rounded-lg max-lg:border-transparent max-lg:bg-primary-soft",
           isActive && "border-primary bg-muted/70 border-l-2",
           // Room for the menu button so a long preview doesn't slide under it.
           onRequestDelete && "pr-9",
         )}
       >
         {/* Avatar */}
-        <div className="bg-muted text-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium">
+        <ContactAvatar contact={contact} name={displayName} className="lg:hidden" />
+        <div className="bg-muted text-foreground flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-medium max-lg:hidden">
           {contact?.avatar_url ? (
             <img
               src={contact.avatar_url}
@@ -681,15 +826,19 @@ function ConversationItem({
         {/* Content */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
+            <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium max-lg:text-[14.5px] max-lg:font-semibold">
               {displayName}
             </span>
             <span className="text-muted-foreground shrink-0 text-[10px]">
-              {timeAgo}
+              <span className="max-lg:hidden">{timeAgo}</span>
+              {conversation.last_message_at && <time dateTime={conversation.last_message_at} className="text-[11px] lg:hidden">{shortTimeAgo(new Date(conversation.last_message_at), locale)}</time>}
             </span>
           </div>
           <div className="mt-0.5 flex items-center justify-between gap-2">
-            <p className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+            <p className="text-muted-foreground min-w-0 flex-1 truncate text-xs max-lg:text-[13px]">
+              {conversation.last_inbox_sender === "customer"
+                ? <ArrowDownLeft className="text-amber-600 mr-0.5 inline size-3 lg:hidden" />
+                : conversation.last_inbox_sender && <ArrowUpRight className="text-primary mr-0.5 inline size-3 lg:hidden" />}
               {lastMessagePreview}
             </p>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -709,6 +858,12 @@ function ConversationItem({
                 title={conversation.status}
               />
             </div>
+          </div>
+          <div className="mt-1.5 flex items-center justify-between lg:hidden">
+            {(stageLabel || contact?.tags?.[0]) && <span className="bg-muted flex max-w-[80%] items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px]"><span className="size-1.5 shrink-0 rounded-full bg-amber-500" /><span className="truncate">{stageLabel || contact?.tags?.[0]?.name}</span></span>}
+            {showAi ? <Bot aria-hidden className="text-primary ml-auto size-4" />
+              : agentName ? <span title={agentName} className="bg-muted text-muted-foreground ml-auto grid size-5 place-items-center rounded-full border text-[9px] font-bold">{contactInitials(agentName).slice(0, 1)}</span>
+                : <UserRoundPlus aria-hidden className="text-muted-foreground ml-auto size-4" />}
           </div>
         </div>
       </button>

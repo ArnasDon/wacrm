@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { TranscriptionConsent } from "@/components/calls/transcription-consent";
 import { useAiSummaryNote } from "@/hooks/use-ai-summary-note";
+import { CommercialMemory } from "@/components/contacts/commercial-memory";
 import { AiSummaryNoteCard } from "@/components/contacts/ai-summary-note";
 import { cn } from "@/lib/utils";
 import type { Contact, Deal, ContactNote, Tag, ContactTask } from "@/types";
@@ -30,6 +32,8 @@ import { toast } from "sonner";
 interface ContactSidebarProps {
   contact: Contact | null;
   conversationId?: string | null;
+  /** The mobile profile already shows who the contact is above this panel. */
+  hideIdentity?: boolean;
 }
 
 export function ContactSidebar(props: ContactSidebarProps) {
@@ -46,6 +50,7 @@ export function ContactSidebar(props: ContactSidebarProps) {
 function ContactSidebarContent({
   contact,
   conversationId,
+  hideIdentity = false,
 }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const tThread = useTranslations("Inbox.messageThread");
@@ -279,9 +284,10 @@ function ContactSidebarContent({
   return (
     <div className="flex h-full w-70 flex-col border-l border-border bg-card">
       <ScrollArea className="flex-1">
+      <div className="px-4 pt-3"><TranscriptionConsent contactId={contact.id} /></div>
         <div className="p-4">
           {/* Contact Info */}
-          <div className="flex flex-col items-center text-center">
+          <div className={cn("flex flex-col items-center text-center", hideIdentity && "hidden")}>
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground">
               {contact.avatar_url ? (
                 <img
@@ -302,7 +308,7 @@ function ContactSidebarContent({
           </div>
 
           {/* Phone */}
-          <div className="mt-4 space-y-2">
+          <div className={cn("space-y-2", !hideIdentity && "mt-4")}>
             <button
               onClick={handleCopyPhone}
               className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted"
@@ -443,6 +449,7 @@ function ContactSidebarContent({
 
                   <div className="mt-2 space-y-2">
                     {aiSummary && <AiSummaryNoteCard note={aiSummary} />}
+                    <CommercialMemory contactId={contact.id} />
                     {notes.map((note) => (
                       <div
                         key={note.id}

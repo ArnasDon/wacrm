@@ -176,6 +176,8 @@ export interface Conversation {
   assigned_agent_id?: string;
   last_message_text?: string;
   last_message_at?: string;
+  snoozed_until?: string | null;
+  last_inbox_sender?: "customer" | "agent" | "bot" | null;
   unread_count: number;
   unread_revision?: number;
   created_at: string;
@@ -199,7 +201,7 @@ export interface Conversation {
 // Notifications (migration 027, deal_assigned added in 041)
 // ============================================================
 
-export type NotificationType = 'conversation_assigned' | 'deal_assigned' | 'task_due';
+export type NotificationType = 'conversation_assigned' | 'deal_assigned' | 'task_due' | 'ai_handoff' | 'missed_call';
 
 export interface Notification {
   id: string;
@@ -222,7 +224,10 @@ export interface ContactTask {
   account_id: string;
   contact_id: string;
   conversation_id?: string | null;
-  created_by: string;
+  /** Null for callbacks the system creates after a missed call. */
+  created_by: string | null;
+  assigned_user_id?: string | null;
+  call_session_id?: string | null;
   title: string;
   notes?: string | null;
   due_at: string;

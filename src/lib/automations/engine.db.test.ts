@@ -92,13 +92,18 @@ describe("assign_conversation solo elige a quien puede responder", () => {
     expect(await run({ mode: "specific", agent_id: a.members.viewer.userId })).toBeNull();
   });
 
-  test("reparto automático, aunque el visor sea el miembro más antiguo", async () => {
+  test("reparto automático, aunque quien puede responder sea el más reciente", async () => {
     await must(
-      admin.from("profiles").update({ created_at: "2020-01-01T00:00:00Z" })
-        .eq("user_id", a.members.viewer.userId).select("id"),
+      admin.from("workspace_role_permissions").insert(
+        ["admin", "supervisor", "agent"].map((role) => ({
+          account_id: a.accountId, role, permission: "conversations.write", allowed: false,
+        })),
+      ).select(),
     );
-    const chosen = await run({ mode: "round_robin" });
-    expect(chosen).not.toBeNull();
-    expect(chosen).not.toBe(a.members.viewer.userId);
+    await must(
+      admin.from("profiles").update({ created_at: new Date().toISOString() })
+        .eq("user_id", a.ownerId).select("id"),
+    );
+    expect(await run({ mode: "round_robin" })).toBe(a.ownerId);
   });
 });

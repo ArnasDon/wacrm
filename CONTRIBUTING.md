@@ -21,7 +21,7 @@ opinions become yours.
 git clone https://github.com/<your-username>/wacrm.git
 cd wacrm
 
-nvm use                            # Node 24 (.nvmrc)
+# Node 24 (jsdom no arranca en Node 20)
 corepack enable && pnpm install --frozen-lockfile
 cp .env.local.example .env.local   # fill in Supabase + Meta creds
 pnpm run dev

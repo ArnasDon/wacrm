@@ -59,3 +59,18 @@ no ata el despliegue al orden «SQL antes que código». Opciones, de menos a m�
 
 Settings → Rules → Rulesets → `main protegido` → Enforcement status: **Disabled**. Con Actions
 parado es la salida si los merges quedan bloqueados.
+
+## Overrides de seguridad en `package.json`
+
+Cada override corrige un aviso de un paquete transitivo. Retíralo cuando la dependencia directa
+que lo arrastra ya exija la versión corregida: `pnpm why <paquete>` lo dice.
+
+| Override | Aviso | Retirar cuando |
+|---|---|---|
+| `semver@7: ^7.8.6` | GHSA-rfgr-cjwv-66j6 (por `sharp`) | `sharp` pida `semver >=7.8.6` |
+| `semver@6: ^6.3.2` | GHSA-rfgr-cjwv-66j6 (por `next` › `styled-jsx` › `@babel/core`) | `next` traiga un `@babel/core` con `semver@6.3.2` o superior |
+| `ip-address: ^10.7.4` | GHSA-rxp7-6hxx-x8q5 (por `shadcn`) | `shadcn` pida `ip-address >=10.7.4` |
+
+`minimatch` 10.2.5 (dos avisos moderados, solo desarrollo, por `eslint-config-next`) queda sin
+corregir: exige pasar a la 11 y espera a `typescript-eslint`. `audit:ci` bloquea solo altos y
+críticos, por diseño.

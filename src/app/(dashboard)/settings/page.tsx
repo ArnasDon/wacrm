@@ -4,6 +4,9 @@ import { Suspense, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
+import { hasMinRole } from '@/lib/auth/roles';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
+import { WorkspacePermissionsPanel } from '@/components/settings/workspace-permissions-panel';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
 import { SettingsRail } from '@/components/settings/settings-rail';
@@ -18,6 +21,7 @@ import { QuickRepliesManager } from '@/components/settings/quick-replies-manager
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { AdsSettings } from '@/components/settings/ads-settings';
+import { CallsSettings } from '@/components/settings/calls-settings';
 import { MembersTab } from '@/components/settings/members-tab';
 import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { ExportSettings } from '@/components/settings/export-settings';
@@ -47,8 +51,9 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { defaultCurrency, isOwner, profileLoading } = useAuth();
+  const { accountRole, defaultCurrency, isAdmin, isOwner, profileLoading } = useAuth();
   const { mode } = useTheme();
+  const { can } = useWorkspacePermissions();
   const t = useTranslations('Settings');
 
   // The URL (`?tab=`) is the single source of truth for the active
@@ -63,10 +68,12 @@ function SettingsPageInner() {
   // closed while the role is still resolving, same as <RequireRole>,
   // and falls back to Overview rather than an error page — identical
   // to how an unknown `?tab=` value already behaves.
-  const section: SettingsSection =
-    SECTION_META[requestedSection].ownerOnly && !(!profileLoading && isOwner)
-      ? DEFAULT_SECTION
-      : requestedSection;
+  const meta = SECTION_META[requestedSection];
+  const available = (!meta.ownerOnly || (!profileLoading && isOwner))
+    && (!meta.adminOnly || (!profileLoading && (isAdmin || isOwner)))
+    && (!meta.supervisorOnly || (!profileLoading && accountRole && hasMinRole(accountRole, 'supervisor')))
+    && (!meta.permissions || meta.permissions.some(can));
+  const section: SettingsSection = available ? requestedSection : DEFAULT_SECTION;
 
   const go = (next: SettingsSection) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -98,6 +105,8 @@ function SettingsPageInner() {
     deals: <DealsSettings />,
     ads: <AdsSettings />,
     members: <MembersTab />,
+    calls: <CallsSettings />,
+    permissions: <WorkspacePermissionsPanel />,
     api: <ApiKeysSettings />,
     export: <ExportSettings />,
   };

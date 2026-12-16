@@ -111,9 +111,13 @@ test('long names/URLs keep indicators and composer inside actual app geometry', 
             .map((animation) => animation.finished.catch(() => {}))
         );
       });
-      const menuBox = await fits(menu, width);
-      expect(menuBox.y).toBeGreaterThanOrEqual(-1);
-      expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(height + 1);
+      // The menu is placed after it opens: measure where it settles.
+      let menuBox!: Awaited<ReturnType<typeof fits>>;
+      await expect(async () => {
+        menuBox = await fits(menu, width);
+        expect(menuBox.y).toBeGreaterThanOrEqual(-1);
+        expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(height + 1);
+      }).toPass({ timeout: 3000 });
       if (width < 640) {
         const items = await menu.getByRole('menuitem').all();
         for (const item of items)

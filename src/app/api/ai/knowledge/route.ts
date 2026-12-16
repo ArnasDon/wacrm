@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import {
   getCurrentAccount,
   requireRole,
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
     }
 
     const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-      supabase,
+      supabaseAdmin(),
       accountId,
     )
     try {

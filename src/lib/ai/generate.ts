@@ -30,6 +30,7 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
   const { config, systemPrompt, messages, retryWithoutRejectedAttachments } = args
   const timeoutMs = aiRequestTimeoutMs()
   const providerArgs = {
+    store: false as const,
     apiKey: config.apiKey,
     model: config.model,
     systemPrompt,
@@ -77,7 +78,18 @@ export function parseGeneration(
   raw: string,
   usage: AiUsage | null = null,
 ): GenerateResult {
-  const handoff = raw.includes(HANDOFF_SENTINEL)
-  const text = raw.split(HANDOFF_SENTINEL).join('').trim()
-  return { text, handoff, usage }
+  const reason = raw.match(/\[\[HANDOFF:(medical|complaint|human_requested)\]\]/)?.[1] as GenerateResult['handoffReason']
+  const handoff = Boolean(reason) || raw.includes(HANDOFF_SENTINEL)
+  const memoryCandidates = [...raw.matchAll(/\[\[MEMORY:([a-z]+)\|([^\]\r\n]{1,160})\]\]/g)]
+    .slice(0, 4).map((match) => ({ kind: match[1], value: match[2].trim() }))
+  const opportunity = raw.match(/\[\[LEARNING:(gap|correction)\]\]/)?.[1] as GenerateResult['learningOpportunity']
+  const text = raw.replace(/\[\[(?:HANDOFF|MEMORY|LEARNING)(?::[^\]\r\n]*)?\]\]/g, '').trim()
+  return {
+    text,
+    handoff,
+    usage,
+    ...(reason ? { handoffReason: reason } : {}),
+    ...(memoryCandidates.length ? { memoryCandidates } : {}),
+    ...(opportunity ? { learningOpportunity: opportunity } : {}),
+  }
 }

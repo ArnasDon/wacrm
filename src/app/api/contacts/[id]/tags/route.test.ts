@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  requireRole: vi.fn(),
+  requirePermission: vi.fn(),
   add: vi.fn(),
   remove: vi.fn(),
 }));
 
+vi.mock('@/lib/auth/permissions-server', () => ({
+  requirePermission: mocks.requirePermission,
+}));
+
 vi.mock('@/lib/auth/account', () => ({
-  requireRole: mocks.requireRole,
   toErrorResponse: vi.fn(() =>
     Response.json({ error: 'auth failed' }, { status: 403 })
   ),
@@ -49,10 +52,10 @@ function request(method: 'POST' | 'DELETE', body: unknown) {
 const params = { params: Promise.resolve({ id: 'contact-1' }) };
 
 beforeEach(() => {
-  mocks.requireRole.mockReset();
+  mocks.requirePermission.mockReset();
   mocks.add.mockReset();
   mocks.remove.mockReset();
-  mocks.requireRole.mockResolvedValue(context);
+  mocks.requirePermission.mockResolvedValue(context);
 });
 
 describe('/api/contacts/[id]/tags', () => {
@@ -62,7 +65,7 @@ describe('/api/contacts/[id]/tags', () => {
     const response = await POST(request('POST', { tag_id: 'tag-1' }), params);
 
     expect(response.status).toBe(200);
-    expect(mocks.requireRole).toHaveBeenCalledWith('agent');
+    expect(mocks.requirePermission).toHaveBeenCalledWith('contacts.write');
     expect(mocks.add).toHaveBeenCalledWith({
       db: context.supabase,
       accountId: 'account-1',

@@ -32,6 +32,12 @@ export function SessionsCard() {
   const onConfirm = async () => {
     setSigningOut(true);
     try {
+      // A lost phone must also stop receiving alerts. This needs the session,
+      // so it goes first; signing out matters more if it fails.
+      await fetch('/api/push', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all: true }), signal: AbortSignal.timeout(4000),
+      }).catch(() => {});
       // scope: 'global' revokes every refresh token for this user
       // across all devices; the next auth-state change on this tab
       // triggers the usual redirect.

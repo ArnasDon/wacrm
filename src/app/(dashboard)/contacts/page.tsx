@@ -1,5 +1,6 @@
 'use client';
 
+import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -57,9 +58,11 @@ import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
 import { useCan } from '@/hooks/use-can';
-import { useAuth } from '@/hooks/use-auth';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
+import { cn } from '@/lib/utils';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useTranslations } from 'next-intl';
+import { MobileContactList } from './mobile-contact-list';
 import { SOURCE_PICKER_ORDER } from '@/lib/attribution/sources';
 
 const PAGE_SIZE = 25;
@@ -69,14 +72,22 @@ interface ContactWithTags extends Contact {
 }
 
 export default function ContactsPage() {
+  return (
+    <RequireWorkspacePermission permission="contacts.read">
+      <ContactsContent />
+    </RequireWorkspacePermission>
+  );
+}
+
+function ContactsContent() {
   const t = useTranslations('Contacts.page');
   // Source labels live under the contact detail namespace so the picker
   // and the filter can't drift apart.
   const tSources = useTranslations('Contacts.detailView.source.options');
   const supabase = createClient();
-  const { isOwner } = useAuth();
-  const canEdit = useCan('send-messages');
-  const canEditSettings = useCan('edit-settings');
+  const { can } = useWorkspacePermissions();
+  const canEdit = can('contacts.write');
+  const canEditSettings = useCan('edit-settings') && canEdit;
 
   const [contacts, setContacts] = useState<ContactWithTags[]>([]);
   const [loading, setLoading] = useState(true);
@@ -358,16 +369,16 @@ export default function ContactsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-lg:space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <h1 className="text-2xl font-bold text-foreground max-lg:hidden">{t('title')}</h1>
+          <p className="text-sm text-muted-foreground mt-1 max-lg:mt-0 max-lg:text-xs">
             {totalCount > 0 ? t('subtitle', { count: totalCount }) : t('subtitleZero')}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-lg:flex-row-reverse max-lg:flex-wrap max-lg:justify-end">
           {canEditSettings && (
             <Button
               variant="outline"
@@ -388,7 +399,7 @@ export default function ContactsPage() {
             <Upload className="size-4" />
             {t('importBtn')}
           </GatedButton>
-          {isOwner && (
+          {can('contacts.export') && (
             <Button
               variant="outline"
               onClick={async () => {
@@ -588,8 +599,24 @@ export default function ContactsPage() {
         </div>
       )}
 
-      {/* Table */}
-      <div className="rounded-lg border border-border overflow-hidden">
+      {!loading && contacts.length > 0 && (
+        <div className="md:hidden">
+          <MobileContactList
+            contacts={contacts}
+            canEdit={canEdit}
+            canOpenChat={can('conversations.read')}
+            selected={selected}
+            onToggleSelect={toggleSelect}
+            onOpenDetail={openDetail}
+            onEdit={(contact) => void openEditForm(contact)}
+            onDelete={confirmDelete}
+          />
+        </div>
+      )}
+
+      {/* Table. Phones use the list above; this still covers their loading
+          and empty states. */}
+      <div className={cn('rounded-lg border border-border overflow-hidden', !loading && contacts.length > 0 && 'max-md:hidden')}>
         <Table>
           <TableHeader>
             <TableRow className="border-border hover:bg-transparent">

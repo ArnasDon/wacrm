@@ -14,6 +14,7 @@ const messageInserts: Array<Record<string, unknown>> = []
 // Role the fake profile reports. `agent` is the minimum this route
 // accepts; one test drops it to `viewer` to prove the guard bites.
 let callerRole = 'agent'
+let canWriteConversation = true
 
 // Toggles for the per-test scenario.
 let existingConversation: Record<string, unknown> | null = null
@@ -130,6 +131,10 @@ function makeSupabaseMock() {
       })),
     },
     from: vi.fn((table: string) => builder(table)),
+    rpc: vi.fn(async (_fn: string, args: { target_permission: string }) => ({
+      data: args.target_permission !== 'conversations.write' || canWriteConversation,
+      error: null,
+    })),
   }
 }
 
@@ -141,7 +146,8 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
-    from: () => {
+    from: (table: string) => {
+      if (table === 'whatsapp_config') return supabaseMock.from(table);
       const b: Record<string, unknown> = {}
       const chain = () => b
       for (const m of ['update', 'eq', 'select']) b[m] = vi.fn(chain)
@@ -262,6 +268,18 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     expect(res.status).toBe(404)
     expect(json.error).toMatch(/contact not found/i)
     expect(sendTemplateMessage).not.toHaveBeenCalled()
+  })
+
+  it('blocks a supervisor immediately when conversation write access is revoked', async () => {
+    callerRole = 'supervisor'
+    canWriteConversation = false
+    try {
+      const res = await postContactTemplate()
+      expect(res.status).toBe(403)
+      expect(sendTemplateMessage).not.toHaveBeenCalled()
+    } finally {
+      canWriteConversation = true
+    }
   })
 
   it('400s when neither conversation_id nor contact_id is provided', async () => {

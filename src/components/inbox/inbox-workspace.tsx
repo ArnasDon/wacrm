@@ -253,13 +253,8 @@ export function InboxWorkspace() {
         return;
       }
 
-      const { data } = await supabase
-        .from("whatsapp_config")
-        .select("status")
-        .eq("account_id", accountId)
-        .maybeSingle();
-
-      setWhatsappConnected(data?.status === "connected");
+      const { data } = await supabase.rpc("get_whatsapp_connection_status", { target_account_id: accountId });
+      setWhatsappConnected(data === "connected");
     };
 
     checkConnection();
@@ -612,20 +607,24 @@ export function InboxWorkspace() {
   }, [router]);
 
   const handleStatusChange = useCallback(
-    (conversationId: string, status: ConversationStatus) => {
+    (conversationId: string, status: ConversationStatus, snoozedUntil?: string | null) => {
       setConversations((prev) =>
-        prev.map((c) => (c.id === conversationId ? { ...c, status } : c)),
+        prev.map((c) => (c.id === conversationId ? { ...c, status, snoozed_until: snoozedUntil ?? null } : c)),
       );
     },
     [],
   );
 
   const handleAssignChange = useCallback(
-    (conversationId: string, assignedAgentId: string | null) => {
+    (conversationId: string, assignedAgentId: string | null, aiDisabled?: boolean) => {
       setConversations((prev) =>
         prev.map((c) =>
           c.id === conversationId
-            ? { ...c, assigned_agent_id: assignedAgentId ?? undefined }
+            ? {
+                ...c,
+                assigned_agent_id: assignedAgentId ?? undefined,
+                ...(aiDisabled === undefined ? {} : { ai_autoreply_disabled: aiDisabled }),
+              }
             : c,
         ),
       );

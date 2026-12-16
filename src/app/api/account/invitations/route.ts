@@ -18,15 +18,16 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
+import { requirePermission } from "@/lib/auth/permissions-server";
 
-import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { toErrorResponse } from "@/lib/auth/account";
 import {
   clampExpiryDays,
   generateInviteToken,
   inviteExpiresAt,
   inviteUrl,
 } from "@/lib/auth/invitations";
-import { isAccountRole } from "@/lib/auth/roles";
+import { isAccountRole, roleRank } from "@/lib/auth/roles";
 import { resolveRequestOrigin } from "@/lib/http/base-url";
 import {
   checkRateLimit,
@@ -57,7 +58,7 @@ const MAX_LABEL_LEN = 80;
 
 export async function GET() {
   try {
-    const ctx = await requireRole("owner");
+    const ctx = await requirePermission("members.manage");
 
     const { data, error } = await ctx.supabase
       .from("account_invitations")
@@ -85,7 +86,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const ctx = await requireRole("owner");
+    const ctx = await requirePermission("members.manage");
 
     // 30/min per user. The Members tab is a clicks-only UI so any
     // legitimate admin is far below this; the cap exists to keep
@@ -107,9 +108,13 @@ export async function POST(request: Request) {
       // here gives a clearer 400 than the eventual constraint
       // violation surfaced as a 500.
       return NextResponse.json(
-        { error: "'role' must be one of admin, agent, viewer" },
+        { error: "'role' must be one of admin, supervisor, agent, viewer" },
         { status: 400 },
       );
+    }
+
+    if (roleRank(role) >= roleRank(ctx.role)) {
+      return NextResponse.json({ error: 'Role is outside your authority' }, { status: 403 });
     }
 
     const expiresInDaysRaw = body?.expiresInDays;

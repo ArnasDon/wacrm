@@ -1,5 +1,6 @@
 'use client'
 
+import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
@@ -31,6 +32,14 @@ import { TrackedLinksCard } from '@/components/campaigns/tracked-links-card'
 type RangeDays = 7 | 30 | 90
 
 export default function CampaignsPage() {
+  return (
+    <RequireWorkspacePermission permission="reports.read">
+      <CampaignsContent />
+    </RequireWorkspacePermission>
+  );
+}
+
+function CampaignsContent() {
   const t = useTranslations('Campaigns.page')
   const { canEditSettings, defaultCurrency } = useAuth()
   const supabase = createClient()

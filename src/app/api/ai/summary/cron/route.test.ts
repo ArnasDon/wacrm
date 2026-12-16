@@ -51,7 +51,7 @@ describe('AI summary cron', () => {
     expect(await response.json()).toEqual({
       batches: 1, queued: 4, claimed: 3, generated: 2, skipped: 1, retried: 0,
     })
-    expect(mocks.rpc).toHaveBeenCalledTimes(2)
+    expect(mocks.rpc).toHaveBeenCalledTimes(3)
     expect(mocks.rpc).toHaveBeenCalledWith('enqueue_due_ai_summary_jobs')
     expect(mocks.drain).toHaveBeenCalledWith({ rpc: mocks.rpc }, { limit: 4 })
   })
@@ -68,7 +68,7 @@ describe('AI summary cron', () => {
     mocks.rpc.mockResolvedValue({ data: [{ scanned: 200, queued: 200 }], error: null })
     const response = await GET(request('local-secret'))
     expect(await response.json()).toMatchObject({ batches: 4, queued: 800 })
-    expect(mocks.rpc).toHaveBeenCalledTimes(4)
+    expect(mocks.rpc).toHaveBeenCalledTimes(5)
   })
 
   it('reports an internal error without returning database details', async () => {

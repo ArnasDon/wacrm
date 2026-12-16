@@ -18,8 +18,11 @@ import {
   type AiAccountSettingsRow,
 } from '@/lib/ai/settings'
 import { AiError, type AiProvider } from '@/lib/ai/types'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 
 const BOOLEAN_SETTINGS = [
+  'auto_reply_unlimited',
+  'auto_reply_resume_idle',
   'reply_read_images',
   'reply_read_pdfs',
   'summary_read_images',
@@ -41,7 +44,8 @@ function bad(message: string) {
  */
 export async function GET() {
   try {
-    const { supabase, accountId } = await getCurrentAccount()
+    const { accountId, role } = await getCurrentAccount()
+    const supabase = supabaseAdmin()
 
     const { data, error } = await supabase
       .from('ai_configs')
@@ -64,6 +68,9 @@ export async function GET() {
     if (!data) return NextResponse.json({ configured: false })
     // The keys are selected only to derive the has_* flags; neither is
     // returned to the client.
+    if (role !== 'admin' && role !== 'owner') {
+      return NextResponse.json({ configured: true, is_active: data.is_active, auto_reply_enabled: data.auto_reply_enabled })
+    }
     const { api_key, embeddings_api_key, ...safe } = data
     return NextResponse.json({
       configured: true,
@@ -87,7 +94,8 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const { supabase, accountId, userId } = await requireRole('admin')
+    const { accountId, userId, role, supabase: viewer } = await requireRole('admin')
+    const supabase = supabaseAdmin()
 
     const limit = checkRateLimit(`ai-config:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
@@ -121,6 +129,18 @@ export async function POST(request: Request) {
         MAX_AUTO_REPLIES_PER_CONVERSATION,
         Math.max(1, Math.floor(maxPer)),
       )
+    }
+    if ('auto_reply_reset_hours' in body) {
+      if (!Number.isInteger(body.auto_reply_reset_hours) || body.auto_reply_reset_hours < 1 || body.auto_reply_reset_hours > 720) {
+        return bad('Reset period must be between 1 and 720 hours')
+      }
+      settingsPatch.auto_reply_reset_hours = body.auto_reply_reset_hours
+    }
+    if ('commercial_memory_days' in body) {
+      if (!Number.isInteger(body.commercial_memory_days) || body.commercial_memory_days < 1 || body.commercial_memory_days > 365) {
+        return bad('Memory retention must be between 1 and 365 days')
+      }
+      settingsPatch.commercial_memory_days = body.commercial_memory_days
     }
     if ('context_messages' in body) {
       const count = body.context_messages
@@ -159,7 +179,7 @@ export async function POST(request: Request) {
     const handoffProvided = 'handoff_agent_id' in body
     let handoffAgentId: string | null = null
     if (rawHandoff) {
-      const { data: member } = await supabase
+      const { data: member } = await viewer
         .from('profiles')
         .select('user_id')
         .eq('account_id', accountId)
@@ -187,30 +207,22 @@ export async function POST(request: Request) {
       .eq('account_id', accountId)
       .maybeSingle()
 
-    let apiKeyPlain: string
-    if (rawKey) {
-      apiKeyPlain = rawKey
-    } else if (existing?.api_key) {
-      try {
-        apiKeyPlain = decrypt(existing.api_key)
-      } catch {
-        return bad('Stored API key could not be decrypted — re-enter your key.')
-      }
-    } else {
-      return bad('api_key is required')
+    const credentialsChanged = !existing || Boolean(rawKey) ||
+      provider !== existing.provider || model !== existing.model
+    if (role !== 'owner' && (credentialsChanged || rawEmbeddingsKey || clearEmbeddingsKey)) {
+      return NextResponse.json({ error: 'Only the owner can manage AI integration credentials.' }, { status: 403 })
     }
 
-    // Only spend a provider round-trip when the credentials that affect
-    // reachability actually changed. A save that just flips a toggle or
-    // edits the system prompt on an existing, already-validated config
-    // skips the call — no wasted token/latency on the account's key.
-    const credentialsChanged =
-      !existing ||
-      rawKey !== '' ||
-      provider !== existing.provider ||
-      model !== existing.model
-
     if (credentialsChanged) {
+      let apiKeyPlain = rawKey
+      if (!apiKeyPlain && existing?.api_key) {
+        try {
+          apiKeyPlain = decrypt(existing.api_key)
+        } catch {
+          return bad('Stored API key could not be decrypted — re-enter your key.')
+        }
+      }
+      if (!apiKeyPlain) return bad('api_key is required')
       try {
         await validateAiCredentials({
           ...readAiAccountSettings(settingsPatch),
@@ -312,7 +324,8 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { accountId } = await requireRole('owner')
+    const supabase = supabaseAdmin()
     const { error } = await supabase
       .from('ai_configs')
       .delete()

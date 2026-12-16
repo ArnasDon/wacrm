@@ -26,12 +26,15 @@ import { engineSendText, engineSendTemplate, engineSendInteractive } from './met
 import { pickRoundRobinDealAssignee, resolveAssigneeProfileId } from './round-robin'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
+import { stepPermission } from './step-permission'
 
 // ------------------------------------------------------------
 // Public API
 // ------------------------------------------------------------
 
 export interface AutomationContext {
+  /** Internal policy inherited by wait steps and chained tag events. */
+  commercial_intake?: boolean
   /** Raw message text, for keyword_match + message_content conditions. */
   message_text?: string
   /** Conversation the event belongs to, if any. */
@@ -351,6 +354,25 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<void> {
 
 async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string> {
   const db = supabaseAdmin()
+
+  if (args.context.commercial_intake && (step.step_type === 'create_deal' || step.step_type === 'assign_deal')) {
+    return 'Commercial intake requires a human to manage the pipeline'
+  }
+
+  // A permission withdrawn from the author stops what they automated. An author
+  // who has left the company can no longer change it, so it keeps running.
+  const permission = stepPermission(step.step_type)
+  if (permission) {
+    const { data: author } = await db.from('profiles').select('user_id')
+      .eq('user_id', args.automation.user_id).eq('account_id', args.automation.account_id).maybeSingle()
+    if (author) {
+      const { data: allowed, error } = await db.rpc('account_user_has_permission', {
+        target_account_id: args.automation.account_id, target_user_id: author.user_id, target_permission: permission,
+      })
+      if (error) throw new Error('Could not verify the permissions of the automation author')
+      if (!allowed) throw new Error(`The author no longer has the ${permission} permission`)
+    }
+  }
 
   switch (step.step_type) {
     case 'send_message': {

@@ -41,9 +41,22 @@ FIRST=${MIGRATIONS[0]}
 LAST=${MIGRATIONS[${#MIGRATIONS[@]} - 1]}
 if [ "$FIRST" = "$LAST" ]; then
   RANGE="Migration $FIRST."
+elif [ "$((10#$LAST - 10#$FIRST + 1))" -ne "${#MIGRATIONS[@]}" ]; then
+  RANGE="Migrations ${MIGRATIONS[*]}, in order."
 else
   RANGE="Migrations $FIRST through $LAST, in order."
 fi
+
+has() { printf '%s\n' "${MIGRATIONS[@]}" | grep -qx "$1"; }
+
+# 061 onward is the WACRM Next release: it needs its own header (it is
+# neither purely additive nor re-runnable) and a guard in front. The full
+# install also needs the default API grants that 001-058 take for granted.
+NEXT_RELEASE=false
+for m in "${MIGRATIONS[@]}"; do
+  if [ "$((10#$m))" -ge 61 ]; then NEXT_RELEASE=true; fi
+done
+PARTS="$(dirname "$0")/parts"
 
 {
   # The dynamic lines are echoed rather than interpolated into the
@@ -56,6 +69,11 @@ fi
   echo "-- GENERATED FILE — do not edit. Regenerate with:"
   echo "--   ./scripts/deploy/bundle-migrations.sh $OUT ${MIGRATIONS[*]}"
 
+  if [ "$NEXT_RELEASE" = true ]; then
+    if has 001; then cat "$PARTS/header-full-install.txt"; else cat "$PARTS/header-next.txt"; fi
+  elif [ "${MIGRATIONS[*]}" = 060 ]; then
+    cat "$PARTS/header-role.txt"
+  else
   cat <<'HEADER'
 --
 -- HOW TO APPLY
@@ -80,12 +98,13 @@ fi
 --   in that order. The apostrophes in comments that caused this once
 --   already are rewritten by the generator (see sanitize-comments.py).
 HEADER
+  fi
 
   # Only true of the ads release, so it is emitted only when 037 is in
   # the set — a caveat printed over a bundle it does not apply to is
   # worse than no caveat, because it sends the reader looking for a
   # statement that is not there.
-  if printf '%s\n' "${MIGRATIONS[@]}" | grep -qx 037; then
+  if has 037; then
     cat <<'CAVEAT'
 --
 -- One statement is not purely additive: 037 drops the 4-argument
@@ -100,6 +119,10 @@ CAVEAT
   echo "-- ============================================================"
   echo ""
 
+  if [ "$NEXT_RELEASE" = true ]; then
+    if has 001; then cat "$PARTS/guard-full.sql" "$PARTS/grants-open.sql"; else cat "$PARTS/guard-next.sql"; fi
+  fi
+
   for m in "${MIGRATIONS[@]}"; do
     file=$(ls supabase/migrations/"${m}"_*.sql)
     echo ""
@@ -108,7 +131,20 @@ CAVEAT
     echo "-- ############################################################"
     echo ""
     cat "$file"
+    # The editor sends the whole paste as one transaction, and Postgres
+    # refuses to USE an enum value before the transaction that added it
+    # has committed (55P04). End it here when more migrations follow.
+    if [ "$m" = 060 ] && [ "$m" != "$LAST" ]; then
+      echo ""
+      echo "-- Confirma el valor nuevo del enum antes de que la 061 lo use."
+      echo "COMMIT;"
+    fi
   done
+
+  if [ "$NEXT_RELEASE" = true ] && has 001; then
+    echo ""
+    cat "$PARTS/grants-close.sql"
+  fi
   # ----------------------------------------------------------
   # Registro de aplicación (P0-SEC-07).
   #

@@ -3,6 +3,10 @@ export const MAX_AI_CONTEXT_MESSAGES = 200
 
 export interface AiAccountSettings {
   autoReplyMaxPerConversation: number
+  autoReplyUnlimited: boolean
+  autoReplyResetHours: number
+  autoReplyResumeIdle: boolean
+  commercialMemoryDays: number
   contextMessages: number
   replyReadImages: boolean
   replyReadPdfs: boolean
@@ -15,7 +19,11 @@ export interface AiAccountSettings {
 }
 
 export const DEFAULT_AI_ACCOUNT_SETTINGS: AiAccountSettings = {
-  autoReplyMaxPerConversation: 3,
+  autoReplyMaxPerConversation: 50,
+  autoReplyUnlimited: false,
+  autoReplyResetHours: 24,
+  autoReplyResumeIdle: true,
+  commercialMemoryDays: 180,
   contextMessages: 20,
   replyReadImages: true,
   replyReadPdfs: false,
@@ -28,10 +36,14 @@ export const DEFAULT_AI_ACCOUNT_SETTINGS: AiAccountSettings = {
 }
 
 export const AI_ACCOUNT_SETTINGS_COLUMNS =
-  'auto_reply_max_per_conversation, context_messages, reply_read_images, reply_read_pdfs, summary_read_images, summary_read_pdfs, summary_on_close, summary_daily_enabled, summary_daily_time, summary_time_zone'
+  'auto_reply_max_per_conversation, auto_reply_unlimited, auto_reply_reset_hours, auto_reply_resume_idle, commercial_memory_days, context_messages, reply_read_images, reply_read_pdfs, summary_read_images, summary_read_pdfs, summary_on_close, summary_daily_enabled, summary_daily_time, summary_time_zone'
 
 export interface AiAccountSettingsRow {
   auto_reply_max_per_conversation: number
+  auto_reply_unlimited: boolean
+  auto_reply_reset_hours: number
+  auto_reply_resume_idle: boolean
+  commercial_memory_days: number
   context_messages: number
   reply_read_images: boolean
   reply_read_pdfs: boolean
@@ -49,6 +61,10 @@ export function readAiAccountSettings(row: Partial<AiAccountSettingsRow>): AiAcc
   return {
     autoReplyMaxPerConversation:
       row.auto_reply_max_per_conversation ?? defaults.autoReplyMaxPerConversation,
+    autoReplyUnlimited: row.auto_reply_unlimited ?? defaults.autoReplyUnlimited,
+    autoReplyResetHours: row.auto_reply_reset_hours ?? defaults.autoReplyResetHours,
+    autoReplyResumeIdle: row.auto_reply_resume_idle ?? defaults.autoReplyResumeIdle,
+    commercialMemoryDays: row.commercial_memory_days ?? defaults.commercialMemoryDays,
     contextMessages: row.context_messages ?? defaults.contextMessages,
     replyReadImages: row.reply_read_images ?? defaults.replyReadImages,
     replyReadPdfs: row.reply_read_pdfs ?? defaults.replyReadPdfs,

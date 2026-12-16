@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { SettingsPanelHead } from './settings-panel-head';
+import { ReviewLearning } from './ai-learning';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
 import {
@@ -95,7 +96,9 @@ function SettingToggle({
 export function AiConfig() {
   const { accountId, accountRole, profileLoading } = useAuth();
   const canEdit = accountRole ? canEditSettings(accountRole) : false;
+  const canManageIntegration = accountRole === 'owner';
   const t = useTranslations('Settings.aiConfig');
+  const commercial = useTranslations('AiCommercial');
 
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -206,6 +209,10 @@ export function AiConfig() {
     is_active: isActive,
     auto_reply_enabled: autoReplyEnabled,
     auto_reply_max_per_conversation: settings.autoReplyMaxPerConversation,
+    auto_reply_unlimited: settings.autoReplyUnlimited,
+    auto_reply_reset_hours: settings.autoReplyResetHours,
+    auto_reply_resume_idle: settings.autoReplyResumeIdle,
+    commercial_memory_days: settings.commercialMemoryDays,
     context_messages: settings.contextMessages,
     reply_read_images: settings.replyReadImages,
     reply_read_pdfs: settings.replyReadPdfs,
@@ -352,7 +359,7 @@ export function AiConfig() {
                 <Select
                   value={provider}
                   onValueChange={(v) => handleProviderChange(v as AiProvider)}
-                  disabled={disabled}
+                  disabled={disabled || !canManageIntegration}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -373,7 +380,7 @@ export function AiConfig() {
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder={AI_PROVIDER_DEFAULT_MODEL[provider]}
-                  disabled={disabled}
+                  disabled={disabled || !canManageIntegration}
                 />
               </div>
             </div>
@@ -397,7 +404,7 @@ export function AiConfig() {
                       }
                     }}
                     placeholder={KEY_PLACEHOLDER[provider]}
-                    disabled={disabled}
+                    disabled={disabled || !canManageIntegration}
                     autoComplete="off"
                   />
                   <button
@@ -416,7 +423,7 @@ export function AiConfig() {
                 <Button
                   variant="outline"
                   onClick={handleTest}
-                  disabled={disabled || testing}
+                  disabled={disabled || testing || !canManageIntegration}
                 >
                   {testing ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -450,7 +457,7 @@ export function AiConfig() {
                   }
                 }}
                 placeholder="sk-... (OpenAI)"
-                disabled={disabled}
+                disabled={disabled || !canManageIntegration}
                 autoComplete="off"
               />
               <p className="text-xs text-muted-foreground">
@@ -533,9 +540,41 @@ export function AiConfig() {
                     Math.min(MAX_AUTO_REPLIES_PER_CONVERSATION, Math.max(1, Math.floor(Number(e.target.value)) || 1)),
                   )
                 }
-                disabled={disabled || !autoReplyEnabled}
+                disabled={disabled || !autoReplyEnabled || settings.autoReplyUnlimited}
                 className="w-20"
               />
+            </div>
+
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-xs text-muted-foreground">{commercial('scope')}</p>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                {commercial('unlimited')}
+                <Switch checked={settings.autoReplyUnlimited}
+                  onCheckedChange={(value) => setSetting('autoReplyUnlimited', value)}
+                  disabled={disabled || !autoReplyEnabled} />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                {commercial('resetHours')}
+                <Input type="number" min={1} max={720} className="w-20"
+                  value={settings.autoReplyResetHours}
+                  onChange={(event) => setSetting('autoReplyResetHours',
+                    Math.min(720, Math.max(1, Math.floor(Number(event.target.value)) || 1)))}
+                  disabled={disabled || !autoReplyEnabled} />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                {commercial('resumeIdle')}
+                <Switch checked={settings.autoReplyResumeIdle}
+                  onCheckedChange={(value) => setSetting('autoReplyResumeIdle', value)}
+                  disabled={disabled || !autoReplyEnabled} />
+              </label>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                {commercial('memoryDays')}
+                <Input type="number" min={1} max={365} className="w-20"
+                  value={settings.commercialMemoryDays}
+                  onChange={(event) => setSetting('commercialMemoryDays',
+                    Math.min(365, Math.max(1, Math.floor(Number(event.target.value)) || 1)))}
+                  disabled={disabled} />
+              </label>
             </div>
 
             <div className="flex items-center justify-between gap-4">
@@ -655,6 +694,7 @@ export function AiConfig() {
           </CardContent>
         </Card>
 
+        <ReviewLearning />
         <AiKnowledgeCard
           accountId={accountId}
           canEdit={canEdit}
@@ -670,7 +710,7 @@ export function AiConfig() {
             <Button
               variant="ghost"
               onClick={handleRemove}
-              disabled={!canEdit || removing}
+              disabled={!canManageIntegration || removing}
               className="text-destructive hover:text-destructive"
             >
               {removing ? (

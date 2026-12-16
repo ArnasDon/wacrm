@@ -5,6 +5,7 @@ import { AiError, type AiUsage, type ChatContentPart, type ChatMessage } from '.
 // ============================================================
 
 export interface ProviderArgs {
+  store?: false
   apiKey: string
   model: string
   systemPrompt: string

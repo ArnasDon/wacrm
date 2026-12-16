@@ -183,7 +183,8 @@ export function validateSendMessageParams(params: {
 export async function sendMessageToConversation(
   db: SupabaseClient,
   accountId: string,
-  params: SendMessageParams
+  params: SendMessageParams,
+  credentialsDb: SupabaseClient = db
 ): Promise<SendMessageResult> {
   const {
     conversationId,
@@ -248,7 +249,7 @@ export async function sendMessageToConversation(
   }
 
   // WhatsApp config, account-scoped.
-  const { data: config, error: configError } = await db
+  const { data: config, error: configError } = await credentialsDb
     .from('whatsapp_config')
     .select('*')
     .eq('account_id', accountId)
@@ -266,10 +267,12 @@ export async function sendMessageToConversation(
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
   if (isLegacyFormat(config.access_token)) {
-    void db
+    void credentialsDb
       .from('whatsapp_config')
       .update({ access_token: encrypt(accessToken) })
       .eq('id', config.id)
+      .eq('account_id', accountId)
+      .eq('access_token', config.access_token)
       .then(({ error }: { error: { message: string } | null }) => {
         if (error) {
           console.warn(

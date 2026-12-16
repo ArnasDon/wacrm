@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 // E2E process only; never enable real external sends by forgetting a flag.
 process.env.E2E_PROVIDER_MOCKS ??= "1";
+// Signs the webhooks the specs send; shared with the server it starts.
+process.env.META_APP_SECRET ??= "e2e-app-secret";
 
 // Next dev is the fast default; E2E_PROD=1 validates the production build.
 // Provider doubles must be installed before Node starts, so an uninstrumented
@@ -56,6 +58,10 @@ export default defineConfig({
 
   use: {
     baseURL: BASE_URL,
+    // WebKit does not run page.route for pages under a service worker, so
+    // specs that fake a response would silently get the real one. The PWA
+    // spec turns the worker back on.
+    serviceWorkers: "block",
     // Artefacts only for failures — a green run should leave nothing
     // behind to sift through.
     trace: "retain-on-failure",

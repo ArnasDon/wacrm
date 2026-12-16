@@ -12,6 +12,8 @@ interface ActiveCallBarProps {
   isMuted: boolean;
   onToggleMute: () => void;
   onHangup: () => void;
+  connecting: boolean;
+  onResumeAudio?: () => void;
 }
 
 function formatTimer(seconds: number): string {
@@ -26,6 +28,8 @@ export function ActiveCallBar({
   isMuted,
   onToggleMute,
   onHangup,
+  connecting,
+  onResumeAudio,
 }: ActiveCallBarProps) {
   const t = useTranslations("Calls");
   const router = useRouter();
@@ -74,11 +78,13 @@ export function ActiveCallBar({
         {/* Center: Live Call Duration Timer */}
         <div className="flex items-center gap-2 font-mono font-semibold tracking-wider">
           <span className="h-2 w-2 rounded-full bg-emerald-300 animate-pulse" />
-          <span>{formatTimer(durationSeconds)}</span>
+          <span>{!connecting ? formatTimer(durationSeconds)
+            : t(session.direction === "BUSINESS_INITIATED" ? "calling" : "connecting")}</span>
         </div>
 
         {/* Right: Controls (Mute & Hangup) */}
         <div className="flex items-center gap-1.5">
+          {onResumeAudio && <Button size="sm" variant="outline" onClick={onResumeAudio} className="text-foreground">{t("enableAudio")}</Button>}
           <Button
             size="sm"
             variant="ghost"

@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   Megaphone,
   Palette,
+  PhoneCall,
   PlugZap,
   Shield,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
+import type { WorkspacePermission } from '@/lib/auth/permissions';
 
 /**
  * Settings information architecture for the redesigned page.
@@ -37,6 +39,8 @@ export const SETTINGS_SECTIONS = [
   'deals',
   'ads',
   'members',
+  'calls',
+  'permissions',
   'api',
   'export',
 ] as const;
@@ -65,6 +69,10 @@ export interface SectionMeta {
   icon: LucideIcon;
   group: 'top' | 'account' | 'workspace';
   ownerOnly?: boolean;
+  adminOnly?: boolean;
+  /** Visible with any of these permissions. */
+  permissions?: readonly WorkspacePermission[];
+  supervisorOnly?: boolean;
 }
 
 export const SECTION_META: Record<SettingsSection, SectionMeta> = {
@@ -79,7 +87,9 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   fields: { id: 'fields', label: 'Fields & tags', icon: Tags, group: 'workspace' },
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
   ads: { id: 'ads', label: 'Ad accounts', icon: Megaphone, group: 'workspace', ownerOnly: true },
-  members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace', ownerOnly: true },
+  members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace', permissions: ['members.read'], supervisorOnly: true },
+  calls: { id: 'calls', label: 'Calls', icon: PhoneCall, group: 'workspace', permissions: ['calls.control', 'transcripts.configure'] },
+  permissions: { id: 'permissions', label: 'Role permissions', icon: Shield, group: 'workspace', adminOnly: true },
   api: { id: 'api', label: 'API keys', icon: KeyRound, group: 'workspace', ownerOnly: true },
   export: { id: 'export', label: 'Export data', icon: Download, group: 'workspace', ownerOnly: true },
 };

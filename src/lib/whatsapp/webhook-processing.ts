@@ -1,3 +1,5 @@
+import { sendAccountPush } from '@/lib/push/deliver'
+import { isCommercialIntake } from '@/lib/ai/commercial-intake'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
@@ -58,7 +60,8 @@ export interface WhatsAppMessage {
    * to advance the per-contact run.
    */
   interactive?: {
-    type: 'button_reply' | 'list_reply'
+    type: 'button_reply' | 'list_reply' | 'call_permission_reply'
+    call_permission_reply?: { response?: string; is_permanent?: boolean }
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
   }
@@ -236,16 +239,16 @@ export async function processWebhook(
       const config = configRows[0]
       const accountId = config.account_id
 
-      // Handle status updates
-      if (value.statuses) {
+      // Handle status updates. Call progress also uses `statuses`.
+      if (value.statuses && !isCallsWebhookField(change.field)) {
         for (const status of value.statuses) {
           await handleStatusUpdate(status)
         }
       }
 
       // Handle call events
-      if (value.calls?.length || isCallsWebhookField(change.field)) {
-        if (value.calls?.length) {
+      if (isCallsWebhookField(change.field)) {
+        if ((value.calls?.length || value.statuses?.length) && (!config.meta_app_secret_encrypted || options.isEntryAuthorized)) {
           await handleCallsWebhookChange(
             accountId,
             change as WhatsAppCallsWebhookChange
@@ -272,6 +275,22 @@ export async function processWebhook(
         // and phone number is what the original incident lacked: the only
         // trace was a bare "Error processing webhook" with no way to tell
         // which conversation it belonged to.
+        if (message.interactive?.type === 'call_permission_reply') {
+          const reply = message.interactive.call_permission_reply
+          const recipient = (message.from ?? contact?.wa_id ?? '').replace(/\D/g, '')
+          const seconds = Number(message.timestamp)
+          if ((!config.meta_app_secret_encrypted || options.isEntryAuthorized) && /^[1-9]\d{6,14}$/.test(recipient) &&
+            reply && (reply.response === 'accept' || reply.response === 'reject') &&
+            Number.isFinite(seconds) && seconds > 0 && seconds * 1000 < Date.now() + 60000) {
+            const { error } = await supabaseAdmin().rpc('record_whatsapp_call_grant', {
+              p_account: accountId, p_line: phoneNumberId, p_recipient: recipient,
+              p_message: message.id, p_granted: reply.response === 'accept' && reply.is_permanent === true,
+              p_at: new Date(seconds * 1000).toISOString(),
+            })
+            if (error) console.error('[calls] Permission evidence could not be recorded')
+          }
+          continue
+        }
         try {
           await processMessage(
             message,
@@ -766,6 +785,27 @@ async function processMessage(
     console.error('Error updating conversation:', convError)
   }
 
+  // A customer who writes again ends the snooze: the team postponed the
+  // chat waiting for them. Filtered in the statement rather than on the row
+  // read above, because an agent can snooze while we fetch media. Other
+  // pending or closed conversations keep their status.
+  const { error: snoozeError } = await supabaseAdmin()
+    .from('conversations')
+    .update({ status: 'open', snoozed_until: null })
+    .eq('id', conversation.id)
+    .eq('status', 'pending')
+    .not('snoozed_until', 'is', null)
+  if (snoozeError) {
+    console.error('Error reopening snoozed conversation:', snoozeError)
+  }
+
+  await sendAccountPush({
+    accountId,
+    userIds: conversation.assigned_agent_id ? [conversation.assigned_agent_id] : undefined,
+    kind: 'message',
+    conversationId: conversation.id,
+  })
+
   // If this contact was a recent broadcast recipient, flag the reply
   // so the broadcast's `replied_count` advances (via the aggregate
   // trigger installed in migration 003).
@@ -845,12 +885,16 @@ async function processMessage(
   // listens to only one trigger runs only when that trigger matches.
   if (contactOutcome.wasCreated) automationTriggers.unshift('new_contact_created')
   if (isFirstInboundMessage) automationTriggers.unshift('first_inbound_message')
+  // The WhatsApp intake cannot change the sales pipeline in an account
+  // using AI quoting, including when a deterministic responder runs first.
+  const commercialIntake = automationTriggers.length > 0 && await isCommercialIntake(accountId)
   for (const triggerType of automationTriggers) {
     runAutomationsForTrigger({
       accountId,
       triggerType,
       contactId: contactRecord.id,
       context: {
+        commercial_intake: commercialIntake,
         message_text: inboundText,
         conversation_id: conversation.id,
         // Only set on interactive taps; drives the interactive_reply
@@ -876,6 +920,7 @@ async function processMessage(
       conversationId: conversation.id,
       contactId: contactRecord.id,
       configOwnerUserId,
+      source: { kind: 'message', id: message.id, activityAt: new Date(Number(message.timestamp) * 1000).toISOString() },
       inboundMedia,
     })
   }

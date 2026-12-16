@@ -7,6 +7,7 @@ import { getBrand } from "@/lib/branding/server";
 // browsers that keep the layout viewport unchanged (including iOS Safari).
 export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
+  viewportFit: "cover",
 };
 
 // Server layout that declares "do not index" metadata for the authed
@@ -33,6 +34,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     ...buildBrandMetadata(brand),
+    manifest: "/api/pwa/manifest",
+    appleWebApp: { capable: true, title: brand.title, statusBarStyle: "default" },
+    icons: { ...buildBrandMetadata(brand).icons, apple: "/api/pwa/icon/180" },
     robots: {
       index: false,
       follow: false,

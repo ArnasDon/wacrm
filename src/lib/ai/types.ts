@@ -68,6 +68,9 @@ export interface GenerateResult {
   text: string
   /** True when the model asked to hand off to a human (auto-reply mode). */
   handoff: boolean
+  handoffReason?: import('./commercial-policy').ProtectedHandoff
+  memoryCandidates?: Array<{ kind: string; value: string }>
+  learningOpportunity?: 'gap' | 'correction'
   /** Provider token usage for this call, or null when unavailable. */
   usage: AiUsage | null
 }

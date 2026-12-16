@@ -18,7 +18,8 @@
 
 import { NextResponse } from "next/server";
 
-import { getCurrentAccount, requireRole, toErrorResponse } from "@/lib/auth/account";
+import { requireRole, toErrorResponse } from "@/lib/auth/account";
+import { requirePermission } from "@/lib/auth/permissions-server";
 import { canManageMembers, isAccountRole } from "@/lib/auth/roles";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import {
@@ -50,7 +51,7 @@ interface ProfileRow {
 
 export async function GET() {
   try {
-    const ctx = await getCurrentAccount();
+    const ctx = await requirePermission("members.read");
 
     // RLS on profiles allows reading any row whose account matches
     // the caller's, so this query is naturally account-scoped.
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
     const role = body?.role;
     if (!isAccountRole(role) || role === "owner") {
       return NextResponse.json(
-        { error: "'role' must be one of admin, agent, viewer" },
+        { error: "'role' must be one of admin, supervisor, agent, viewer" },
         { status: 400 },
       );
     }

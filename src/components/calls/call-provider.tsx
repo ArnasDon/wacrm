@@ -10,7 +10,8 @@ interface CallContextType {
   activeSession: CallSessionData | null;
   isMuted: boolean;
   callDuration: number;
-  answerCall: () => Promise<void>;
+  answerCall: (skipTranscription?: boolean) => Promise<void>;
+  dialCall: (conversationId: string, contactId: string | null, skipTranscription: boolean) => Promise<void>;
   rejectCall: () => Promise<void>;
   hangupCall: () => Promise<void>;
   toggleMute: () => void;
@@ -20,9 +21,6 @@ const CallContext = createContext<CallContextType | null>(null);
 
 export function useCallContext() {
   const ctx = useContext(CallContext);
-  if (!ctx) {
-    throw new Error("useCallContext must be used within a CallProvider");
-  }
   return ctx;
 }
 
@@ -39,6 +37,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
           isMuted={callState.isMuted}
           onToggleMute={callState.toggleMute}
           onHangup={callState.hangupCall}
+          connecting={callState.peerState !== "connected"}
+          onResumeAudio={callState.audioBlocked ? callState.playAudio : undefined}
         />
       )}
 

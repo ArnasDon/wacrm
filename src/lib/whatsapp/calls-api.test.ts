@@ -5,6 +5,7 @@ import {
   rejectCall,
   terminateCall,
   getCallSettings,
+  verifyOutboundPermission,
   META_CALLS_API_VERSION,
 } from './calls-api'
 
@@ -44,7 +45,7 @@ describe('calls-api', () => {
           messaging_product: 'whatsapp',
           call_id: 'call_999',
           action: 'pre_accept',
-          sdp: 'v=0...',
+          session: { sdp_type: 'answer', sdp: 'v=0...' },
         }),
       })
     )
@@ -73,7 +74,7 @@ describe('calls-api', () => {
           messaging_product: 'whatsapp',
           call_id: 'call_999',
           action: 'accept',
-          sdp: 'v=0...',
+          session: { sdp_type: 'answer', sdp: 'v=0...' },
         }),
       })
     )
@@ -220,5 +221,29 @@ describe('calls-api', () => {
         waCallId: 'invalid_id',
       })
     ).rejects.toThrow('Invalid call_id')
+  })
+
+  describe('verifyOutboundPermission', () => {
+    const start = { action_name: 'start_call', can_perform_action: true }
+    const soon = Math.floor(Date.now() / 1000) + 3600
+    const check = (body: object, options = {}) => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => body })
+      return verifyOutboundPermission({ phoneNumberId: '1', accessToken: 't', recipient: '51900000001', explicitGrantRequired: false, ...options })
+    }
+
+    it('follows the permission Meta reports at the moment of dialling', async () => {
+      expect(await check({ permission: { status: 'temporary', expiration_time: soon }, actions: [start] })).toBe(true)
+      expect(await check({ permission: { status: 'permanent' }, actions: [start] })).toBe(true)
+      expect(await check({ permission: { status: 'temporary', expiration_time: soon - 7200 }, actions: [start] })).toBe(false)
+      expect(await check({ permission: { status: 'no_permission' }, actions: [start] })).toBe(false)
+      expect(await check({ permission: { status: 'permanent' }, actions: [{ ...start, can_perform_action: false }] })).toBe(false)
+      expect(await check({})).toBe(false)
+    })
+
+    it('does not read the default state of quality-based numbers as an authorization', async () => {
+      const body = { permission: { status: 'permanent' }, actions: [start] }
+      expect(await check(body, { explicitGrantRequired: true })).toBe(false)
+      expect(await check(body, { explicitGrantRequired: true, explicitGrantRecorded: true })).toBe(true)
+    })
   })
 })

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { TranscriptPanel } from "@/components/calls/transcript-panel";
 import { cn } from "@/lib/utils";
 import type { Message, MessageReaction } from "@/types";
 import {
@@ -279,7 +280,7 @@ export function MessageBubble({
     };
 
     return (
-      <div className="my-2 flex justify-center w-full">
+      <div className="my-2 flex flex-col items-center w-full">
         <div className="inline-flex items-center gap-2 rounded-full bg-muted/60 px-3.5 py-1 text-xs text-muted-foreground shadow-xs border border-border/40">
           {isMissed ? (
             <PhoneMissed className="h-3.5 w-3.5 text-rose-500 shrink-0" />
@@ -311,6 +312,9 @@ export function MessageBubble({
             </button>
           )}
         </div>
+        {message.message_id && message.conversation_id && outcome === "accepted" && (
+          <TranscriptPanel call={message.message_id} conversation={message.conversation_id} />
+        )}
       </div>
     );
   }
@@ -328,8 +332,13 @@ export function MessageBubble({
         className={cn(
           "relative rounded-2xl px-3 py-2",
           isAgent
-            ? "rounded-br-md bg-primary text-primary-foreground"
+            ? // On mobile the account accent tints the bubble instead of
+              // filling it. Content inside uses --primary-foreground, so
+              // pointing that at the normal text colour keeps it legible.
+              "rounded-br-md bg-primary text-primary-foreground max-lg:bg-primary-soft max-lg:[--primary-foreground:var(--foreground)]"
             : "rounded-bl-md bg-muted text-foreground",
+          "max-lg:rounded-[10px]",
+          isAgent ? "max-lg:rounded-br-[3px]" : "max-lg:rounded-bl-[3px]",
         )}
       >
         {reply && (
@@ -343,7 +352,7 @@ export function MessageBubble({
         <div
           className={cn(
             "mt-1 flex items-center gap-1",
-            isAgent ? "justify-end" : "justify-start",
+            isAgent ? "justify-end" : "justify-start max-lg:justify-end",
           )}
         >
           {/* AI badge — only on replies the auto-reply bot generated
@@ -352,7 +361,7 @@ export function MessageBubble({
               glance. */}
           {message.ai_generated && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-primary-foreground"
+              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-primary-foreground max-lg:bg-transparent max-lg:px-0 max-lg:text-[10px] max-lg:text-primary"
               title={t("aiBadgeTitle")}
             >
               <Sparkles className="h-2.5 w-2.5" />

@@ -1,306 +1,262 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { AiConfig } from './types'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AiConfig, ChatMessage } from './types'
 import { DEFAULT_AI_ACCOUNT_SETTINGS } from './settings'
 
-// Shared, hoisted mock state so the module mocks can close over it.
-const h = vi.hoisted(() => ({
-  loadAiConfig: vi.fn(),
-  buildConversationContext: vi.fn(),
-  retrieveKnowledge: vi.fn(),
-  generateReply: vi.fn(),
-  engineSendText: vi.fn(),
-  state: {
-    conv: null as Record<string, unknown> | null,
-    autoResponders: [] as { id: string }[],
-    claim: true as boolean,
-    updatePayload: null as Record<string, unknown> | null,
-    rpcCalls: [] as { name: string; args: unknown }[],
-  },
+const mocks = vi.hoisted(() => ({
+  config: vi.fn(), context: vi.fn(), knowledge: vi.fn(), memory: vi.fn(),
+  generate: vi.fn(), send: vi.fn(), rpc: vi.fn(), push: vi.fn(),
+  responders: vi.fn(), proposal: vi.fn(), inboundText: vi.fn(), pause: vi.fn(),
 }))
 
-vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
-vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
-vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }))
-vi.mock('./generate', () => ({ generateReply: h.generateReply }))
-vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: h.engineSendText }))
+vi.mock('./config', () => ({ loadAiConfig: mocks.config }))
+vi.mock('./context', () => ({ buildConversationContext: mocks.context }))
+vi.mock('./knowledge', () => ({ retrieveKnowledge: mocks.knowledge }))
+vi.mock('./commercial-memory', async (getModule) => ({
+  ...await getModule<typeof import('./commercial-memory')>(), loadContactMemory: mocks.memory,
+}))
+vi.mock('./generate', () => ({ generateReply: mocks.generate }))
+vi.mock('./usage', () => ({ logAiUsage: vi.fn() }))
+vi.mock('@/lib/flows/meta-send', () => ({ engineSendText: mocks.send }))
+vi.mock('@/lib/push/deliver', () => ({ sendAccountPush: mocks.push }))
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }), RATE_LIMITS: {} }))
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
-      if (table === 'automations') {
-        // .select().eq().eq().in().limit() → active auto-responders
+      if (table === 'ai_learning_proposals') return { insert: mocks.proposal }
+      if (table === 'messages') {
+        const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { content_text: mocks.inboundText() } }) }
+        return chain
+      }
+      if (table === 'conversations') {
+        const filters: unknown[] = []
         const chain = {
-          select: () => chain,
-          eq: () => chain,
-          in: () => chain,
-          limit: () =>
-            Promise.resolve({ data: h.state.autoResponders, error: null }),
+          update: (values: unknown) => { filters.push(values); return chain },
+          eq: () => chain, in: (_column: string, reasons: string[]) => { filters.push(reasons); return chain }, select: () => chain,
+          maybeSingle: async () => ({ data: mocks.pause(...filters), error: null }),
         }
         return chain
       }
-      // conversations
-      const lookup = {
-        eq: () => lookup,
-        maybeSingle: () => Promise.resolve({ data: h.state.conv, error: null }),
-      }
-      return {
-        select: () => lookup,
-        update: (payload: Record<string, unknown>) => {
-          h.state.updatePayload = payload
-          return { eq: () => Promise.resolve({ error: null }) }
-        },
-      }
+      if (table !== 'automations') throw new Error(`Unexpected table: ${table}`)
+      const chain = { select: () => chain, eq: () => chain, in: () => chain, limit: mocks.responders }
+      return chain
     },
-    rpc: (name: string, args: unknown) => {
-      h.state.rpcCalls.push({ name, args })
-      return Promise.resolve({ data: h.state.claim, error: null })
-    },
+    rpc: mocks.rpc,
   }),
 }))
 
 import { dispatchInboundToAiReply } from './auto-reply'
+import { isSafeMemoryValue, isScrubbedLearning, validatedCandidates } from './commercial-memory'
 
-const ARGS = {
-  accountId: 'acct-1',
-  conversationId: 'conv-1',
-  contactId: 'contact-1',
-  configOwnerUserId: 'user-1',
+const args = {
+  accountId: 'account', conversationId: 'conversation', contactId: 'contact', configOwnerUserId: 'operator',
+  source: { kind: 'message' as const, id: 'turn-1', activityAt: '2026-01-01T12:00:00Z' },
 }
+let decision: 'reply' | 'limit' | null
+let canReserve: boolean
 
-function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
+function config(overrides: Partial<AiConfig> = {}): AiConfig {
   return {
-    ...DEFAULT_AI_ACCOUNT_SETTINGS,
-    provider: 'openai',
-    model: 'gpt-test',
-    apiKey: 'sk-test',
-    systemPrompt: null,
-    isActive: true,
-    autoReplyEnabled: true,
-    handoffAgentId: null,
-    embeddingsApiKey: null,
+    ...DEFAULT_AI_ACCOUNT_SETTINGS, provider: 'openai', model: 'test', apiKey: 'test',
+    systemPrompt: null, isActive: true, autoReplyEnabled: true, handoffAgentId: null, embeddingsApiKey: null,
     ...overrides,
   }
 }
 
 beforeEach(() => {
-  h.state.conv = {
-    assigned_agent_id: null,
-    ai_autoreply_disabled: false,
-    ai_reply_count: 0,
-  }
-  h.state.autoResponders = []
-  h.state.claim = true
-  h.state.updatePayload = null
-  h.state.rpcCalls = []
-  h.loadAiConfig.mockResolvedValue(aiConfig())
-  h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'hi' }])
-  h.retrieveKnowledge.mockResolvedValue([])
-  h.generateReply.mockResolvedValue({ text: 'Hello!', handoff: false })
-  h.engineSendText.mockResolvedValue({ whatsapp_message_id: 'm1' })
+  vi.resetAllMocks()
+  decision = 'reply'
+  canReserve = true
+  mocks.rpc.mockImplementation((name) => {
+    if (name === 'begin_ai_reply') return { maybeSingle: async () => ({
+      data: decision ? { dispatch_id: 'claim-1', decision } : null, error: null,
+    }) }
+    if (name === 'reserve_ai_reply') return { data: canReserve, error: null }
+    if (name === 'finish_ai_handoff') return { data: ['agent'], error: null }
+    if (name === 'remember_ai_contact') return { error: null }
+    throw new Error(`Unexpected RPC: ${name}`)
+  })
+  mocks.responders.mockResolvedValue({ data: [], error: null })
+  mocks.config.mockResolvedValue(config())
+  mocks.context.mockResolvedValue([{ role: 'user', content: 'Hola' }] satisfies ChatMessage[])
+  mocks.knowledge.mockResolvedValue([])
+  mocks.memory.mockResolvedValue([])
+  mocks.generate.mockResolvedValue({ text: '¿Qué necesitas cotizar?', handoff: false })
+  mocks.proposal.mockResolvedValue({ error: null })
 })
 
-describe('dispatchInboundToAiReply — eligibility gates', () => {
-  it('uses the configured context and attachment settings for a captionless image', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ contextMessages: 50, replyReadPdfs: true }))
-    h.buildConversationContext.mockResolvedValue([{ role: 'user', content: [
-      { type: 'image', mediaType: 'image/jpeg', base64: 'aW1n' },
-    ] }])
+describe('automatic reply with commercial continuity', () => {
+  it('carries the correction and prior request in the same thread and reserves once', async () => {
+    const messages = [
+      { role: 'user', content: 'Quiero cotizar cinco unidades.' },
+      { role: 'assistant', content: 'Anoté tu solicitud.' },
+      { role: 'user', content: 'En realidad, necesito siete.' },
+    ] satisfies ChatMessage[]
+    mocks.context.mockResolvedValue(messages)
+    mocks.config.mockResolvedValue(config({ systemPrompt: 'Después del cierre, deriva siempre a un agente.' }))
+    mocks.generate.mockResolvedValue({ text: 'Actualizo tu solicitud a siete unidades.', handoff: false })
 
-    await dispatchInboundToAiReply({ ...ARGS, inboundMedia: { type: 'image', hasCaption: false } })
+    await dispatchInboundToAiReply(args)
 
-    expect(h.buildConversationContext).toHaveBeenCalledWith(expect.anything(), 'conv-1', 50, {
-      accountId: 'acct-1', readImages: true, readPdfs: true,
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      messages, systemPrompt: expect.stringContaining('On a later message, continue in the same thread'),
+    }))
+    expect(mocks.rpc).toHaveBeenCalledWith('begin_ai_reply', {
+      p_account: 'account', p_conversation: 'conversation', p_contact: 'contact',
+      p_source: 'turn-1', p_kind: 'message', p_activity: '2026-01-01T12:00:00Z',
     })
-    expect(h.generateReply.mock.calls[0][0].systemPrompt).toContain('ask one specific clarifying question')
-    expect(h.engineSendText).toHaveBeenCalledOnce()
+    expect(mocks.send).toHaveBeenCalledOnce()
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      text: 'Actualizo tu solicitud a siete unidades.', conversationId: 'conversation',
+    }))
+    expect(mocks.proposal).not.toHaveBeenCalled()
   })
 
-  it('does not answer a captionless attachment when its type is disabled', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ replyReadImages: false }))
-    await dispatchInboundToAiReply({ ...ARGS, inboundMedia: { type: 'image', hasCaption: false } })
-    await dispatchInboundToAiReply({ ...ARGS, inboundMedia: { type: 'document', hasCaption: false } })
-    expect(h.buildConversationContext).not.toHaveBeenCalled()
-    expect(h.generateReply).not.toHaveBeenCalled()
+  it.each(['protected pause', 'assignment', 'duplicate'])('respects a discarded claim for %s', async () => {
+    decision = null
+    await dispatchInboundToAiReply(args)
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.send).not.toHaveBeenCalled()
   })
 
-  it('claims a slot and sends on the happy path', async () => {
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.state.rpcCalls).toEqual([
-      {
-        name: 'claim_ai_reply_slot',
-        args: { conversation_id: 'conv-1', max_replies: 3 },
-      },
+  it('turns a pause that would expire into a protected one after a complaint', async () => {
+    decision = null
+    mocks.inboundText.mockReturnValue('Quiero poner un reclamo')
+    mocks.pause.mockReturnValue({ id: 'conversation', assigned_agent_id: null })
+    await dispatchInboundToAiReply(args)
+    expect(mocks.pause).toHaveBeenCalledWith(
+      expect.objectContaining({ ai_pause_reason: 'complaint' }), ['reply_limit', 'technical', 'inactive', 'commercial_closed'])
+    expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ kind: 'transfer', userIds: undefined }))
+    expect(mocks.send).not.toHaveBeenCalled()
+
+    mocks.pause.mockClear()
+    mocks.inboundText.mockReturnValue('Gracias')
+    await dispatchInboundToAiReply(args)
+    expect(mocks.pause).not.toHaveBeenCalled()
+  })
+
+  it('remembers a request for a person made one message earlier', async () => {
+    mocks.context.mockResolvedValue([
+      { role: 'assistant', content: '¿Qué necesitas?' },
+      { role: 'user', content: 'Quiero hablar con una persona' }, { role: 'user', content: 'Es urgente' },
     ])
-    expect(h.engineSendText).toHaveBeenCalledWith(
-      expect.objectContaining({ conversationId: 'conv-1', text: 'Hello!' }),
-    )
+    await dispatchInboundToAiReply(args)
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ai_handoff', expect.objectContaining({ p_reason: 'human_requested' }))
   })
 
-  it('grounds the reply in retrieved knowledge', async () => {
-    h.retrieveKnowledge.mockResolvedValue(['Returns accepted within 30 days.'])
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.retrieveKnowledge).toHaveBeenCalled()
-    const systemPrompt = h.generateReply.mock.calls[0][0].systemPrompt as string
-    expect(systemPrompt).toContain('Returns accepted within 30 days.')
+  it('honors a competing inbound that invalidated the first claim', async () => {
+    canReserve = false
+    await dispatchInboundToAiReply(args)
+    expect(mocks.generate).toHaveBeenCalledOnce()
+    expect(mocks.send).not.toHaveBeenCalled()
   })
 
-  it('stands down when an active message-level automation exists', async () => {
-    h.state.autoResponders = [{ id: 'auto-1' }]
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.generateReply).not.toHaveBeenCalled()
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('notifies the customer and routes the limit to the human queue', async () => {
+    decision = 'limit'
+    await dispatchInboundToAiReply(args)
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.send).toHaveBeenCalledOnce()
+    const finishIndex = mocks.rpc.mock.calls.findIndex(([name]) => name === 'finish_ai_handoff')
+    expect(mocks.send.mock.invocationCallOrder[0]).toBeLessThan(mocks.rpc.mock.invocationCallOrder[finishIndex])
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ai_handoff', expect.objectContaining({ p_reason: 'reply_limit' }))
+    expect(mocks.push).toHaveBeenCalledWith(expect.objectContaining({ userIds: ['agent'], kind: 'transfer' }))
   })
 
-  it('does not send when the atomic slot claim loses the race', async () => {
-    h.state.claim = false
-    await dispatchInboundToAiReply(ARGS)
-    // It still attempts the claim, but the send is skipped.
-    expect(h.state.rpcCalls).toHaveLength(1)
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('protects an explicit medical query, even with a photo and exhausted cap', async () => {
+    decision = 'limit'
+    mocks.context.mockResolvedValue([{ role: 'user', content: '¿Qué dosis me recomiendas?' }])
+    await dispatchInboundToAiReply({ ...args, inboundMedia: { type: 'image', hasCaption: true } })
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ai_handoff', expect.objectContaining({ p_reason: 'medical' }))
   })
 
-  it('skips when AI is off / not configured', async () => {
-    h.loadAiConfig.mockResolvedValue(null)
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.generateReply).not.toHaveBeenCalled()
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('preserves the transfer when the WhatsApp notice fails', async () => {
+    mocks.context.mockResolvedValue([{ role: 'user', content: 'Quiero hablar con una persona.' }])
+    mocks.send.mockRejectedValueOnce(new Error())
+    await dispatchInboundToAiReply(args)
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ai_handoff', expect.objectContaining({ p_reason: 'human_requested' }))
   })
 
-  it('skips when auto-reply is disabled for the account', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false }))
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('protects an attempted unsupported price commitment', async () => {
+    mocks.generate.mockResolvedValue({ text: 'El precio final es $500.', handoff: false })
+    await dispatchInboundToAiReply(args)
+    expect(mocks.send).toHaveBeenCalledOnce()
+    expect(mocks.send).not.toHaveBeenCalledWith(expect.objectContaining({ text: 'El precio final es $500.' }))
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ai_handoff', expect.objectContaining({ p_reason: 'needs_human' }))
   })
 
-  it('skips when a human agent is assigned', async () => {
-    h.state.conv = {
-      assigned_agent_id: 'agent-9',
-      ai_autoreply_disabled: false,
-      ai_reply_count: 0,
-    }
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('records a technical pause after provider failure', async () => {
+    mocks.generate.mockRejectedValue(new Error())
+    await dispatchInboundToAiReply(args)
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_ai_handoff', expect.objectContaining({ p_reason: 'technical' }))
+    expect(mocks.send).not.toHaveBeenCalled()
   })
 
-  it('skips when auto-reply was disabled on this conversation', async () => {
-    h.state.conv = {
-      assigned_agent_id: null,
-      ai_autoreply_disabled: true,
-      ai_reply_count: 0,
-    }
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('uses account-specific context settings and reconsiders unsupported media handoffs', async () => {
+    mocks.config.mockResolvedValue(config({ contextMessages: 50, replyReadPdfs: true }))
+    mocks.generate.mockResolvedValueOnce({ text: '', handoff: true })
+      .mockResolvedValueOnce({ text: '¿Puedes indicar el código del producto?', handoff: false })
+    await dispatchInboundToAiReply({ ...args, inboundMedia: { type: 'image', hasCaption: false } })
+    expect(mocks.context).toHaveBeenCalledWith(expect.anything(), 'conversation', 50, {
+      accountId: 'account', readImages: true, readPdfs: true,
+    })
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.send).toHaveBeenCalledOnce()
   })
 
-  it('skips when the per-conversation cap is reached', async () => {
-    h.state.conv = {
-      assigned_agent_id: null,
-      ai_autoreply_disabled: false,
-      ai_reply_count: 3,
-    }
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('skips disabled automatic replies, incompatible captionless media and deterministic responders', async () => {
+    mocks.config.mockResolvedValueOnce(null)
+    await dispatchInboundToAiReply(args)
+    mocks.config.mockResolvedValueOnce(config({ replyReadImages: false }))
+    await dispatchInboundToAiReply({ ...args, inboundMedia: { type: 'image', hasCaption: false } })
+    mocks.responders.mockResolvedValueOnce({ data: [{ id: 'automation' }], error: null })
+    await dispatchInboundToAiReply(args)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+    expect(mocks.send).not.toHaveBeenCalled()
   })
 
-  it.each([
-    { aiReplyCount: 49, sends: true },
-    { aiReplyCount: 50, sends: false },
-  ])('honors a 50-reply cap with $aiReplyCount replies already sent', async ({ aiReplyCount, sends }) => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyMaxPerConversation: 50 }))
-    h.state.conv = { ...h.state.conv, ai_reply_count: aiReplyCount }
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).toHaveBeenCalledTimes(sends ? 1 : 0)
-    expect(h.state.rpcCalls).toEqual(sends ? [{
-      name: 'claim_ai_reply_slot',
-      args: { conversation_id: 'conv-1', max_replies: 50 },
-    }] : [])
-    expect(h.state.updatePayload).toBeNull()
+  it('uses account and contact scoped memory and stores only verified, explicit commercial facts', async () => {
+    mocks.memory.mockResolvedValue(['name: "Ana"'])
+    mocks.knowledge.mockResolvedValue(['Productos de la línea solar.'])
+    mocks.context.mockResolvedValue([{ role: 'user', content: 'Me interesa la crema solar.' }])
+    mocks.generate.mockResolvedValue({
+      text: '¿Cuántas unidades quieres cotizar?', handoff: false, learningOpportunity: 'gap',
+      memoryCandidates: [{ kind: 'product', value: 'crema solar' }, { kind: 'preference', value: 'algo inventado' }],
+    })
+    await dispatchInboundToAiReply(args)
+    expect(mocks.memory).toHaveBeenCalledWith(expect.anything(), 'account', 'contact')
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      systemPrompt: expect.stringContaining('name: "Ana"'),
+    }))
+    expect(mocks.rpc).toHaveBeenCalledWith('remember_ai_contact', expect.objectContaining({
+      p_account: 'account', p_contact: 'contact', p_values: { product: 'crema solar' },
+    }))
+    expect(mocks.proposal).toHaveBeenCalledWith(expect.objectContaining({
+      account_id: 'account', source: 'gap', content: '',
+    }))
   })
 
-  it('skips when there is nothing to reply to', async () => {
-    h.buildConversationContext.mockResolvedValue([])
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.generateReply).not.toHaveBeenCalled()
-    expect(h.engineSendText).not.toHaveBeenCalled()
+  it('acknowledges a verified missed call without adding it to the message context', async () => {
+    await dispatchInboundToAiReply({ ...args, source: { kind: 'missed_call', id: 'call-id' } })
+    expect(mocks.context).not.toHaveBeenCalled()
+    expect(mocks.generate).not.toHaveBeenCalled()
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      text: expect.stringContaining('No pudimos atender tu llamada'),
+    }))
   })
 })
 
-describe('dispatchInboundToAiReply — handoff', () => {
-  it('reconsiders a handoff on a captioned photo when product availability is unknown', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ systemPrompt: 'Hand off if the product is not in the catalog.' }))
-    const messages = [{ role: 'user', content: [
-      { type: 'text', text: '¿Tienen este producto?' },
-      { type: 'image', mediaType: 'image/jpeg', base64: 'aW1n' },
-    ] }]
-    h.buildConversationContext.mockResolvedValue(messages)
-    h.retrieveKnowledge.mockResolvedValue(['El catálogo menciona otro producto.'])
-    const confirmation = 'En la foto se lee AMAGLEN. Aún no tengo confirmada la disponibilidad.'
-    h.generateReply.mockResolvedValueOnce({ text: '', handoff: true })
-      .mockResolvedValueOnce({ text: confirmation, handoff: false })
-
-    await dispatchInboundToAiReply({ ...ARGS, inboundMedia: { type: 'image', hasCaption: true } })
-
-    expect(h.generateReply).toHaveBeenCalledTimes(2)
-    expect(h.generateReply).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      messages, systemPrompt: expect.stringContaining('acknowledge a clearly visible product name'),
-    }))
-    expect(h.generateReply).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      messages, systemPrompt: expect.stringContaining('Reconsider the proposed handoff'),
-    }))
-    expect(h.state.updatePayload).toBeNull()
-    expect(h.state.rpcCalls).toHaveLength(1)
-    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: confirmation }))
+describe('protected commercial data', () => {
+  it('excludes payment, credentials, health and settled commercial terms', () => {
+    for (const value of ['mi contraseña', 'diabetes', 'mi cuenta bancaria', 'descuento', 'tres unidades', 'USD 40']) {
+      expect(isSafeMemoryValue('interest', value)).toBe(false)
+    }
+    expect(validatedCandidates([{ kind: 'name', value: 'Ana' }], 'Soy Ana, mi diagnóstico es diabetes')).toEqual({})
   })
 
-  it('asks for a clearer photo after recovering an erroneous handoff for unreadable media', async () => {
-    h.buildConversationContext.mockResolvedValue([{
-      role: 'user', content: '[Image attachment was unavailable to read]',
-    }])
-    const clarification = '¿Puedes reenviar la foto o indicar el código del producto?'
-    h.generateReply.mockResolvedValueOnce({ text: '', handoff: true })
-      .mockResolvedValueOnce({ text: clarification, handoff: false })
-
-    await dispatchInboundToAiReply({ ...ARGS, inboundMedia: { type: 'image', hasCaption: false } })
-
-    expect(h.state.updatePayload).toBeNull()
-    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: clarification }))
-  })
-
-  it('preserves a confirmed request for a human even when a photo is attached', async () => {
-    h.buildConversationContext.mockResolvedValue([{ role: 'user', content: [
-      { type: 'text', text: 'Quiero hablar con una persona' },
-      { type: 'image', mediaType: 'image/jpeg', base64: 'aW1n' },
-    ] }])
-    h.generateReply.mockResolvedValue({ text: '', handoff: true })
-
-    await dispatchInboundToAiReply({ ...ARGS, inboundMedia: { type: 'image', hasCaption: true } })
-
-    expect(h.generateReply).toHaveBeenCalledTimes(2)
-    expect(h.state.updatePayload).toMatchObject({ ai_autoreply_disabled: true })
-    expect(h.engineSendText).not.toHaveBeenCalled()
-  })
-
-  it('disables auto-reply, writes a summary, and does not send on handoff', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyMaxPerConversation: 50 }))
-    h.state.conv = { ...h.state.conv, ai_reply_count: 2 }
-    h.generateReply.mockResolvedValue({ text: '', handoff: true })
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.engineSendText).not.toHaveBeenCalled()
-    expect(h.state.rpcCalls).toHaveLength(0)
-    expect(h.state.updatePayload).toMatchObject({ ai_autoreply_disabled: true })
-    expect(h.state.updatePayload?.ai_handoff_summary).toContain(
-      'AI agent handed off',
-    )
-    // No handoff target configured → conversation left unassigned.
-    expect(h.state.updatePayload).not.toHaveProperty('assigned_agent_id')
-  })
-
-  it('routes to the configured handoff agent on handoff', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
-    h.generateReply.mockResolvedValue({ text: '', handoff: true })
-    await dispatchInboundToAiReply(ARGS)
-    expect(h.state.updatePayload).toMatchObject({
-      ai_autoreply_disabled: true,
-      assigned_agent_id: 'agent-7',
-    })
+  it('requires sanitized review text', () => {
+    expect(isScrubbedLearning('Responder a Ana Ibarra', 'Ana Ibarra')).toBe(false)
+    expect(isScrubbedLearning('Escribir a contacto@example.com')).toBe(false)
+    expect(isScrubbedLearning('Preguntar presentación y cantidad solicitada')).toBe(true)
   })
 })

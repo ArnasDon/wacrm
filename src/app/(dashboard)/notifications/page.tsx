@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import type { Notification } from "@/types";
-import { Bell, CalendarCheck, CheckCheck, Handshake, Loader2, UserPlus } from "lucide-react";
+import { Bell, CalendarCheck, CheckCheck, Handshake, Loader2, PhoneMissed, UserPlus } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 import { dateFnsLocale } from "@/lib/i18n/date-locale";
@@ -14,20 +14,33 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 // Icon per notification type.
-const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
+const TYPE_ICON: Record<Notification["type"] | "missed_call", typeof Bell> = {
   conversation_assigned: UserPlus,
   deal_assigned: Handshake,
   task_due: CalendarCheck,
+  ai_handoff: Bell,
+  missed_call: PhoneMissed,
+};
+
+// The assignment triggers write these two titles in English.
+const LOCALIZED_TITLES: Partial<Record<string, "notification.conversation_assigned" | "notification.deal_assigned">> = {
+  conversation_assigned: "notification.conversation_assigned",
+  deal_assigned: "notification.deal_assigned",
 };
 
 export default function NotificationsPage() {
+  const { accountId, user } = useAuth();
+  return accountId && user ? <NotificationsContent key={`${user.id}:${accountId}`} accountId={accountId} /> : null;
+}
+
+function NotificationsContent({ accountId }: { accountId: string }) {
+  const mobile = useTranslations("Mobile");
   const t = useTranslations("Notifications");
   // Without this, the relative timestamps below stay English ("about 2
   // hours ago") in the middle of otherwise-translated copy — date-fns
   // has no idea what locale next-intl resolved.
   const locale = dateFnsLocale(useLocale());
   const router = useRouter();
-  const { accountId } = useAuth();
   const [notifications, setNotifications] = useState<Notification[] | null>(
     null,
   );
@@ -35,7 +48,6 @@ export default function NotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false);
 
   const load = useCallback(async () => {
-    if (!accountId) return;
     const supabase = createClient();
     const { data, error: fetchErr } = await supabase
       .from("notifications")
@@ -60,10 +72,10 @@ export default function NotificationsPage() {
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
-      .channel("notifications-page")
+      .channel(`notifications-page:${accountId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "notifications" },
+        { event: "*", schema: "public", table: "notifications", filter: `account_id=eq.${accountId}` },
         (payload) => {
           if (payload.eventType === "INSERT") {
             const row = payload.new as Notification;
@@ -91,7 +103,7 @@ export default function NotificationsPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [accountId]);
 
   const markRead = useCallback(
     async (id: string) => {
@@ -110,13 +122,14 @@ export default function NotificationsPage() {
         .from("notifications")
         .update({ read_at: new Date().toISOString() })
         .eq("id", id)
+        .eq("account_id", accountId)
         .is("read_at", null);
       if (updateErr) {
         toast.error(t("toastMarkReadFailed"));
         load();
       }
     },
-    [load, t],
+    [accountId, load, t],
   );
 
   const handleClick = useCallback(
@@ -142,13 +155,14 @@ export default function NotificationsPage() {
     const { error: updateErr } = await supabase
       .from("notifications")
       .update({ read_at: now })
+      .eq("account_id", accountId)
       .is("read_at", null);
     setMarkingAll(false);
     if (updateErr) {
       toast.error(t("toastMarkAllFailed"));
       load();
     }
-  }, [unreadIds.length, load, t]);
+  }, [accountId, unreadIds.length, load, t]);
 
   if (error) {
     return (
@@ -170,19 +184,29 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-1 lg:space-y-6">
       <div className="flex items-center justify-between">
-        <div>
+        <div className="hidden lg:block">
           <h1 className="text-2xl font-bold text-foreground">{t("title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("subtitle")}
           </p>
         </div>
+        <span className="text-muted-foreground text-xs font-semibold uppercase lg:hidden">{mobile("recent")}</span>
+        <button
+          type="button"
+          disabled={unreadIds.length === 0 || markingAll}
+          onClick={markAllRead}
+          className="text-primary -my-2 min-h-11 text-xs font-medium disabled:opacity-40 lg:hidden"
+        >
+          {mobile("markRead")}
+        </button>
         <Button
           variant="outline"
           size="sm"
           disabled={unreadIds.length === 0 || markingAll}
           onClick={markAllRead}
+          className="max-lg:hidden"
         >
           {markingAll ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -206,7 +230,7 @@ export default function NotificationsPage() {
           </p>
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y lg:divide-y-0 lg:space-y-2">
           {notifications.map((n) => {
             const Icon = TYPE_ICON[n.type] ?? Bell;
             const isUnread = !n.read_at;
@@ -216,16 +240,16 @@ export default function NotificationsPage() {
                   type="button"
                   onClick={() => handleClick(n)}
                   className={cn(
-                    "flex w-full items-start gap-3 rounded-xl border p-4 text-left transition-colors",
+                    "flex w-full items-start gap-3 lg:rounded-xl lg:border py-3 lg:p-4 text-left transition-colors max-lg:items-center",
                     isUnread
-                      ? "border-primary/30 bg-primary/5 hover:border-primary/50"
-                      : "border-border bg-card hover:border-border/70",
+                      ? "border-primary/30 lg:bg-primary/5 hover:border-primary/50"
+                      : "border-border lg:bg-card hover:border-border/70",
                   )}
                 >
                   <div
                     className={cn(
-                      "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg",
-                      isUnread ? "bg-primary/15" : "bg-muted",
+                      "flex flex-shrink-0 items-center justify-center rounded-lg lg:h-10 lg:w-10",
+                      isUnread ? "lg:bg-primary/15" : "lg:bg-muted",
                     )}
                     aria-hidden
                   >
@@ -244,12 +268,13 @@ export default function NotificationsPage() {
                           isUnread ? "text-foreground" : "text-muted-foreground",
                         )}
                       >
-                        {n.title}
+                        <span className="max-lg:hidden">{n.title}</span>
+                        <span className="lg:hidden">{LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title}</span>
                       </span>
                       {isUnread && (
                         <span
                           aria-label={t("unread")}
-                          className="h-2 w-2 flex-shrink-0 rounded-full bg-primary"
+                          className="h-2 w-2 flex-shrink-0 rounded-full bg-primary max-lg:ml-auto"
                         />
                       )}
                     </div>

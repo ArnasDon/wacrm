@@ -57,6 +57,9 @@ const UNAUTHENTICATED_BY_DESIGN: Record<string, string> = {
   "flows/cron/route.ts": "Cron — x-cron-secret header",
   "ads/sync/route.ts": "Cron — x-cron-secret header",
   "ai/summary/cron/route.ts": "AI summary cron — x-cron-secret header",
+  "calls/cron/route.ts": "Call job cron — x-cron-secret header",
+  "pwa/icon/[size]/route.tsx": "Install image — public branding with a default for anonymous clients",
+  "pwa/manifest/route.ts": "Install metadata — generic fallback if no account session is available",
 };
 
 function listRouteFiles(dir: string): string[] {
@@ -102,7 +105,7 @@ describe("cada route handler declara quién puede llamarlo", () => {
       .filter(
         (r) =>
           !r.source.includes("withRoute") &&
-          !/requireRole\s*\(/.test(r.source) &&
+          !/require(Role|Permission)\s*\(/.test(r.source) &&
           !/requireApiKey\s*\(/.test(r.source),
       )
       .map((r) => r.path);

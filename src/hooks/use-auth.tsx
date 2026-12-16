@@ -1,5 +1,6 @@
 "use client";
 
+import { revokeDevicePush } from "@/lib/push/device";
 import {
   createContext,
   useContext,
@@ -20,6 +21,7 @@ import {
   isAccountRole,
   type AccountRole,
 } from "@/lib/auth/roles";
+import { isWorkspacePermission, type WorkspacePermission } from "@/lib/auth/permissions";
 import { isMode, isThemeId, type Mode, type ThemeId } from "@/lib/themes";
 import {
   installAuthTraceHandle,
@@ -128,6 +130,7 @@ interface AuthContextValue {
   canEditSettings: boolean;
   /** True if the caller can send messages and edit operational data (agent+). */
   canSendMessages: boolean;
+  workspacePermissions: ReadonlySet<WorkspacePermission> | null;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -521,6 +524,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // second after the user clicked "sign out".
     deliberateSignOutRef.current = true;
     const supabase = createClient();
+    await revokeDevicePush().catch(() => {});
     await supabase.auth.signOut();
     setUser(null);
     setProfile(null);
@@ -552,6 +556,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [profile?.account_role, profile?.account_id]);
 
+  const permissionIdentity = user?.id && derived.accountId
+    ? `${user.id}:${derived.accountId}:${derived.accountRole}`
+    : null;
+  const [permissionSnapshot, setPermissionSnapshot] = useState<{
+    identity: string;
+    permissions: ReadonlySet<WorkspacePermission>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!permissionIdentity || !derived.accountId) return;
+    const controller = new AbortController();
+    let requestId = 0;
+    const refresh = async () => {
+      if (document.visibilityState === "hidden") return;
+      const id = ++requestId;
+      let permissions: WorkspacePermission[] = [];
+      try {
+        const response = await fetch("/api/account/permissions", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (response.ok) {
+          const payload = await response.json();
+          if (payload.accountId === derived.accountId && Array.isArray(payload.permissions)) {
+            permissions = payload.permissions.filter(isWorkspacePermission);
+          }
+        }
+      } catch {
+        // Authorization is rechecked by every server mutation and data policy.
+      }
+      if (id === requestId && !controller.signal.aborted) {
+        setPermissionSnapshot({ identity: permissionIdentity, permissions: new Set(permissions) });
+      }
+    };
+
+    void refresh();
+    const timer = window.setInterval(refresh, 20_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("workspace-permissions-updated", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("workspace-permissions-updated", refresh);
+    };
+  }, [derived.accountId, permissionIdentity]);
+
+  const workspacePermissions = permissionSnapshot?.identity === permissionIdentity
+    ? permissionSnapshot.permissions
+    : null;
+
   return (
     <AuthContext.Provider
       value={{
@@ -564,6 +619,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         account,
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         ...derived,
+        workspacePermissions,
       }}
     >
       {children}
@@ -602,6 +658,7 @@ export function useAuth(): AuthContextValue {
       canManageMembers: false,
       canEditSettings: false,
       canSendMessages: false,
+      workspacePermissions: null,
     };
   }
   return ctx;

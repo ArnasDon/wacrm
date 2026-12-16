@@ -1,5 +1,6 @@
 "use client"
 
+import { RequireWorkspacePermission } from '@/components/auth/require-workspace-permission';
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
@@ -31,7 +32,7 @@ import { SkeletonCard } from '@/components/dashboard/skeleton'
 import { QuickActions } from '@/components/dashboard/quick-actions'
 import { ConversationsChart } from '@/components/dashboard/conversations-chart'
 import { PipelineDonut } from '@/components/dashboard/pipeline-donut'
-import { ResponseTimeChart } from '@/components/dashboard/response-time-chart'
+import { ResponseTimeChart, formatMinutes } from '@/components/dashboard/response-time-chart'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 
 import { useTranslations } from 'next-intl'
@@ -39,7 +40,16 @@ import { useTranslations } from 'next-intl'
 type RangeDays = 7 | 30 | 90
 
 export default function DashboardPage() {
+  return (
+    <RequireWorkspacePermission permission="reports.read">
+      <DashboardContent />
+    </RequireWorkspacePermission>
+  );
+}
+
+function DashboardContent() {
   const t = useTranslations('Dashboard.page')
+  const mobile = useTranslations('Mobile')
   const { defaultCurrency } = useAuth()
   const [metrics, setMetrics] = useState<MetricsBundle | null>(null)
   const [metricsLoading, setMetricsLoading] = useState(true)
@@ -123,8 +133,8 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div>
+      {/* Header — the mobile shell already shows the page title. */}
+      <div className="max-lg:hidden">
         <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t('description')}
@@ -132,7 +142,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Metric cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
         {metricsLoading || !metrics ? (
           Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
         ) : (
@@ -187,6 +197,15 @@ export default function DashboardPage() {
           </>
         )}
       </div>
+
+      {/* First response, at a glance. The weekday chart is further down. */}
+      {responseTime && (
+        <section className="bg-muted rounded-[10px] p-3.5 sm:hidden">
+          <h2 className="text-[15px] font-semibold">{mobile('firstResponse')}</h2>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums">{formatMinutes(responseTime.thisWeekAvg)}</p>
+          <p className="text-muted-foreground mt-1 text-xs">{mobile('responseTarget', { minutes: 5 })}</p>
+        </section>
+      )}
 
       {/* Quick actions */}
       <QuickActions />

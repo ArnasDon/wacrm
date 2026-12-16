@@ -90,8 +90,9 @@ describe("withRoute — matriz de roles", () => {
   const RANK: Record<AccountRole, number> = {
     viewer: 1,
     agent: 2,
-    admin: 3,
-    owner: 4,
+    supervisor: 3,
+    admin: 4,
+    owner: 5,
   };
 
   for (const minRole of ACCOUNT_ROLES) {

@@ -38,6 +38,8 @@ import {
   type AccountContext,
 } from '@/lib/auth/account';
 import type { AccountRole } from '@/lib/auth/roles';
+import type { WorkspacePermission } from '@/lib/auth/permissions';
+import { assertAccountPermission } from '@/lib/auth/permissions-server';
 
 export interface RouteGuardOptions {
   /**
@@ -56,6 +58,8 @@ export interface RouteGuardOptions {
    * every downstream query.
    */
   minRole: AccountRole;
+
+  permissions?: readonly WorkspacePermission[];
 
   /**
    * La acción es irreversible o entrega un secreto, y exige que quien
@@ -117,6 +121,9 @@ export function withRoute<TArgs extends unknown[]>(
       // pide — antes que la frescura, porque sin factor inscrito
       // "vuelve a autenticarte" no tiene una acción que ofrecer.
       ctx = await requireRole(options.minRole);
+      for (const permission of options.permissions ?? []) {
+        await assertAccountPermission(ctx, permission);
+      }
       if (options.reauth) {
         await requireFreshAuth(ctx);
       }

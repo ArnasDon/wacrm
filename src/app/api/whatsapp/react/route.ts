@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { sanitizePhoneForMeta } from '@/lib/whatsapp/phone-utils';
@@ -19,7 +20,7 @@ import { withRoute } from '@/lib/auth/guard';
  * webhook — this route only writes `actor_type = 'agent'` rows.
  */
 // Reacting to a message is an outbound effect, so `agent`.
-export const POST = withRoute({ minRole: 'agent' }, async (ctx, request) => {
+export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.read', 'conversations.write'] }, async (ctx, request) => {
   const { supabase, userId, accountId } = ctx;
   try {
     const limit = checkRateLimit(`react:${userId}`, RATE_LIMITS.react);
@@ -87,7 +88,7 @@ export const POST = withRoute({ minRole: 'agent' }, async (ctx, request) => {
     }
 
     // WhatsApp config + access token. Account-scoped post-multi-user.
-    const { data: config, error: configError } = await supabase
+    const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('phone_number_id, access_token')
       .eq('account_id', accountId)

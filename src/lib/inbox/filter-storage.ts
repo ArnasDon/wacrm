@@ -26,7 +26,7 @@
 // ============================================================
 
 /** Matches `InboxFilter` in conversation-list.tsx. */
-const VALID_FILTERS = ["all", "unread", "open", "pending", "closed"] as const;
+const VALID_FILTERS = ["all", "unread", "open", "pending", "closed", "snoozed"] as const;
 export type StoredFilter = (typeof VALID_FILTERS)[number];
 
 export interface InboxFilterState {

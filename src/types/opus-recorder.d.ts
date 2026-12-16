@@ -25,6 +25,8 @@ declare module "opus-recorder" {
     ondataavailable: ((data: Uint8Array) => void) | null;
     start(): Promise<void>;
     stop(): Promise<void>;
+    /** Closes the AudioContext. The instance cannot be reused afterwards. */
+    close(): Promise<void>;
     /** Browser support probe exposed as a static on the class. */
     static isRecordingSupported(): boolean;
   }

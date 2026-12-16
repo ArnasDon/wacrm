@@ -27,8 +27,20 @@ const DEPLOY_DIR = join(process.cwd(), "docs", "deploy");
 /** `check-applied.sql` consulta el registro, no lo escribe. */
 const NOT_A_BUNDLE = new Set(["check-applied.sql"]);
 
+/**
+ * Abren, cierran o revierten la convivencia con la aplicación anterior.
+ * No aplican ninguna migración, y el registro guarda una fila por
+ * migración que nunca se reescribe: no puede decir si el puente está
+ * abierto AHORA. Ese estado se lee del catálogo en `check-applied.sql`.
+ */
+const COMPAT_SWITCHES = [
+  "wacrm-next-3-compat-open.sql",
+  "wacrm-next-4-compat-close.sql",
+  "wacrm-next-rollback.sql",
+];
+
 const bundles = readdirSync(DEPLOY_DIR)
-  .filter((f) => f.endsWith(".sql") && !NOT_A_BUNDLE.has(f))
+  .filter((f) => f.endsWith(".sql") && !NOT_A_BUNDLE.has(f) && !COMPAT_SWITCHES.includes(f))
   .map((file) => ({ file, sql: readFileSync(join(DEPLOY_DIR, file), "utf8") }));
 
 describe("bundles de despliegue · registro de aplicación", () => {
@@ -36,6 +48,15 @@ describe("bundles de despliegue · registro de aplicación", () => {
     // Guarda del guard: si el glob se rompe, todo lo de abajo pasaría
     // sin comprobar nada.
     expect(bundles.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("el puente de compatibilidad no se registra, pero check-applied lo vigila", () => {
+    for (const file of COMPAT_SWITCHES) {
+      expect(readFileSync(join(DEPLOY_DIR, file), "utf8"), file).not.toMatch(/schema_release/i);
+    }
+    const check = readFileSync(join(DEPLOY_DIR, "check-applied.sql"), "utf8");
+    expect(check).toContain("whatsapp_config_select_compat");
+    expect(check).toContain("docs/deploy/wacrm-next-4-compat-close.sql");
   });
 
   it("todos crean la tabla del registro si falta", () => {

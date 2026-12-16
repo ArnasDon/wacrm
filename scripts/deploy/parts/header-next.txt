@@ -1,0 +1,17 @@
+--
+-- ANTES DE PEGAR ESTO: leer docs/deploy/wacrm-next.md.
+--
+--   1. Respaldo hecho y restauracion comprobada.
+--   2. wacrm-next-1-role.sql ya aplicado, en una ejecucion APARTE.
+--   3. Pegar este archivo ENTERO y ejecutarlo una vez. No por tramos:
+--      el editor lo envia como una sola transaccion, y esa es la red de
+--      seguridad. Si algo falla, no queda nada aplicado a medias.
+--   4. Desplegar el codigo nuevo en cuanto termine.
+--
+-- NO ES SOLO ADITIVO. Cierra lecturas que la version anterior de la
+-- aplicacion (c0fbc4a) hace desde la sesion del usuario: con este SQL
+-- aplicado y el codigo viejo en marcha, quien no es owner deja de poder
+-- enviar mensajes. La lista completa esta en wacrm-next.md.
+--
+-- NO ES REEJECUTABLE. Pegarlo dos veces se detiene en la primera
+-- comprobacion, sin tocar nada.

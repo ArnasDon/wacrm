@@ -300,6 +300,103 @@ WITH checks AS (
         AND has_function_privilege('public', p.oid, 'EXECUTE')
     ),
     'docs/deploy/revoke-public-execute.sql'
+  UNION ALL
+  SELECT
+    '059 call integrity',
+    EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'call_sessions' AND column_name = 'phone_number_id')
+      AND to_regprocedure('public.finish_whatsapp_call(uuid,text,text,uuid,uuid,integer,timestamptz,text,text)') IS NOT NULL,
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    -- 060 va en su propio archivo: el valor del enum tiene que quedar
+    -- confirmado antes de que la 061 lo use.
+    '060 supervisor role',
+    EXISTS (SELECT 1 FROM pg_enum
+            WHERE enumtypid = 'public.account_role_enum'::regtype AND enumlabel = 'supervisor'),
+    'docs/deploy/wacrm-next-1-role.sql'
+  UNION ALL
+  SELECT
+    -- La politica de whatsapp_config es la que rompe el codigo anterior;
+    -- si falta, la credencial sigue siendo legible por todo el equipo.
+    '061 workspace permissions',
+    to_regprocedure('public.has_account_permission(uuid,text)') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'whatsapp_config'
+              AND policyname = 'whatsapp_config_select' AND qual LIKE '%owner%')
+      AND EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'notifications' AND policyname = 'workspace_notification_read'),
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '062 AI continuity',
+    EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'conversations' AND column_name = 'ai_pause_reason')
+      AND to_regprocedure('public.finish_ai_handoff(uuid,uuid,uuid,text,text,uuid)') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_trigger WHERE NOT tgisinternal
+            AND tgrelid = 'public.conversations'::regclass AND tgname = 'audit_ai_conversation_state'),
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '063 learning and memory',
+    to_regclass('public.ai_contact_memory') IS NOT NULL
+      AND to_regclass('public.ai_learning_proposals') IS NOT NULL
+      AND to_regprocedure('public.remember_ai_contact(uuid,uuid,text,jsonb,timestamptz)') IS NOT NULL,
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '064 AI privacy',
+    to_regprocedure('public.prune_expired_ai_memory()') IS NOT NULL,
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '065 call distribution',
+    to_regclass('public.call_workspace_settings') IS NOT NULL
+      AND to_regprocedure('public.escalate_whatsapp_call(uuid,uuid)') IS NOT NULL,
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '066 call transcripts',
+    to_regclass('public.call_transcripts') IS NOT NULL
+      AND to_regprocedure('public.opt_in_call_transcription(uuid,uuid,uuid)') IS NOT NULL,
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '067 call access',
+    to_regclass('public.whatsapp_call_grants') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'messages' AND policyname = 'call_message_read'),
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '068 web push',
+    to_regclass('public.web_push_subscriptions') IS NOT NULL
+      AND to_regprocedure('public.web_push_recipients(uuid,uuid[],text)') IS NOT NULL,
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    '069 inbox snooze',
+    EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'conversations' AND column_name = 'snoozed_until')
+      AND to_regprocedure('public.reopen_due_conversations()') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_trigger WHERE NOT tgisinternal
+            AND tgrelid = 'public.messages'::regclass AND tgname = 'update_inbox_message_direction'),
+    'docs/deploy/wacrm-next-2-main.sql'
+  UNION ALL
+  SELECT
+    -- No es una migracion: es el cierre que queda pendiente mientras la
+    -- aplicacion anterior siga usando esta base. MISSING aqui es normal
+    -- durante la transicion y no debe serlo despues. Comprueba ausencias:
+    -- nadie con sesion, salvo el owner en WhatsApp, lee una credencial.
+    -- Tambien sale MISSING antes de la 061, y en local tras db reset.
+    '~ cierre de credenciales',
+    NOT has_column_privilege('authenticated', 'public.ai_configs', 'api_key', 'SELECT')
+      AND NOT has_column_privilege('authenticated', 'public.ad_accounts', 'access_token_encrypted', 'SELECT')
+      AND NOT has_column_privilege('authenticated', 'public.call_sessions', 'offer_sdp', 'SELECT')
+      AND NOT EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'whatsapp_config'
+              AND policyname = 'whatsapp_config_select_compat'),
+    'docs/deploy/wacrm-next-4-compat-close.sql'
 )
 SELECT
   c.release,

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { toErrorResponse } from '@/lib/auth/account'
+import { assertAccountPermission, requirePermission } from '@/lib/auth/permissions-server'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 
 type Params = { params: Promise<{ conversationId: string }> }
@@ -26,7 +27,9 @@ type Params = { params: Promise<{ conversationId: string }> }
  */
 export async function POST(request: Request, { params }: Params) {
   try {
-    const { supabase, accountId, userId } = await requireRole('agent')
+    const ctx = await requirePermission('conversations.write')
+    await assertAccountPermission(ctx, 'conversations.read')
+    const { supabase, accountId, userId } = ctx
 
     // Reuse the send bucket: this is a cheap per-user inbox action and
     // toggling it in a tight loop has no legitimate use.
@@ -42,12 +45,13 @@ export async function POST(request: Request, { params }: Params) {
       )
     }
     const paused = body.paused as boolean
-    const assignToMe = body.assign_to_me === true
+    const idle = body.reason === 'inactive'
+    const assignToMe = !idle && body.assign_to_me === true
 
     // Confirm the conversation is in the caller's account before writing.
     const { data: conv, error: convErr } = await supabase
       .from('conversations')
-      .select('id')
+      .select('id, ai_pause_reason, assigned_agent_id')
       .eq('id', conversationId)
       .eq('account_id', accountId)
       .maybeSingle()
@@ -62,9 +66,15 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
     }
 
+    if (idle && (!paused || conv.ai_pause_reason || conv.assigned_agent_id)) {
+      return NextResponse.json({ error: 'La conversación ya está pausada o asignada.' }, { status: 409 })
+    }
+
     const update: Record<string, unknown> = { ai_autoreply_disabled: paused }
 
     if (paused) {
+      update.ai_pause_reason = idle ? 'inactive' : 'manual'
+      update.ai_handoff_summary = idle ? 'Pausa por inactividad' : null
       if (assignToMe) update.assigned_agent_id = userId
     } else {
       // Resuming hands the thread *back to the bot*. Clear the pause and
@@ -80,6 +90,7 @@ export async function POST(request: Request, { params }: Params) {
       // can't be used to bypass the per-conversation cap at scale — it's
       // a human choosing to re-engage the assistant.
       update.ai_reply_count = 0
+      update.ai_dispatch_id = null
       update.ai_handoff_summary = null
     }
 

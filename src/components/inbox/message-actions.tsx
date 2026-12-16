@@ -20,6 +20,8 @@ interface MessageActionsProps {
   message: Message;
   onReply: () => void;
   onReact: (emoji: string) => void;
+  /** Author avatar, mobile only. */
+  avatar?: ReactNode;
   children: ReactNode;
 }
 
@@ -32,6 +34,7 @@ export function MessageActions({
   message,
   onReply,
   onReact,
+  avatar,
   children,
 }: MessageActionsProps) {
   const t = useTranslations("Inbox.actions");
@@ -92,10 +95,12 @@ export function MessageActions({
       className={cn(
         "flex w-full",
         isAgent ? "justify-end" : "justify-start",
+        avatar && "max-lg:items-end max-lg:gap-1.5",
       )}
       onContextMenu={handleContextMenu}
       onBlur={() => setTouchOpen(false)}
     >
+      {avatar && !isAgent && <div className="lg:hidden">{avatar}</div>}
       {/* `min-w-0` lets this flex child actually respect the 75% cap.
        *  Default `min-width: auto` lets content (a long quote preview,
        *  an unbroken URL) push past the cap and shove the row past
@@ -154,6 +159,7 @@ export function MessageActions({
         </button>
       </div>
       </div>
+      {avatar && isAgent && <div className="lg:hidden">{avatar}</div>}
     </div>
   );
 }

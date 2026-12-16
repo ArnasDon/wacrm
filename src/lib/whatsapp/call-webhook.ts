@@ -1,266 +1,223 @@
-/**
- * Handlers for Meta's WhatsApp incoming call webhook events.
- *
- * Incoming calls arrive when Meta delivers a change entry with field 'calls'.
- * Events include:
- *   - 'connect' / 'offer' — Customer initiated a call. Creates or updates
- *     a live call_sessions row for ringing without touching messages.
- *   - 'terminate' — Call ended (accepted, missed, or rejected). Updates the
- *     call_sessions row and inserts a single terminal row into `messages`
- *     (content_type = 'call').
- */
-
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
-import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { derivePresence, type StoredPresence } from '@/lib/presence'
-import type { AccountRole } from '@/lib/auth/roles'
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles'
+import { sendAccountPush } from '@/lib/push/deliver'
+import { followUpMissedCall, scheduleEscalation } from '@/lib/calls/jobs'
+import { terminateCall } from '@/lib/whatsapp/calls-api'
+import { isUuid } from '@/lib/calls/account'
+import { queueCallTranscript } from '@/lib/calls/transcription'
+
+// Meta ends an unanswered call after 30 to 60 seconds and says so with a
+// terminate event, which withdraws the offer before this upper bound.
+const RING_MS = 60_000
+const NO_SESSION = '00000000-0000-0000-0000-000000000000'
 
 export function isCallsWebhookField(field: string): boolean {
   return field === 'calls'
 }
 
-export interface WhatsAppCallContact {
-  profile?: { name?: string }
-  wa_id?: string
-}
-
 export interface WhatsAppCall {
   id?: string
   from?: string
+  to?: string
+  direction?: 'USER_INITIATED' | 'BUSINESS_INITIATED'
   session_id?: string
   event?: string
+  timestamp?: string
+  end_time?: string
   reason?: string
   status?: string
   duration?: number | string
+  session?: { sdp_type?: string; sdp?: string }
+  connection?: { webrtc?: { sdp?: string } }
   sdp?: string
+  biz_opaque_callback_data?: string
+  call_transcript?: { document?: { id?: string; sha256?: string; mime_type?: string } }
+}
+
+/** Outbound progress. Meta sends it next to `calls`, not as a message receipt. */
+export interface WhatsAppCallStatus {
+  id?: string
+  timestamp?: string
+  type?: string
+  status?: string
+  biz_opaque_callback_data?: string
 }
 
 export interface WhatsAppCallsWebhookChange {
   field: 'calls'
   value: {
     messaging_product: 'whatsapp'
-    metadata: {
-      display_phone_number?: string
-      phone_number_id: string
-    }
-    contacts?: WhatsAppCallContact[]
+    metadata: { display_phone_number?: string; phone_number_id: string }
+    contacts?: Array<{ profile?: { name?: string }; wa_id?: string }>
     calls?: WhatsAppCall[]
+    statuses?: WhatsAppCallStatus[]
   }
 }
 
-
-function isUserConnected(
-  userId: string,
-  presenceMap: Map<string, { status: StoredPresence; last_seen_at: string }>,
-  now: number = Date.now()
-): boolean {
-  const row = presenceMap.get(userId)
-  if (!row) return false
-  return derivePresence(row.status, row.last_seen_at, now) !== 'offline'
+function metaTime(value: string | undefined, fallback: number): number {
+  const seconds = Number(value)
+  return Number.isFinite(seconds) && seconds > 0 && seconds * 1000 <= fallback + 5000
+    ? seconds * 1000 : fallback
 }
 
-export async function handleCallsWebhookChange(
-  accountId: string,
-  change: WhatsAppCallsWebhookChange
-): Promise<void> {
-  const calls = change.value.calls || []
-  if (calls.length === 0) return
+// Media can be negotiated while the customer's phone is still ringing, so only
+// this event says that a person picked up.
+async function processCallStatus(accountId: string, line: string, status: WhatsAppCallStatus) {
+  const signal = status.status?.toUpperCase()
+  if (!status.id || (signal !== 'ACCEPTED' && signal !== 'REJECTED')) return
+  const db = supabaseAdmin()
+  const at = new Date(metaTime(status.timestamp, Date.now())).toISOString()
+  const changes = signal === 'ACCEPTED'
+    ? { status: 'connected', connected_at: at, answered_at: at, wa_call_id: status.id }
+    : { end_reason: 'rejected', wa_call_id: status.id }
+  // The status can overtake both the API response and the connect event.
+  const keys = [status.id, ...(isUuid(status.biz_opaque_callback_data) ? [`pending:${status.biz_opaque_callback_data}`] : [])]
+  const { error } = await db.from('call_sessions').update(changes)
+    .eq('account_id', accountId).eq('phone_number_id', line).eq('direction', 'BUSINESS_INITIATED')
+    .eq('status', 'claimed').is('outcome', null).in('wa_call_id', keys)
+  if (error) throw error
+}
 
-  const contact = change.value.contacts?.[0]
-  const contactName = contact?.profile?.name
+async function processCall(accountId: string, line: string, call: WhatsAppCall, change: WhatsAppCallsWebhookChange) {
+  const waCallId = call.id || call.session_id
+  if (!waCallId) return
+  const event = call.event?.toLowerCase()
+  const offer = event === 'connect' || event === 'offer'
+  const terminal = event === 'terminate' || event === 'end' || event === 'rejected'
+  if (event === 'call_transcription_available') {
+    await queueCallTranscript(accountId, line, waCallId, call.call_transcript?.document)
+    return
+  }
+  if (!offer && !terminal) return
 
-  for (const call of calls) {
-    const waCallId = call.id || call.session_id
-    if (!waCallId) continue
-
-    const fromPhone = call.from || contact?.wa_id
-    if (!fromPhone) {
-      console.warn('[call-webhook] Skipping call missing from phone number:', call)
-      continue
+  const db = supabaseAdmin()
+  const lookup = await db.from('call_sessions')
+    .select('id, conversation_id, contact_id, outcome, direction')
+    .eq('account_id', accountId).eq('phone_number_id', line).eq('wa_call_id', waCallId)
+    .maybeSingle()
+  if (lookup.error) throw lookup.error
+  let existing = lookup.data
+  const direction = call.direction ?? existing?.direction ?? 'USER_INITIATED'
+  if (direction === 'BUSINESS_INITIATED' && (!existing || offer)) {
+    const { data: outgoing, error } = await db.from('call_sessions')
+      .select('id, conversation_id, contact_id, outcome, direction, wa_call_id, status')
+      .eq('id', existing?.id ?? (isUuid(call.biz_opaque_callback_data) ? call.biz_opaque_callback_data : NO_SESSION))
+      .eq('account_id', accountId).eq('phone_number_id', line).eq('direction', direction).maybeSingle()
+    if (error) throw error
+    if (!outgoing || (outgoing.wa_call_id !== waCallId && outgoing.wa_call_id !== `pending:${outgoing.id}`)) return
+    const answer = call.connection?.webrtc?.sdp ?? call.session?.sdp
+    const changes = { wa_call_id: waCallId,
+      ...(offer && answer?.startsWith('v=0') && answer.length <= 65_536 ? { outgoing_sdp_answer: answer } : {}) }
+    const { error: writeError } = await db.from('call_sessions').update(changes)
+      .eq('id', outgoing.id).eq('account_id', accountId).eq('phone_number_id', line)
+      .eq('wa_call_id', outgoing.wa_call_id).is('outcome', null)
+    if (writeError) throw writeError
+    if (offer) {
+      // The agent hung up, or the API request timed out, while Meta was still
+      // starting the call. Do not leave the customer's phone ringing.
+      if (!['claimed', 'connected'].includes(outgoing.status)) {
+        await terminateCall({ accountId, phoneNumberId: line, waCallId })
+      }
+      return
     }
+    existing = outgoing
+  }
+  if (existing && (offer || existing.outcome)) return
+  if (direction === 'BUSINESS_INITIATED' && !existing) return
 
-    // 1. Resolve or create conversation & contact
-    let conversationId: string | null = null
-    let contactId: string | null = null
+  const now = Date.now()
+  const createdAt = metaTime(call.timestamp, now)
+  const expiresAt = createdAt + RING_MS
+  const sdp = call.connection?.webrtc?.sdp ?? call.session?.sdp ?? call.sdp
+  if (offer && (!sdp?.startsWith('v=0') || sdp.length > 65536 || expiresAt <= now)) return
 
+  const contacts = change.value.contacts ?? []
+  const from = call.from ?? (change.value.calls?.length === 1 ? contacts[0]?.wa_id : undefined)
+  const contactName = contacts.find((contact) => contact.wa_id === from)?.profile?.name
+  const resolved = existing ?? (from ? await resolveConversationByPhone(db, accountId, from, contactName) : null)
+  const conversationId = resolved && ('conversationId' in resolved ? resolved.conversationId : resolved.conversation_id)
+  const contactId = resolved && ('contactId' in resolved ? resolved.contactId : resolved.contact_id)
+
+  if (terminal) {
+    const parsed = Number(call.duration)
+    const duration = Number.isFinite(parsed) ? Math.min(86400, Math.max(0, Math.floor(parsed))) : 0
+    const status = (call.reason || call.status || event || '').toLowerCase()
+    const { data, error } = await db.rpc('finish_whatsapp_call', {
+      p_account: accountId, p_line: line, p_call: waCallId, p_conversation: conversationId,
+      p_contact: contactId, p_duration: duration,
+      p_at: new Date(metaTime(call.end_time, createdAt)).toISOString(), p_signal: status, p_direction: direction,
+    })
+    if (error) throw error
+    if (data && direction === 'USER_INITIATED') await followUpMissedCall(accountId, data)
+    return
+  }
+
+  if (!conversationId || !contactId) return
+  const [conversation, settings] = await Promise.all([
+    db.from('conversations').select('assigned_agent_id').eq('id', conversationId).eq('account_id', accountId).single(),
+    db.from('call_workspace_settings').select('distribution_enabled, priority_seconds')
+      .eq('account_id', accountId).eq('phone_number_id', line).maybeSingle(),
+  ])
+  if (conversation.error || settings.error) throw conversation.error || settings.error
+  const enhanced = settings.data?.distribution_enabled === true
+  const recipients = enhanced
+    ? await db.rpc('call_available_agents', { p_account: accountId, p_at: new Date(now).toISOString() })
+        .then(({ data, error }) => { if (error) throw error; return data as string[] })
+    : await presentOperators(accountId, now)
+  const assigned = conversation.data.assigned_agent_id as string | null
+  const soleRecipient = assigned && recipients.includes(assigned) &&
+    (!enhanced || settings.data!.priority_seconds > 0)
+  const ringUserIds = soleRecipient ? [assigned] : recipients
+  const priority = enhanced && soleRecipient ? new Date(now + settings.data!.priority_seconds * 1000).toISOString() : null
+  const { data, error } = await db.from('call_sessions').upsert({
+    account_id: accountId, phone_number_id: line,
+    conversation_id: conversationId, contact_id: contactId,
+    wa_call_id: waCallId, offer_sdp: sdp, ring_user_ids: ringUserIds, assigned_at_ring: assigned,
+    priority_until: priority, created_at: new Date(createdAt).toISOString(),
+    expires_at: new Date(expiresAt).toISOString(),
+  }, { onConflict: 'wa_call_id', ignoreDuplicates: true }).select('id').maybeSingle()
+  if (error) throw error
+  if (!enhanced || !data) return
+  if (priority) scheduleEscalation(accountId, data.id, settings.data!.priority_seconds * 1000)
+  await sendAccountPush({ accountId, userIds: ringUserIds, kind: 'call', callId: data.id })
+}
+
+async function presentOperators(accountId: string, now: number) {
+  const db = supabaseAdmin()
+  const [members, presence] = await Promise.all([
+    db.from('profiles').select('user_id, account_role').eq('account_id', accountId),
+    db.from('member_presence').select('user_id, status, last_seen_at').eq('account_id', accountId),
+  ])
+  if (members.error || presence.error) throw members.error || presence.error
+  const present = new Set(presence.data.filter((row) =>
+    derivePresence(row.status as StoredPresence, row.last_seen_at, now) !== 'offline'
+  ).map((row) => row.user_id))
+  const candidates = members.data.filter((member) =>
+    hasMinRole(member.account_role as AccountRole, 'agent') && present.has(member.user_id)
+  )
+  const permissions = await Promise.all(candidates.map(async (member) => {
+    const { data, error } = await db.rpc('account_user_has_permission', {
+      target_account_id: accountId, target_user_id: member.user_id, target_permission: 'calls.control',
+    })
+    if (error) throw error
+    return data ? member.user_id as string : null
+  }))
+  return permissions.filter((id): id is string => id !== null)
+}
+
+export async function handleCallsWebhookChange(accountId: string, change: WhatsAppCallsWebhookChange): Promise<void> {
+  const line = change.value.metadata.phone_number_id
+  const events = [
+    ...(change.value.statuses ?? []).map((status) => () => processCallStatus(accountId, line, status)),
+    ...(change.value.calls ?? []).map((call) => () => processCall(accountId, line, call, change)),
+  ]
+  for (const run of events) {
     try {
-      const resolved = await resolveConversationByPhone(
-        supabaseAdmin(),
-        accountId,
-        fromPhone,
-        contactName
-      )
-      conversationId = resolved.conversationId
-      contactId = resolved.contactId
-    } catch (err) {
-      console.error('[call-webhook] Failed to resolve conversation for phone:', fromPhone, err)
-    }
-
-    // 2. Fetch presence rows for account members
-    const { data: presenceRows, error: presenceErr } = await supabaseAdmin()
-      .from('member_presence')
-      .select('user_id, status, last_seen_at')
-      .eq('account_id', accountId)
-
-    if (presenceErr) {
-      console.error('[call-webhook] Error fetching member_presence:', presenceErr)
-    }
-
-    const presenceMap = new Map<string, { status: StoredPresence; last_seen_at: string }>()
-    if (presenceRows) {
-      for (const p of presenceRows) {
-        presenceMap.set(p.user_id, {
-          status: p.status as StoredPresence,
-          last_seen_at: p.last_seen_at,
-        })
-      }
-    }
-
-    const now = Date.now()
-
-    // 3. Determine ring_user_ids (presence-aware)
-    let assignedAgentId: string | null = null
-    if (conversationId) {
-      const { data: conv, error: convErr } = await supabaseAdmin()
-        .from('conversations')
-        .select('assigned_agent_id')
-        .eq('id', conversationId)
-        .maybeSingle()
-
-      if (convErr) {
-        console.error('[call-webhook] Error fetching conversation assigned_agent_id:', convErr)
-      } else if (conv?.assigned_agent_id) {
-        assignedAgentId = conv.assigned_agent_id
-      }
-    }
-
-    let ringUserIds: string[] = []
-
-    if (assignedAgentId && isUserConnected(assignedAgentId, presenceMap, now)) {
-      // Assigned agent is connected -> ring assigned agent only
-      ringUserIds = [assignedAgentId]
-    } else {
-      // Assigned agent is disconnected or null -> ring all connected agent+ members from profiles
-      const { data: profiles, error: profErr } = await supabaseAdmin()
-        .from('profiles')
-        .select('user_id, account_role')
-        .eq('account_id', accountId)
-
-      if (profErr) {
-        console.error('[call-webhook] Error fetching profiles for account:', profErr)
-      } else if (profiles) {
-        const connectedAgents = profiles
-          .filter((p) => {
-            const role = p.account_role as AccountRole
-            const isAgentOrHigher = role === 'agent' || role === 'admin' || role === 'owner'
-            return isAgentOrHigher && isUserConnected(p.user_id, presenceMap, now)
-          })
-          .map((p) => p.user_id)
-
-        ringUserIds = connectedAgents
-      }
-    }
-
-    const eventName = call.event?.toLowerCase()
-
-    if (eventName === 'connect' || eventName === 'offer') {
-      // 4. Handle incoming call offer / connect
-      const expiresAt = new Date(Date.now() + 45000).toISOString()
-
-      const { error: upsertErr } = await supabaseAdmin()
-        .from('call_sessions')
-        .upsert(
-          {
-            account_id: accountId,
-            conversation_id: conversationId,
-            contact_id: contactId,
-            wa_call_id: waCallId,
-            direction: 'USER_INITIATED',
-            offer_sdp: call.sdp || '',
-            ring_user_ids: ringUserIds,
-            status: 'ringing',
-            expires_at: expiresAt,
-          },
-          { onConflict: 'wa_call_id' }
-        )
-
-      if (upsertErr) {
-        console.error('[call-webhook] Error upserting call_sessions:', upsertErr)
-      } else {
-        console.log(`[call-webhook] Call session ringing created for waCallId=${waCallId}, ringUserIds=${ringUserIds.join(',')}`)
-      }
-    } else if (eventName === 'terminate' || eventName === 'end' || eventName === 'rejected') {
-      // 5. Handle call termination
-      const duration = typeof call.duration === 'number'
-        ? call.duration
-        : typeof call.duration === 'string'
-        ? parseInt(call.duration, 10) || 0
-        : 0
-
-      let outcome: 'accepted' | 'missed' | 'rejected' | 'failed' = 'failed'
-      if (call.reason === 'rejected' || call.status === 'rejected') {
-        outcome = 'rejected'
-      } else if (call.reason === 'timeout' || call.reason === 'user_busy' || duration === 0) {
-        outcome = 'missed'
-      } else if (duration > 0) {
-        outcome = 'accepted'
-      }
-
-      // 5a. Update call_sessions row if exists
-      const { error: sessionUpdateErr } = await supabaseAdmin()
-        .from('call_sessions')
-        .update({
-          status: outcome === 'accepted' ? 'ended' : outcome === 'rejected' ? 'rejected' : 'ended',
-          end_reason: call.reason || call.status || outcome,
-          duration_seconds: duration,
-          ended_at: new Date().toISOString(),
-        })
-        .eq('wa_call_id', waCallId)
-
-      if (sessionUpdateErr) {
-        console.error('[call-webhook] Error updating call_sessions on terminate:', sessionUpdateErr)
-      }
-
-      // 5b. Insert terminal message into `messages` with content_text = NULL
-      if (conversationId) {
-        const lastMessageToken = outcome === 'accepted'
-          ? `[call:accepted:${duration}]`
-          : `[call:${outcome}]`
-
-        const { error: msgInsertErr } = await supabaseAdmin()
-          .from('messages')
-          .insert({
-            conversation_id: conversationId,
-            sender_type: 'customer',
-            content_type: 'call',
-            content_text: null,
-            call_outcome: outcome,
-            call_duration_seconds: duration,
-            message_id: waCallId,
-            status: 'delivered',
-          })
-
-        if (msgInsertErr) {
-          if (isUniqueViolation(msgInsertErr)) {
-            console.log('[call-webhook] Terminal call message already inserted for waCallId:', waCallId)
-          } else {
-            console.error('[call-webhook] Error inserting terminal call message:', msgInsertErr)
-          }
-        } else {
-          // 5c. Atomic update for conversation unread_count & last_message_text (neutral token)
-          const { error: rpcErr } = await supabaseAdmin().rpc('update_conversation_last_message', {
-            p_conversation_id: conversationId,
-            p_last_message_text: lastMessageToken,
-            p_last_message_at: new Date().toISOString(),
-            p_increment_unread: false, // message INSERT owns unread accounting
-          })
-
-          if (rpcErr) {
-            console.error('[call-webhook] Error executing update_conversation_last_message RPC:', rpcErr)
-          }
-        }
-      }
+      await run()
+    } catch {
+      console.error('[call-webhook] Call event processing failed')
     }
   }
 }

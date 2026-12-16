@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   logAiUsage: vi.fn(),
 }))
 
+vi.mock('@/lib/auth/permissions-server', () => ({ requirePermission: h.requireRole, assertAccountPermission: vi.fn() }))
 vi.mock('@/lib/auth/account', () => ({ requireRole: h.requireRole, toErrorResponse: vi.fn() }))
 vi.mock('@/lib/ai/config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('@/lib/ai/context', () => ({ buildConversationContext: h.buildConversationContext }))

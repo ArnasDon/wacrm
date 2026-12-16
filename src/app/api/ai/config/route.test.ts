@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   requireRole: vi.fn(),
   getCurrentAccount: vi.fn(),
   update: vi.fn(),
+  db: vi.fn(),
   readAccount: vi.fn(),
   validateAiCredentials: vi.fn(),
 }))
@@ -13,6 +14,7 @@ vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: h.getCurrentAccount,
   toErrorResponse: vi.fn(),
 }))
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: h.db }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
   rateLimitResponse: vi.fn(),
@@ -67,12 +69,21 @@ beforeEach(() => {
     supabase: { from: () => chain },
     accountId: 'account-1',
     userId: 'admin-1',
+    role: 'admin',
   }
+  h.db.mockReturnValue(account.supabase)
   h.requireRole.mockResolvedValue(account)
   h.getCurrentAccount.mockResolvedValue(account)
 })
 
 describe('AI account configuration', () => {
+  it('rejects changing integration credentials when the operator is an admin', async () => {
+    const response = await updateConfig({ api_key: 'replacement' })
+    expect(response.status).toBe(403)
+    expect(h.update).not.toHaveBeenCalled()
+    expect(h.validateAiCredentials).not.toHaveBeenCalled()
+  })
+
   it('returns the account settings and keeps both stored keys out of the response', async () => {
     const response = await GET()
     expect(response.status).toBe(200)

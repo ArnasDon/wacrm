@@ -12,7 +12,7 @@ import type { Notification } from "@/types";
  * user_id`, so no explicit filter is needed here — same pattern as
  * `useTotalUnread` for conversations.
  */
-export function useUnreadNotifications(): number {
+export function useUnreadNotifications(surface = "sidebar"): number {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
@@ -38,7 +38,7 @@ export function useUnreadNotifications(): number {
     })();
 
     const channel = supabase
-      .channel("notifications-unread-count")
+      .channel(`notifications-unread-count:${surface}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "notifications" },
@@ -64,7 +64,7 @@ export function useUnreadNotifications(): number {
       cancelled = true;
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [surface]);
 
   return count;
 }

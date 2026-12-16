@@ -3,6 +3,7 @@ import {
   Shield,
   UserCog,
   UserIcon,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -31,6 +32,12 @@ export const ROLE_META: Record<
   admin: {
     icon: Shield,
     label: 'admin',
+    variant: 'admin',
+    className: 'border-primary/40 bg-primary/10 text-primary',
+  },
+  supervisor: {
+    icon: UsersRound,
+    label: 'supervisor',
     variant: 'admin',
     className: 'border-primary/40 bg-primary/10 text-primary',
   },

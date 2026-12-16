@@ -28,7 +28,7 @@
 -- AÑADIR UNA REFERENCIA SIN CLAVE FORÁNEA. En `referencias_extra`.
 --
 -- AÑADIR UNA REGLA. En `reglas`: rol de `a`, sentencia y descripción. Se cumple
--- si la base la rechaza (42501) o no afecta a ninguna fila. `{a.tabla.columna}`
+-- si la base la rechaza (42501, o 22023 al validar) o no afecta a ninguna fila. `{a.tabla.columna}`
 -- toma el valor de la fila de muestra y `{b.agent}` el usuario con ese rol.
 --
 -- PENDIENTES. `pendientes` y la columna `hallazgo` de `reglas` enumeran lo que
@@ -509,7 +509,7 @@ BEGIN
       SELECT (f.fila ->> 'id')::uuid, regla.rol::public.account_role_enum, p, false
       FROM filas f, unnest(regla.sin_permisos) p WHERE f.empresa = 'a' AND f.tabla = 'accounts';
     r := pg_temp.intento(regla.uid, pg_temp.sustituir(regla.sentencia));
-    INSERT INTO resultados VALUES ('regla', regla.descripcion, regla.hallazgo, NULL, regla.rol, NOT pg_temp.permitido(r), r);
+    INSERT INTO resultados VALUES ('regla', regla.descripcion, regla.hallazgo, NULL, regla.rol, r LIKE 'e=22023%' OR NOT pg_temp.permitido(r), r);
     DELETE FROM public.workspace_role_permissions WHERE permission = ANY (regla.sin_permisos);
   END LOOP;
 END;

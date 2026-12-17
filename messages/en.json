@@ -2233,6 +2233,33 @@
         "server": "We could not save it because of an error on our side (code {detail}). Your credentials are not the problem: try again or contact support.",
         "registration": "Credentials saved, but Meta could not register the number: {detail}",
         "network": "The server did not respond. Check your connection and try again."
+      },
+      "tokenCorruptedDesc": "The stored token can't be read with the current encryption key. Clear the configuration and enter your credentials again.",
+      "metaApiErrorDesc": "Meta rejected the credentials. Press “Test connection” or enter the access token again.",
+      "phoneNumberIdPlaceholder": "e.g. 100234567890123",
+      "wabaIdPlaceholder": "e.g. 100234567890456",
+      "showToken": "Show the access token",
+      "hideToken": "Hide the access token",
+      "copyWebhookUrl": "Copy the webhook URL",
+      "toasts": {
+        "loadFailed": "Failed to load the WhatsApp configuration",
+        "phoneRequired": "Phone Number ID is required",
+        "tokenRequired": "Access Token is required for initial setup",
+        "reenterToken": "Please re-enter the Access Token to save changes",
+        "savedNoPin": "Credentials saved and verified. Inbound registration was skipped (no PIN) — see Registration status below.",
+        "live": "Live — {name} can now receive events.",
+        "connected": "WhatsApp connected. Events will start flowing within a minute.",
+        "connectedTo": "Connected to {name}",
+        "apiOk": "API connection successful",
+        "apiFailed": "API connection failed",
+        "testFailed": "Connection test failed. Check your network and try again.",
+        "probeLive": "Number is fully wired — Meta is delivering events.",
+        "probeNotLive": "Number is not fully registered. See the checks below for which step failed.",
+        "probeUnreachable": "Could not reach the verification service.",
+        "resetConfirm": "This will delete the current WhatsApp configuration so you can re-enter it. Continue?",
+        "resetDone": "Configuration cleared. You can now re-enter your credentials.",
+        "resetFailed": "Failed to reset the configuration",
+        "webhookCopied": "Webhook URL copied to clipboard"
       }
     },
     "sections": {

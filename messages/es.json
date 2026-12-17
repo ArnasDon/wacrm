@@ -2233,6 +2233,33 @@
         "server": "No se pudo guardar por un error nuestro (código {detail}). Tus credenciales no son el problema: inténtalo de nuevo o avisa a soporte.",
         "registration": "Credenciales guardadas, pero Meta no pudo registrar el número: {detail}",
         "network": "No hubo respuesta del servidor. Revisa tu conexión e inténtalo de nuevo."
+      },
+      "tokenCorruptedDesc": "El token guardado no se puede leer con la clave de cifrado actual. Borra la configuración y vuelve a introducir tus credenciales.",
+      "metaApiErrorDesc": "Meta rechazó las credenciales. Pulsa «Probar conexión» o vuelve a introducir el token de acceso.",
+      "phoneNumberIdPlaceholder": "Ej.: 100234567890123",
+      "wabaIdPlaceholder": "Ej.: 100234567890456",
+      "showToken": "Mostrar el token de acceso",
+      "hideToken": "Ocultar el token de acceso",
+      "copyWebhookUrl": "Copiar la dirección del webhook",
+      "toasts": {
+        "loadFailed": "No se pudo cargar la configuración de WhatsApp",
+        "phoneRequired": "El ID del número de teléfono es obligatorio",
+        "tokenRequired": "El token de acceso es obligatorio en la primera configuración",
+        "reenterToken": "Vuelve a introducir el token de acceso para guardar los cambios",
+        "savedNoPin": "Credenciales guardadas y verificadas. Se omitió el registro de mensajes entrantes (sin PIN): mira el estado del registro más abajo.",
+        "live": "En vivo: {name} ya puede recibir eventos.",
+        "connected": "WhatsApp conectado. Los eventos empezarán a llegar en un minuto.",
+        "connectedTo": "Conectado a {name}",
+        "apiOk": "Conexión con la API correcta",
+        "apiFailed": "La conexión con la API falló",
+        "testFailed": "La prueba de conexión falló. Revisa tu red e inténtalo de nuevo.",
+        "probeLive": "El número está bien conectado: Meta entrega los eventos.",
+        "probeNotLive": "El número no está registrado del todo. Revisa abajo qué paso falló.",
+        "probeUnreachable": "No se pudo llegar al servicio de verificación.",
+        "resetConfirm": "Esto borrará la configuración actual de WhatsApp para que puedas introducirla de nuevo. ¿Continuar?",
+        "resetDone": "Configuración borrada. Ya puedes introducir tus credenciales de nuevo.",
+        "resetFailed": "No se pudo restablecer la configuración",
+        "webhookCopied": "Dirección del webhook copiada al portapapeles"
       }
     },
     "sections": {

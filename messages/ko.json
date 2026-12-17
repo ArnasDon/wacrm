@@ -1790,6 +1790,33 @@
         "clearConfirm": "앱 ID와 앱 시크릿을 지우고 이 계정을 배포의 공용 Meta 앱으로 되돌립니다. 계속할까요?",
         "savedToast": "Meta 앱 설정을 저장했습니다.",
         "clearedToast": "공용 Meta 앱으로 되돌렸습니다."
+      },
+      "tokenCorruptedDesc": "저장된 토큰을 현재 암호화 키로 읽을 수 없습니다. 설정을 지우고 자격 증명을 다시 입력하세요.",
+      "metaApiErrorDesc": "Meta가 자격 증명을 거부했습니다. “연결 테스트”를 누르거나 액세스 토큰을 다시 입력하세요.",
+      "phoneNumberIdPlaceholder": "예: 100234567890123",
+      "wabaIdPlaceholder": "예: 100234567890456",
+      "showToken": "액세스 토큰 표시",
+      "hideToken": "액세스 토큰 숨기기",
+      "copyWebhookUrl": "웹훅 URL 복사",
+      "toasts": {
+        "loadFailed": "WhatsApp 설정을 불러오지 못했습니다",
+        "phoneRequired": "전화번호 ID를 입력하세요",
+        "tokenRequired": "처음 설정할 때는 액세스 토큰이 필요합니다",
+        "reenterToken": "변경 사항을 저장하려면 액세스 토큰을 다시 입력하세요",
+        "savedNoPin": "자격 증명을 저장하고 확인했습니다. PIN이 없어 수신 등록은 건너뛰었습니다. 아래의 등록 상태를 확인하세요.",
+        "live": "연결됨: {name}에서 이제 이벤트를 받을 수 있습니다.",
+        "connected": "WhatsApp이 연결되었습니다. 1분 안에 이벤트가 들어오기 시작합니다.",
+        "connectedTo": "{name}에 연결되었습니다",
+        "apiOk": "API 연결에 성공했습니다",
+        "apiFailed": "API 연결에 실패했습니다",
+        "testFailed": "연결 테스트에 실패했습니다. 네트워크를 확인하고 다시 시도하세요.",
+        "probeLive": "번호가 완전히 연결되었습니다. Meta가 이벤트를 전달하고 있습니다.",
+        "probeNotLive": "번호가 완전히 등록되지 않았습니다. 아래 점검 항목에서 실패한 단계를 확인하세요.",
+        "probeUnreachable": "확인 서비스에 연결할 수 없습니다.",
+        "resetConfirm": "현재 WhatsApp 설정을 삭제해 다시 입력할 수 있게 합니다. 계속할까요?",
+        "resetDone": "설정을 지웠습니다. 이제 자격 증명을 다시 입력할 수 있습니다.",
+        "resetFailed": "설정을 초기화하지 못했습니다",
+        "webhookCopied": "웹훅 URL을 클립보드에 복사했습니다"
       }
     },
     "sections": {

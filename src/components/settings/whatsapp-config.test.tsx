@@ -41,7 +41,14 @@ it.each([
   [400, { code: 'meta_token', error: 'x' }, /Meta rechazó el token/],
   [400, { code: 'meta_number', error: 'x' }, /no encontró ese número/],
   [500, { code: 'server', detail: '23502', error: 'x' }, /error nuestro \(código 23502\)/],
-  [403, { code: 'reauth_required', error: 'Vuelve a autenticarte' }, /Vuelve a autenticarte/],
+  [403, { code: 'reauth_required', error: 'texto del servidor que no debe verse' }, /Vuelve a iniciar sesión/],
 ])('%s %o dice qué revisar', async (status, body, text) => {
   expect(await save(status, body)).toMatch(text);
+});
+
+// UX-010: sin código conocido, habla el estado, nunca el texto del servidor.
+it('no enseña el texto de la base de datos', async () => {
+  const shown = await save(500, { error: 'relation "whatsapp_config" does not exist' });
+  expect(shown).not.toMatch(/relation|does not exist/);
+  expect(shown).toMatch(/Algo falló de nuestro lado/);
 });

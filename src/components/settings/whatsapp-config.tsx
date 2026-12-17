@@ -16,10 +16,12 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -41,6 +43,8 @@ type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
 
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
+  const tErrors = useTranslations('Ui.errors');
+  const format = useFormatter();
   const supabase = createClient();
   // After multi-user, whatsapp_config is one-row-per-account, not
   // one-row-per-user. We pull `accountId` straight off the auth
@@ -57,7 +61,6 @@ export function WhatsAppConfig() {
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('unknown');
   const [resetReason, setResetReason] = useState<ResetReason>(null);
-  const [statusMessage, setStatusMessage] = useState<string>('');
   // Guards against re-hydrating the form when the load effect below
   // re-runs for reasons unrelated to actually switching accounts —
   // e.g. Supabase's onAuthStateChange fires a token refresh (new
@@ -145,12 +148,10 @@ export function WhatsAppConfig() {
           if (payload.connected) {
             setConnectionStatus('connected');
             setResetReason(null);
-            setStatusMessage('');
           } else {
             setConnectionStatus('disconnected');
             setResetReason(payload.needs_reset ? 'token_corrupted' : payload.reason === 'meta_api_error' ? 'meta_api_error' : null);
-            setStatusMessage(payload.message || '');
-          }
+              }
         } catch (err) {
           console.error('Health check failed:', err);
           setConnectionStatus('disconnected');
@@ -158,11 +159,10 @@ export function WhatsAppConfig() {
       } else {
         setConnectionStatus('disconnected');
         setResetReason(null);
-        setStatusMessage('');
       }
     } catch (err) {
       console.error('fetchConfig error:', err);
-      toast.error('Failed to load WhatsApp configuration');
+      toast.error(t('toasts.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -187,11 +187,11 @@ export function WhatsAppConfig() {
 
   async function handleSave() {
     if (!phoneNumberId.trim()) {
-      toast.error('Phone Number ID is required');
+      toast.error(t('toasts.phoneRequired'));
       return;
     }
     if (!config && (!accessToken.trim() || !tokenEdited)) {
-      toast.error('Access Token is required for initial setup');
+      toast.error(t('toasts.tokenRequired'));
       return;
     }
 
@@ -219,7 +219,7 @@ export function WhatsAppConfig() {
         // server. But our POST handler requires an access_token to verify
         // with Meta. If the user didn't change the token, we need to signal
         // that. Simplest: require token re-entry if they're updating.
-        toast.error('Please re-enter the Access Token to save changes');
+        toast.error(t('toasts.reenterToken'));
         setSaving(false);
         return;
       }
@@ -239,7 +239,7 @@ export function WhatsAppConfig() {
         toast.error(
           code
             ? t(`errors.${code}`, { detail: data.detail || '?' })
-            : data.error || t('errors.server', { detail: String(res.status) }),
+            : tErrors(data.code === 'reauth_required' ? 'reauthRequired' : statusErrorKey(res.status)),
           { duration: 12000 },
         );
         return;
@@ -261,15 +261,15 @@ export function WhatsAppConfig() {
         // Don't claim the number is "Live" — point at the
         // Registration status banner instead.
         toast.success(
-          'Credentials saved and verified. Inbound registration was skipped (no PIN) — see Registration status below.',
+          t('toasts.savedNoPin'),
           { duration: 10000 },
         );
         setPin('');
       } else {
         toast.success(
           data.phone_info?.verified_name
-            ? `Live — ${data.phone_info.verified_name} can now receive events.`
-            : 'WhatsApp connected. Events will start flowing within a minute.',
+            ? t('toasts.live', { name: data.phone_info.verified_name })
+            : t('toasts.connected'),
         );
         // Clear the PIN so subsequent saves don't accidentally
         // re-register (which would void the active subscription if
@@ -295,22 +295,20 @@ export function WhatsAppConfig() {
       if (payload.connected) {
         setConnectionStatus('connected');
         setResetReason(null);
-        setStatusMessage('');
         toast.success(
           payload.phone_info?.verified_name
-            ? `Connected to ${payload.phone_info.verified_name}`
-            : 'API connection successful'
+            ? t('toasts.connectedTo', { name: payload.phone_info.verified_name })
+            : t('toasts.apiOk')
         );
       } else {
         setConnectionStatus('disconnected');
         setResetReason(payload.needs_reset ? 'token_corrupted' : payload.reason === 'meta_api_error' ? 'meta_api_error' : null);
-        setStatusMessage(payload.message || '');
-        toast.error(payload.message || 'API connection failed');
+        toast.error(t('toasts.apiFailed'));
       }
     } catch (err) {
       console.error('Test connection error:', err);
       setConnectionStatus('disconnected');
-      toast.error('Connection test failed. Check network and try again.');
+      toast.error(t('toasts.testFailed'));
     } finally {
       setTesting(false);
     }
@@ -326,24 +324,21 @@ export function WhatsAppConfig() {
       const data = (await res.json()) as RegistrationProbe;
       setRegistrationProbe(data);
       if (data.live) {
-        toast.success('Number is fully wired — Meta is delivering events.');
+        toast.success(t('toasts.probeLive'));
       } else {
-        toast.error(
-          'Number is not fully registered. See the checks below for which step failed.',
-          { duration: 8000 },
-        );
+        toast.error(t('toasts.probeNotLive'), { duration: 8000 });
       }
       if (accountId) await fetchConfig(accountId);
     } catch (err) {
       console.error('verify-registration failed:', err);
-      toast.error('Could not reach the verification endpoint.');
+      toast.error(t('toasts.probeUnreachable'));
     } finally {
       setVerifyingRegistration(false);
     }
   }
 
   async function handleReset() {
-    if (!confirm('This will delete the current WhatsApp config so you can re-enter it. Continue?')) {
+    if (!confirm(t('toasts.resetConfirm'))) {
       return;
     }
 
@@ -353,11 +348,11 @@ export function WhatsAppConfig() {
       const data = await res.json();
 
       if (!res.ok) {
-        toast.error(data.error || 'Failed to reset configuration');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
 
-      toast.success('Configuration cleared. You can now re-enter your credentials.');
+      toast.success(t('toasts.resetDone'));
       setConfig(null);
       setPhoneNumberId('');
       setWabaId('');
@@ -366,10 +361,9 @@ export function WhatsAppConfig() {
       setTokenEdited(false);
       setConnectionStatus('disconnected');
       setResetReason(null);
-      setStatusMessage('');
     } catch (err) {
       console.error('Reset error:', err);
-      toast.error('Failed to reset configuration');
+      toast.error(t('toasts.resetFailed'));
     } finally {
       setResetting(false);
     }
@@ -377,7 +371,7 @@ export function WhatsAppConfig() {
 
   function handleCopyWebhookUrl() {
     navigator.clipboard.writeText(webhookUrl);
-    toast.success('Webhook URL copied to clipboard');
+    toast.success(t('toasts.webhookCopied'));
   }
 
   if (loading) {
@@ -412,10 +406,10 @@ export function WhatsAppConfig() {
               <AlertTriangle className="size-5 text-warning mt-0.5 shrink-0" />
               <div className="flex-1">
                 <AlertTitle className="text-warning mb-1">
-                  Stored token can&apos;t be decrypted
+                  {t('tokenCorrupted')}
                 </AlertTitle>
                 <AlertDescription className="text-warning text-sm">
-                  {statusMessage}
+                  {t('tokenCorruptedDesc')}
                 </AlertDescription>
                 <Button
                   onClick={handleReset}
@@ -455,8 +449,9 @@ export function WhatsAppConfig() {
           <AlertDescription className="text-muted-foreground">
             {connectionStatus === 'connected'
               ? t('connectedDesc')
-              : statusMessage ||
-                t('notConnectedDesc')}
+              : resetReason === 'meta_api_error'
+                ? t('metaApiErrorDesc')
+                : t('notConnectedDesc')}
           </AlertDescription>
         </Alert>
 
@@ -511,7 +506,7 @@ export function WhatsAppConfig() {
                   dangerouslySetInnerHTML={{
                     __html: t('subscribedSince', {
                       date: config.registered_at
-                        ? new Date(config.registered_at).toLocaleString()
+                        ? format.dateTime(new Date(config.registered_at), { dateStyle: 'medium', timeStyle: 'short' })
                         : t('unknownDate'),
                     }),
                   }}
@@ -572,32 +567,42 @@ export function WhatsAppConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('phoneNumberId')}</Label>
-              <Input
-                placeholder="e.g. 100234567890123"
-                value={phoneNumberId}
-                onChange={(e) => setPhoneNumberId(e.target.value)}
-                disabled={!isOwner}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+            <Field label={t('phoneNumberId')} labelClassName="text-muted-foreground" className="space-y-2">
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={t('phoneNumberIdPlaceholder')}
+                  value={phoneNumberId}
+                  onChange={(e) => setPhoneNumberId(e.target.value)}
+                  disabled={!isOwner}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              )}
+            </Field>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('wabaId')}</Label>
-              <Input
-                placeholder="e.g. 100234567890456"
-                value={wabaId}
-                onChange={(e) => setWabaId(e.target.value)}
-                disabled={!isOwner}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+            <Field label={t('wabaId')} labelClassName="text-muted-foreground" className="space-y-2">
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={t('wabaIdPlaceholder')}
+                  value={wabaId}
+                  onChange={(e) => setWabaId(e.target.value)}
+                  disabled={!isOwner}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              )}
+            </Field>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('accessToken')}</Label>
+            <Field
+              label={t('accessToken')}
+              hint={config && !tokenEdited ? t('tokenHidden') : undefined}
+              labelClassName="text-muted-foreground"
+              className="space-y-2"
+            >
+              {(control) => (
               <div className="relative">
                 <Input
+                  {...control}
                   type={showToken ? 'text' : 'password'}
                   placeholder={t('accessTokenPlaceholder')}
                   value={accessToken}
@@ -617,38 +622,43 @@ export function WhatsAppConfig() {
                 <button
                   type="button"
                   onClick={() => setShowToken(!showToken)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label={showToken ? t('hideToken') : t('showToken')}
+                  aria-pressed={showToken}
+                  className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 >
                   {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
-              {config && !tokenEdited && (
-                <p className="text-xs text-muted-foreground">
-                  {t('tokenHidden')}
-                </p>
               )}
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>
-              <Input
-                placeholder={t('webhookVerifyTokenPlaceholder')}
-                value={verifyToken}
-                onChange={(e) => setVerifyToken(e.target.value)}
-                disabled={!isOwner}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-              <p className="text-xs text-muted-foreground">
-                {t('webhookVerifyTokenHint')}
-              </p>
-            </div>
+            <Field
+              label={t('webhookVerifyToken')}
+              hint={t('webhookVerifyTokenHint')}
+              labelClassName="text-muted-foreground"
+              className="space-y-2"
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={t('webhookVerifyTokenPlaceholder')}
+                  value={verifyToken}
+                  onChange={(e) => setVerifyToken(e.target.value)}
+                  disabled={!isOwner}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              )}
+            </Field>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">
-                {t('twoStepPin')}
-                <span className="ml-1 text-muted-foreground">{t('optional')}</span>
-              </Label>
+            <Field
+              label={<>{t('twoStepPin')}<span className="ml-1 text-muted-foreground">{t('optional')}</span></>}
+              hint={<span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />}
+              labelClassName="text-muted-foreground"
+              className="space-y-2"
+            >
+              {(control) => (
               <Input
+                {...control}
                 type="text"
                 inputMode="numeric"
                 maxLength={6}
@@ -660,10 +670,8 @@ export function WhatsAppConfig() {
                 disabled={!isOwner}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground tracking-widest"
               />
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
-              </p>
-            </div>
+              )}
+            </Field>
           </CardContent>
         </Card>
 
@@ -676,24 +684,27 @@ export function WhatsAppConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('webhookUrl')}</Label>
-              <div className="flex gap-2">
-                <Input
-                  readOnly
-                  value={webhookUrl}
-                  className="bg-muted border-border text-muted-foreground font-mono text-sm"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handleCopyWebhookUrl}
-                  className="shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
-                >
-                  <Copy className="size-4" />
-                </Button>
-              </div>
-            </div>
+            <Field label={t('webhookUrl')} labelClassName="text-muted-foreground" className="space-y-2">
+              {(control) => (
+                <div className="flex gap-2">
+                  <Input
+                    {...control}
+                    readOnly
+                    value={webhookUrl}
+                    className="bg-muted border-border text-muted-foreground font-mono text-sm"
+                  />
+                  <IconButton
+                    label={t('copyWebhookUrl')}
+                    variant="outline"
+                    size="icon"
+                    onClick={handleCopyWebhookUrl}
+                    className="shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                  >
+                    <Copy className="size-4" />
+                  </IconButton>
+                </div>
+              )}
+            </Field>
           </CardContent>
         </Card>
 
@@ -847,7 +858,7 @@ export function WhatsAppConfig() {
                 href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-primary hover:text-primary/80 transition-colors"
+                className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline transition-colors"
               >
                 <ExternalLink className="size-3.5" />
                 {t('metaDocs')}

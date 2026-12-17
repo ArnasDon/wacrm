@@ -17,6 +17,7 @@ import {
 import { Card, CardContent } from '@/components/ui/card';
 import { useFormatter, useTranslations } from 'next-intl';
 import { authErrorKey, dbErrorKey } from '@/lib/i18n/errors';
+import { initials } from '@/lib/initials';
 import { SettingsPanelHead } from './settings-panel-head';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -73,9 +74,7 @@ export function ProfileForm() {
   const currentAvatar =
     previewUrl ?? (!removeAvatar ? profile?.avatar_url ?? null : null);
 
-  const initial = (fullName || profile?.full_name || profile?.email || 'U')
-    .charAt(0)
-    .toUpperCase();
+  const initial = initials(fullName || profile?.full_name || profile?.email || 'U');
 
   const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

@@ -25,9 +25,10 @@ import Link from "next/link";
 import { ActionSheet, SheetOptions } from "@/components/layout/mobile-sheet";
 import { useBackToClose } from "@/lib/inbox/back-layers";
 import { shortTimeAgo } from "@/lib/inbox/short-time";
-import { ContactAvatar, contactInitials } from "./contact-avatar";
+import { ContactAvatar } from "./contact-avatar";
 import { useLocale, useTranslations } from "next-intl";
 import { dateFnsLocale } from "@/lib/i18n/date-locale";
+import { initials } from "@/lib/initials";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -529,7 +530,6 @@ const ConversationItem = memo(function ConversationItem({
   const locale = useLocale();
   const contact = conversation.contact;
   const displayName = contact?.name || contact?.phone || (contact ? thread("noPhone") : t("unknown"));
-  const initials = displayName.charAt(0).toUpperCase();
 
   const handleClick = useCallback((event: React.MouseEvent) => {
     // A click made with the keyboard counts no presses of the mouse.
@@ -606,7 +606,7 @@ const ConversationItem = memo(function ConversationItem({
               className="h-10 w-10 rounded-full object-cover"
             />
           ) : (
-            initials
+            initials(displayName)
           )}
         </div>
 
@@ -641,7 +641,7 @@ const ConversationItem = memo(function ConversationItem({
               {agentName && (
                 <span role="img" aria-label={t("assignedTo", { name: agentName })} title={t("assignedTo", { name: agentName })}
                   className="bg-primary-soft text-primary grid size-5 place-items-center rounded-full text-[9px] font-bold max-lg:hidden">
-                  {contactInitials(agentName)}
+                  {initials(agentName, 2)}
                 </span>
               )}
               <span
@@ -659,7 +659,7 @@ const ConversationItem = memo(function ConversationItem({
           <div className="mt-1.5 flex items-center justify-between lg:hidden">
             {(stageLabel || contact?.tags?.[0]) && <span className="bg-muted flex max-w-[80%] items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px]"><span className="size-1.5 shrink-0 rounded-full bg-warning" /><span className="truncate">{stageLabel || contact?.tags?.[0]?.name}</span></span>}
             {showAi ? <Bot aria-hidden className="text-primary ml-auto size-4" />
-              : agentName ? <span role="img" aria-label={t("assignedTo", { name: agentName })} title={agentName} className="bg-muted text-muted-foreground ml-auto grid size-5 place-items-center rounded-full border text-[9px] font-bold">{contactInitials(agentName).slice(0, 1)}</span>
+              : agentName ? <span role="img" aria-label={t("assignedTo", { name: agentName })} title={agentName} className="bg-muted text-muted-foreground ml-auto grid size-5 place-items-center rounded-full border text-[9px] font-bold">{initials(agentName)}</span>
                 : <UserRoundPlus aria-hidden className="text-muted-foreground ml-auto size-4" />}
           </div>
         </div>

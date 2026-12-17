@@ -71,6 +71,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
 import { ASSIGNABLE_ROLES, roleRank, type AccountRole } from '@/lib/auth/roles';
 import { presenceLabel, summarize } from '@/lib/presence';
+import { initials } from '@/lib/initials';
 import {
   PRESENCE_DOT_CLASS,
   PresenceDot,
@@ -376,9 +377,7 @@ export function MembersTab() {
                               />
                             ) : null}
                             <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
-                              {(member.full_name || member.email || 'U')
-                                .charAt(0)
-                                .toUpperCase()}
+                              {initials(member.full_name || member.email || 'U')}
                             </AvatarFallback>
                             {/* role+label so screen readers announce
                                 presence — the hover tooltip alone isn't

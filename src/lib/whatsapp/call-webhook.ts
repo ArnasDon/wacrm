@@ -1,3 +1,4 @@
+import { log } from '@/lib/observability/log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
 import { derivePresence, type StoredPresence } from '@/lib/presence'
@@ -207,17 +208,24 @@ async function presentOperators(accountId: string, now: number) {
   return permissions.filter((id): id is string => id !== null)
 }
 
-export async function handleCallsWebhookChange(accountId: string, change: WhatsAppCallsWebhookChange): Promise<void> {
+/**
+ * Returns false if any event failed. Repeating them is safe: what was already
+ * recorded stays as it is.
+ */
+export async function handleCallsWebhookChange(accountId: string, change: WhatsAppCallsWebhookChange): Promise<boolean> {
   const line = change.value.metadata.phone_number_id
   const events = [
     ...(change.value.statuses ?? []).map((status) => () => processCallStatus(accountId, line, status)),
     ...(change.value.calls ?? []).map((call) => () => processCall(accountId, line, call, change)),
   ]
+  let handled = true
   for (const run of events) {
     try {
       await run()
-    } catch {
-      console.error('[call-webhook] Call event processing failed')
+    } catch (error) {
+      log.error('call.event_failed', { accountId, error })
+      handled = false
     }
   }
+  return handled
 }

@@ -60,14 +60,15 @@ vi.mock('next/server', async (importOriginal) => {
   }
 })
 
-interface CapturedProcessWebhookCall {
+interface CapturedDelivery {
   body: unknown
   options: { isEntryAuthorized?: (phoneNumberId: string) => Promise<boolean> }
 }
-let capturedCall: CapturedProcessWebhookCall | null = null
-vi.mock('@/lib/whatsapp/webhook-processing', () => ({
-  processWebhook: vi.fn(async (body: unknown, options: CapturedProcessWebhookCall['options'] = {}) => {
+let capturedCall: CapturedDelivery | null = null
+vi.mock('@/lib/whatsapp/webhook-processing-intake', () => ({
+  receiveDelivery: vi.fn(async (body: unknown, options: CapturedDelivery['options'] = {}) => {
     capturedCall = { body, options }
+    return { accepted: true, work: async () => {} }
   }),
 }))
 

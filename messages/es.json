@@ -1103,7 +1103,7 @@
     "settings": {
       "managePipeline": "Gestionar embudo",
       "deletePipeline": "Eliminar embudo",
-      "deletePipelineDesc": "Esto archivará todos los negocios de este embudo. No se puede deshacer.",
+      "deletePipelineDesc": "Se eliminarán también todos los negocios de este embudo. No se puede deshacer.",
       "cancel": "Cancelar",
       "deleting": "Eliminando...",
       "deletePipelineBtn": "Eliminar embudo",

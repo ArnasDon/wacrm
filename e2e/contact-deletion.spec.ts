@@ -71,11 +71,11 @@ test('los adjuntos de un contacto borrado dejan de existir; los compartidos sigu
 
   try {
     await page.goto('/contacts');
-    await page.getByPlaceholder(/buscar/i).first().fill(leaving);
+    await page.getByPlaceholder(/search|buscar/i).first().fill(leaving);
     const line = page.getByRole('row').filter({ hasText: leaving });
     await line.getByRole('button').last().click();
-    await page.getByRole('menuitem', { name: /eliminar|borrar/i }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /eliminar|borrar/i }).click();
+    await page.getByRole('menuitem', { name: /delete|eliminar|borrar/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /delete|eliminar|borrar/i }).click();
     await expect(line).toHaveCount(0);
 
     await expect

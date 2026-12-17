@@ -30,6 +30,7 @@
 // run.
 // ============================================================
 
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -82,6 +83,7 @@ export async function GET(
   try {
     const ctx = await requireRole('admin')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
 
     const guard = await loadManualCampaign(ctx.supabase, ctx.accountId, id)
     if (guard.error) return guard.error
@@ -111,6 +113,7 @@ export async function PATCH(
   try {
     const ctx = await requireRole('admin')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
 
     const limit = checkRateLimit(`admin:manualCampaignSpend:${ctx.userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
@@ -164,6 +167,7 @@ export async function DELETE(
   try {
     const ctx = await requireRole('admin')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Campaign not found' }, { status: 404 })
 
     const limit = checkRateLimit(`admin:manualCampaignSpend:${ctx.userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)

@@ -84,7 +84,6 @@ export async function POST(request: Request) {
         .maybeSingle()
 
       const created = await ensureManualAdAccount({
-        supabase: ctx.supabase,
         accountId: ctx.accountId,
         userId: ctx.userId,
         platform,

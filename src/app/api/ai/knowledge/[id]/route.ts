@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import {
@@ -19,6 +20,7 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const { supabase, accountId } = await getCurrentAccount()
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const { data, error } = await supabase
       .from('ai_knowledge_documents')
       .select('id, title, content, updated_at')
@@ -47,6 +49,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const body = await request.json().catch(() => null)
     const title = typeof body?.title === 'string' ? body.title.trim() : undefined
     const content = typeof body?.content === 'string' ? body.content.trim() : undefined
@@ -117,6 +120,7 @@ export async function DELETE(_request: Request, { params }: Params) {
   try {
     const { supabase, accountId } = await requireRole('admin')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const { error } = await supabase
       .from('ai_knowledge_documents')
       .delete()

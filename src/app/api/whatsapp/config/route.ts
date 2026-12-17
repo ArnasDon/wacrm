@@ -131,7 +131,10 @@ export async function GET() {
 export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, request) => {
   const { supabase, userId, accountId } = ctx;
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
     const { phone_number_id, waba_id, access_token, verify_token, pin } = body;
 
     if (!access_token || !phone_number_id) {

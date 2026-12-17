@@ -562,43 +562,4 @@ export const ROUTES: Record<string, RouteCase> = {
  * Casos que hoy no se cumplen, con su clave «ruta#VERBO · caso». La prueba
  * comprueba que siguen fallando: al arreglar uno, pide borrar su línea.
  */
-export const KNOWN_ISSUES: Record<string, string> = {
-  "ads/campaigns/manual#POST · lo propio: entra":
-    "la ruta admite al admin, pero solo el propietario puede crear la cuenta de anuncios que necesita",
-  ...Object.fromEntries(
-    [
-      "account/api-keys/[id]#DELETE",
-      "account/invitations/[id]#DELETE",
-      "account/members/[userId]#PATCH",
-      "account/members/[userId]#DELETE",
-      "ads/accounts/[id]#DELETE",
-      "ads/campaigns/[id]/spend#GET",
-      "ads/campaigns/[id]/spend#PATCH",
-      "ads/campaigns/[id]/spend#DELETE",
-      "ai/autoreply/[conversationId]#POST",
-      "ai/draft#POST",
-      "ai/knowledge/[id]#GET",
-      "ai/knowledge/[id]#PATCH",
-      "ai/knowledge/[id]#DELETE",
-      "automations/[id]#GET",
-      "automations/[id]#DELETE",
-      "automations/[id]/duplicate#POST",
-      "calls/[id]/answer#POST",
-      "calls/[id]/claim#POST",
-      "calls/[id]/connected#POST",
-      "calls/[id]/hangup#POST",
-      "contacts/[id]/tags#POST",
-      "contacts/[id]/tags#DELETE",
-      "conversations/[id]#DELETE",
-      "quick-replies/[id]#PATCH",
-      "quick-replies/[id]#DELETE",
-      "tracked-links/[id]#DELETE",
-    ].map((key) => [`${key} · un id mal formado: nunca 500`, "el id llega a la consulta sin comprobar"]),
-  ),
-  ...Object.fromEntries(
-    ["whatsapp/broadcast#POST", "whatsapp/config#POST", "whatsapp/react#POST", "whatsapp/send#POST"].map((key) => [
-      `${key} · un JSON roto: nunca 500`,
-      "la lectura del cuerpo cae en el error general",
-    ]),
-  ),
-};
+export const KNOWN_ISSUES: Record<string, string> = {};

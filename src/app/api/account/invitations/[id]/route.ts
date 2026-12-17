@@ -13,6 +13,7 @@
 // the table small.
 // ============================================================
 
+import { isUuid } from "@/lib/http/uuid"
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth/permissions-server";
 
@@ -37,6 +38,7 @@ export async function DELETE(
     if (!limit.success) return rateLimitResponse(limit);
 
     const { id } = await params;
+    if (!isUuid(id)) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
 
     // No `eq('account_id', ctx.accountId)` — the RLS policy
     // (`is_account_member(account_id, 'admin')`) already scopes

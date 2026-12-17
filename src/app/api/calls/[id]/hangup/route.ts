@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { toErrorResponse } from '@/lib/auth/account'
 import { requirePermission } from '@/lib/auth/permissions-server'
@@ -8,6 +9,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const ctx = await requirePermission('calls.control')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Call not found' }, { status: 404 })
     const body = await request.json().catch(() => null)
     const reject = body?.action === 'reject'
     const now = new Date().toISOString()

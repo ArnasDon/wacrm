@@ -80,7 +80,6 @@ export async function POST(request: Request) {
     // Shared with the Settings "Activate Google Ads" button so both
     // paths converge on one placeholder row — see manual-account.ts.
     const adAccount = await ensureManualAdAccount({
-      supabase: ctx.supabase,
       accountId: ctx.accountId,
       userId: ctx.userId,
       platform,

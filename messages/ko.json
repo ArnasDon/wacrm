@@ -197,7 +197,9 @@
       "newTodayVsYesterday": "어제 대비 신규",
       "vsYesterday": "어제 대비",
       "openDeals": "진행 중인 딜 {count}건",
-      "noChange": "변동 없음 {suffix}"
+      "noChange": "변동 없음 {suffix}",
+      "loadFailed": "대시보드 데이터를 모두 불러오지 못했습니다.",
+      "retry": "다시 시도"
     },
     "quickActions": {
       "newContact": "새 연락처",
@@ -215,7 +217,18 @@
       "timeS": "{sec}초 전",
       "timeM": "{min}분 전",
       "timeH": "{hr}시간 전",
-      "timeD": "{day}일 전"
+      "timeD": "{day}일 전",
+      "someone": "연락처",
+      "automationUnnamed": "이름 없음",
+      "items": {
+        "message": "{who}의 새 메시지",
+        "contact": "새 연락처: {who}",
+        "deal": "딜 \"{title}\" 업데이트됨",
+        "dealInStage": "딜 \"{title}\" · {stage}",
+        "broadcast": "브로드캐스트 \"{name}\": {status, select, draft {초안} scheduled {예약됨} sending {전송 중} sent {전송됨} failed {실패} other {{status}}} (수신자 {count}명)",
+        "automation": "자동화 \"{name}\" 실행됨: {who}",
+        "automationFailed": "자동화 \"{name}\" 실패: {who}"
+      }
     },
     "conversationsChart": {
       "title": "기간별 대화 추이",
@@ -248,7 +261,8 @@
       "noRepliesHint": "고객 메시지에 답변하면 이 차트가 채워집니다."
     },
     "emptyState": {
-      "title": "아직 데이터가 충분하지 않습니다"
+      "title": "아직 데이터가 충분하지 않습니다",
+      "failed": "불러오지 못했습니다"
     }
   },
   "Inbox": {
@@ -419,7 +433,18 @@
       "deals": "딜",
       "noTags": "태그 없음",
       "noDeals": "딜 없음",
-      "addNotePlaceholder": "메모 추가..."
+      "addNotePlaceholder": "메모 추가...",
+      "noPhone": "전화번호 없음",
+      "copyPhone": "{phone} 복사",
+      "newDeal": "딜 만들기",
+      "saveNote": "메모 저장",
+      "saveTask": "작업 만들기",
+      "completeTask": "작업 완료: {title}",
+      "noteError": "메모를 저장하지 못했습니다",
+      "loadFailed": "연락처 데이터를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "dealWon": "성사",
+      "dealLost": "실패"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -679,20 +704,38 @@
       "cancel": "취소",
       "creating": "만드는 중...",
       "createPipelineBtn": "파이프라인 만들기",
-      "toastFailedLoadPipelines": "파이프라인을 불러오지 못했습니다",
       "toastFailedMoveDeal": "딜을 이동하지 못했습니다",
       "toastFailedCreatePipeline": "파이프라인을 만들지 못했습니다",
       "toastPipelineCreated": "파이프라인이 생성되었습니다",
-      "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다."
+      "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
+      "loadFailed": "파이프라인을 불러오지 못했습니다.",
+      "boardFailed": "이 파이프라인의 딜을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "defaultPipelineName": "영업",
+      "defaultStages": {
+        "lead": "신규 리드",
+        "qualified": "검증됨",
+        "proposal": "제안 발송",
+        "negotiation": "협상",
+        "won": "성사"
+      }
     },
     "board": {
       "dropDealHere": "여기에 딜을 놓으세요",
-      "addDeal": "딜 추가"
+      "addDeal": "딜 추가",
+      "dragHandle": "{title} 이동",
+      "dragInstructions": "스페이스로 딜을 집고, 왼쪽·오른쪽 화살표로 단계를 바꾼 뒤, 스페이스로 놓으세요. Esc로 취소합니다.",
+      "dragPicked": "{title}, 현재 단계 {stage}. 화살표로 단계를 선택하세요.",
+      "dragOver": "단계 {stage}.",
+      "dragDropped": "{title}이(가) {stage} 단계에 있습니다.",
+      "dragCancelled": "{title}이(가) 원래 위치에 있습니다."
     },
     "card": {
       "noContact": "연락처 없음",
       "won": "성사",
-      "lost": "실패"
+      "lost": "실패",
+      "noPhone": "전화번호 없음",
+      "assignee": "담당자 {name}"
     },
     "form": {
       "editDeal": "딜 수정",
@@ -701,7 +744,7 @@
       "titlePlaceholder": "딜 제목",
       "contact": "연락처",
       "selectContact": "연락처 선택",
-      "linkToConversation": "대화에 연결",
+      "linkToConversation": "대화 열기",
       "value": "금액",
       "currency": "통화",
       "expectedCloseDate": "예상 마감일",
@@ -722,7 +765,6 @@
       "confirm": "확인",
       "deleting": "삭제 중...",
       "deleteDeal": "딜 삭제",
-      "toastRequired": "제목, 연락처, 단계는 필수입니다",
       "toastFailedSave": "딜을 저장하지 못했습니다",
       "toastNotSignedIn": "로그인되어 있지 않습니다",
       "toastNotLinked": "프로필이 계정에 연결되어 있지 않습니다.",
@@ -734,7 +776,18 @@
       "toastMarkedLost": "실패로 표시했습니다",
       "toastReopened": "딜이 재개되었습니다",
       "toastFailedDelete": "딜을 삭제하지 못했습니다",
-      "toastDeleted": "딜이 삭제되었습니다"
+      "toastDeleted": "딜이 삭제되었습니다",
+      "wonPromptTitle": "성사로 표시할까요?",
+      "wonPromptDesc": "\"{title}\"이(가) 마지막 단계에 도달했지만 아직 진행 중입니다. 성사로 표시해야 판매로 집계됩니다.",
+      "leaveOpen": "진행 중으로 두기",
+      "titleRequired": "제목을 입력하세요",
+      "contactRequired": "연락처를 선택하세요",
+      "noPhone": "전화번호 없음",
+      "pipeline": "파이프라인",
+      "contactsFailed": "연락처를 불러오지 못했습니다.",
+      "pipelineFailed": "파이프라인을 불러오지 못했습니다.",
+      "noPipeline": "아직 파이프라인이 없습니다. 파이프라인에서 먼저 만드세요.",
+      "retry": "다시 시도"
     },
     "settings": {
       "managePipeline": "파이프라인 관리",
@@ -750,15 +803,21 @@
       "createNewPipeline": "새 파이프라인 만들기",
       "saving": "저장 중...",
       "saveChanges": "변경 사항 저장",
-      "dragToReorder": "드래그하여 순서 변경",
-      "changeColor": "색상 변경",
+      "dragToReorder": "{name} 단계 이동",
+      "changeColor": "{name} 색상 변경",
       "toastFailedSave": "파이프라인을 저장하지 못했습니다",
       "toastSaved": "파이프라인이 저장되었습니다",
       "toastFailedAddStage": "단계를 추가하지 못했습니다",
       "toastMoveOrDeleteDeals": "먼저 이 단계의 딜을 이동하거나 삭제하세요",
       "toastFailedDeleteStage": "단계를 삭제하지 못했습니다",
       "toastFailedDeletePipeline": "파이프라인을 삭제하지 못했습니다",
-      "toastDeleted": "파이프라인이 삭제되었습니다"
+      "toastDeleted": "파이프라인이 삭제되었습니다",
+      "pickColor": "색상 {color} 선택",
+      "deleteStage": "{name} 단계 삭제",
+      "stageName": "단계 이름",
+      "reorderInstructions": "스페이스로 단계를 집고, 위·아래 화살표로 이동한 뒤, 스페이스로 놓으세요. Esc로 취소합니다.",
+      "reorderPosition": "{name}, {total}개 중 {position}번째.",
+      "reorderCancelled": "{name}이(가) 원래 위치에 있습니다."
     },
     "analytics": {
       "totalDeals": "전체 딜",

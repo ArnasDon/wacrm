@@ -400,7 +400,9 @@
       "newTodayVsYesterday": "new today vs yesterday",
       "vsYesterday": "vs yesterday",
       "openDeals": "{count} open {count, plural, =1 {deal} other {deals}}",
-      "noChange": "No change {suffix}"
+      "noChange": "No change {suffix}",
+      "loadFailed": "Some dashboard data could not be loaded.",
+      "retry": "Try again"
     },
     "quickActions": {
       "newContact": "New Contact",
@@ -418,7 +420,18 @@
       "timeS": "{sec}s ago",
       "timeM": "{min}m ago",
       "timeH": "{hr}h ago",
-      "timeD": "{day}d ago"
+      "timeD": "{day}d ago",
+      "someone": "a contact",
+      "automationUnnamed": "unnamed",
+      "items": {
+        "message": "New message from {who}",
+        "contact": "New contact: {who}",
+        "deal": "Deal “{title}” updated",
+        "dealInStage": "Deal “{title}” in {stage}",
+        "broadcast": "Broadcast “{name}”: {status, select, draft {draft} scheduled {scheduled} sending {sending} sent {sent} failed {failed} other {{status}}} ({count, plural, one {# recipient} other {# recipients}})",
+        "automation": "Automation “{name}” triggered for {who}",
+        "automationFailed": "Automation “{name}” failed for {who}"
+      }
     },
     "conversationsChart": {
       "title": "Conversations Over Time",
@@ -451,7 +464,8 @@
       "noRepliesHint": "This chart fills in as you reply to customer messages."
     },
     "emptyState": {
-      "title": "Not enough data yet"
+      "title": "Not enough data yet",
+      "failed": "Could not be loaded"
     }
   },
   "Notifications": {
@@ -647,7 +661,18 @@
       "addTaskPlaceholder": "Task title...",
       "dueAt": "Due date and time",
       "taskUpdateError": "Failed to update task",
-      "taskCreateError": "Failed to create task"
+      "taskCreateError": "Failed to create task",
+      "noPhone": "No phone",
+      "copyPhone": "Copy {phone}",
+      "newDeal": "Create deal",
+      "saveNote": "Save note",
+      "saveTask": "Create task",
+      "completeTask": "Task done: {title}",
+      "noteError": "The note could not be saved",
+      "loadFailed": "The contact's data could not be loaded.",
+      "retry": "Try again",
+      "dealWon": "Won",
+      "dealLost": "Lost"
     },
     "aiBanner": {
       "pausedTitle": "AI assistant is paused here",
@@ -990,20 +1015,38 @@
       "cancel": "Cancel",
       "creating": "Creating...",
       "createPipelineBtn": "Create Pipeline",
-      "toastFailedLoadPipelines": "Failed to load pipelines",
       "toastFailedMoveDeal": "Failed to move deal",
       "toastFailedCreatePipeline": "Failed to create pipeline",
       "toastPipelineCreated": "Pipeline created",
-      "toastNotLinkedToAccount": "Your profile is not linked to an account."
+      "toastNotLinkedToAccount": "Your profile is not linked to an account.",
+      "loadFailed": "Pipelines could not be loaded.",
+      "boardFailed": "The deals in this pipeline could not be loaded.",
+      "retry": "Try again",
+      "defaultPipelineName": "Sales Pipeline",
+      "defaultStages": {
+        "lead": "New Lead",
+        "qualified": "Qualified",
+        "proposal": "Proposal Sent",
+        "negotiation": "Negotiation",
+        "won": "Won"
+      }
     },
     "board": {
       "dropDealHere": "Drop a deal here",
-      "addDeal": "Add Deal"
+      "addDeal": "Add Deal",
+      "dragHandle": "Move {title}",
+      "dragInstructions": "Press Space to pick up the deal, use the left and right arrows to change stage, and Space to drop it. Escape cancels.",
+      "dragPicked": "{title}, in {stage}. Choose a stage with the arrows.",
+      "dragOver": "Stage {stage}.",
+      "dragDropped": "{title} is now in {stage}.",
+      "dragCancelled": "{title} stays where it was."
     },
     "card": {
       "noContact": "No contact",
       "won": "Won",
-      "lost": "Lost"
+      "lost": "Lost",
+      "noPhone": "No phone",
+      "assignee": "Assigned to {name}"
     },
     "form": {
       "editDeal": "Edit Deal",
@@ -1012,7 +1055,7 @@
       "titlePlaceholder": "Deal title",
       "contact": "Contact",
       "selectContact": "Select a contact",
-      "linkToConversation": "Link to Conversation",
+      "linkToConversation": "Open conversation",
       "value": "Value",
       "currency": "Currency",
       "expectedCloseDate": "Expected Close Date",
@@ -1033,7 +1076,6 @@
       "confirm": "Confirm",
       "deleting": "Deleting...",
       "deleteDeal": "Delete Deal",
-      "toastRequired": "Title, contact, and stage are required",
       "toastFailedSave": "Failed to save deal",
       "toastNotSignedIn": "Not signed in",
       "toastNotLinked": "Your profile is not linked to an account.",
@@ -1045,7 +1087,18 @@
       "toastMarkedLost": "Marked as lost",
       "toastReopened": "Deal reopened",
       "toastFailedDelete": "Failed to delete deal",
-      "toastDeleted": "Deal deleted"
+      "toastDeleted": "Deal deleted",
+      "wonPromptTitle": "Mark as won?",
+      "wonPromptDesc": "“{title}” reached the last stage but is still open. It only counts as a sale once marked as won.",
+      "leaveOpen": "Leave open",
+      "titleRequired": "Enter a title",
+      "contactRequired": "Choose a contact",
+      "noPhone": "No phone",
+      "pipeline": "Pipeline",
+      "contactsFailed": "Contacts could not be loaded.",
+      "pipelineFailed": "The pipeline could not be loaded.",
+      "noPipeline": "There are no pipelines yet. Create one in Pipelines to record deals.",
+      "retry": "Try again"
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
@@ -1061,15 +1114,21 @@
       "createNewPipeline": "Create a new pipeline",
       "saving": "Saving...",
       "saveChanges": "Save Changes",
-      "dragToReorder": "Drag to reorder",
-      "changeColor": "Change color",
+      "dragToReorder": "Move the stage {name}",
+      "changeColor": "Change the color of {name}",
       "toastFailedSave": "Failed to save pipeline",
       "toastSaved": "Pipeline saved",
       "toastFailedAddStage": "Failed to add stage",
       "toastMoveOrDeleteDeals": "Move or delete deals in this stage first",
       "toastFailedDeleteStage": "Failed to delete stage",
       "toastFailedDeletePipeline": "Failed to delete pipeline",
-      "toastDeleted": "Pipeline deleted"
+      "toastDeleted": "Pipeline deleted",
+      "pickColor": "Pick color {color}",
+      "deleteStage": "Delete the stage {name}",
+      "stageName": "Stage name",
+      "reorderInstructions": "Press Space to pick up the stage, use the up and down arrows to move it, and Space to drop it. Escape cancels.",
+      "reorderPosition": "{name}, position {position} of {total}.",
+      "reorderCancelled": "{name} stays where it was."
     },
     "analytics": {
       "totalDeals": "Total Deals",

@@ -400,7 +400,9 @@
       "newTodayVsYesterday": "nuevos hoy vs. ayer",
       "vsYesterday": "vs. ayer",
       "openDeals": "{count} {count, plural, =1 {negocio abierto} other {negocios abiertos}}",
-      "noChange": "Sin cambios {suffix}"
+      "noChange": "Sin cambios {suffix}",
+      "loadFailed": "No se pudieron cargar todos los datos del panel.",
+      "retry": "Reintentar"
     },
     "quickActions": {
       "newContact": "Nuevo contacto",
@@ -418,7 +420,18 @@
       "timeS": "hace {sec} s",
       "timeM": "hace {min} min",
       "timeH": "hace {hr} h",
-      "timeD": "hace {day} d"
+      "timeD": "hace {day} d",
+      "someone": "un contacto",
+      "automationUnnamed": "sin nombre",
+      "items": {
+        "message": "Mensaje nuevo de {who}",
+        "contact": "Contacto nuevo: {who}",
+        "deal": "Negocio «{title}» actualizado",
+        "dealInStage": "Negocio «{title}» en {stage}",
+        "broadcast": "Difusión «{name}»: {status, select, draft {borrador} scheduled {programada} sending {enviando} sent {enviada} failed {fallida} other {{status}}} ({count, plural, one {# destinatario} other {# destinatarios}})",
+        "automation": "Automatización «{name}» ejecutada con {who}",
+        "automationFailed": "La automatización «{name}» falló con {who}"
+      }
     },
     "conversationsChart": {
       "title": "Conversaciones a lo largo del tiempo",
@@ -451,7 +464,8 @@
       "noRepliesHint": "Este gráfico se llena a medida que respondes los mensajes de los clientes."
     },
     "emptyState": {
-      "title": "Aún no hay datos suficientes"
+      "title": "Aún no hay datos suficientes",
+      "failed": "No se pudo cargar"
     }
   },
   "Notifications": {
@@ -647,7 +661,18 @@
       "addTaskPlaceholder": "Título de la tarea...",
       "dueAt": "Fecha y hora límite",
       "taskUpdateError": "No se pudo actualizar la tarea",
-      "taskCreateError": "No se pudo crear la tarea"
+      "taskCreateError": "No se pudo crear la tarea",
+      "noPhone": "Sin teléfono",
+      "copyPhone": "Copiar {phone}",
+      "newDeal": "Crear negocio",
+      "saveNote": "Guardar nota",
+      "saveTask": "Crear tarea",
+      "completeTask": "Tarea hecha: {title}",
+      "noteError": "No se pudo guardar la nota",
+      "loadFailed": "No se pudieron cargar los datos del contacto.",
+      "retry": "Reintentar",
+      "dealWon": "Ganado",
+      "dealLost": "Perdido"
     },
     "aiBanner": {
       "pausedTitle": "El asistente de IA está pausado aquí",
@@ -990,20 +1015,38 @@
       "cancel": "Cancelar",
       "creating": "Creando...",
       "createPipelineBtn": "Crear embudo",
-      "toastFailedLoadPipelines": "No se pudieron cargar los embudos",
       "toastFailedMoveDeal": "No se pudo mover el negocio",
       "toastFailedCreatePipeline": "No se pudo crear el embudo",
       "toastPipelineCreated": "Embudo creado",
-      "toastNotLinkedToAccount": "Tu perfil no está vinculado a una cuenta."
+      "toastNotLinkedToAccount": "Tu perfil no está vinculado a una cuenta.",
+      "loadFailed": "No se pudieron cargar los embudos.",
+      "boardFailed": "No se pudieron cargar los negocios de este embudo.",
+      "retry": "Reintentar",
+      "defaultPipelineName": "Ventas",
+      "defaultStages": {
+        "lead": "Nuevo prospecto",
+        "qualified": "Calificado",
+        "proposal": "Propuesta enviada",
+        "negotiation": "Negociación",
+        "won": "Ganado"
+      }
     },
     "board": {
       "dropDealHere": "Suelta un negocio aquí",
-      "addDeal": "Agregar negocio"
+      "addDeal": "Agregar negocio",
+      "dragHandle": "Mover {title}",
+      "dragInstructions": "Pulsa Espacio para tomar el negocio, usa las flechas izquierda y derecha para cambiar de etapa, y Espacio para soltarlo. Escape cancela.",
+      "dragPicked": "{title}, en {stage}. Elige una etapa con las flechas.",
+      "dragOver": "Etapa {stage}.",
+      "dragDropped": "{title} queda en {stage}.",
+      "dragCancelled": "{title} sigue donde estaba."
     },
     "card": {
       "noContact": "Sin contacto",
       "won": "Ganado",
-      "lost": "Perdido"
+      "lost": "Perdido",
+      "noPhone": "Sin teléfono",
+      "assignee": "Asignado a {name}"
     },
     "form": {
       "editDeal": "Editar negocio",
@@ -1012,7 +1055,7 @@
       "titlePlaceholder": "Título del negocio",
       "contact": "Contacto",
       "selectContact": "Selecciona un contacto",
-      "linkToConversation": "Vincular a conversación",
+      "linkToConversation": "Abrir conversación",
       "value": "Valor",
       "currency": "Moneda",
       "expectedCloseDate": "Fecha estimada de cierre",
@@ -1033,7 +1076,6 @@
       "confirm": "Confirmar",
       "deleting": "Eliminando...",
       "deleteDeal": "Eliminar negocio",
-      "toastRequired": "El título, el contacto y la etapa son obligatorios",
       "toastFailedSave": "No se pudo guardar el negocio",
       "toastNotSignedIn": "No has iniciado sesión",
       "toastNotLinked": "Tu perfil no está vinculado a una cuenta.",
@@ -1045,7 +1087,18 @@
       "toastMarkedLost": "Marcado como perdido",
       "toastReopened": "Negocio reabierto",
       "toastFailedDelete": "No se pudo eliminar el negocio",
-      "toastDeleted": "Negocio eliminado"
+      "toastDeleted": "Negocio eliminado",
+      "wonPromptTitle": "¿Marcar como ganado?",
+      "wonPromptDesc": "«{title}» llegó a la última etapa, pero sigue abierto. Solo cuenta como venta si lo marcas como ganado.",
+      "leaveOpen": "Dejar abierto",
+      "titleRequired": "Escribe un título",
+      "contactRequired": "Elige un contacto",
+      "noPhone": "Sin teléfono",
+      "pipeline": "Embudo",
+      "contactsFailed": "No se pudieron cargar los contactos.",
+      "pipelineFailed": "No se pudo cargar el embudo.",
+      "noPipeline": "Aún no hay embudos. Crea uno en Embudos para registrar negocios.",
+      "retry": "Reintentar"
     },
     "settings": {
       "managePipeline": "Gestionar embudo",
@@ -1061,15 +1114,21 @@
       "createNewPipeline": "Crear un nuevo embudo",
       "saving": "Guardando...",
       "saveChanges": "Guardar cambios",
-      "dragToReorder": "Arrastra para reordenar",
-      "changeColor": "Cambiar color",
+      "dragToReorder": "Mover la etapa {name}",
+      "changeColor": "Cambiar el color de {name}",
       "toastFailedSave": "No se pudo guardar el embudo",
       "toastSaved": "Embudo guardado",
       "toastFailedAddStage": "No se pudo agregar la etapa",
       "toastMoveOrDeleteDeals": "Primero mueve o elimina los negocios de esta etapa",
       "toastFailedDeleteStage": "No se pudo eliminar la etapa",
       "toastFailedDeletePipeline": "No se pudo eliminar el embudo",
-      "toastDeleted": "Embudo eliminado"
+      "toastDeleted": "Embudo eliminado",
+      "pickColor": "Elegir el color {color}",
+      "deleteStage": "Eliminar la etapa {name}",
+      "stageName": "Nombre de la etapa",
+      "reorderInstructions": "Pulsa Espacio para tomar la etapa, usa las flechas arriba y abajo para moverla, y Espacio para soltarla. Escape cancela.",
+      "reorderPosition": "{name}, posición {position} de {total}.",
+      "reorderCancelled": "{name} sigue donde estaba."
     },
     "analytics": {
       "totalDeals": "Total de negocios",

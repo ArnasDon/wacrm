@@ -4,8 +4,11 @@ import { useMemo, useState } from "react";
 import {
   DndContext,
   DragOverlay,
+  KeyboardCode,
   KeyboardSensor,
+  MouseSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   useDroppable,
@@ -13,14 +16,42 @@ import {
   closestCorners,
   type DragEndEvent,
   type DragStartEvent,
+  type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
 import type { Deal, PipelineStage } from "@/types";
 import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { GripVertical, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
 import { useTranslations } from "next-intl";
+
+/**
+ * The handle drags at once with a finger. Anywhere else on the card a finger
+ * scrolls the column, unless it stays still first (TouchSensor).
+ */
+class HandleSensor extends PointerSensor {
+  static activators: typeof PointerSensor.activators = [
+    {
+      eventName: "onPointerDown",
+      handler: ({ nativeEvent: event }) =>
+        event.isPrimary &&
+        event.pointerType !== "mouse" &&
+        event.target instanceof Element &&
+        event.target.closest("[data-drag-handle]") !== null,
+    },
+  ];
+}
+
+/** One arrow key, one column: to the corner of the next one that way. */
+const nextColumn: KeyboardCoordinateGetter = (event, { context }) => {
+  const step = event.code === KeyboardCode.Right ? 1 : event.code === KeyboardCode.Left ? -1 : 0;
+  if (!step) return;
+  event.preventDefault();
+  const columns = [...context.droppableRects].sort(([, a], [, b]) => a.left - b.left);
+  const target = columns[columns.findIndex(([id]) => id === context.over?.id) + step];
+  return target && context.over ? { x: target[1].left, y: target[1].top } : undefined;
+};
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
@@ -37,6 +68,7 @@ export function PipelineBoard({
   onAddDeal,
   onEditDeal,
 }: PipelineBoardProps) {
+  const t = useTranslations("Pipelines.board");
   const { defaultCurrency } = useAuth();
   const [activeDealId, setActiveDealId] = useState<string | null>(null);
 
@@ -57,11 +89,34 @@ export function PipelineBoard({
 
   const sensors = useSensors(
     // 5px activation distance avoids clicks being interpreted as drags.
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    // Keyboard drag support: focus a card, Space to pick up, arrows to move,
-    // Space to drop, Escape to cancel.
-    useSensor(KeyboardSensor),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(HandleSensor, { activationConstraint: { distance: 3 } }),
+    // Keyboard drag support on the handle: Space to pick up, arrows to change
+    // column, Space to drop, Escape to cancel.
+    useSensor(KeyboardSensor, { coordinateGetter: nextColumn }),
   );
+
+  const titleOf = (id: string | number) => deals.find((deal) => deal.id === id)?.title ?? "";
+  const stageOf = (id: string | number | undefined) => sortedStages.find((stage) => stage.id === id)?.name ?? "";
+  const accessibility = {
+    screenReaderInstructions: { draggable: t("dragInstructions") },
+    announcements: {
+      onDragStart: ({ active }: Pick<DragStartEvent, "active">) =>
+        t("dragPicked", {
+          title: titleOf(active.id),
+          stage: stageOf(deals.find((deal) => deal.id === active.id)?.stage_id),
+        }),
+      onDragOver: ({ over }: Pick<DragEndEvent, "over">) =>
+        over ? t("dragOver", { stage: stageOf(over.id) }) : undefined,
+      onDragEnd: ({ active, over }: Pick<DragEndEvent, "active" | "over">) =>
+        over
+          ? t("dragDropped", { title: titleOf(active.id), stage: stageOf(over.id) })
+          : t("dragCancelled", { title: titleOf(active.id) }),
+      onDragCancel: ({ active }: Pick<DragStartEvent, "active">) =>
+        t("dragCancelled", { title: titleOf(active.id) }),
+    },
+  };
 
   const activeDeal = activeDealId
     ? deals.find((d) => d.id === activeDealId) ?? null
@@ -92,6 +147,7 @@ export function PipelineBoard({
   return (
     <DndContext
       sensors={sensors}
+      accessibility={accessibility}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
@@ -218,7 +274,7 @@ function StageColumn({
         style={{ backgroundColor: stage.color }}
       />
       <div className="flex items-center justify-between pt-3">
-        <h3 className="truncate text-sm font-semibold text-foreground">
+        <h3 className="min-w-0 truncate text-sm font-semibold text-foreground" title={stage.name}>
           {stage.name}
         </h3>
         <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
@@ -275,7 +331,8 @@ function DraggableDealCard({
   stage: PipelineStage;
   onEdit: (deal: Deal) => void;
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const t = useTranslations("Pipelines.board");
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: deal.id,
   });
 
@@ -283,10 +340,27 @@ function DraggableDealCard({
     <div
       ref={setNodeRef}
       {...listeners}
-      {...attributes}
-      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
+      className="select-none [-webkit-touch-callout:none]"
+      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "manipulation" }}
     >
-      <DealCard deal={deal} stage={stage} onEdit={onEdit} />
+      <DealCard
+        deal={deal}
+        stage={stage}
+        onEdit={onEdit}
+        handle={
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            data-drag-handle
+            aria-describedby={attributes["aria-describedby"]}
+            aria-label={t("dragHandle", { title: deal.title })}
+            title={t("dragHandle", { title: deal.title })}
+            className="relative z-10 -my-0.5 -mr-1.5 grid size-6 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring active:cursor-grabbing pointer-coarse:-my-2 pointer-coarse:size-11"
+          >
+            <GripVertical aria-hidden className="size-4" />
+          </button>
+        }
+      />
     </div>
   );
 }

@@ -9,6 +9,9 @@ import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
+import { isFinalStage, isOpenDeal } from "@/components/pipelines/stages";
+import { WonPrompt } from "@/components/pipelines/won-prompt";
+import { LoadError } from "@/components/dashboard/load-error";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { GitBranch, Plus, ChevronDown, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { useCan } from "@/hooks/use-can";
@@ -41,14 +44,14 @@ import { MobileDeals } from "./mobile-deals";
 // agent+. The two CTAs gate on different `useCan` capabilities,
 // not on different copy.
 
-// Spec-defined seed — name and color per the product spec.
+// Spec-defined seed — name (in `defaultStages`) and color per the product spec.
 const SPEC_DEFAULT_STAGES = [
-  { name: "New Lead", color: "#3b82f6", position: 0 }, // blue
-  { name: "Qualified", color: "#eab308", position: 1 }, // yellow
-  { name: "Proposal Sent", color: "#f97316", position: 2 }, // orange
-  { name: "Negotiation", color: "#8b5cf6", position: 3 }, // purple
-  { name: "Won", color: "#22c55e", position: 4 }, // green
-];
+  { name: "lead", color: "#3b82f6", position: 0 }, // blue
+  { name: "qualified", color: "#eab308", position: 1 }, // yellow
+  { name: "proposal", color: "#f97316", position: 2 }, // orange
+  { name: "negotiation", color: "#8b5cf6", position: 3 }, // purple
+  { name: "won", color: "#22c55e", position: 4 }, // green
+] as const;
 
 export default function PipelinesPage() {
   return (
@@ -72,6 +75,11 @@ function PipelinesContent() {
   const [stages, setStages] = useRememberedState<PipelineStage[]>("pipelines.stages", []);
   const [deals, setDeals] = useRememberedState<Deal[]>("pipelines.deals", []);
   const [loading, setLoading] = useState(!known);
+  // A failed read is told apart from an empty one: first the list, then the
+  // board of one pipeline. `attempt` goes up to try both again.
+  const [failed, setFailed] = useState(false);
+  const [board, setBoard] = useState<{ pipelineId: string; ok: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   // Vendor filter for the board — 'all', 'mine' (assigned_to === my own
   // profile id), or a specific teammate's profile id. Team roster is
@@ -141,7 +149,7 @@ function PipelinesContent() {
 
     const { data: pipeline, error } = await supabase
       .from("pipelines")
-      .insert({ user_id: user.id, account_id: accountId, name: "Sales Pipeline" })
+      .insert({ user_id: user.id, account_id: accountId, name: t("defaultPipelineName") })
       .select()
       .single();
 
@@ -152,14 +160,14 @@ function PipelinesContent() {
 
     const stagesPayload = SPEC_DEFAULT_STAGES.map((s) => ({
       pipeline_id: pipeline.id,
-      name: s.name,
+      name: t(`defaultStages.${s.name}`),
       color: s.color,
       position: s.position,
     }));
     await supabase.from("pipeline_stages").insert(stagesPayload);
 
     return pipeline as Pipeline;
-  }, [supabase, accountId]);
+  }, [supabase, accountId, t]);
 
   // Initial load + seed-if-empty
   useEffect(() => {
@@ -175,6 +183,7 @@ function PipelinesContent() {
       }
 
       if (cancelled) return;
+      setFailed(!list);
       if (!list) {
         setLoading(false);
         return;
@@ -192,7 +201,7 @@ function PipelinesContent() {
     return () => {
       cancelled = true;
     };
-  }, [loadPipelines, seedDefaultPipeline, setPipelines, setSelectedPipelineId]);
+  }, [loadPipelines, seedDefaultPipeline, setPipelines, setSelectedPipelineId, attempt]);
 
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
@@ -214,11 +223,12 @@ function PipelinesContent() {
       // On failure keep what belongs to this pipeline, never another's.
       setStages((prev) => s ?? prev.filter((x) => x.pipeline_id === selectedPipelineId));
       setDeals((prev) => d ?? prev.filter((x) => x.pipeline_id === selectedPipelineId));
+      setBoard({ pipelineId: selectedPipelineId, ok: Boolean(s && d) });
     })();
     return () => {
       cancelled = true;
     };
-  }, [selectedPipelineId, loadStages, loadDeals, setDeals, setStages]);
+  }, [selectedPipelineId, loadStages, loadDeals, setDeals, setStages, attempt]);
 
   // Team roster for the vendor filter — loaded once, independent of
   // the selected pipeline. Same bare `profiles` query deal-form.tsx
@@ -263,6 +273,9 @@ function PipelinesContent() {
     if (next) setDeals(next);
   }, [loadDeals, selectedPipelineId, setDeals]);
 
+  /** A deal just moved to the last stage, still open. */
+  const [undecided, setUndecided] = useState<Deal | null>(null);
+
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
       // Optimistic update — board already animated; just persist.
@@ -280,9 +293,12 @@ function PipelinesContent() {
       if (error || !data) {
         toast.error(t("toastFailedMoveDeal"));
         refreshDeals();
+        return;
       }
+      const deal = deals.find((d) => d.id === dealId);
+      if (deal && isOpenDeal(deal) && isFinalStage(newStageId, stages)) setUndecided(deal);
     },
-    [supabase, refreshDeals, t, setDeals],
+    [supabase, refreshDeals, t, setDeals, deals, stages],
   );
 
   const handleAddDeal = useCallback(
@@ -334,7 +350,7 @@ function PipelinesContent() {
 
     const stagesPayload = SPEC_DEFAULT_STAGES.map((s) => ({
       pipeline_id: pipeline.id,
-      name: s.name,
+      name: t(`defaultStages.${s.name}`),
       color: s.color,
       position: s.position,
     }));
@@ -349,6 +365,10 @@ function PipelinesContent() {
   }
 
   const selectedPipeline = pipelines.find((p) => p.id === selectedPipelineId);
+  const boardAnswer = board?.pipelineId === selectedPipelineId ? board : null;
+  // What is already known of this pipeline stays on screen while it refreshes.
+  const boardKnown = stages.some((stage) => stage.pipeline_id === selectedPipelineId);
+  const boardFailed = boardAnswer?.ok === false;
 
   if (loading) {
     return (
@@ -357,11 +377,7 @@ function PipelinesContent() {
           <div className="h-8 w-48 animate-pulse rounded bg-muted" />
           <div className="h-9 w-28 animate-pulse rounded-lg bg-muted" />
         </div>
-        <div className="flex gap-3">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-96 w-72 animate-pulse rounded-xl bg-muted/50" />
-          ))}
-        </div>
+        <BoardSkeleton />
       </div>
     );
   }
@@ -370,17 +386,17 @@ function PipelinesContent() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {/* Pipeline selector dropdown */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors data-[popup-open]:bg-muted"
+              className="inline-flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted transition-colors data-[popup-open]:bg-muted pointer-coarse:min-h-11"
             >
-              <GitBranch className="h-4 w-4 text-primary" />
-              <span className="font-semibold">
+              <GitBranch className="h-4 w-4 shrink-0 text-primary" />
+              <span className="truncate font-semibold">
                 {selectedPipeline?.name ?? t("selectPipeline")}
               </span>
-              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="start"
@@ -419,7 +435,7 @@ function PipelinesContent() {
           </DropdownMenu>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <GatedButton
             variant="outline"
             canAct={canEditSettings}
@@ -444,12 +460,13 @@ function PipelinesContent() {
       </div>
 
       {pipelines.length > 0 && teamProfiles.length > 0 && (
-        <div className="mb-3 flex items-center gap-2">
-          <Label className="text-xs text-muted-foreground">{t("filterByVendor")}</Label>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <label htmlFor="pipeline-vendor" className="text-xs font-medium text-muted-foreground">{t("filterByVendor")}</label>
           <select
+            id="pipeline-vendor"
             value={assigneeFilter}
             onChange={(e) => setAssigneeFilter(e.target.value)}
-            className="h-8 rounded-lg border border-border bg-muted px-2.5 text-xs text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+            className="h-8 min-w-0 max-w-full rounded-lg border border-input bg-muted px-2.5 text-xs text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 pointer-coarse:min-h-11"
           >
             <option value="all">{t("allVendors")}</option>
             {profile && <option value="mine">{t("onlyMine")}</option>}
@@ -462,8 +479,16 @@ function PipelinesContent() {
         </div>
       )}
 
+      {(failed || boardFailed) && (
+        <LoadError
+          message={t(failed ? "loadFailed" : "boardFailed")}
+          retry={t("retry")}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+      )}
+
       {/* Board */}
-      {pipelines.length === 0 ? (
+      {pipelines.length === 0 && failed ? null : pipelines.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20">
           <GitBranch className="h-12 w-12 text-muted-foreground" />
           <h3 className="mt-4 text-lg font-medium text-foreground">
@@ -482,6 +507,8 @@ function PipelinesContent() {
             {t("createPipeline")}
           </GatedButton>
         </div>
+      ) : !boardKnown && boardFailed ? null : !boardKnown && !boardAnswer ? (
+        <BoardSkeleton />
       ) : isMobile ? (
         <MobileDeals
           stages={stages}
@@ -511,21 +538,25 @@ function PipelinesContent() {
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{t("newPipeline")}</DialogTitle>
           </DialogHeader>
-          <div className="py-2">
-            <Label className="text-muted-foreground">{t("pipelineName")}</Label>
-            <Input
-              value={newPipelineName}
-              onChange={(e) => setNewPipelineName(e.target.value)}
-              placeholder={t("pipelineNamePlaceholder")}
-              className="mt-2 bg-muted border-border text-foreground"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleCreatePipeline();
-              }}
-            />
-            <p className="mt-2 text-xs text-muted-foreground">
-              {t("defaultStagesDesc")}
-            </p>
-          </div>
+          <Field
+            label={t("pipelineName")}
+            labelClassName="text-muted-foreground"
+            hint={t("defaultStagesDesc")}
+            className="py-2"
+          >
+            {(control) => (
+              <Input
+                {...control}
+                value={newPipelineName}
+                onChange={(e) => setNewPipelineName(e.target.value)}
+                placeholder={t("pipelineNamePlaceholder")}
+                className="bg-muted text-foreground"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleCreatePipeline();
+                }}
+              />
+            )}
+          </Field>
           <DialogFooter className="bg-popover/50 border-border">
             <Button
               variant="outline"
@@ -571,6 +602,17 @@ function PipelinesContent() {
         defaultStageId={defaultStageId}
         onSaved={refreshDeals}
       />
+      <WonPrompt deal={undecided} onClose={() => setUndecided(null)} onWon={refreshDeals} />
+    </div>
+  );
+}
+
+function BoardSkeleton() {
+  return (
+    <div data-testid="board-skeleton" aria-hidden className="flex gap-3 overflow-hidden">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <div key={i} className="h-96 w-72 shrink-0 animate-pulse rounded-xl bg-muted/50" />
+      ))}
     </div>
   );
 }

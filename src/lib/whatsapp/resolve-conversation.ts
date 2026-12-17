@@ -163,8 +163,8 @@ export async function findOrCreateConversation(
     userId,
   }: { accountId: string; contactId: string; userId: string }
 ): Promise<{ conversation: Conversation; created: boolean }> {
-  // Oldest first and one row, not `.maybeSingle()`, which errors on two or
-  // more: duplicates older than the unique index (migration 036) resolve to
+  // Oldest first and one row: `.maybeSingle()` alone errors on two or
+  // more. Duplicates older than the unique index (migration 036) resolve to
   // the one it keeps instead of adding another (issue #363).
   const find = async () => {
     const { data, error } = await db
@@ -173,9 +173,10 @@ export async function findOrCreateConversation(
       .eq('account_id', accountId)
       .eq('contact_id', contactId)
       .order('created_at', { ascending: true })
-      .limit(1);
+      .limit(1)
+      .maybeSingle();
     if (error) throw failed('resolve', error);
-    return (data?.[0] as Conversation | undefined) ?? null;
+    return data as Conversation | null;
   };
 
   const existing = await find();

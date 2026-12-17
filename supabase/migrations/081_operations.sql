@@ -17,6 +17,8 @@
 -- 1. Latidos (OBS-004)
 -- ------------------------------------------------------------
 
+SET LOCAL lock_timeout = '3s';
+
 CREATE TABLE IF NOT EXISTS public.cron_heartbeats (
   name text PRIMARY KEY CHECK (name ~ '^[a-z][a-z0-9-]{1,39}$'),
   last_run_at timestamptz NOT NULL,
@@ -285,6 +287,11 @@ BEGIN
       SELECT id FROM public.background_jobs
       WHERE (status = 'done' AND finished_at < now() - interval '7 days')
          OR (status = 'failed' AND finished_at < now() - interval '30 days') LIMIT p_limit);
+  WHEN 'send_requests' THEN
+    -- Claves de repetición de la 079, que puede no estar. Sin contenido.
+    IF to_regclass('public.send_requests') IS NULL THEN RETURN 0; END IF;
+    DELETE FROM public.send_requests WHERE id IN (
+      SELECT id FROM public.send_requests WHERE created_at < now() - interval '7 days' LIMIT p_limit);
   WHEN 'ai_usage_log' THEN
     -- Consumo, sin contenido de clientes: 13 meses, para comparar con el año anterior.
     DELETE FROM public.ai_usage_log WHERE id IN (

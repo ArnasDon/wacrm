@@ -25,6 +25,7 @@ import {
   TemplatePicker,
   type TemplateSendValues,
 } from '@/components/inbox/template-picker';
+import { ContactOptOut } from '@/components/broadcasts/contact-opt-out';
 import {
   Sheet,
   SheetContent,
@@ -561,6 +562,7 @@ export function ContactDetailView({
               {/* Details Tab */}
               <TabsContent value="details" className="flex-1 overflow-y-auto px-4 py-3">
                 <div className="space-y-3">
+                  <ContactOptOut key={contact.id} contactId={contact.id} canEdit={can('contacts.write')} />
                   <Field label={t('name')} labelClassName={FIELD_LABEL}>
                     {(control) => (
                       <Input

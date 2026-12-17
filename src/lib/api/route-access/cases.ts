@@ -445,6 +445,24 @@ export const ROUTES: Record<string, RouteCase> = {
     access: admin,
     call: () => ({ body: { recipients: [{ phone: phone() }], template_name: "promo", template_language: "es" } }),
   },
+  "whatsapp/broadcast/campaigns#POST": {
+    access: admin,
+    call: () => ({ body: { name: "Julio", template_name: "promo", audience: { type: "all" } } }),
+  },
+  "whatsapp/broadcast/campaigns/[id]#PATCH": {
+    access: admin,
+    call: byId((r) => r.sendingBroadcast(), { body: { action: "cancel" } }),
+  },
+  "whatsapp/broadcast/campaigns/[id]#POST": {
+    access: viewer,
+    call: byId((r) => r.broadcast()),
+  },
+  "whatsapp/broadcast/opt-outs#GET": { access: viewer },
+  "whatsapp/broadcast/opt-outs#PUT": { access: admin, call: () => ({ body: { keywords: ["baja"] } }) },
+  "whatsapp/broadcast/opt-outs#POST": {
+    access: { role: "agent", permission: "contacts.write" },
+    call: async (_own, other) => ({ body: { contact_id: await other.contact(), opted_out: true } }),
+  },
   "whatsapp/config#GET": { access: viewer },
   "whatsapp/config#POST": {
     access: owner,

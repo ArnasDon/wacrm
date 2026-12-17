@@ -16,7 +16,7 @@ export const SECTIONS = {
   // Its layout is a client component, so its texts travel with the shell.
   inbox: { label: 'inbox', messages: [] },
   notifications: { label: 'notifications', messages: ['Notifications'] },
-  contacts: { label: 'contacts', messages: ['Contacts'] },
+  contacts: { label: 'contacts', messages: ['Contacts', 'Broadcasts.optOut'] },
   pipelines: { label: 'pipelines', messages: ['Pipelines'] },
   campaigns: { label: 'campaigns', messages: ['Campaigns', 'Dashboard.emptyState'] },
   broadcasts: { label: 'broadcasts', messages: ['Broadcasts'] },

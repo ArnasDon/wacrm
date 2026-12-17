@@ -22,6 +22,7 @@ import {
   type WhatsAppCall,
   type WhatsAppCallsWebhookChange,
 } from '@/lib/whatsapp/call-webhook'
+import { handleOptOutKeyword } from '@/lib/whatsapp/broadcast-core-opt-out'
 import { findOrCreateConversation } from '@/lib/whatsapp/resolve-conversation'
 import { log, withLogContext } from '@/lib/observability/log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -775,6 +776,15 @@ export async function attendMessage(
   const { message, ownerUserId, conversationId, contactId, canReply, isFirstInboundMessage } = turn
   const { contentText, mediaType, interactiveReplyId } = parseMessageContent(message)
   const repeated = (job?.attempt ?? 1) > 1
+
+  // Before anything that answers. Queued, a failure tries again; here and now
+  // it must not leave the customer without an answer.
+  try {
+    await handleOptOutKeyword({ accountId, contactId, text: contentText })
+  } catch (error) {
+    if (job) throw error
+    log.error('opt_out.failed', { error })
+  }
 
   const announce = () =>
     dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {

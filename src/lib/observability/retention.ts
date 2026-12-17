@@ -18,6 +18,7 @@ export const PURGED_RECORDS = [
   'call_sdp',
   'pending_message_statuses',
   'background_jobs',
+  'send_requests',
   'ai_usage_log',
   'audit_log',
 ] as const

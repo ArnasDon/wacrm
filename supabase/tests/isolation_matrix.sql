@@ -83,6 +83,9 @@ INSERT INTO casos VALUES
   ('pending_message_statuses', NULL, NULL, NULL, NULL, '{"wamid": "$n", "status": "sent", "status_at": "$d"}'),
   ('background_jobs', NULL, NULL, NULL, NULL, '{"kind": "$n"}'),
   ('account_job_settings', NULL, NULL, NULL, NULL, '{}'),
+  ('send_requests', NULL, NULL, NULL, NULL, '{"scope": "$n"}'),
+  ('broadcast_opt_outs', 'viewer', NULL, NULL, NULL, '{"source": "manual"}'),
+  ('broadcast_settings', 'viewer', NULL, NULL, NULL, '{}'),
   -- Integraciones.
   ('api_keys', 'viewer', 'owner', 'owner', 'owner', '{"name": "$n", "key_prefix": "x", "key_hash": "$n"}'),
   ('webhook_endpoints', 'viewer', 'admin', 'admin', 'admin', '{"url": "https://example.invalid/$n", "secret": "x"}'),

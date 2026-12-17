@@ -7,7 +7,7 @@ const NOT_CONFIGURED = new Set(['NODE_ENV', 'NEXT_RUNTIME', 'NEXT_PHASE', 'TEST_
 
 const root = process.cwd()
 const sources = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' })
-  .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.startsWith('test/'))
+  .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file) && !file.startsWith('test/') && !file.includes('/acceptance/'))
   .map((file) => join('src', file))
 
 it('the template documents every variable the code reads, and no other (OPS-010)', () => {

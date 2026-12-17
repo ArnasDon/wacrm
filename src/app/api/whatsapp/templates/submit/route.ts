@@ -33,7 +33,6 @@ function buildUpsertRow(
     // not-null constraint.
     account_id: accountId,
     // Original author — kept as audit only. The unique index is
-    // still on (user_id, name, language) — see the upsert helper
     // for the cross-teammate dedup follow-up.
     user_id: userId,
     name: payload.name,
@@ -187,15 +186,25 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Meta submit failed.';
         // Persist the failure so the user can retry; row stays DRAFT
-        // until they fix and re-submit.
-        await upsertTemplateRow(
-          supabase,
-          buildUpsertRow(accountId, userId, payload, {
-            status: 'DRAFT',
-            metaTemplateId: null,
-            submissionError: message,
-          })
-        );
+        // until they fix and re-submit. A template Meta already has under
+        // this name belongs to the whole account: it is left as it is.
+        const { data: existing, error: lookupError } = await supabase
+          .from('message_templates')
+          .select('meta_template_id')
+          .eq('account_id', accountId)
+          .eq('name', payload.name)
+          .eq('language', payload.language)
+          .maybeSingle();
+        if (!lookupError && !existing?.meta_template_id) {
+          await upsertTemplateRow(
+            supabase,
+            buildUpsertRow(accountId, userId, payload, {
+              status: 'DRAFT',
+              metaTemplateId: null,
+              submissionError: message,
+            })
+          );
+        }
         const isRateLimit = /\b429\b/.test(message);
         return NextResponse.json(
           {

@@ -84,6 +84,11 @@ export interface SendMessageParams {
   /** Structured payload for `messageType === 'interactive'`. */
   interactivePayload?: InteractiveMessagePayload | null;
   replyToMessageId?: string | null;
+  /**
+   * User id of the person who wrote the message; the caller takes it from
+   * the session, never from the request body. Omit it for API-key sends.
+   */
+  senderId?: string | null;
 }
 
 export interface SendMessageResult {
@@ -99,6 +104,8 @@ export interface SendMessageResult {
  * `db` may be an RLS-scoped user client (dashboard) or the service-
  * role client (public API) — every query is filtered by `accountId`
  * either way, so tenancy holds regardless of which client is passed.
+ * The message row itself is always written by the server: the browser
+ * role cannot insert into `messages` (migration 074).
  */
 /**
  * Validate the message-shape params (type, required content, caption
@@ -198,6 +205,7 @@ export async function sendMessageToConversation(
     templateMessageParams,
     interactivePayload,
     replyToMessageId,
+    senderId,
   } = params;
 
   if (!conversationId) {
@@ -398,6 +406,19 @@ export async function sendMessageToConversation(
     return result.messageId;
   };
 
+  // A person is answering: drop the AI reply still being prepared for this
+  // thread. Done before the send, so it cannot go out while Meta is working.
+  if (senderId) {
+    const { error: cancelError } = await supabaseAdmin()
+      .from('conversations')
+      .update({ ai_dispatch_id: null })
+      .eq('id', conversationId)
+      .eq('account_id', accountId);
+    if (cancelError) {
+      console.error('[send-message] could not cancel the AI reply:', cancelError.code);
+    }
+  }
+
   // Send via Meta — retry across phone-number variants if Meta rejects
   // with "recipient not in allowed list"; persist a working variant
   // back to the contact so the next send goes straight through.
@@ -420,7 +441,7 @@ export async function sendMessageToConversation(
         }
         lastError = err;
         console.warn(
-          `[send-message] variant "${variant}" rejected by Meta, trying next…`
+          '[send-message] phone variant rejected by Meta, trying next…'
         );
       }
     }
@@ -434,9 +455,7 @@ export async function sendMessageToConversation(
   }
 
   if (workingPhone !== sanitizedPhone) {
-    console.log(
-      `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
-    );
+    console.log('[send-message] Auto-corrected contact phone:', contact.id);
     await db
       .from('contacts')
       .update({ phone: workingPhone })
@@ -451,11 +470,12 @@ export async function sendMessageToConversation(
   const interactiveBody =
     messageType === 'interactive' ? interactivePayload!.body : null;
 
-  const { data: messageRecord, error: msgError } = await db
+  const { data: messageRecord, error: msgError } = await supabaseAdmin()
     .from('messages')
     .insert({
       conversation_id: conversationId,
       sender_type: 'agent',
+      sender_id: senderId ?? null,
       content_type: messageType,
       content_text: interactiveBody ?? contentText ?? null,
       media_url: mediaUrl || null,
@@ -470,7 +490,8 @@ export async function sendMessageToConversation(
     .single();
 
   if (msgError) {
-    console.error('[send-message] error inserting sent message:', msgError);
+    // Only the code: `details` carries the rejected row, text included.
+    console.error('[send-message] error inserting sent message:', msgError.code);
     throw new SendMessageError(
       'db_error',
       `Message sent to Meta but failed to save to DB: ${msgError.message}`,

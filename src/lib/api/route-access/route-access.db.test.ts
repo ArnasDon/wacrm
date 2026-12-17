@@ -32,7 +32,6 @@ vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   after: vi.fn(),
 }));
-vi.stubEnv("WHATSAPP_TEMPLATES_DRY_RUN", "true");
 vi.stubEnv("VAPID_PUBLIC_KEY", "x");
 vi.stubEnv("VAPID_PRIVATE_KEY", "x");
 vi.stubEnv("VAPID_SUBJECT", "mailto:x@local.test");
@@ -144,9 +143,17 @@ function lowest({ access, as }: RouteCase): Credential {
 }
 /** La más alta: quien más puede tampoco alcanza otra empresa. */
 function highest(route: RouteCase): Credential {
-  if (typeof route.access === "object" && "role" in route.access) return { as: "owner" };
+  if (typeof route.access === "object" && "role" in route.access) return { as: route.as ?? "owner" };
   if (typeof route.access === "object" && "scope" in route.access) return { scopes: [...API_SCOPES] };
   return lowest(route);
+}
+
+/** La empresa de quien llama: `a`, o una que se borra después. */
+async function caller(route: RouteCase): Promise<Resources> {
+  if (!route.disposable) return own;
+  const company = await createCompany("route-c");
+  onTestFinished(() => dropCompany(company));
+  return resourcesOf(company);
 }
 
 /** La misma persona, en otra empresa. */
@@ -288,15 +295,14 @@ for (const [key, route] of Object.entries(ROUTES)) {
     const hasTenant = typeof access === "object" && !("open" in access);
     if (hasTenant) {
       const reach = async (call: BuildCall | undefined, status: number | undefined) => {
-        const company = route.disposable ? await createCompany("route-c") : a;
-        onTestFinished(() => (route.disposable ? dropCompany(company) : undefined));
-        const { request, used } = await build(call, route.disposable ? resourcesOf(company) : own, other);
+        const mine = await caller(route);
+        const { request, used } = await build(call, mine, other);
         if (path.includes("[")) {
           expect(used, `«${key}» recibe un id: en \`call\`, pídelo a \`other\``).toBe(true);
         }
         provider.meta = route.meta;
         const before = await companySnapshot(db, b.accountId);
-        const result = await send(key, request, from(company, highest(route)));
+        const result = await send(key, request, from(mine.company, highest(route)));
         if (used) expect(result.status).toBe(status ?? 404);
         else expect(result.status).toBeLessThan(500);
         expect(result.text).not.toContain(other.mark);
@@ -311,20 +317,18 @@ for (const [key, route] of Object.entries(ROUTES)) {
 
     if (typeof access !== "object" || !("open" in access)) {
       check(key, "lo propio: entra", async () => {
-        const company = route.disposable ? await createCompany("route-c") : a;
-        onTestFinished(() => (route.disposable ? dropCompany(company) : undefined));
-        const mine = route.disposable ? resourcesOf(company) : own;
+        const mine = await caller(route);
         const { request } = await build(route.call, mine, mine);
         provider.meta = route.meta;
-        const result = await send(key, request, from(company, lowest(route)));
-        if (route.own) expect(result.status, result.text).toBe(route.own);
-        else expect(Math.floor(result.status / 100), result.text).toBe(2);
+        const result = await send(key, request, from(mine.company, lowest(route)));
+        expect(Math.floor(result.status / 100), result.text).toBe(2);
       });
     }
 
     const survives = async (change: (request: Call) => Call) => {
-      const { request } = await build(route.call, own, own);
-      const result = await send(key, change(request), lowest(route));
+      const mine = await caller(route);
+      const { request } = await build(route.call, mine, mine);
+      const result = await send(key, change(request), from(mine.company, lowest(route)));
       expect(result.status, result.text).toBeLessThan(500);
     };
     if (/\bother\b/.test(String(route.call))) {

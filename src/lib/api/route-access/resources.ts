@@ -209,6 +209,7 @@ export async function fillCompany(r: Resources): Promise<void> {
   await r.aiConfig();
   await r.callSettings();
   await must(admin.from("accounts").update({ name: r.mark, brand_name: r.mark }).eq("id", r.company.accountId).select("id"));
+  await must(admin.from("whatsapp_config").update({ waba_id: r.mark }).eq("account_id", r.company.accountId).select("id"));
   await must(admin.from("profiles").update({ full_name: r.mark }).eq("account_id", r.company.accountId).select("id"));
   await r.broadcast();
   for (const create of [

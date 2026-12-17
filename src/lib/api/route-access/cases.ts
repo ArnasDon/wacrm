@@ -40,9 +40,7 @@ export interface RouteCase {
   foreign?: number;
   /** Otras formas de nombrar un recurso ajeno en la misma ruta. */
   alsoForeign?: Record<string, { call: BuildCall; status: number }>;
-  /** Respuesta con el recurso propio; 2xx si no se indica. */
-  own?: number;
-  /** Rol del caso propio, si el más bajo entra pero no ve este recurso. */
+  /** Rol de quien llama en el caso propio y en el ajeno. Por defecto, el más bajo y el propietario. */
   as?: Role;
   /** El caso propio cambia la empresa: se prueba en una aparte. */
   disposable?: true;
@@ -62,10 +60,17 @@ const SDP = "v=0\r\n";
 const SCHEDULE = { weekdays: [1, 2, 3, 4, 5], work_start: "09:00", work_end: "18:00" };
 const TEMPLATE = { category: "Utility", language: "es", body_text: "Tu pedido va en camino." };
 
+/** Meta acepta la plantilla y no tiene otras. */
+const catalogue = () => Response.json({ success: true, id: uuid(), status: "PENDING", data: [] });
+
 /** `{ params: { id } }` con el recurso que devuelve `pick`. */
 const byId =
   (pick: (r: Resources) => Promise<string>, rest: Omit<Call, "params"> = {}, param = "id"): BuildCall =>
   async (_own, other) => ({ params: { [param]: await pick(other) }, ...rest });
+
+/** Llamada de `other` que atendía quien llama: cambiar de empresa no la conserva. */
+const claimedBy = async (own: Resources, other: Resources, fields: Record<string, unknown> = {}) =>
+  (await other.claimedCall({ answered_by: own.userId("agent"), ...fields })).id;
 
 const tagging: Pick<RouteCase, "access" | "call" | "alsoForeign"> = {
   access: agent,
@@ -199,7 +204,14 @@ export const ROUTES: Record<string, RouteCase> = {
     call: async (_own, other) => ({ query: `?conversation=${await other.conversation()}` }),
   },
   "ai/summary/cron#GET": { access: "cron" },
-  "ai/test#POST": { access: owner, call: () => ({ body: { provider: "openai", model: "m", api_key: "sintética" } }) },
+  // Sin clave en la petición usa la guardada: tiene que ser la de su empresa.
+  "ai/test#POST": {
+    access: owner,
+    call: async (own) => {
+      await own.aiConfig();
+      return { body: { provider: "openai", model: "m" } };
+    },
+  },
   "ai/usage#GET": { access: admin },
 
   // --- Automatizaciones y flujos
@@ -251,20 +263,33 @@ export const ROUTES: Record<string, RouteCase> = {
   "calls/[id]#GET": { access: viewer, as: "supervisor", call: byId(async (r) => (await r.call()).id) },
   "calls/[id]/answer#POST": {
     access: agent,
-    call: byId(async (r) => (await r.claimedCall()).id, { body: { userSdp: SDP } }),
+    as: "agent",
+    call: async (own, other) => ({ params: { id: await claimedBy(own, other) }, body: { userSdp: SDP } }),
     foreign: 409,
   },
-  "calls/[id]/claim#POST": { access: agent, call: byId(async (r) => (await r.call()).id, { body: {} }), foreign: 409 },
+  "calls/[id]/claim#POST": {
+    access: agent,
+    as: "agent",
+    call: async (own, other) => ({
+      params: { id: (await other.call({ ring_user_ids: [own.userId("agent")] })).id },
+      body: {},
+    }),
+    foreign: 409,
+  },
   "calls/[id]/connected#POST": {
     access: agent,
-    call: byId(
-      async (r) => (await r.claimedCall({ pre_accepted_at: new Date().toISOString(), answer_sdp: SDP })).id,
-    ),
+    as: "agent",
+    call: async (own, other) => ({
+      params: {
+        id: await claimedBy(own, other, { pre_accepted_at: new Date().toISOString(), answer_sdp: SDP }),
+      },
+    }),
     foreign: 409,
   },
   "calls/[id]/hangup#POST": {
     access: agent,
-    call: byId(async (r) => (await r.claimedCall()).id, { body: {} }),
+    as: "agent",
+    call: async (own, other) => ({ params: { id: await claimedBy(own, other) }, body: {} }),
     foreign: 409,
   },
   "calls/availability#GET": { access: agent },
@@ -457,11 +482,15 @@ export const ROUTES: Record<string, RouteCase> = {
   "whatsapp/templates/submit#POST": {
     access: admin,
     call: () => ({ body: { ...TEMPLATE, name: `t_${uuid().replaceAll("-", "_")}` } }),
+    meta: catalogue,
   },
-  // La línea sintética no tiene cuenta de WhatsApp Business que sincronizar.
-  "whatsapp/templates/sync#POST": { access: admin, own: 400 },
-  "whatsapp/templates/[id]#PATCH": { access: admin, call: byId((r) => r.template(), { body: { ...TEMPLATE, name: "t" } }) },
-  "whatsapp/templates/[id]#DELETE": { access: admin, call: byId((r) => r.template()) },
+  "whatsapp/templates/sync#POST": { access: admin, meta: catalogue },
+  "whatsapp/templates/[id]#PATCH": {
+    access: admin,
+    call: byId((r) => r.template(), { body: { ...TEMPLATE, name: "t" } }),
+    meta: catalogue,
+  },
+  "whatsapp/templates/[id]#DELETE": { access: admin, call: byId((r) => r.template()), meta: catalogue },
   "whatsapp/webhook#GET": {
     access: { open: "Meta verifica la dirección con un texto acordado", stranger: 403 },
     call: () => ({ query: "?hub.mode=subscribe&hub.challenge=1&hub.verify_token=otro" }),

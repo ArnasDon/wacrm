@@ -465,7 +465,7 @@ WITH checks AS (
     EXISTS (SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'timezone')
       AND EXISTS (SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'automation_pending_executions' AND column_name = 'claim_token'),
+            WHERE table_schema = 'public' AND table_name = 'automation_pending_executions' AND column_name = 'stop_at_step_id'),
     'supabase/migrations/080_engine_integrity.sql'
   UNION ALL
   SELECT

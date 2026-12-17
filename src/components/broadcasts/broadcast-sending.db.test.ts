@@ -312,7 +312,7 @@ describe("120 contactos", () => {
   test("un fallo al anotar el resultado no deja destinatarios pendientes", async () => {
     let failures = 2;
     provider.dbFail = (url, init) =>
-      url.includes("/broadcast_recipients") && init?.method === "PATCH" && failures-- > 0;
+      url.includes("/broadcast_recipients") && String(init?.body).includes('"sent"') && failures-- > 0;
     const broadcast = await send(company, {});
     expect(broadcast).toMatchObject({ sent_count: 120, failed_count: 0 });
     const pending = await must(

@@ -81,6 +81,8 @@ INSERT INTO casos VALUES
   ('audit_log', 'owner', NULL, NULL, NULL, '{"action": "member.joined"}'),
   ('cron_heartbeats', NULL, NULL, NULL, NULL, '{"name": "isolation", "last_run_at": "$d"}'),
   ('pending_message_statuses', NULL, NULL, NULL, NULL, '{"wamid": "$n", "status": "sent", "status_at": "$d"}'),
+  ('background_jobs', NULL, NULL, NULL, NULL, '{"kind": "$n"}'),
+  ('account_job_settings', NULL, NULL, NULL, NULL, '{}'),
   -- Integraciones.
   ('api_keys', 'viewer', 'owner', 'owner', 'owner', '{"name": "$n", "key_prefix": "x", "key_hash": "$n"}'),
   ('webhook_endpoints', 'viewer', 'admin', 'admin', 'admin', '{"url": "https://example.invalid/$n", "secret": "x"}'),

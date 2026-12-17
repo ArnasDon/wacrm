@@ -177,6 +177,23 @@ describe('cabecera del editor', () => {
     expect(nav.push).toHaveBeenCalledWith('/flows');
   });
 
+  it('lo escrito mientras guarda sigue sin guardar, y al salir pregunta', async () => {
+    let answer!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { answer = done; })));
+    open(valid, header);
+    const name = screen.getByLabelText('Nombre del flujo');
+    fireEvent.change(name, { target: { value: 'F uno' } });
+    let saving!: Promise<boolean>;
+    act(() => { saving = seen.editor.save(); });
+    fireEvent.change(name, { target: { value: 'F dos' } });
+    await act(async () => { answer(Response.json({})); await saving; });
+    expect(vi.mocked(fetch).mock.calls[0][1]!.body).toContain('F uno');
+    expect(seen.editor.dirty).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a Flujos' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('¿Salir sin guardar?');
+    expect(nav.push).not.toHaveBeenCalled();
+  });
+
   it('eliminar pide confirmación en la pantalla y luego lo hace', async () => {
     const confirm = vi.spyOn(window, 'confirm');
     open(valid, header);

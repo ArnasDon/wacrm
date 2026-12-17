@@ -32,6 +32,8 @@ export function cleanPhone(raw: string): string {
  * Shared by the contact form, the contact record and the CSV import.
  */
 export function isValidContactPhone(phone: string): boolean {
+  // Saved as a decimal ("51964894624.0"): its last digit is not the phone's.
+  if (/\.\d$/.test(phone)) return false;
   if (!/^\(?\+?[\d\s().\-\u2010-\u2015]+$/.test(phone)) return false;
   return /^[1-9]\d{7,14}$/.test(normalizePhone(phone));
 }

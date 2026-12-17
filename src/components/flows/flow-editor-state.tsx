@@ -285,7 +285,10 @@ export function FlowEditorProvider({
   // API succeeds) use setStateRaw so they don't falsely re-flag the
   // form as dirty.
   const [dirty, setDirty] = useState(false);
+  /** How many edits so far: a save only covers those made before it. */
+  const edits = useRef(0);
   const setState = useCallback<typeof setStateRaw>((updaterOrValue) => {
+    edits.current += 1;
     setDirty(true);
     setStateRaw(updaterOrValue);
   }, []);
@@ -354,6 +357,7 @@ export function FlowEditorProvider({
   // ---- Save (PUT) ----
   const save = useCallback(async (): Promise<boolean> => {
     setSaving(true);
+    const sent = edits.current;
     try {
       const res = await fetch(`/api/flows/${initialFlow.id}`, {
         method: "PUT",
@@ -371,7 +375,8 @@ export function FlowEditorProvider({
         toast.error(t(`errors.${errorKey(res.status, "saveFailed")}`));
         return false;
       }
-      setDirty(false);
+      // What was written meanwhile is not saved yet.
+      if (edits.current === sent) setDirty(false);
       toast.success(t("saved"));
       return true;
     } catch {

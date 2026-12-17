@@ -92,7 +92,7 @@ function makeSupabaseMock() {
           }
         case 'messages':
         case 'send_requests':
-          return { data: { id: 'msg-1' }, error: null }
+          return { data: { id: 'msg-1', created_at: '2026-12-16T12:00:00.123456+00:00' }, error: null }
         default:
           return { data: null, error: null }
       }
@@ -227,6 +227,10 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     expect(res.status).toBe(200)
     expect(json.success).toBe(true)
     expect(json.whatsapp_message_id).toBe('wamid-1')
+    // UX-001: la bandeja busca lo guardado con la hora de la base de datos.
+    // The same time that was stored: the inbox orders the thread by it.
+    expect(json).toMatchObject({ message_id: 'msg-1', created_at: expect.any(String) })
+    expect(messageInserts[0]).toMatchObject({ created_at: json.created_at })
 
     // A conversation was created for this contact.
     expect(conversationInserts).toHaveLength(1)

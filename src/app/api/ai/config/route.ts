@@ -255,7 +255,7 @@ export async function POST(request: Request) {
       } catch (err) {
         if (err instanceof AiError) {
           return NextResponse.json(
-            { error: `Embeddings key: ${err.message}`, code: err.code },
+            { error: `Embeddings key: ${err.message}`, code: err.code, field: 'embeddings_api_key' },
             { status: 400 },
           )
         }

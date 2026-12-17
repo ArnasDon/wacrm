@@ -93,6 +93,7 @@ export async function PATCH(request: Request, { params }: Params) {
         return NextResponse.json(
           {
             success: true,
+            code: err instanceof AiError ? err.code : 'indexing_failed',
             warning: `Updated, but semantic indexing failed (${message}). Lexical search still works; use Reindex to retry.`,
           },
           { status: 200 },
@@ -101,6 +102,7 @@ export async function PATCH(request: Request, { params }: Params) {
       if (corrupt) {
         return NextResponse.json({
           success: true,
+          code: 'key_unreadable',
           warning:
             'Updated with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key).',
         })

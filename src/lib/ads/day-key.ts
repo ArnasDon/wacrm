@@ -5,7 +5,7 @@
  * what made spend rows land a day off:
  *
  *   - The **operator's** day. `localDayKey` (src/lib/dashboard/date-utils.ts)
- *     computes it in the browser's timezone, and that is what the
+ *     computes it in the business's timezone, and that is what the
  *     /campaigns range filter uses. Manual spend entries are dated in
  *     this clock — the client sends the key, so the day someone means
  *     when they type "yesterday" is the day that gets stored.

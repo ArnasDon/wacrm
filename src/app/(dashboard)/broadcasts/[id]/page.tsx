@@ -43,7 +43,10 @@ import {
   type Campaign,
   type CampaignRecipient,
 } from '@/components/broadcasts/campaign-status';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
+import { useFailureText } from '@/components/inbox/use-failure-text';
+import { recipientFailure } from '@/lib/inbox/failure-reason';
+import { DATE_AND_TIME } from '@/lib/i18n/date-locale';
 import { useAuth } from '@/hooks/use-auth';
 import { canLaunchBroadcasts } from '@/lib/auth/roles';
 import { fetchAllPages } from '@/lib/export/paginate';
@@ -94,6 +97,11 @@ export default function BroadcastDetailPage() {
   const params = useParams();
   const router = useRouter();
   const t = useTranslations('Broadcasts.detail');
+  const format = useFormatter();
+  const tErrors = useTranslations('Ui.errors');
+  const failureText = useFailureText();
+  const failureOf = (said: string | null | undefined) =>
+    said ? (failureText(recipientFailure(said)) ?? tErrors('unknown')) : null;
   const tStatus = useTranslations('Broadcasts.status');
   const tOutcome = useTranslations('Broadcasts.outcome');
   const broadcastId = params.id as string;
@@ -177,7 +185,7 @@ export default function BroadcastDetailPage() {
   /** Why someone did not get it: ours in their language, or Meta's words. */
   function explain(recipient: CampaignRecipient): string {
     const outcome = known(OUTCOMES, recipient.outcome_code);
-    return outcome ? tOutcome(outcome) : recipient.error_message ?? '';
+    return outcome ? tOutcome(outcome) : failureOf(recipient.error_message) ?? '';
   }
 
   function handleExport() {
@@ -282,7 +290,7 @@ export default function BroadcastDetailPage() {
               <span>{t('template', { name: broadcast.template_name })}</span>
               <span>-</span>
               <span>
-                {t('createdAt', { date: new Date(broadcast.created_at).toLocaleDateString() })}
+                {t('createdAt', { date: format.dateTime(new Date(broadcast.created_at), { dateStyle: 'medium' }) })}
               </span>
             </div>
           </div>
@@ -491,17 +499,17 @@ export default function BroadcastDetailPage() {
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {recipient.sent_at
-                          ? new Date(recipient.sent_at).toLocaleString()
+                          ? format.dateTime(new Date(recipient.sent_at), DATE_AND_TIME)
                           : '-'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {recipient.delivered_at
-                          ? new Date(recipient.delivered_at).toLocaleString()
+                          ? format.dateTime(new Date(recipient.delivered_at), DATE_AND_TIME)
                           : '-'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {recipient.read_at
-                          ? new Date(recipient.read_at).toLocaleString()
+                          ? format.dateTime(new Date(recipient.read_at), DATE_AND_TIME)
                           : '-'}
                       </TableCell>
                       <TableCell

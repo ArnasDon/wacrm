@@ -14,6 +14,7 @@ interface ContactDeal {
 /** The open deal whose stage a seller can read and move by hand from the chat. */
 export function useContactDeal(contactId: string | undefined, enabled: boolean) {
   const [state, setState] = useState<ContactDeal | null>(null);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     if (!contactId || !enabled) return;
     let cancelled = false;
@@ -32,7 +33,7 @@ export function useContactDeal(contactId: string | undefined, enabled: boolean) 
       if (!cancelled) setState({ contactId, deal: deal as Deal | null, stages: (stages ?? []) as PipelineStage[] });
     })();
     return () => { cancelled = true; };
-  }, [contactId, enabled]);
+  }, [contactId, enabled, version]);
 
   const current = state && state.contactId === contactId ? state : null;
   const moveTo = useCallback(async (stageId: string): Promise<boolean> => {
@@ -45,5 +46,8 @@ export function useContactDeal(contactId: string | undefined, enabled: boolean) 
     return true;
   }, [current]);
 
-  return { loaded: current !== null, deal: current?.deal ?? null, stages: current?.stages ?? [], moveTo };
+  /** Read it again: it was created, edited or closed somewhere else. */
+  const reload = useCallback(() => setVersion((n) => n + 1), []);
+
+  return { loaded: current !== null, deal: current?.deal ?? null, stages: current?.stages ?? [], moveTo, reload };
 }

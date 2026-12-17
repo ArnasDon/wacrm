@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
+import { startOfLocalMonth } from "@/lib/dashboard/date-utils";
 import { useTranslations } from "next-intl";
 
 interface PipelineAnalyticsProps {
@@ -78,8 +79,7 @@ export function PipelineAnalytics({ stages, deals, teamDeals }: PipelineAnalytic
       return sum + Number(d.value || 0) * prob;
     }, 0);
 
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = startOfLocalMonth();
     const thisMonth = (d: Deal) => {
       // closed_at (migration 039) is the real close date and is only
       // ever set on the won/lost transition; updated_at/created_at

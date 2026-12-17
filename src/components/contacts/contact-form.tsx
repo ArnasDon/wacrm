@@ -148,7 +148,7 @@ export function ContactForm({
         data: { session },
       } = await supabase.auth.getSession();
       const user = session?.user;
-      if (!user || !accountId) throw new Error('No session or account');
+      if (!user || !accountId) throw new Error('no_session');
 
       let contactId = contact?.id;
       const newPhone = cleanPhone(phone);

@@ -136,7 +136,7 @@ export function PwaControls() {
         return;
       }
       const registration = await navigator.serviceWorker.getRegistration("/");
-      if (!registration?.active || !configured) throw new Error("Service worker unavailable");
+      if (!registration?.active || !configured) throw new Error("no_worker");
       const key = configured.replace(/-/g, "+").replace(/_/g, "/");
       const appKey = Uint8Array.from(atob(key.padEnd(Math.ceil(key.length / 4) * 4, "=")), (char) => char.charCodeAt(0));
       const previous = await registration.pushManager.getSubscription();
@@ -149,7 +149,7 @@ export function PwaControls() {
       });
       if (!response.ok) {
         await subscription.unsubscribe();
-        throw new Error("Push registration failed");
+        throw new Error("not_registered");
       }
       localStorage.setItem(PUSH_DEVICE_SCOPE, scope);
       setActive(true);

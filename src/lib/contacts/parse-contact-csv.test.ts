@@ -93,6 +93,19 @@ describe('encabezados e idiomas (UX-002)', () => {
   it('distingue un archivo sin columna de teléfono', () => {
     expect(parseContactCsv('nombre,correo\nAna,ana@ejemplo.com').hasPhoneColumn).toBe(false);
   });
+
+  it.each(['Teléfono móvil', 'Número', 'Número de WhatsApp', 'Mobile phone'])('reconoce «%s» como la del teléfono', (header) => {
+    expect(parseContactCsv(`Nombre;${header}\nAna;+51987654321`).rows).toMatchObject([{ name: 'Ana', phone: '+51987654321' }]);
+  });
+
+  it('«Número» no gana a la columna que sí dice teléfono', () => {
+    expect(parseContactCsv('Número,Teléfono\n12345678,+51987654321').rows).toMatchObject([{ phone: '+51987654321' }]);
+  });
+
+  it('un teléfono guardado como decimal no se importa con un dígito de más', () => {
+    expect(parseContactCsv('phone\n51964894624.0').rejected).toEqual([{ line: 2, reason: 'invalidPhone', value: '51964894624.0' }]);
+    expect(parseContactCsv('phone\n+1 555.123.4567').rows).toHaveLength(1);
+  });
 });
 
 describe('resumen por fila (UX-002)', () => {

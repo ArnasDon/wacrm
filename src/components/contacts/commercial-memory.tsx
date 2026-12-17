@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useLocale, useTranslations } from 'next-intl'
+import { useFormatter, useTranslations } from 'next-intl'
+import { useRouteError } from '@/lib/i18n/use-route-error'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +16,8 @@ interface Fact {
 
 export function CommercialMemory({ contactId }: { contactId: string }) {
   const t = useTranslations('AiCommercial')
-  const locale = useLocale()
+  const routeError = useRouteError()
+  const format = useFormatter()
   const [open, setOpen] = useState(false)
   const [facts, setFacts] = useState<Fact[]>()
   const [canWrite, setCanWrite] = useState(false)
@@ -47,11 +49,14 @@ export function CommercialMemory({ contactId }: { contactId: string }) {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind, value }),
       })
-      if (!response.ok) throw new Error((await response.json()).error)
+      if (!response.ok) {
+        toast.error(routeError(response, await response.json().catch(() => null)))
+        return
+      }
       setReload((count) => count + 1)
       toast.success(t('memorySaved'))
-    } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : t('failed'))
+    } catch {
+      toast.error(t('failed'))
     } finally {
       setBusy(undefined)
     }
@@ -79,7 +84,7 @@ export function CommercialMemory({ contactId }: { contactId: string }) {
                   {canWrite ? <Input name="value" defaultValue={fact?.value} maxLength={120} required /> : fact?.value}
                 </label>
                 {fact && <p className="text-muted-foreground">{t('expires', {
-                  date: new Intl.DateTimeFormat(locale).format(new Date(fact.expires_at)),
+                  date: format.dateTime(new Date(fact.expires_at), { dateStyle: 'short' }),
                 })}</p>}
                 {canWrite && <div className="flex flex-wrap gap-1">
                   <Button size="xs" type="submit" disabled={!!busy}>{t('save')}</Button>

@@ -44,6 +44,7 @@ export async function POST() {
         {
           success: false,
           reindexed: 0,
+          code: 'key_unreadable',
           error:
             'Your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key in Settings → AI Assistant). Nothing was reindexed.',
         },
@@ -66,6 +67,7 @@ export async function POST() {
             success: false,
             reindexed,
             total: (docs ?? []).length,
+            code: err instanceof AiError ? err.code : 'indexing_failed',
             error: `Reindexed ${reindexed}, then hit an error: ${message}`,
           },
           { status: 200 },

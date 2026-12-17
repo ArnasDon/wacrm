@@ -25,6 +25,8 @@ const respond = (result: SendMessageResult) => ({
   body: {
     success: true,
     message_id: result.messageId,
+    // The inbox orders and looks up messages by this, not by its own clock.
+    created_at: result.createdAt,
     whatsapp_message_id: result.whatsappMessageId,
   },
 });

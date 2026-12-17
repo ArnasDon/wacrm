@@ -101,6 +101,8 @@ export interface SendMessageParams {
 export interface SendMessageResult {
   /** Our `messages.id` (the persisted row). */
   messageId: string;
+  /** When it was stored: the inbox orders and looks up messages by this. */
+  createdAt: string;
   /** Meta's `wamid` for the delivered message. */
   whatsappMessageId: string;
   /** Set when this was a repeat: the answer given the first time. */
@@ -447,9 +449,11 @@ export async function sendMessageToConversation(
     messageType === 'interactive' ? interactivePayload!.body : null;
 
   // Meta accepted it, so from here on nothing turns this into a failure.
+  const createdAt = new Date().toISOString();
   try {
     await storeSentMessage(accountId, {
       id: claim.id,
+      created_at: createdAt,
       conversation_id: conversationId,
       sender_type: 'agent',
       sender_id: senderId ?? null,
@@ -465,7 +469,7 @@ export async function sendMessageToConversation(
   } catch (err) {
     log.error('message.not_saved', { accountId, conversationId, wamid: waMessageId, error: err });
   }
-  const result: SendMessageResult = { messageId: claim.id, whatsappMessageId: waMessageId };
+  const result: SendMessageResult = { messageId: claim.id, createdAt, whatsappMessageId: waMessageId };
   await finishSend(claim.id, {
     status: 'done',
     whatsappMessageId: waMessageId,
@@ -518,6 +522,7 @@ async function repeatedSend(
   if (row.status === 'done' && row.response_status) {
     return {
       messageId: row.id,
+      createdAt: row.created_at,
       whatsappMessageId: row.whatsapp_message_id ?? '',
       replay: { status: row.response_status, body: row.response },
     };
@@ -528,11 +533,12 @@ async function repeatedSend(
   // it waiting to be stored, it went out.
   const { data: message, error } = await supabaseAdmin()
     .from('messages')
-    .select('message_id')
+    .select('message_id, created_at')
     .eq('id', row.id)
     .maybeSingle();
   if (error) throw error;
   let whatsappMessageId = message?.message_id as string | undefined;
+  let createdAt = message?.created_at as string | undefined;
   if (!whatsappMessageId) {
     const { data: waiting, error: jobError } = await supabaseAdmin()
       .from('background_jobs')
@@ -542,13 +548,15 @@ async function repeatedSend(
       .eq('dedupe_key', row.id)
       .maybeSingle();
     if (jobError) throw jobError;
-    whatsappMessageId = (waiting?.payload as { message_id?: string } | undefined)?.message_id;
+    const payload = waiting?.payload as { message_id?: string; created_at?: string } | undefined;
+    whatsappMessageId = payload?.message_id;
+    createdAt = payload?.created_at;
   }
   if (!whatsappMessageId) {
     await finishSend(row.id, { status: 'unconfirmed' });
     throw unconfirmedError();
   }
-  const result = { messageId: row.id, whatsappMessageId };
+  const result = { messageId: row.id, createdAt: createdAt ?? row.created_at, whatsappMessageId };
   const replay = respond(result);
   await finishSend(row.id, { status: 'done', whatsappMessageId, response: replay });
   return { ...result, replay };

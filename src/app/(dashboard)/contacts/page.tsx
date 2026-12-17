@@ -57,7 +57,7 @@ import { useCan } from '@/hooks/use-can';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { cn } from '@/lib/utils';
 import { GatedButton } from '@/components/ui/gated-button';
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { contactSearchFilter, escapeLike } from './contact-search';
 import { DeleteContactsDialog } from './delete-contacts-dialog';
 import { MobileContactList } from './mobile-contact-list';
@@ -84,8 +84,7 @@ function ContactsContent() {
   const t = useTranslations('Contacts.page');
   // Source labels live under the contact detail namespace so the picker
   // and the filter can't drift apart.
-  const locale = useLocale();
-  const formatDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }), [locale]);
+  const format = useFormatter();
   const tSources = useTranslations('Contacts.detailView.source.options');
   const supabase = createClient();
   const { can } = useWorkspacePermissions();
@@ -698,7 +697,7 @@ function ContactsContent() {
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground text-xs hidden lg:table-cell">
-                    {formatDate.format(new Date(contact.created_at))}
+                    {format.dateTime(new Date(contact.created_at), { dateStyle: 'medium' })}
                   </TableCell>
                   <TableCell>
                     <DropdownMenu>

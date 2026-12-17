@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 const translate = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => translate, useLocale: () => 'es' }));
+vi.mock('next-intl', () => ({ useTranslations: () => translate, useLocale: () => 'es', useFormatter: () => ({ dateTime: (date: Date) => date.toISOString() }) }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({
     user: { id: 'agent' }, accountId: 'acct', accountRole: 'agent',

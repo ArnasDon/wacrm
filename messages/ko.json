@@ -60,7 +60,7 @@
     "oldest": "오래된순",
     "quickActions": "빠른 작업",
     "changeStage": "영업 단계 변경",
-    "noDeal": "이 연락처에는 진행 중인 거래가 없습니다. 파이프라인에서 만들어 단계를 지정하세요.",
+    "noDeal": "이 연락처에는 진행 중인 거래가 없습니다. 연락처 프로필이나 파이프라인에서 만들어 단계를 지정하세요.",
     "openPipelines": "파이프라인 열기",
     "stageUpdated": "단계가 변경되었습니다",
     "stageError": "단계를 변경할 수 없습니다.",
@@ -440,7 +440,10 @@
         "131047": "마지막 메시지 이후 24시간이 지났습니다. 템플릿을 사용하세요",
         "131049": "WhatsApp이 이 연락처의 마케팅 메시지를 제한했습니다. 나중에 다시 시도하세요",
         "offline": "연결이 없었습니다",
-        "noAnswer": "연결이 끊겼습니다"
+        "noAnswer": "연결이 끊겼습니다",
+        "notConfigured": "WhatsApp이 연결되지 않았습니다. 관리자가 설정에서 연결할 수 있습니다",
+        "meta": "WhatsApp 응답: {text}",
+        "invalidPhone": "연락처의 전화번호가 올바르지 않습니다"
       },
       "retry": "다시 시도",
       "edit": "수정",
@@ -528,7 +531,6 @@
       "resume": "AI 재개",
       "tookOver": "이 대화를 직접 처리하기 시작했습니다.",
       "resumed": "AI가 재개되었습니다.",
-      "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
     },
     "presence": {
@@ -1099,7 +1101,7 @@
         "imageUrl": "이미지 URL",
         "imageUrlPlaceholder": "https://example.com/image.jpg",
         "variables": "변수",
-        "varDesc": "{{name}}의 값을 설정하세요",
+        "varDesc": "'{{name}}'의 값을 설정하세요",
         "type": "유형",
         "typeStatic": "고정 값",
         "typeContact": "연락처 필드",
@@ -1272,7 +1274,8 @@
         "running": "진행 중"
       },
       "back": "뒤로",
-      "backAria": "뒤로"
+      "backAria": "뒤로",
+      "errorDetail": "단계를 완료하지 못했습니다. 기술 정보: {text}"
     },
     "builder": {
       "steps": {
@@ -1400,7 +1403,7 @@
         "agentLabel": "상담원",
         "fieldLabel": "필드",
         "valueLabel": "값",
-        "placeholderValue": "텍스트 또는 {{ vars.x }} / {{ message.text }}",
+        "placeholderValue": "텍스트 또는 '{{ vars.x }}' / '{{ message.text }}'",
         "titleLabel": "제목",
         "amountLabel": "수치",
         "unitLabel": "단위",
@@ -1422,9 +1425,9 @@
         "placeholderTag": "태그 id",
         "urlLabel": "URL",
         "headersLabel": "헤더",
-        "placeholderHeaders": "{\"Authorization\": \"Bearer ...\"}",
+        "placeholderHeaders": "'{\"Authorization\": \"Bearer ...\"}'",
         "bodyTemplateLabel": "본문 템플릿",
-        "placeholderBody": "{\"id\": \"{{ contact.id }}\"}",
+        "placeholderBody": "'{\"id\": \"{{ contact.id }}\"}'",
         "matchType": "일치 유형",
         "matchContains": "포함",
         "matchExact": "정확히 일치",
@@ -2098,9 +2101,9 @@
       "headerImage": "이미지",
       "headerVideo": "동영상",
       "headerDocument": "문서",
-      "headerTextPlaceholder": "헤더 텍스트 (최대 60자, {{1}} 선택 가능)",
+      "headerTextPlaceholder": "헤더 텍스트 (최대 60자, '{{1}}' 선택 가능)",
       "headerSampleAria": "헤더 변수 샘플 값",
-      "headerSamplePlaceholder": "{{1}}의 샘플 값 (Meta 검토에 필요)",
+      "headerSamplePlaceholder": "'{{1}}'의 샘플 값 (Meta 검토에 필요)",
       "uploadImage": "이미지 업로드",
       "uploadHint": "JPEG 또는 PNG, 5MB 이하",
       "mediaUrlPlaceholder": "https://… (또는 공개 {format} 링크 붙여넣기)",
@@ -2109,9 +2112,9 @@
       "videoHint": " 권장: MP4 / 3GPP, 16MB 이하, 60초 이하.",
       "documentHint": " 권장: PDF, 100MB 이하.",
       "bodyText": "본문 텍스트",
-      "bodyPlaceholder": "안녕하세요 {{1}}님, 주문 {{2}}이(가) 확정되었습니다.",
+      "bodyPlaceholder": "안녕하세요 '{{1}}'님, 주문 '{{2}}'이(가) 확정되었습니다.",
       "sampleValues": "샘플 값 (Meta가 템플릿 검토에 사용합니다)",
-      "bodyHint": "변수에는 {{1}}, {{2}}를 사용하세요 ({{1}}부터 연속되어야 합니다).",
+      "bodyHint": "변수에는 '{{1}}', '{{2}}'를 사용하세요 ('{{1}}'부터 연속되어야 합니다).",
       "sampleAria": "본문 변수 {var}의 샘플 값",
       "samplePlaceholder": "{var}의 샘플",
       "footer": "푸터 (선택)",
@@ -2124,8 +2127,8 @@
       "btnPhone": "전화",
       "btnCopyCode": "코드 복사",
       "btnLabelPlaceholder": "버튼 라벨",
-      "urlPlaceholder": "https://example.com/path 또는 {{1}} 접미사 포함",
-      "urlSamplePlaceholder": "{{1}}의 예시 값 (URL에 변수가 있을 때 필요)",
+      "urlPlaceholder": "https://example.com/path 또는 '{{1}}' 접미사 포함",
+      "urlSamplePlaceholder": "'{{1}}'의 예시 값 (URL에 변수가 있을 때 필요)",
       "phonePlaceholder": "+15551234567",
       "codePlaceholder": "예시 코드 (예: SUMMER20)",
       "cancel": "취소",
@@ -2245,14 +2248,14 @@
       "step2_3": "설정 마법사를 따라 비즈니스를 연결",
       "step3": "API 자격 증명 가져오기",
       "step3_1": "WhatsApp > API Setup으로 이동",
-      "step3_2": "<strong class=\"text-foreground\">전화번호 ID</strong> 복사",
-      "step3_3": "<strong class=\"text-foreground\">WhatsApp 비즈니스 계정 ID</strong> 복사",
-      "step3_4": "Business Settings > System Users에서 <strong class=\"text-foreground\">영구 액세스 토큰</strong> 생성",
+      "step3_2": "<strong>전화번호 ID</strong> 복사",
+      "step3_3": "<strong>WhatsApp 비즈니스 계정 ID</strong> 복사",
+      "step3_4": "Business Settings > System Users에서 <strong>영구 액세스 토큰</strong> 생성",
       "step4": "웹훅 설정",
       "step4_1": "WhatsApp > Configuration으로 이동",
       "step4_2": "웹훅 섹션에서 \"Edit\" 클릭",
-      "step4_3": "위의 <strong class=\"text-foreground\">웹훅 콜백 URL</strong>을 붙여넣기",
-      "step4_4": "여기서 설정한 것과 동일한 <strong class=\"text-foreground\">인증 토큰</strong>을 입력",
+      "step4_3": "위의 <strong>웹훅 콜백 URL</strong>을 붙여넣기",
+      "step4_4": "여기서 설정한 것과 동일한 <strong>인증 토큰</strong>을 입력",
       "step4_5": "\"messages\" 웹훅 필드를 구독",
       "metaDocs": "Meta WhatsApp API 문서",
       "errors": {
@@ -2451,7 +2454,7 @@
       "nameLabel": "이름",
       "namePlaceholder": "예: Zapier 자동화",
       "scopesLabel": "권한 범위",
-      "scopesHint": "권한 범위가 없는 키도 <code className=\"text-[11px]\">GET /api/v1/me</code>를 호출해 동작을 확인할 수 있습니다.",
+      "scopesHint": "권한 범위가 없는 키도 <code>GET /api/v1/me</code>를 호출해 동작을 확인할 수 있습니다.",
       "cancel": "취소",
       "creating": "만드는 중…",
       "createKey": "키 생성",
@@ -2501,7 +2504,6 @@
       "apiKey": "API 키",
       "testKey": "키 테스트",
       "testSuccess": "키가 정상 작동합니다 — 공급자가 응답했습니다.",
-      "testRejected": "공급자가 요청을 거부했습니다.",
       "testNetworkError": "공급자에 연결할 수 없습니다.",
       "embeddingsKey": "임베딩 키",
       "optionalSemanticSearch": "(선택 — 의미 기반 지식베이스 검색을 활성화합니다)",
@@ -2582,7 +2584,8 @@
         "byModel": "모델별",
         "modelLine": "토큰 {tokens}개 · 호출 {calls}회",
         "truncated": "일부 기간만 표시합니다. 사용량이 많아 가장 최근 기록만 요약했습니다."
-      }
+      },
+      "embeddingsKeyFailed": "임베딩 키: {reason}"
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -2609,7 +2612,8 @@
       "addDoc": "문서 추가",
       "reindex": "재색인",
       "reindexTooltip": "모든 문서를 다시 임베딩합니다 (예: 임베딩 키 추가 후)",
-      "loading": "불러오는 중…"
+      "loading": "불러오는 중…",
+      "savedNotIndexed": "저장했습니다. 키워드로는 이미 찾을 수 있습니다. 완료하려면 재색인을 사용하세요."
     },
     "calls": {
       "title": "통화",
@@ -3025,7 +3029,12 @@
       "linkExpired": "링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요.",
       "codeInvalid": "코드가 올바르지 않거나 만료되었습니다. 다시 시도하세요.",
       "signupClosed": "이 플랫폼은 초대받은 계정만 만들 수 있습니다.",
-      "reauthRequired": "계속하려면 다시 로그인하세요."
+      "reauthRequired": "계속하려면 다시 로그인하세요.",
+      "personalData": "개인정보나 민감한 정보를 지우고 다시 시도하세요.",
+      "keyUnreadable": "저장된 키를 읽을 수 없습니다. AI 설정에서 다시 입력하세요.",
+      "handoffRequired": "AI가 직접 답변이 필요하다고 판단했습니다. 직접 답변을 작성하거나 지식 베이스를 확인하세요.",
+      "emptyResponse": "AI가 내용을 반환하지 않았습니다. 다시 시도하세요.",
+      "noMessages": "아직 답변할 메시지가 없습니다."
     },
     "problem": {
       "screenTitle": "이 화면을 표시할 수 없습니다",
@@ -3283,10 +3292,8 @@
       "spendLabel": "지출",
       "spendHint": "해당 날짜의 지출을 기록하세요. 날짜마다 금액 하나이며, 위의 기간은 그 기간에 포함된 날짜만 합산합니다.",
       "save": "저장",
-      "createFailed": "캠페인을 만들지 못했습니다",
       "created": "\"{name}\"을(를) 추가했습니다",
       "editSpend": "지출 편집",
-      "editSpendFailed": "지출을 저장하지 못했습니다",
       "editSpendSuccess": "지출을 업데이트했습니다",
       "dateLabel": "날짜",
       "spendInvalid": "지출은 0 이상의 숫자여야 합니다",
@@ -3294,7 +3301,6 @@
       "historyLoading": "불러오는 중…",
       "historyEmpty": "이 캠페인에 기록된 지출이 아직 없습니다.",
       "deleteEntry": "항목 삭제",
-      "deleteEntryFailed": "항목을 삭제하지 못했습니다",
       "entrySaved": "지출을 저장했습니다",
       "totalSpend": "기록된 합계"
     },
@@ -3319,7 +3325,6 @@
       "campaignLabel": "캠페인(선택)",
       "noCampaign": "캠페인 없음 — 출처만 추적",
       "save": "링크 만들기",
-      "createFailed": "링크를 만들지 못했습니다",
       "created": "링크를 만들었습니다",
       "loading": "불러오는 중...",
       "noLinks": "아직 추적 링크가 없습니다.",

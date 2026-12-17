@@ -58,7 +58,12 @@
       "linkExpired": "El enlace caducó o ya se usó. Pide uno nuevo.",
       "codeInvalid": "El código no es correcto o caducó. Inténtalo de nuevo.",
       "signupClosed": "Esta plataforma solo admite cuentas por invitación.",
-      "reauthRequired": "Vuelve a iniciar sesión para continuar."
+      "reauthRequired": "Vuelve a iniciar sesión para continuar.",
+      "personalData": "Quita los datos personales o sensibles e inténtalo de nuevo.",
+      "keyUnreadable": "No se pudo leer la clave guardada. Vuelve a escribirla en la configuración de la IA.",
+      "handoffRequired": "La IA pide que responda una persona. Escribe tú la respuesta o revisa la base de conocimiento.",
+      "emptyResponse": "La IA no devolvió ningún texto. Inténtalo de nuevo.",
+      "noMessages": "Todavía no hay mensajes a los que responder."
     },
     "problem": {
       "screenTitle": "Esta pantalla no se pudo mostrar",
@@ -139,7 +144,7 @@
     "oldest": "Más antiguas",
     "quickActions": "Acciones rápidas",
     "changeStage": "Cambiar etapa comercial",
-    "noDeal": "Este contacto no tiene un negocio abierto. Créalo en Embudos para asignarle una etapa.",
+    "noDeal": "Este contacto no tiene un negocio abierto. Créalo en su perfil o en Embudos para asignarle una etapa.",
     "openPipelines": "Abrir Embudos",
     "stageUpdated": "Etapa actualizada",
     "stageError": "No se pudo cambiar la etapa.",
@@ -718,7 +723,10 @@
         "131047": "pasaron más de 24 horas desde su último mensaje; usa una plantilla",
         "131049": "WhatsApp limitó los mensajes de marketing para este contacto; prueba más adelante",
         "offline": "no había conexión",
-        "noAnswer": "se cortó la conexión"
+        "noAnswer": "se cortó la conexión",
+        "notConfigured": "WhatsApp no está conectado; un administrador puede hacerlo en Ajustes",
+        "meta": "WhatsApp respondió: {text}",
+        "invalidPhone": "el teléfono del contacto no es válido"
       },
       "retry": "Reintentar",
       "edit": "Editar",
@@ -801,7 +809,6 @@
       "resume": "Reanudar IA",
       "tookOver": "Has tomado el control de este chat.",
       "resumed": "IA reanudada.",
-      "updateError": "No se pudo actualizar el asistente de IA.",
       "networkError": "No se pudo conectar con el servidor."
     },
     "presence": {
@@ -1346,10 +1353,8 @@
       "spendLabel": "Gasto",
       "spendHint": "Registra el gasto de esa fecha. Cada fecha guarda un monto; el rango de arriba suma solo las fechas que abarca.",
       "save": "Guardar",
-      "createFailed": "No se pudo crear la campaña",
       "created": "\"{name}\" agregada",
       "editSpend": "Editar gasto",
-      "editSpendFailed": "No se pudo guardar el gasto",
       "editSpendSuccess": "Gasto actualizado",
       "dateLabel": "Fecha",
       "spendInvalid": "El gasto debe ser un número mayor o igual a 0",
@@ -1357,7 +1362,6 @@
       "historyLoading": "Cargando…",
       "historyEmpty": "Todavía no registraste gasto para esta campaña.",
       "deleteEntry": "Borrar entrada",
-      "deleteEntryFailed": "No se pudo borrar la entrada",
       "entrySaved": "Gasto guardado",
       "totalSpend": "Total registrado"
     },
@@ -1382,7 +1386,6 @@
       "campaignLabel": "Campaña (opcional)",
       "noCampaign": "Sin campaña — solo rastrear la fuente",
       "save": "Crear enlace",
-      "createFailed": "No se pudo crear el enlace",
       "created": "Enlace creado",
       "loading": "Cargando...",
       "noLinks": "Aún no hay enlaces rastreables.",
@@ -1545,7 +1548,7 @@
         "imageUrl": "URL de la imagen",
         "imageUrlPlaceholder": "https://ejemplo.com/imagen.jpg",
         "variables": "Variables",
-        "varDesc": "Establece valores para {{name}}",
+        "varDesc": "Establece valores para '{{name}}'",
         "type": "Tipo",
         "typeStatic": "Valor fijo",
         "typeContact": "Campo de contacto",
@@ -1718,7 +1721,8 @@
         "running": "en curso"
       },
       "back": "Atrás",
-      "backAria": "Atrás"
+      "backAria": "Atrás",
+      "errorDetail": "El paso no se pudo completar. Detalle técnico: {text}"
     },
     "builder": {
       "steps": {
@@ -1850,7 +1854,7 @@
         },
         "fieldLabel": "Campo",
         "valueLabel": "Valor",
-        "placeholderValue": "Texto o {{ vars.x }} / {{ message.text }}",
+        "placeholderValue": "Texto o '{{ vars.x }}' / '{{ message.text }}'",
         "titleLabel": "Título",
         "amountLabel": "Cantidad",
         "unitLabel": "Unidad",
@@ -1872,9 +1876,9 @@
         "placeholderTag": "id de etiqueta",
         "urlLabel": "URL",
         "headersLabel": "Encabezados",
-        "placeholderHeaders": "{\"Authorization\": \"Bearer ...\"}",
+        "placeholderHeaders": "'{\"Authorization\": \"Bearer ...\"}'",
         "bodyTemplateLabel": "Plantilla del cuerpo",
-        "placeholderBody": "{\"id\": \"{{ contact.id }}\"}",
+        "placeholderBody": "'{\"id\": \"{{ contact.id }}\"}'",
         "matchType": "Tipo de coincidencia",
         "matchContains": "Contiene",
         "matchExact": "Exacta",
@@ -2544,9 +2548,9 @@
       "headerImage": "Imagen",
       "headerVideo": "Video",
       "headerDocument": "Documento",
-      "headerTextPlaceholder": "Texto del encabezado (máx. 60 caracteres, {{1}} opcional)",
+      "headerTextPlaceholder": "Texto del encabezado (máx. 60 caracteres, '{{1}}' opcional)",
       "headerSampleAria": "Valor de ejemplo para la variable del encabezado",
-      "headerSamplePlaceholder": "Valor de ejemplo para {{1}} (requerido para la revisión de Meta)",
+      "headerSamplePlaceholder": "Valor de ejemplo para '{{1}}' (requerido para la revisión de Meta)",
       "uploadImage": "Subir imagen",
       "uploadHint": "JPEG o PNG, ≤5 MB",
       "mediaUrlPlaceholder": "https://… (o pega un enlace público de {format})",
@@ -2555,8 +2559,8 @@
       "videoHint": " Recomendado: MP4 / 3GPP, ≤16 MB, ≤60 segundos.",
       "documentHint": " Recomendado: PDF, ≤100 MB.",
       "bodyText": "Texto del cuerpo",
-      "bodyPlaceholder": "Hola {{1}}, tu pedido {{2}} está confirmado.",
-      "bodyHint": "Usa {{1}}, {{2}} para variables (deben ser consecutivas empezando en {{1}}).",
+      "bodyPlaceholder": "Hola '{{1}}', tu pedido '{{2}}' está confirmado.",
+      "bodyHint": "Usa '{{1}}', '{{2}}' para variables (deben ser consecutivas empezando en '{{1}}').",
       "sampleValues": "Valores de ejemplo (Meta los usa para revisar tu plantilla)",
       "sampleAria": "Valor de ejemplo para la variable del cuerpo {var}",
       "samplePlaceholder": "Ejemplo para {var}",
@@ -2570,8 +2574,8 @@
       "btnPhone": "Teléfono",
       "btnCopyCode": "Copiar código",
       "btnLabelPlaceholder": "Etiqueta del botón",
-      "urlPlaceholder": "https://ejemplo.com/ruta o con sufijo {{1}}",
-      "urlSamplePlaceholder": "Valor de ejemplo para {{1}} (requerido cuando la URL tiene una variable)",
+      "urlPlaceholder": "https://ejemplo.com/ruta o con sufijo '{{1}}'",
+      "urlSamplePlaceholder": "Valor de ejemplo para '{{1}}' (requerido cuando la URL tiene una variable)",
       "phonePlaceholder": "+51987654321",
       "codePlaceholder": "Código de ejemplo (p. ej. VERANO20)",
       "cancel": "Cancelar",
@@ -2727,14 +2731,14 @@
       "step2_3": "Sigue el asistente de configuración para vincular tu negocio",
       "step3": "Obtener las credenciales de la API",
       "step3_1": "Ve a WhatsApp > Configuración de la API",
-      "step3_2": "Copia tu <strong class=\"text-foreground\">ID del número de teléfono</strong>",
-      "step3_3": "Copia tu <strong class=\"text-foreground\">ID de la Cuenta de WhatsApp Business</strong>",
-      "step3_4": "Genera un <strong class=\"text-foreground\">Token de acceso permanente</strong> desde Configuración del negocio > Usuarios del sistema",
+      "step3_2": "Copia tu <strong>ID del número de teléfono</strong>",
+      "step3_3": "Copia tu <strong>ID de la Cuenta de WhatsApp Business</strong>",
+      "step3_4": "Genera un <strong>Token de acceso permanente</strong> desde Configuración del negocio > Usuarios del sistema",
       "step4": "Configurar los webhooks",
       "step4_1": "Ve a WhatsApp > Configuración",
       "step4_2": "Haz clic en \"Editar\" en la sección de Webhook",
-      "step4_3": "Pega la <strong class=\"text-foreground\">URL de callback del webhook</strong> de arriba",
-      "step4_4": "Ingresa el mismo <strong class=\"text-foreground\">Token de verificación</strong> que definiste aquí",
+      "step4_3": "Pega la <strong>URL de callback del webhook</strong> de arriba",
+      "step4_4": "Ingresa el mismo <strong>Token de verificación</strong> que definiste aquí",
       "step4_5": "Suscríbete al campo de webhook \"messages\"",
       "metaDocs": "Documentación de la API de WhatsApp de Meta",
       "metaApp": {
@@ -2976,7 +2980,7 @@
       "nameLabel": "Nombre",
       "namePlaceholder": "p. ej. Automatización de Zapier",
       "scopesLabel": "Alcances",
-      "scopesHint": "Una clave sin alcances aún puede llamar a <code className=\"text-[11px]\">GET /api/v1/me</code> para verificar que funciona.",
+      "scopesHint": "Una clave sin alcances aún puede llamar a <code>GET /api/v1/me</code> para verificar que funciona.",
       "cancel": "Cancelar",
       "creating": "Creando…",
       "createKey": "Crear clave",
@@ -3101,7 +3105,6 @@
       "apiKey": "Clave de API",
       "testKey": "Probar clave",
       "testSuccess": "La clave funciona — el proveedor respondió.",
-      "testRejected": "El proveedor rechazó la solicitud.",
       "testNetworkError": "No se pudo conectar con el proveedor.",
       "embeddingsKey": "Clave de embeddings",
       "optionalSemanticSearch": "(opcional — habilita la búsqueda semántica en la base de conocimiento)",
@@ -3182,7 +3185,8 @@
         "byModel": "Por modelo",
         "modelLine": "{tokens} tokens · {calls, plural, =1 {# llamada} other {# llamadas}}",
         "truncated": "Se muestra una ventana parcial: el consumo es tan alto que aquí solo se resumen los registros más recientes."
-      }
+      },
+      "embeddingsKeyFailed": "Clave de embeddings: {reason}"
     },
     "aiKnowledge": {
       "loadFailed": "No se pudo cargar la base de conocimiento",
@@ -3209,7 +3213,8 @@
       "addDoc": "Agregar documento",
       "reindex": "Reindexar",
       "reindexTooltip": "Volver a generar los embeddings de todos los documentos (p. ej. después de agregar una clave de embeddings)",
-      "loading": "Cargando…"
+      "loading": "Cargando…",
+      "savedNotIndexed": "Guardado. Ya se encuentra por palabras clave; usa Reindexar para completarlo."
     },
     "calls": {
       "title": "Llamadas",

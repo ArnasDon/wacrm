@@ -21,7 +21,7 @@ import { canLaunchBroadcasts } from '@/lib/auth/roles';
 import { GatedButton } from '@/components/ui/gated-button';
 import { campaignStatus } from '@/components/broadcasts/campaign-status';
 import { OptOutSettings } from '@/components/broadcasts/opt-out-settings';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 /**
  * Poll cadence while any broadcast is sending. Kept modest so we don't
@@ -64,6 +64,7 @@ function RateCell({
 export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
+  const format = useFormatter();
   const tStatus = useTranslations('Broadcasts.status');
   const { accountRole } = useAuth();
   const canCreate = accountRole ? canLaunchBroadcasts(accountRole) : false;
@@ -288,7 +289,7 @@ export default function BroadcastsPage() {
                       </span>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground sm:table-cell">
-                      {new Date(broadcast.created_at).toLocaleDateString()}
+                      {format.dateTime(new Date(broadcast.created_at), { dateStyle: 'medium' })}
                     </TableCell>
                   </TableRow>
                 );

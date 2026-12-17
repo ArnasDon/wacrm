@@ -1,35 +1,10 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers';
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api';
+import { MediaTooLargeError, MetaTimeoutError } from '@/lib/whatsapp/meta-api-request';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { withRoute } from '@/lib/auth/guard';
-
-/**
- * Meta identifies media by an opaque id with no filename or extension, so
- * we synthesise one from the MIME type. Covers what WhatsApp actually
- * sends; anything else falls back to the subtype, which is close enough
- * for a save dialog (`audio/ogg` -> `.ogg`).
- */
-function mediaFilename(mediaId: string, contentType: string): string {
-  const mime = contentType.split(';')[0].trim().toLowerCase();
-  const known: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'video/mp4': 'mp4',
-    'audio/mpeg': 'mp3',
-    'audio/ogg': 'ogg',
-    'application/pdf': 'pdf',
-  };
-  const subtype = mime.split('/')[1] ?? '';
-  // Strip vendor/suffix noise (`application/vnd.ms-excel`, `image/svg+xml`).
-  const fallback = subtype.split('+')[0].replace(/[^a-z0-9.]/g, '') || 'bin';
-  const ext = known[mime] ?? fallback;
-  // The id is Meta-generated and numeric in practice, but it lands in a
-  // header — keep it to characters that can't break out of the quotes.
-  const safeId = mediaId.replace(/[^A-Za-z0-9_-]/g, '') || 'media';
-  return `${safeId}.${ext}`;
-}
 
 // A viewer can read inbox media. Check the stored attachment first because
 // multiple CRM accounts can use Meta credentials with access to the same WABA.
@@ -91,15 +66,11 @@ export const GET = withRoute(
       // the binary until the attachment is opened.
       if (request.method === 'HEAD') {
         return new Response(null, {
-          headers: {
-            'Content-Type': mediaInfo.mimeType,
-            'Cache-Control': 'private, no-store',
-          },
+          headers: mediaProxyHeaders(mediaId, mediaInfo.mimeType),
         });
       }
 
-      // Download the binary data
-      const { buffer, contentType } = await downloadMedia({
+      const { body, contentType, size } = await downloadMedia({
         downloadUrl: mediaInfo.url,
         accessToken,
       });
@@ -108,23 +79,18 @@ export const GET = withRoute(
         ? mediaInfo.mimeType || contentType
         : contentType;
 
-      return new Response(new Uint8Array(buffer), {
-        status: 200,
+      // Streamed: the file never sits whole in this process's memory.
+      return new Response(body, {
         headers: {
-          'Content-Type': resolvedType,
-          'Cache-Control': 'private, no-store',
-          // `inline` so the browser still renders it in the <img>, but the
-          // filename is what "Save image as" pre-fills. Without it the save
-          // dialog offers the bare media id with no extension.
-          'Content-Disposition': `inline; filename="${mediaFilename(mediaId, resolvedType)}"`,
+          ...mediaProxyHeaders(mediaId, resolvedType),
+          ...(size === null ? {} : { 'Content-Length': String(size) }),
         },
       });
     } catch (error) {
       console.error('Error in WhatsApp media GET:', error);
-      return NextResponse.json(
-        { error: 'Failed to fetch media' },
-        { status: 500 }
-      );
+      const status =
+        error instanceof MediaTooLargeError ? 413 : error instanceof MetaTimeoutError ? 504 : 500;
+      return NextResponse.json({ error: 'Failed to fetch media' }, { status });
     }
   }
 );

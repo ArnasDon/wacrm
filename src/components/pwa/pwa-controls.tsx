@@ -19,7 +19,8 @@ let pendingInstall: InstallPrompt | null = null;
  * unknown, and the worker already there stays.
  */
 async function registerWorker(locale: string) {
-  const response = await fetch("/api/pwa/manifest", { cache: "no-store" });
+  // Only the header matters: a body left unread keeps the request open.
+  const response = await fetch("/api/pwa/manifest", { method: "HEAD", cache: "no-store" });
   const build = response.headers.get("x-wacrm-build");
   const query = new URLSearchParams({ lang: locale, ...(build ? { v: build } : {}) });
   await navigator.serviceWorker.register(`/wacrm-sw.js?${query}`, { scope: "/", updateViaCache: "none" });

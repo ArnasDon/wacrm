@@ -161,7 +161,7 @@ test("the contact profile shows the sale and changes its stage by hand", async (
   try {
     const { data: owner } = await fixture.admin.from("profiles").select("user_id").eq("email", userByKey("acmeOwner").email).single();
     for (const insert of [
-      () => fixture.admin.from("pipelines").insert({ id: pipelineId, user_id: owner!.user_id, account_id: fixture.accountId, name: "Ventas E2E" }),
+      () => fixture.admin.from("pipelines").insert({ id: pipelineId, user_id: owner!.user_id, account_id: fixture.accountId, name: "Ventas E2E", created_at: "2020-01-01T00:00:00Z" }), // La primera que abre Embudos.
       () => fixture.admin.from("pipeline_stages").insert(stages.map((id, position) => ({ id, pipeline_id: pipelineId, name: ["Por cotizar", "Cotizado"][position], position }))),
       () => fixture.admin.from("deals").insert({ id: dealId, user_id: owner!.user_id, account_id: fixture.accountId, pipeline_id: pipelineId, stage_id: stages[0], contact_id: fixture.contactId, title: "Pedido E2E", value: 120 }),
     ]) expect((await insert()).error).toBeNull();
@@ -336,7 +336,7 @@ test("notifications are marked read together, and signing out removes this devic
   const endpoint = `https://web.push.apple.com/e2e-${randomUUID()}`;
   try {
     const me = await agent(fixture);
-    const rows = ["Uno", "Dos"].map((title) => ({ account_id: fixture.accountId, user_id: me.user_id, type: "ai_handoff", conversation_id: fixture.id, title: `${title} ${fixture.name}` }));
+    const rows = ["Uno", "Dos"].map((title) => ({ account_id: fixture.accountId, user_id: me.user_id, type: "task_due", conversation_id: fixture.id, title: `${title} ${fixture.name}` }));
     expect((await fixture.admin.from("notifications").insert(rows)).error).toBeNull();
     expect((await fixture.admin.from("web_push_subscriptions").insert({ endpoint, account_id: fixture.accountId, user_id: me.user_id, p256dh: "e2e", auth: "e2e" })).error).toBeNull();
     // Real push needs the vendor's service; only the browser's handle is simulated.

@@ -30,7 +30,7 @@ describe('parseListParams', () => {
     expect(parseListParams(req('?limit=abc')).limit).toBe(DEFAULT_LIMIT);
   });
 
-  it('decodes a valid cursor and ignores a malformed one', () => {
+  it('decodes a valid cursor and rejects a malformed one', () => {
     const c = encodeCursor({
       created_at: '2026-01-01T00:00:00Z',
       id: '11111111-1111-4111-8111-111111111111',
@@ -39,7 +39,10 @@ describe('parseListParams', () => {
       createdAt: '2026-01-01T00:00:00Z',
       id: '11111111-1111-4111-8111-111111111111',
     });
-    expect(parseListParams(req('?cursor=@@notbase64@@')).cursor).toBeNull();
+    expect(() => parseListParams(req('?cursor=@@notbase64@@'))).toThrow(
+      expect.objectContaining({ status: 400, code: 'bad_request' })
+    );
+    expect(parseListParams(req('?cursor=')).cursor).toBeNull();
   });
 });
 
@@ -53,6 +56,20 @@ describe('encode/decodeCursor round-trip', () => {
       createdAt: '2026-06-30T12:00:00.123Z',
       id: 'abcdef01-2345-4678-8abc-def012345678',
     });
+  });
+
+  it('round-trips the timestamps Postgres returns', () => {
+    for (const created_at of [
+      '2026-06-30T12:00:00+00:00',
+      '2026-06-30T12:00:00.123456+00:00',
+      '2024-02-29T23:59:59.1-05:00',
+    ]) {
+      const id = 'abcdef01-2345-4678-8abc-def012345678';
+      expect(decodeCursor(encodeCursor({ created_at, id }))).toEqual({
+        createdAt: created_at,
+        id,
+      });
+    }
   });
 
   it('returns null for empty / separator-less input', () => {

@@ -9,6 +9,7 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { readJsonObject } from '@/lib/api/v1/request';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { normalizeEvents } from '@/lib/webhooks/events';
 import {
@@ -50,13 +51,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
 
-    const body = (await request.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!body || typeof body !== 'object') {
-      return fail('bad_request', 'Request body must be a JSON object', 400);
-    }
+    const body = await readJsonObject(request);
 
     const url = normalizeWebhookUrl(body.url);
     if (!url) {

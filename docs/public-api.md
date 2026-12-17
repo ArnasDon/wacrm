@@ -48,7 +48,8 @@ it. Grant the minimum.
 | `contacts:read`      | List and read contacts                   |
 | `contacts:write`     | Create and update contacts               |
 | `conversations:read` | List and read conversations              |
-| `broadcasts:send`    | Launch broadcast campaigns               |
+| `broadcasts:read`    | Read broadcast status and counts         |
+| `broadcasts:send`    | Launch broadcast campaigns, and read them |
 | `webhooks:manage`    | Register and manage outbound webhooks    |
 
 A key with **no scopes** still authenticates and can call
@@ -168,7 +169,9 @@ send), `template_malformed` (500).
 
 List contacts, newest first. Scope: `contacts:read`. Paginated (see
 [Pagination](#pagination)). Optional filters: `?search=` (matches name
-or phone) and `?tag=<tagId>`.
+or phone) and `?tag=<tagId>`. A filter the API cannot read — a `tag`
+that is not an id, a `search` without letters or digits — returns
+`400 bad_request`.
 
 ```json
 {
@@ -203,7 +206,8 @@ contact in another account returns `404`.
 
 List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
-and `?contact_id=`. Each conversation embeds its contact + tags.
+and `?contact_id=`. Any other `status`, or a `contact_id` that is not an
+id, returns `400 bad_request`. Each conversation embeds its contact + tags.
 
 ### `GET /api/v1/conversations/{id}`
 
@@ -258,7 +262,8 @@ Invalid phone numbers are dropped and counted as `rejected`. Response
 
 ### `GET /api/v1/broadcasts/{id}`
 
-Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
+Broadcast status + counts. Scope: `broadcasts:read` (a key with
+`broadcasts:send` can read them too). `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
 
@@ -278,7 +283,8 @@ GET /api/v1/contacts?limit=50&cursor=eyJ…
 
 Cursors are keyset-based (stable under concurrent inserts). Pass the
 cursor back verbatim — don't parse it. `next_cursor: null` means the
-last page.
+last page. A damaged cursor returns `400 bad_request`; start again
+without `cursor`. (Earlier versions answered with the first page.)
 
 ## Webhooks
 

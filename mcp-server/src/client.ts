@@ -22,6 +22,9 @@ export class WacrmApiError extends Error {
   }
 }
 
+/** How long a request may take, body included. */
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
 export interface Paginated<T> {
   data: T[];
   next_cursor: string | null;
@@ -30,16 +33,22 @@ export interface Paginated<T> {
 export class WacrmClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
+  private readonly timeoutMs: number;
 
-  constructor(config: Pick<Config, 'baseUrl' | 'apiKey'>) {
+  constructor(config: Pick<Config, 'baseUrl' | 'apiKey'> & { timeoutMs?: number }) {
     this.baseUrl = config.baseUrl;
     this.apiKey = config.apiKey;
+    this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
   private async request<T>(
     method: string,
     path: string,
-    options: { query?: Record<string, string | number | undefined>; body?: unknown } = {},
+    options: {
+      query?: Record<string, string | number | undefined>;
+      body?: unknown;
+      timeoutMs?: number;
+    } = {},
   ): Promise<{ data: T; meta?: { next_cursor: string | null } }> {
     const url = new URL(`${this.baseUrl}/api/v1${path}`);
     if (options.query) {
@@ -58,14 +67,28 @@ export class WacrmClient {
       headers['Content-Type'] = 'application/json';
     }
 
+    const timeoutMs = options.timeoutMs ?? this.timeoutMs;
     let res: Response;
+    let text: string;
     try {
       res = await fetch(url, {
         method,
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
       });
+      text = await res.text();
     } catch (err) {
+      if ((err as Error).name === 'TimeoutError') {
+        throw new WacrmApiError(
+          0,
+          'timeout',
+          `wacrm did not answer within ${timeoutMs / 1000}s.` +
+            (method === 'GET'
+              ? ''
+              : ' The change may have been made anyway: check before trying again.'),
+        );
+      }
       throw new WacrmApiError(
         0,
         'network_error',
@@ -75,7 +98,6 @@ export class WacrmClient {
 
     // 429s carry a Retry-After we surface to the model.
     let payload: unknown = undefined;
-    const text = await res.text();
     if (text) {
       try {
         payload = JSON.parse(text);
@@ -170,7 +192,9 @@ export class WacrmClient {
   // --- Broadcasts ---------------------------------------------------
 
   sendBroadcast(body: unknown): Promise<{ data: unknown }> {
-    return this.request('POST', '/broadcasts', { body });
+    // The API saves up to 1000 recipients before it answers. Giving up early
+    // invites a second launch to the same people.
+    return this.request('POST', '/broadcasts', { body, timeoutMs: this.timeoutMs * 4 });
   }
 
   getBroadcast(id: string): Promise<{ data: unknown }> {

@@ -17,6 +17,9 @@
 // clients pass it back verbatim and never parse it.
 // ============================================================
 
+import { isUuid } from '@/lib/api/v1/request';
+import { badRequest } from '@/lib/api/v1/respond';
+
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 100;
 
@@ -34,9 +37,9 @@ export interface ListParams {
 
 /**
  * Parse `?limit` and `?cursor` off a request URL. `limit` is clamped
- * to [1, MAX_LIMIT] (default {@link DEFAULT_LIMIT}); a malformed or
- * unparseable `cursor` is treated as absent (first page) rather than
- * erroring — the worst case is the client re-reads from the top.
+ * to [1, MAX_LIMIT] (default {@link DEFAULT_LIMIT}). An unreadable
+ * `cursor` throws a 400: answering with the first page would make a
+ * client that follows `next_cursor` read the same rows forever.
  */
 export function parseListParams(request: Request): ListParams {
   const url = new URL(request.url);
@@ -47,7 +50,15 @@ export function parseListParams(request: Request): ListParams {
       ? Math.min(Math.floor(rawLimit), MAX_LIMIT)
       : DEFAULT_LIMIT;
 
-  return { limit, cursor: decodeCursor(url.searchParams.get('cursor')) };
+  const rawCursor = url.searchParams.get('cursor');
+  const cursor = decodeCursor(rawCursor);
+  if (rawCursor && !cursor) {
+    throw badRequest(
+      "'cursor' is not valid; pass back meta.next_cursor unchanged"
+    );
+  }
+
+  return { limit, cursor };
 }
 
 /** Encode a row's `(created_at, id)` into an opaque cursor string. */
@@ -61,11 +72,17 @@ export function encodeCursor(row: { created_at: string; id: string }): string {
 // `created_at` (ISO timestamp) + `id` (UUID). We re-validate both on
 // decode so a hand-crafted cursor can't smuggle PostgREST filter
 // syntax into `keysetFilter`'s `.or()` string (the values are
-// interpolated raw). Anything that doesn't look server-issued is
-// treated as "no cursor" — the documented tolerance is to restart
-// from the first page, never to run an attacker-shaped query.
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// interpolated raw).
+const TIMESTAMP_RE =
+  /^(?!0000)(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
+
+/** True for an ISO-8601 timestamp of a day that exists. */
+function isTimestamp(value: string): boolean {
+  const day = TIMESTAMP_RE.exec(value)?.[1];
+  if (!day || Number.isNaN(Date.parse(value))) return false;
+  // Date rolls 30 February over to March; Postgres rejects it.
+  return new Date(day).toISOString().startsWith(day);
+}
 
 /** Decode a cursor string, or null if missing/malformed/untrusted. */
 export function decodeCursor(value: string | null): Cursor | null {
@@ -79,9 +96,7 @@ export function decodeCursor(value: string | null): Cursor | null {
     // Reject anything that isn't a plausible server-issued cursor: an
     // ISO-8601 timestamp and a UUID. This is what keeps the raw
     // interpolation in `keysetFilter` safe.
-    if (!UUID_RE.test(id)) return null;
-    const ts = Date.parse(createdAt);
-    if (Number.isNaN(ts)) return null;
+    if (!isUuid(id) || !isTimestamp(createdAt)) return null;
     return { createdAt, id };
   } catch {
     return null;

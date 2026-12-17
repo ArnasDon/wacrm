@@ -74,3 +74,15 @@ export function authErrorKey(error: AuthLike | null | undefined): ErrorKey {
 export function fetchErrorKey(response: { status: number } | null | undefined): ErrorKey {
   return statusErrorKey(response?.status);
 }
+
+/** Un error de PostgREST o de Storage (códigos de Postgres), sin su texto. */
+export function dbErrorKey(error: { code?: string | null; statusCode?: string | number | null; status?: number | null } | null | undefined): ErrorKey {
+  if (!error) return 'unknown';
+  const code = error.code ?? '';
+  if (code === '42501') return 'forbidden';
+  if (code === '23505') return 'conflict';
+  if (code.startsWith('22') || code.startsWith('23')) return 'invalid';
+  if (code === 'PGRST301' || code === 'PGRST303') return 'unauthorized';
+  const status = Number(error.statusCode ?? error.status);
+  return status ? statusErrorKey(status) : 'unknown';
+}

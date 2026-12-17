@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
-import { authErrorKey, fetchErrorKey, statusErrorKey, type ErrorKey } from './errors';
+import { authErrorKey, dbErrorKey, fetchErrorKey, statusErrorKey, type ErrorKey } from './errors';
 
 describe('statusErrorKey', () => {
   it.each([
@@ -34,6 +34,17 @@ describe('authErrorKey', () => {
     expect(authErrorKey({ message: 'new row violates row-level security policy for table "x"' })).toBe('unknown');
     expect(authErrorKey({ message: 'x', status: 500 })).toBe('server');
     expect(authErrorKey(null)).toBe('unknown');
+  });
+});
+
+describe('dbErrorKey', () => {
+  it('traduce el código de Postgres, no su texto', () => {
+    expect(dbErrorKey({ code: '42501' })).toBe('forbidden');
+    expect(dbErrorKey({ code: '23505' })).toBe('conflict');
+    expect(dbErrorKey({ code: '23514' })).toBe('invalid');
+    expect(dbErrorKey({ statusCode: '413' })).toBe('invalid');
+    expect(dbErrorKey({ code: 'XX000' })).toBe('unknown');
+    expect(dbErrorKey(null)).toBe('unknown');
   });
 });
 

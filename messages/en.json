@@ -2376,10 +2376,14 @@
       "saveError": "Couldn't save this for your team. Try again?",
       "saveErrorMigration": "This database is missing the appearance columns. Apply docs/deploy/account-appearance.sql (migration 051) in the Supabase SQL editor, then try again.",
       "mode": "Mode",
-      "useMode": "Use {mode} mode",
+      "useMode": "Use the “{mode}” mode",
       "active": "Active",
       "accentColor": "Accent color",
-      "useTheme": "Use {name} theme"
+      "useTheme": "Use {name} theme",
+      "modes": {
+        "light": "Light",
+        "dark": "Dark"
+      }
     },
     "brand": {
       "title": "Brand",

@@ -24,6 +24,7 @@ export function AppearancePanel() {
   const { theme, setTheme, mode, setMode } = useTheme();
   const { isOwner, refreshProfile } = useAuth();
   const t = useTranslations("Settings.appearance");
+  const tThemes = useTranslations("Ui.themes");
   const [saving, setSaving] = useState(false);
 
   async function persist(update: { theme?: ThemeId; mode?: Mode }) {
@@ -87,7 +88,7 @@ export function AppearancePanel() {
 
         <div
           role="radiogroup"
-          aria-label="Color mode"
+          aria-label={t("mode")}
           className="grid max-w-md grid-cols-2 gap-3"
         >
           {MODES.map((m) => (
@@ -112,9 +113,8 @@ export function AppearancePanel() {
           {THEMES.map((tObj) => (
             <ThemeCard
               key={tObj.id}
-              id={tObj.id}
-              name={tObj.name}
-              tagline={tObj.tagline}
+              name={tThemes(`${tObj.id}.name`)}
+              tagline={tThemes(`${tObj.id}.tagline`)}
               swatch={tObj.swatch}
               isActive={tObj.id === theme}
               disabled={!isOwner || saving}
@@ -148,7 +148,7 @@ function ModeCard({
       onClick={onPick}
       disabled={disabled}
       aria-checked={isActive}
-      aria-label={t("useMode", { mode })}
+      aria-label={t("useMode", { mode: t(`modes.${mode}`) })}
       className={cn(
         "flex items-center gap-3 rounded-lg border bg-card p-4 text-left transition-colors",
         disabled && "cursor-not-allowed opacity-60",
@@ -163,8 +163,8 @@ function ModeCard({
       >
         <Icon className="h-4 w-4" />
       </span>
-      <span className="flex-1 text-sm font-semibold capitalize text-foreground">
-        {mode}
+      <span className="flex-1 text-sm font-semibold text-foreground">
+        {t(`modes.${mode}`)}
       </span>
       {isActive && (
         <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
@@ -177,7 +177,6 @@ function ModeCard({
 }
 
 function ThemeCard({
-  id,
   name,
   tagline,
   swatch,
@@ -185,7 +184,6 @@ function ThemeCard({
   disabled,
   onPick,
 }: {
-  id: ThemeId;
   name: string;
   tagline: string;
   swatch: string;
@@ -240,7 +238,6 @@ function ThemeCard({
         <span className="w-3 bg-muted" />
         <span className="w-3 bg-card" />
       </div>
-      <span className="sr-only">Theme id: {id}</span>
     </button>
   );
 }

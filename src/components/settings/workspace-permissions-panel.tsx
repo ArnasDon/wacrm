@@ -24,7 +24,7 @@ export function WorkspacePermissionsPanel() {
       cache: 'no-store',
       signal: controller.signal,
     }).then(async (response) => {
-      if (!response.ok) throw new Error('load');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json() as { settings: PermissionSetting[] };
       if (!controller.signal.aborted) setSettings(data.settings);
     }).catch(() => {
@@ -42,7 +42,7 @@ export function WorkspacePermissionsPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: setting.role, permission: setting.permission, allowed }),
       });
-      if (!response.ok) throw new Error('save');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       setSettings((rows) => rows?.map((row) =>
         row.role === setting.role && row.permission === setting.permission
           ? { ...row, override_allowed: allowed }

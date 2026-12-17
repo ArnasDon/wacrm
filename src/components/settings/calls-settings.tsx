@@ -39,7 +39,7 @@ async function request(url: string, method: string, body: unknown) {
   const response = await fetch(url, {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  if (!response.ok) throw Object.assign(new Error('Request failed'), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
 }
 
 function HoursFields({ value, onChange }: { value: Hours; onChange: (hours: Hours) => void }) {
@@ -84,7 +84,7 @@ function Availability({ company }: { company: Hours }) {
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const response = await fetch('/api/calls/availability', { cache: 'no-store', signal });
-      if (!response.ok) throw new Error('Availability unavailable');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       if (signal?.aborted) return;
       setState(data);
@@ -230,7 +230,7 @@ export function CallsSettings() {
   useEffect(() => {
     const controller = new AbortController();
     void fetch('/api/calls/settings', { cache: 'no-store', signal: controller.signal }).then(async (response) => {
-      if (!response.ok) throw new Error('Settings unavailable');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.json();
       const saved = body.settings as CompanySettings | null;
       setData({ ...body, settings: {

@@ -2376,10 +2376,14 @@
       "saveError": "No se pudo guardar para tu equipo. ¿Intentar de nuevo?",
       "saveErrorMigration": "A esta base de datos le faltan las columnas de apariencia. Aplica docs/deploy/account-appearance.sql (migración 051) en el editor SQL de Supabase y vuelve a intentarlo.",
       "mode": "Modo",
-      "useMode": "Usar modo {mode}",
+      "useMode": "Usar el modo «{mode}»",
       "active": "Activo",
       "accentColor": "Color de acento",
-      "useTheme": "Usar tema {name}"
+      "useTheme": "Usar tema {name}",
+      "modes": {
+        "light": "Claro",
+        "dark": "Oscuro"
+      }
     },
     "brand": {
       "title": "Marca",

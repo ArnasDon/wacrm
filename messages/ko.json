@@ -1935,7 +1935,11 @@
       "useMode": "{mode} 모드 사용",
       "active": "사용 중",
       "accentColor": "강조 색상",
-      "useTheme": "{name} 테마 사용"
+      "useTheme": "{name} 테마 사용",
+      "modes": {
+        "light": "라이트",
+        "dark": "다크"
+      }
     },
     "security": {
       "title": "로그인 & 보안",

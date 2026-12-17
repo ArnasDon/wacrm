@@ -1,0 +1,13 @@
+# Nothing here exists in a clean clone, so it changes no build made from the
+# repository — Nixpacks reads this file too. It only keeps local leftovers out.
+node_modules
+**/node_modules
+.next
+.env
+.env.*
+!.env.local.example
+test-results
+playwright-report
+audit-reports
+supabase/.temp
+supabase/.branches

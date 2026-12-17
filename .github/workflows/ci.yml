@@ -141,6 +141,46 @@ jobs:
       - name: Pruebas db (vitest)
         run: pnpm run test:db
 
+  image:
+    name: Imagen y SBOM
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Construye la imagen desde un clon limpio y comprueba lo que la hace
+    # desplegable: sin secretos no arranca y, con ellos, responde (OPS-009).
+    # No se publica: eso es un paso aparte, en docs/deploy/coolify.md.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Construir
+        run: |
+          docker build -t crm \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=https://ci.example.supabase.co \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-dummy-anon-key .
+
+      - name: Sin secretos no arranca
+        run: |
+          set +e
+          timeout 60 docker run --rm crm > salida.txt 2>&1
+          code=$?
+          cat salida.txt
+          test "$code" = 1 && grep -q 'SUPABASE_SERVICE_ROLE_KEY: missing' salida.txt
+
+      - name: Con ellos responde
+        run: |
+          docker run -d --name crm -p 3000:3000 -e SUPABASE_SERVICE_ROLE_KEY=ci-dummy \
+            -e ENCRYPTION_KEY="$(openssl rand -hex 32)" crm
+          curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://localhost:3000/api/health/live
+          docker logs crm
+
+      # Qué contiene lo que se desplegaría, por commit (SUP-007).
+      - name: SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: crm
+          format: spdx-json
+          artifact-name: sbom-${{ github.sha }}.spdx.json
+
   audit:
     name: Auditoría de dependencias
     runs-on: ubuntu-latest

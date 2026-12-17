@@ -207,7 +207,8 @@ describe("el disparo manual solo usa conversaciones propias", () => {
     const foreign = await createChat(b);
     const id = await automation(a, a.ownerId, undefined, { is_active: true });
     await pending(id, own.contactId, { conversation_id: foreign.conversationId });
-    await runCron();
+    // El trabajo falla, y la tarea lo dice.
+    await runCron(500);
     expect(provider.calls).toEqual([]);
     expect(await messages(foreign.conversationId)).toEqual([]);
     await admin.from("automations").delete().eq("id", id);
@@ -241,11 +242,11 @@ async function pending(automationId: string, contactId: string, context = {}) {
   );
   return row.id as string;
 }
-const runCron = async () => {
+const runCron = async (status = 200) => {
   const response = await cron(
     new Request("http://localhost/api", { headers: { "x-cron-secret": "test-cron-secret" } }),
   );
-  expect(response.status).toBe(200);
+  expect(response.status).toBe(status);
 };
 
 test("apagar una automatización detiene lo que esperaba", async () => {

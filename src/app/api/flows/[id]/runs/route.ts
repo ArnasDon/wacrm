@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isUuid } from '@/lib/http/uuid';
 import { withRoute } from '@/lib/auth/guard';
 
 /**
@@ -21,6 +22,7 @@ export const GET = withRoute(
   { minRole: 'admin' },
   async (ctx, _request, context: { params: Promise<{ id: string }> }) => {
     const { id } = await context.params;
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const { supabase } = ctx;
 
     // Confirm flow exists + caller owns it (RLS does this) before doing

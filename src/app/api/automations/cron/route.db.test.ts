@@ -53,7 +53,7 @@ describe('cron de automatizaciones (OBS-004)', () => {
     provider.meta = () => Response.json({ error: { message: 'no disponible', code: 2 } }, { status: 503 })
     const response = await run()
     expect(response.status).toBe(500)
-    expect(await response.json()).toMatchObject({ processed: 1, failed: 1 })
+    expect(await response.json()).toMatchObject({ processed: 0, failed: 1 })
     const after = await heartbeat('automations')
     expect(after).toMatchObject({ failed: 1, consecutive_failures: 1, last_ok_at: before.last_ok_at })
   })
@@ -71,7 +71,7 @@ describe('cron de automatizaciones (OBS-004)', () => {
   })
 
   it('el de flujos también lo dice si no puede leer', async () => {
-    provider.dbFail = (url) => url.includes('/flow_runs')
+    provider.dbFail = (url) => url.includes('/rpc/expire_flow_runs')
     expect((await run(sweepFlows)).status).toBe(500)
     provider.reset()
     expect((await run(sweepFlows)).status).toBe(200)

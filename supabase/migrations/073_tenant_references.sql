@@ -16,6 +16,9 @@
 -- ============================================================
 
 SET LOCAL lock_timeout = '3s';
+-- En el mismo orden que al guardar un mensaje: con tráfico, el orden contrario
+-- puede cancelar ese guardado.
+LOCK TABLE public.messages, public.conversations IN SHARE ROW EXCLUSIVE MODE;
 
 -- ------------------------------------------------------------
 -- 1. Referencias

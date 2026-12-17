@@ -10,7 +10,14 @@
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';
-import { ok, okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import {
+  badRequest,
+  ok,
+  okList,
+  fail,
+  toApiErrorResponse,
+} from '@/lib/api/v1/respond';
+import { readJsonObject, uuidParam } from '@/lib/api/v1/request';
 import {
   parseListParams,
   keysetFilter,
@@ -38,8 +45,12 @@ export async function GET(request: Request) {
     const ctx = await requireApiKey(request, 'contacts:read');
     const { limit, cursor } = parseListParams(request);
     const url = new URL(request.url);
-    const search = sanitizeSearch(url.searchParams.get('search') ?? '');
-    const tag = url.searchParams.get('tag');
+    const rawSearch = url.searchParams.get('search') ?? '';
+    const search = sanitizeSearch(rawSearch);
+    if (rawSearch.trim() && !search) {
+      throw badRequest("'search' must contain letters or digits");
+    }
+    const tag = uuidParam(url, 'tag');
 
     // When filtering by tag, add an aliased INNER join on contact_tags
     // used purely for the WHERE — the parent is kept only if it has the
@@ -98,13 +109,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'contacts:write');
 
-    const body = (await request.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!body || typeof body !== 'object') {
-      return fail('bad_request', 'Request body must be a JSON object', 400);
-    }
+    const body = await readJsonObject(request);
 
     const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
     if (!phone) {

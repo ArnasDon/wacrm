@@ -36,6 +36,7 @@ import { requireApiKey } from '@/lib/auth/api-context';
 // requests. A durable queue/cron drain is the complete fix (follow-up).
 export const maxDuration = 60;
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { readJsonObject } from '@/lib/api/v1/request';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
 import {
   createBroadcast,
@@ -47,13 +48,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'broadcasts:send');
 
-    const body = (await request.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!body || typeof body !== 'object') {
-      return fail('bad_request', 'Request body must be a JSON object', 400);
-    }
+    const body = await readJsonObject(request);
 
     const templateName =
       typeof body.template_name === 'string' ? body.template_name : '';

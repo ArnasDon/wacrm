@@ -365,7 +365,6 @@ export function TemplateManager() {
       const res = await fetch(`/api/whatsapp/templates/${target.id}`, {
         method: 'DELETE',
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new RequestFailed(res.status);
       }

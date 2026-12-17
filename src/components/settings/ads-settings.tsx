@@ -162,7 +162,6 @@ export function AdsSettings() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ platform: 'google' }),
     });
-    const data = await res.json().catch(() => ({}));
     setActivatingGoogle(false);
     if (!res.ok) {
       toast.error(t('googleActivateFailed'));

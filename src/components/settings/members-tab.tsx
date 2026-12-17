@@ -182,7 +182,7 @@ export function MembersTab() {
     } finally {
       setLoading(false);
     }
-  }, [canManageMembers]);
+  }, [canManageMembers, tErrors]);
 
   useEffect(() => {
     void loadEverything();

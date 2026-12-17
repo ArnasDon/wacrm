@@ -101,7 +101,6 @@ export function QuickRepliesManager() {
           body: JSON.stringify(payload),
         },
       );
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast.error(tErrors(statusErrorKey(res.status)));
         return;

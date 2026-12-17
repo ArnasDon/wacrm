@@ -166,7 +166,7 @@ export function WhatsAppConfig() {
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, [supabase, t]);
 
   useEffect(() => {
     // Need both the auth session (`!authLoading`) AND the profile
@@ -345,7 +345,6 @@ export function WhatsAppConfig() {
     try {
       setResetting(true);
       const res = await fetch('/api/whatsapp/config', { method: 'DELETE' });
-      const data = await res.json();
 
       if (!res.ok) {
         toast.error(tErrors(statusErrorKey(res.status)));

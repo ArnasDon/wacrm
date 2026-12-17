@@ -35,7 +35,10 @@ export interface LogFields {
 
 type Level = 'info' | 'warn' | 'error'
 
-const context = new AsyncLocalStorage<LogFields>()
+// On `globalThis`: Next bundles the routes and instrumentation.ts separately,
+// and each copy of this module would otherwise have its own context.
+const store = globalThis as typeof globalThis & { __logContext?: AsyncLocalStorage<LogFields> }
+const context = (store.__logContext ??= new AsyncLocalStorage<LogFields>())
 
 const NAMES: Record<string, string> = {
   accountId: 'account_id',

@@ -248,7 +248,7 @@ export function AdsSettings() {
                     )}
                     {/* Meta reports each day's spend in the ad account's
                         timezone, but this page's date range is computed in
-                        the browser's. When they differ, a day's spend can
+                        the business's. When they differ, a day's spend can
                         look shifted — say so rather than leaving the
                         operator to wonder why the numbers seem off by one. */}
                     {a.timezone && localZone && a.timezone !== localZone && (

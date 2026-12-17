@@ -6,7 +6,8 @@ export type ErrorKey =
   | 'network' | 'unauthorized' | 'forbidden' | 'notFound' | 'invalid' | 'conflict'
   | 'tooMany' | 'server' | 'unknown'
   | 'invalidCredentials' | 'emailNotConfirmed' | 'userExists' | 'weakPassword'
-  | 'samePassword' | 'linkExpired' | 'codeInvalid' | 'signupClosed' | 'reauthRequired';
+  | 'samePassword' | 'linkExpired' | 'codeInvalid' | 'signupClosed' | 'reauthRequired'
+  | 'personalData' | 'keyUnreadable' | 'handoffRequired' | 'emptyResponse' | 'noMessages';
 
 /** Por estado HTTP: lo único fiable de una respuesta de nuestras rutas. */
 export function statusErrorKey(status: number | null | undefined): ErrorKey {
@@ -19,6 +20,32 @@ export function statusErrorKey(status: number | null | undefined): ErrorKey {
   if (status >= 500) return 'server';
   if (status >= 400) return 'invalid';
   return 'unknown';
+}
+
+/** Respuestas de nuestras rutas que dicen más con su código que con su estado. */
+const BY_ROUTE_CODE: Record<string, ErrorKey> = {
+  personal_data: 'personalData',
+  key_unreadable: 'keyUnreadable',
+  key_decrypt_failed: 'keyUnreadable',
+  no_messages: 'noMessages',
+  handoff_required: 'handoffRequired',
+  empty_response: 'emptyResponse',
+};
+
+/** Lo que dijo el proveedor de IA: claves de `AiCommercial.status.errors`. */
+export type AiErrorKey = 'invalid_key' | 'rate_limited' | 'timeout' | 'provider_error' | 'network_error';
+const AI_CODES: readonly string[] = ['invalid_key', 'rate_limited', 'timeout', 'provider_error', 'network_error'] satisfies AiErrorKey[];
+
+/** Por código si lo conocemos; si no, por estado. Nunca con `error`. */
+export function routeErrorKey(
+  status: number | null | undefined,
+  code?: unknown,
+): { ai: AiErrorKey } | { key: ErrorKey } {
+  if (typeof code === 'string') {
+    if (AI_CODES.includes(code)) return { ai: code as AiErrorKey };
+    if (BY_ROUTE_CODE[code]) return { key: BY_ROUTE_CODE[code] };
+  }
+  return { key: statusErrorKey(status) };
 }
 
 interface AuthLike {

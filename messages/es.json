@@ -58,7 +58,12 @@
       "linkExpired": "El enlace caducó o ya se usó. Pide uno nuevo.",
       "codeInvalid": "El código no es correcto o caducó. Inténtalo de nuevo.",
       "signupClosed": "Esta plataforma solo admite cuentas por invitación.",
-      "reauthRequired": "Vuelve a iniciar sesión para continuar."
+      "reauthRequired": "Vuelve a iniciar sesión para continuar.",
+      "personalData": "Quita los datos personales o sensibles e inténtalo de nuevo.",
+      "keyUnreadable": "No se pudo leer la clave guardada. Vuelve a escribirla en la configuración de la IA.",
+      "handoffRequired": "La IA pide que responda una persona. Escribe tú la respuesta o revisa la base de conocimiento.",
+      "emptyResponse": "La IA no devolvió ningún texto. Inténtalo de nuevo.",
+      "noMessages": "Todavía no hay mensajes a los que responder."
     }
   },
   "Mobile": {
@@ -703,7 +708,8 @@
         "offline": "no había conexión",
         "noAnswer": "se cortó la conexión",
         "notConfigured": "WhatsApp no está conectado; un administrador puede hacerlo en Ajustes",
-        "meta": "WhatsApp respondió: {text}"
+        "meta": "WhatsApp respondió: {text}",
+        "invalidPhone": "el teléfono del contacto no es válido"
       },
       "retry": "Reintentar",
       "edit": "Editar",
@@ -786,7 +792,6 @@
       "resume": "Reanudar IA",
       "tookOver": "Has tomado el control de este chat.",
       "resumed": "IA reanudada.",
-      "updateError": "No se pudo actualizar el asistente de IA.",
       "networkError": "No se pudo conectar con el servidor."
     },
     "presence": {
@@ -1331,10 +1336,8 @@
       "spendLabel": "Gasto",
       "spendHint": "Registra el gasto de esa fecha. Cada fecha guarda un monto; el rango de arriba suma solo las fechas que abarca.",
       "save": "Guardar",
-      "createFailed": "No se pudo crear la campaña",
       "created": "\"{name}\" agregada",
       "editSpend": "Editar gasto",
-      "editSpendFailed": "No se pudo guardar el gasto",
       "editSpendSuccess": "Gasto actualizado",
       "dateLabel": "Fecha",
       "spendInvalid": "El gasto debe ser un número mayor o igual a 0",
@@ -1342,7 +1345,6 @@
       "historyLoading": "Cargando…",
       "historyEmpty": "Todavía no registraste gasto para esta campaña.",
       "deleteEntry": "Borrar entrada",
-      "deleteEntryFailed": "No se pudo borrar la entrada",
       "entrySaved": "Gasto guardado",
       "totalSpend": "Total registrado"
     },
@@ -1367,7 +1369,6 @@
       "campaignLabel": "Campaña (opcional)",
       "noCampaign": "Sin campaña — solo rastrear la fuente",
       "save": "Crear enlace",
-      "createFailed": "No se pudo crear el enlace",
       "created": "Enlace creado",
       "loading": "Cargando...",
       "noLinks": "Aún no hay enlaces rastreables.",
@@ -1643,7 +1644,8 @@
         "failed": "fallida"
       },
       "back": "Atrás",
-      "backAria": "Atrás"
+      "backAria": "Atrás",
+      "errorDetail": "El paso no se pudo completar. Detalle técnico: {text}"
     },
     "builder": {
       "steps": {
@@ -3017,7 +3019,6 @@
       "apiKey": "Clave de API",
       "testKey": "Probar clave",
       "testSuccess": "La clave funciona — el proveedor respondió.",
-      "testRejected": "El proveedor rechazó la solicitud.",
       "testNetworkError": "No se pudo conectar con el proveedor.",
       "embeddingsKey": "Clave de embeddings",
       "optionalSemanticSearch": "(opcional — habilita la búsqueda semántica en la base de conocimiento)",
@@ -3098,7 +3099,8 @@
         "byModel": "Por modelo",
         "modelLine": "{tokens} tokens · {calls, plural, =1 {# llamada} other {# llamadas}}",
         "truncated": "Se muestra una ventana parcial: el consumo es tan alto que aquí solo se resumen los registros más recientes."
-      }
+      },
+      "embeddingsKeyFailed": "Clave de embeddings: {reason}"
     },
     "aiKnowledge": {
       "loadFailed": "No se pudo cargar la base de conocimiento",
@@ -3125,7 +3127,8 @@
       "addDoc": "Agregar documento",
       "reindex": "Reindexar",
       "reindexTooltip": "Volver a generar los embeddings de todos los documentos (p. ej. después de agregar una clave de embeddings)",
-      "loading": "Cargando…"
+      "loading": "Cargando…",
+      "savedNotIndexed": "Guardado. Ya se encuentra por palabras clave; usa Reindexar para completarlo."
     },
     "calls": {
       "title": "Llamadas",

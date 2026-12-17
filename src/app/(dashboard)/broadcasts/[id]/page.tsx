@@ -39,6 +39,8 @@ import {
   getRecipientStatus,
 } from '@/lib/broadcast-status';
 import { useFormatter, useTranslations } from 'next-intl';
+import { useFailureText } from '@/components/inbox/use-failure-text';
+import { recipientFailure } from '@/lib/inbox/failure-reason';
 import { DATE_AND_TIME } from '@/lib/i18n/date-locale';
 import { useAuth } from '@/hooks/use-auth';
 import { canLaunchBroadcasts } from '@/lib/auth/roles';
@@ -85,6 +87,10 @@ export default function BroadcastDetailPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.detail');
   const format = useFormatter();
+  const tErrors = useTranslations('Ui.errors');
+  const failureText = useFailureText();
+  const failureOf = (said: string | null | undefined) =>
+    said ? (failureText(recipientFailure(said)) ?? tErrors('unknown')) : null;
   const tStatus = useTranslations('Broadcasts.status');
   const broadcastId = params.id as string;
   const { accountRole } = useAuth();
@@ -162,7 +168,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      r.error_message ?? '',
+      failureOf(r.error_message) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -463,7 +469,7 @@ export default function BroadcastDetailPage() {
                           : '-'}
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-xs text-destructive">
-                        {recipient.error_message ?? '-'}
+                        {failureOf(recipient.error_message) ?? '-'}
                       </TableCell>
                     </TableRow>
                   );

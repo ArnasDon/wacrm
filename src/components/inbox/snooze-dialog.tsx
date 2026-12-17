@@ -36,7 +36,7 @@ export function SnoozeDialog({ conversationId, accountId, onClose, onScheduled }
       const due = date.toISOString();
       const { data, error } = await createClient().from("conversations")
         .update({ status: "pending", snoozed_until: due }).eq("account_id", accountId).eq("id", conversationId).select("id").maybeSingle();
-      if (error || !data) throw new Error("Could not snooze conversation");
+      if (error || !data) throw new Error("not_updated");
       onScheduled(due);
       onClose();
     } catch {

@@ -26,6 +26,7 @@ import { DocumentAttachment } from "./document-attachment";
 import { useFormatter, useTranslations } from "next-intl";
 import { CLOCK } from "@/lib/i18n/date-locale";
 import { failureReason } from "@/lib/inbox/failure-reason";
+import { useFailureText } from "./use-failure-text";
 import { isOutgoing } from "@/lib/inbox/outgoing";
 
 interface MessageBubbleProps {
@@ -74,13 +75,10 @@ function SendFailure({ message, t, onRetry, onEdit, onDiscard }: {
   t: ReturnType<typeof useTranslations>;
 } & Pick<MessageBubbleProps, "onRetry" | "onEdit" | "onDiscard">) {
   const failure = isOutgoing(message) ? message.failure : undefined;
-  const tErrors = useTranslations("Ui.errors");
-  const { known, meta, error } = failureReason(message);
-  const reason = known ? t(`reasons.${known}`)
-    : failure === "offline" ? t("reasons.offline")
-      : failure === "no_answer" ? t("reasons.noAnswer")
-        : error ? tErrors(error)
-          : meta && t("reasons.meta", { text: meta });
+  const failureText = useFailureText();
+  const reason = failure === "offline" ? t("reasons.offline")
+    : failure === "no_answer" ? t("reasons.noAnswer")
+      : failureText(failureReason(message));
   const actions = [
     // Not for an unconfirmed one: it may have been delivered.
     { label: t("retry"), act: failure === "unconfirmed" ? undefined : onRetry },

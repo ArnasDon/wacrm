@@ -210,10 +210,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       } = await supabase.auth.getSession();
       const user = session?.user;
       if (!user) {
-        throw new Error('You are not signed in.');
+        throw new Error('no_session');
       }
       if (!accountId) {
-        throw new Error('Your profile is not linked to an account.');
+        throw new Error('no_account');
       }
 
       // ── Step 1: Resolve audience contacts ─────────────────────────
@@ -221,7 +221,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       const contactIds = await resolveAudience(supabase, payload.audience);
 
       if (contactIds.length === 0) {
-        throw new Error('No contacts found for this audience.');
+        throw new Error('empty_audience');
       }
       if (
         payload.confirmedRecipients !== undefined &&

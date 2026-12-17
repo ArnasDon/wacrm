@@ -58,7 +58,12 @@
       "linkExpired": "The link expired or was already used. Request a new one.",
       "codeInvalid": "The code is incorrect or has expired. Try again.",
       "signupClosed": "This platform only accepts accounts by invitation.",
-      "reauthRequired": "Sign in again to continue."
+      "reauthRequired": "Sign in again to continue.",
+      "personalData": "Remove personal or sensitive data and try again.",
+      "keyUnreadable": "The saved key could not be read. Enter it again in the AI settings.",
+      "handoffRequired": "The AI asks for a person to reply. Write the reply yourself or check the knowledge base.",
+      "emptyResponse": "The AI returned no text. Try again.",
+      "noMessages": "There are no messages to reply to yet."
     }
   },
   "Mobile": {
@@ -703,7 +708,8 @@
         "offline": "there was no connection",
         "noAnswer": "the connection was lost",
         "notConfigured": "WhatsApp is not connected; an administrator can do it in Settings",
-        "meta": "WhatsApp said: {text}"
+        "meta": "WhatsApp said: {text}",
+        "invalidPhone": "the contact's phone number is not valid"
       },
       "retry": "Try again",
       "edit": "Edit",
@@ -786,7 +792,6 @@
       "resume": "Resume AI",
       "tookOver": "You’ve taken over this chat.",
       "resumed": "AI resumed.",
-      "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
     },
     "presence": {
@@ -1331,10 +1336,8 @@
       "spendLabel": "Spend",
       "spendHint": "Log the spend for that date. One amount per date; the range above only adds up the dates it covers.",
       "save": "Save",
-      "createFailed": "Failed to create campaign",
       "created": "\"{name}\" added",
       "editSpend": "Edit spend",
-      "editSpendFailed": "Failed to save spend",
       "editSpendSuccess": "Spend updated",
       "dateLabel": "Date",
       "spendInvalid": "Spend must be a number of 0 or more",
@@ -1342,7 +1345,6 @@
       "historyLoading": "Loading…",
       "historyEmpty": "No spend logged for this campaign yet.",
       "deleteEntry": "Delete entry",
-      "deleteEntryFailed": "Could not delete the entry",
       "entrySaved": "Spend saved",
       "totalSpend": "Total logged"
     },
@@ -1367,7 +1369,6 @@
       "campaignLabel": "Campaign (optional)",
       "noCampaign": "No campaign — just track the source",
       "save": "Create link",
-      "createFailed": "Failed to create link",
       "created": "Link created",
       "loading": "Loading...",
       "noLinks": "No tracked links yet.",
@@ -1643,7 +1644,8 @@
         "failed": "failed"
       },
       "back": "Back",
-      "backAria": "Back"
+      "backAria": "Back",
+      "errorDetail": "The step could not be completed. Technical detail: {text}"
     },
     "builder": {
       "steps": {
@@ -3017,7 +3019,6 @@
       "apiKey": "API key",
       "testKey": "Test key",
       "testSuccess": "Key works — the provider responded.",
-      "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
       "embeddingsKey": "Embeddings key",
       "optionalSemanticSearch": "(optional — enables semantic knowledge-base search)",
@@ -3098,7 +3099,8 @@
         "byModel": "By model",
         "modelLine": "{tokens} tokens · {calls, plural, =1 {# call} other {# calls}}",
         "truncated": "Showing a partial window — usage is high enough that only the most recent records are summarized here."
-      }
+      },
+      "embeddingsKeyFailed": "Embeddings key: {reason}"
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -3125,7 +3127,8 @@
       "addDoc": "Add document",
       "reindex": "Reindex",
       "reindexTooltip": "Re-embed all documents (e.g. after adding an embeddings key)",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "savedNotIndexed": "Saved. It can already be found by keyword; use Reindex to complete it."
     },
     "calls": {
       "title": "Calls",

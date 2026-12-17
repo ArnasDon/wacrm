@@ -57,6 +57,8 @@ import {
 import { shrinkImage } from "@/lib/media/shrink-image";
 import { ReplyQuote } from "./reply-quote";
 import { useTranslations } from "next-intl";
+import { useRouteError } from "@/lib/i18n/use-route-error";
+import { interactiveErrorCode } from "@/components/interactive/interactive-errors";
 import {
   InteractiveBuilder,
   blankButtonsPayload,
@@ -196,6 +198,8 @@ export function MessageComposer({
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const mobile = useTranslations("Mobile");
+  const tInteractive = useTranslations("Interactive.errors");
+  const routeError = useRouteError();
   const compact = useMediaQuery(COMPACT_COMPOSER_QUERY);
   const isMobile = useMediaQuery(MOBILE_INBOX_QUERY);
 
@@ -372,7 +376,7 @@ export function MessageComposer({
         if (data.code === "ai_not_configured") {
           toast.error(t("aiNotConfigured"));
         } else {
-          toast.error(data.error ?? t("draftFailed"));
+          toast.error(routeError(res, data));
         }
         return;
       }
@@ -396,7 +400,7 @@ export function MessageComposer({
     } finally {
       setDrafting(false);
     }
-  }, [drafting, inputsDisabled, conversationId, setText, t]);
+  }, [drafting, inputsDisabled, conversationId, setText, t, routeError]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -412,7 +416,8 @@ export function MessageComposer({
     if (inputsDisabled) return;
     const result = validateInteractivePayload(interactivePayload);
     if (!result.ok) {
-      toast.error(result.error);
+      const { code, limit = 0 } = interactiveErrorCode(result.error);
+      toast.error(tInteractive(code, { limit }));
       return;
     }
     onSendInteractive(interactivePayload, replyTo?.id);
@@ -424,13 +429,15 @@ export function MessageComposer({
     onSendInteractive,
     replyTo?.id,
     onClearReply,
+    tInteractive,
   ]);
 
   // Persist the current builder payload as a reusable interactive snippet.
   const saveAsQuickReply = useCallback(async () => {
     const result = validateInteractivePayload(interactivePayload);
     if (!result.ok) {
-      toast.error(result.error);
+      const { code, limit = 0 } = interactiveErrorCode(result.error);
+      toast.error(tInteractive(code, { limit }));
       return;
     }
     const title = window.prompt(t("quickReplyNamePrompt"))?.trim();
@@ -448,7 +455,7 @@ export function MessageComposer({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(data.error ?? t("quickReplySaveError"));
+        toast.error(routeError(res, data));
         return;
       }
       toast.success(t("quickReplySaved"));
@@ -457,7 +464,7 @@ export function MessageComposer({
     } finally {
       setSavingQuickReply(false);
     }
-  }, [interactivePayload, t]);
+  }, [interactivePayload, t, tInteractive, routeError]);
 
   // A picked quick reply: text fills the composer; interactive opens the
   // builder pre-filled so the agent can tweak before sending.

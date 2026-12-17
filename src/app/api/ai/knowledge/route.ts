@@ -90,6 +90,7 @@ export async function POST(request: Request) {
         {
           success: true,
           id: doc.id,
+          code: err instanceof AiError ? err.code : 'indexing_failed',
           warning: `Saved, but semantic indexing failed (${message}). Lexical search still works; use Reindex to retry.`,
         },
         { status: 200 },
@@ -100,6 +101,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         id: doc.id,
+        code: 'key_unreadable',
         warning:
           'Saved with keyword search only — your embeddings key could not be decrypted (check ENCRYPTION_KEY, then re-enter the key).',
       })

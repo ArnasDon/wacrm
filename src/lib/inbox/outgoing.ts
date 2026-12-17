@@ -36,6 +36,16 @@ type SendResult =
   | { ok: true; id?: string; createdAt?: string }
   | { ok: false; failure: SendFailure; detail?: string; code?: string | number };
 
+/** Refusals with a sentence of their own; the rest go by their status. */
+const NAMED = ['whatsapp_not_configured', 'not_found', 'bad_request', 'meta_error'];
+export const refusalCode = (
+  status: number,
+  payload: { code?: unknown } | null
+): string | number =>
+  typeof payload?.code === 'string' && NAMED.includes(payload.code)
+    ? payload.code
+    : status;
+
 export async function postMessage(request: SendRequest): Promise<SendResult> {
   if (!navigator.onLine) return { ok: false, failure: 'offline' };
   let response: Response;
@@ -64,7 +74,7 @@ export async function postMessage(request: SendRequest): Promise<SendResult> {
     ok: false,
     failure: refused ? 'rejected' : 'unconfirmed',
     detail,
-    code: typeof payload?.code === 'string' ? payload.code : response.status,
+    code: refusalCode(response.status, payload),
   };
 }
 

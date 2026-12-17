@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       .select('name').eq('id', conversation.contact_id).eq('account_id', accountId).maybeSingle()
     if (contactError) throw contactError
     if (!isScrubbedLearning(`${title}\n${content}`, contact?.name)) {
-      return NextResponse.json({ error: 'Elimina los datos personales o sensibles de la propuesta.' }, { status: 400 })
+      return NextResponse.json({ error: 'Elimina los datos personales o sensibles de la propuesta.', code: 'personal_data' }, { status: 400 })
     }
     const { error: writeError } = await db.from('ai_learning_proposals').insert({
       account_id: accountId, conversation_id: conversationId, title, content, source: 'agent', proposed_by: userId,
@@ -106,7 +106,7 @@ export async function PATCH(request: Request) {
         .select('name').eq('account_id', accountId).eq('id', conversation.contact_id).maybeSingle()
       if (contactError) throw contactError
       if (!isScrubbedLearning(`${title}\n${content}`, contact?.name)) {
-        return NextResponse.json({ error: 'Elimina los datos personales o sensibles del texto.' }, { status: 400 })
+        return NextResponse.json({ error: 'Elimina los datos personales o sensibles del texto.', code: 'personal_data' }, { status: 400 })
       }
     }
     const { data: completed, error: reviewError } = await db.rpc('review_ai_learning', {

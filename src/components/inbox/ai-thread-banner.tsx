@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ProposeLearning } from "@/components/settings/ai-learning";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { useAiStatus } from "@/hooks/use-ai-status";
+import { statusErrorKey } from "@/lib/i18n/errors";
 import { dayKey } from "@/lib/i18n/time-zone";
 import { handoffLabels } from "@/lib/ai/commercial-policy";
 import type { AiStatus } from "@/lib/ai/status";
@@ -54,6 +55,7 @@ export function AiThreadBanner({
   const t = useTranslations("Inbox.aiBanner");
   const commercial = useTranslations("AiCommercial");
   const mobile = useTranslations("Mobile");
+  const tErrors = useTranslations("Ui.errors");
   const { can } = useWorkspacePermissions();
   const canControl = can("conversations.write");
   const status = useAiStatus(conversationId, `${disabled}:${assignedAgentId ?? ""}`);
@@ -75,8 +77,7 @@ export function AiThreadBanner({
           body: JSON.stringify({ paused, assign_to_me: paused && !inactive, ...(inactive ? { reason: "inactive" } : {}) }),
         });
         if (!res.ok) {
-          const j = await res.json().catch(() => ({}));
-          toast.error(j?.error ?? t("updateError"));
+          toast.error(tErrors(statusErrorKey(res.status)));
           return;
         }
         setPaused(paused);
@@ -98,7 +99,7 @@ export function AiThreadBanner({
         setBusy(false);
       }
     },
-    [conversationId, currentUserId, onChange, t, commercial],
+    [conversationId, currentUserId, onChange, t, tErrors, commercial],
   );
 
   // Account has no auto-reply → nothing to show. (Still loading → nothing.)

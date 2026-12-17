@@ -53,6 +53,9 @@ import {
   LayoutTemplate,
 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
+import { useFailureText } from '@/components/inbox/use-failure-text';
+import { sendRefusal } from '@/lib/inbox/failure-reason';
+import { refusalCode } from '@/lib/inbox/outgoing';
 
 const FIELD_LABEL = 'text-xs text-muted-foreground';
 const TAB = 'shrink-0 text-muted-foreground data-active:bg-muted data-active:text-primary';
@@ -74,6 +77,8 @@ export function ContactDetailView({
   onUpdated,
 }: ContactDetailViewProps) {
   const t = useTranslations('Contacts.detailView');
+  const tErrors = useTranslations('Ui.errors');
+  const failureText = useFailureText();
   const format = useFormatter();
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
@@ -402,7 +407,7 @@ export function ContactDetailView({
 
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const reason = payload?.error || `HTTP ${res.status}`;
+        const reason = failureText(sendRefusal(refusalCode(res.status, payload), payload?.error)) ?? tErrors('unknown');
         toast.error(t('toastTemplateFailed', { reason }));
         return;
       }

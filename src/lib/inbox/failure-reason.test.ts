@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Message } from '@/types';
-import { failureReason } from './failure-reason';
+import { failureReason, recipientFailure } from './failure-reason';
 
 const failed = (extra: object) => ({ id: 'm', status: 'failed', ...extra }) as Message;
 
@@ -25,4 +25,13 @@ it('never repeats what our own server said: it goes by its code or its status (U
   expect(refused('template_malformed')).toEqual({ error: 'server' });
   expect(refused(429)).toEqual({ error: 'tooMany' });
   expect(refused(403)).toEqual({ error: 'forbidden' });
+});
+
+it('explains why a recipient of a broadcast did not get it', () => {
+  expect(recipientFailure('Invalid phone number format')).toEqual({ known: 'invalidPhone' });
+  expect(recipientFailure('WhatsApp not configured. Please set up your WhatsApp integration first.')).toEqual({ known: 'notConfigured' });
+  expect(recipientFailure('Failed to fetch')).toEqual({ error: 'network' });
+  expect(recipientFailure('(#131026) Message undeliverable')).toEqual({ known: '131026' });
+  expect(recipientFailure('Template name does not exist')).toEqual({ meta: 'Template name does not exist' });
+  expect(recipientFailure(null)).toEqual({});
 });

@@ -601,7 +601,7 @@ export function MessageThread({
         const { data, error } = await createClient().from("conversations")
           .update({ status, snoozed_until: null }).eq("id", conversation.id).eq("account_id", accountId)
           .select("id").maybeSingle();
-        if (error || !data) throw new Error("Could not update conversation");
+        if (error || !data) throw new Error("not_updated");
         onStatusChange(conversation.id, status);
       } catch {
         toast.error(mobile("statusError"));

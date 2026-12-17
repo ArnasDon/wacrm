@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { toast } from 'sonner';
 import { Copy, Link2, Loader2, Plus, Trash2 } from 'lucide-react';
 
@@ -61,6 +62,7 @@ const LINK_SOURCES = ['google_ads', 'web', 'organic', 'other'] as const;
  */
 export function TrackedLinksCard({ campaigns }: { campaigns: CampaignOption[] }) {
   const t = useTranslations('Campaigns.trackedLinks');
+  const tErrors = useTranslations('Ui.errors');
   const { canEditSettings } = useAuth();
 
   const [links, setLinks] = useState<TrackedLink[]>([]);
@@ -112,10 +114,9 @@ export function TrackedLinksCard({ campaigns }: { campaigns: CampaignOption[] })
         campaignId: campaignId === 'none' ? null : campaignId,
       }),
     });
-    const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      toast.error(data.error || t('createFailed'));
+      toast.error(tErrors(statusErrorKey(res.status)));
       return;
     }
     toast.success(t('created'));

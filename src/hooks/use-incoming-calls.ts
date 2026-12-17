@@ -38,7 +38,7 @@ interface CallSnapshot extends CallSessionData {
 async function getCall(id: string, signal?: AbortSignal): Promise<CallSnapshot | null> {
   const response = await fetch(`/api/calls/${id}`, { cache: 'no-store', signal })
   if ([401, 403, 404].includes(response.status)) return null
-  if (!response.ok) throw new Error('Call status unavailable')
+  if (!response.ok) throw new Error('no_status')
   return response.json()
 }
 

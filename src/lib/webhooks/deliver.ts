@@ -24,6 +24,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { buildSignatureHeader } from '@/lib/webhooks/sign';
+import { pinnedFetch } from '@/lib/webhooks/pinned-fetch';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
 import type { WebhookEvent } from '@/lib/webhooks/events';
 
@@ -111,7 +112,7 @@ async function deliverOne(
   }
 
   try {
-    const res = await fetch(row.url, {
+    const res = await pinnedFetch(row.url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -120,10 +121,8 @@ async function deliverOne(
         'X-Wacrm-Signature': buildSignatureHeader(payload, secret, tsSeconds),
       },
       body: payload,
-      // Do NOT follow redirects — a public URL could 3xx-bounce to an
-      // internal address, bypassing the SSRF check above. A 3xx is a
-      // misconfiguration; treat it as a failure.
-      redirect: 'manual',
+      // Redirects are not followed: a 3xx is a misconfiguration and
+      // counts as a failure.
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`endpoint responded ${res.status}`);

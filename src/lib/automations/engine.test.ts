@@ -1,3 +1,6 @@
+import dns from "node:dns";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
 // Shared mock state for the service-role client. Lives in a hoisted block
@@ -96,6 +99,12 @@ vi.mock("@/lib/supabase/admin", () => {
     }),
   };
 });
+
+// The first check always sees a public address.
+vi.mock("node:dns/promises", async (original) => ({
+  ...(await original<typeof import("node:dns/promises")>()),
+  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+}));
 
 vi.mock("./meta-send", () => ({
   engineSendText: vi.fn(async () => ({ whatsapp_message_id: "m1" })),
@@ -291,6 +300,33 @@ describe("send_webhook — SSRF guard (GHSA-8jqh-598v-rfxc)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
+  });
+
+  it("validates the address it connects to, not only the name", async () => {
+    let connections = 0;
+    const server = createServer((_req, res) => res.end());
+    server.on("connection", () => connections++);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const lookup = vi
+      .spyOn(dns, "lookup")
+      .mockImplementation(((_h: string, _o: unknown, done: (e: null, a: unknown) => void) =>
+        done(null, [{ address: "127.0.0.1", family: 4 }])) as unknown as typeof dns.lookup);
+    try {
+      h.state.automations = [automationWithUpdateStep()];
+      h.state.steps = [webhookStep(`http://hook.test:${port}/`)];
+      await runAutomationsForTrigger({
+        accountId: ACCOUNT,
+        triggerType: "new_message_received",
+        context: {},
+      });
+      expect(connections).toBe(0);
+      expect(JSON.stringify(h.state.logUpdates)).toContain("destination not allowed");
+    } finally {
+      lookup.mockRestore();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
 

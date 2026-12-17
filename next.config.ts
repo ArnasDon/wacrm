@@ -239,8 +239,9 @@ const nextConfig: NextConfig = {
         // Written as a negative lookahead rather than a list of app
         // routes so it fails closed: a new route is private until
         // someone deliberately exempts it. The exempted paths are the
-        // genuinely public ones — auth screens, invite acceptance, and
-        // the tracked-link redirect.
+        // auth screens, the same for everyone. Tracked links (/l/*) and
+        // invitations (/join/*) are public but not cacheable: every
+        // visit counts and the answer can change at any moment.
         //
         // Verify this against a PRODUCTION build (`next build && next
         // start`), never `next dev`. In dev, base-server.js overwrites
@@ -248,7 +249,7 @@ const nextConfig: NextConfig = {
         // unconditionally (`if (this.dev)`), which hides this rule and
         // makes it look like it never applied.
         source:
-          "/:path((?!_next/|api/|login|signup|forgot-password|join/|l/).+)",
+          "/:path((?!_next/|api/|login|signup|forgot-password).+)",
         headers: [{ key: "Cache-Control", value: "private, no-store" }],
       },
       {

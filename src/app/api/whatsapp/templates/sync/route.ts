@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { metaFetch } from '@/lib/whatsapp/meta-api-request';
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize';
 import type { TemplateButton, TemplateSampleValues } from '@/types';
 import { withRoute } from '@/lib/auth/guard';
@@ -166,7 +167,7 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx) => {
 
     while (nextUrl && pageCount < PAGE_CAP) {
       pageCount++;
-      const metaRes: Response = await fetch(nextUrl, {
+      const metaRes: Response = await metaFetch('query', nextUrl, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
 

@@ -134,7 +134,7 @@ function Availability({ company }: { company: Hours }) {
         {failed && <p role="alert" className="text-sm text-destructive">{t('loadFailed')}</p>}
         {state && (
           <p role="status" className="flex items-center gap-2 text-sm font-medium">
-            <span className={`size-2 rounded-full ${state.availableNow ? 'bg-emerald-500' : 'bg-muted-foreground'}`} />
+            <span className={`size-2 rounded-full ${state.availableNow ? 'bg-success' : 'bg-muted-foreground'}`} />
             {paused ? t('pausedUntil', { time: time(paused) })
               : extra ? t('availableUntil', { time: time(extra) })
               : t(state.availableNow ? 'available' : 'offShift')}

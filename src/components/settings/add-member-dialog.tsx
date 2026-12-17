@@ -209,8 +209,8 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
                 {t('copyCredentials')}
               </Button>
 
-              <div className="rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
-                <strong className="font-semibold text-amber-100">
+              <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+                <strong className="font-semibold text-warning">
                   {t('saveNow')}
                 </strong>{' '}
                 {t('saveNowHint')}

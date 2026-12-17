@@ -141,7 +141,9 @@
     "signingIn": "로그인 중...",
     "signIn": "로그인",
     "noAccount": "계정이 없으신가요?",
-    "createAccount": "계정 만들기"
+    "createAccount": "계정 만들기",
+    "verifyEmailNotice": "로그인하기 전에 이메일 주소를 인증하세요. 받은편지함을 확인하세요.",
+    "inviteOnlyNote": "초대를 받은 사람만 접속할 수 있습니다. 계정 관리자에게 링크를 요청하세요."
   },
   "Sidebar": {
     "title": "WhatsApp용 CRM 템플릿",
@@ -374,7 +376,12 @@
       "aiBadge": "AI",
       "aiBadgeTitle": "AI 어시스턴트가 자동으로 전송함",
       "download": "다운로드",
-      "close": "닫기"
+      "close": "닫기",
+      "callMissed": "부재중 전화",
+      "callAccepted": "통화",
+      "callRejected": "거절한 통화",
+      "callFailed": "응답 없는 통화",
+      "callRespond": "답장"
     },
     "actions": {
       "reply": "답장",
@@ -395,7 +402,8 @@
       "location": "[위치]",
       "template": "[템플릿]",
       "message": "[메시지]",
-      "cancelReply": "답장 취소"
+      "cancelReply": "답장 취소",
+      "call": "[통화]"
     },
     "templatePicker": {
       "sendTemplate": "템플릿 보내기",
@@ -419,7 +427,14 @@
       "deals": "딜",
       "noTags": "태그 없음",
       "noDeals": "딜 없음",
-      "addNotePlaceholder": "메모 추가..."
+      "addNotePlaceholder": "메모 추가...",
+      "noNotes": "아직 메모가 없습니다",
+      "tasks": "작업",
+      "noTasks": "예정된 작업이 없습니다",
+      "addTaskPlaceholder": "작업 제목...",
+      "dueAt": "마감 날짜 및 시간",
+      "taskUpdateError": "작업을 업데이트하지 못했습니다",
+      "taskCreateError": "작업을 만들지 못했습니다"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -474,7 +489,11 @@
       "toastFailedDelete": "연락처를 삭제하지 못했습니다",
       "toastDeleted": "연락처가 삭제되었습니다",
       "toastBulkFailedDelete": "연락처를 삭제하지 못했습니다",
-      "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다"
+      "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다",
+      "exportBtn": "내보내기",
+      "filterBySource": "유입 경로로 필터링",
+      "allSources": "모든 유입 경로",
+      "exportError": "연락처 내보내기를 다운로드하지 못했습니다"
     },
     "form": {
       "addTitle": "연락처 추가",
@@ -518,7 +537,8 @@
         "deals": "딜",
         "noTags": "태그 없음",
         "noDeals": "딜 없음",
-        "addNotePlaceholder": "메모 추가..."
+        "addNotePlaceholder": "메모 추가...",
+        "tags": "태그"
       },
       "actions": {
         "edit": "수정",
@@ -567,7 +587,22 @@
       "toastCustomFieldsSaved": "커스텀 필드가 저장되었습니다",
       "toastCustomFieldsFailed": "커스텀 필드를 저장하지 못했습니다",
       "toastTemplateSent": "\"{name}\" 템플릿을 보냈습니다",
-      "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}"
+      "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}",
+      "source": {
+        "label": "유입 경로",
+        "detected": "이 리드가 들어온 경로에서 자동으로 감지했습니다.",
+        "detectedFrom": "자동으로 감지됨 — 광고: “{headline}”.",
+        "options": {
+          "meta_ads": "Meta 광고",
+          "google_ads": "Google 광고",
+          "organic": "자연 유입",
+          "web": "웹사이트",
+          "referral": "추천",
+          "manual": "직접 추가",
+          "other": "기타",
+          "unknown": "분류되지 않음"
+        }
+      }
     },
     "importModal": {
       "title": "연락처 가져오기",
@@ -610,7 +645,8 @@
       "toastSkipped_plural": "중복 {count}건을 건너뛰었습니다",
       "toastFailed": "연락처 {count}개를 가져오지 못했습니다",
       "toastFailed_plural": "연락처 {count}개를 가져오지 못했습니다",
-      "toastError": "가져오기 실패"
+      "toastError": "가져오기 실패",
+      "sourceNotice": "참고: CSV 가져오기는 유입 경로 필드를 복원하지 않습니다(내보낼 때 읽기 전용입니다)."
     },
     "customFields": {
       "title": "커스텀 필드",
@@ -651,7 +687,10 @@
       "toastFailedMoveDeal": "딜을 이동하지 못했습니다",
       "toastFailedCreatePipeline": "파이프라인을 만들지 못했습니다",
       "toastPipelineCreated": "파이프라인이 생성되었습니다",
-      "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다."
+      "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
+      "filterByVendor": "영업 담당자",
+      "allVendors": "모두",
+      "onlyMine": "내 것만"
     },
     "board": {
       "dropDealHere": "여기에 딜을 놓으세요",
@@ -741,7 +780,15 @@
       "wonThisMonthTooltip": "이번 달 1일 이후 성사로 표시된 딜입니다.",
       "lostThisMonth": "이번 달 실패",
       "lostThisMonthTooltip": "이번 달 1일 이후 실패로 표시된 딜입니다.",
-      "howCalculated": "{label} 계산 방법"
+      "howCalculated": "{label} 계산 방법",
+      "byVendor": "영업 담당자별",
+      "vendor": "영업 담당자",
+      "vendorDeals": "거래",
+      "vendorValue": "금액",
+      "vendorWon": "성사",
+      "vendorConversion": "성사율",
+      "unassigned": "미배정",
+      "notAvailable": "해당 없음"
     }
   },
   "Broadcasts": {
@@ -1006,7 +1053,8 @@
         "wait": "대기",
         "condition": "조건 (If/Else)",
         "send_webhook": "웹훅 보내기",
-        "close_conversation": "대화 닫기"
+        "close_conversation": "대화 닫기",
+        "assign_deal": "거래 배정"
       },
       "triggers": {
         "new_message_received": {
@@ -1142,7 +1190,11 @@
         "matchType": "일치 유형",
         "matchContains": "포함",
         "matchExact": "정확히 일치",
-        "closeConversationHint": "대화 상태를 \"닫힘\"으로 설정합니다. 추가 설정이 필요 없습니다."
+        "closeConversationHint": "대화 상태를 \"닫힘\"으로 설정합니다. 추가 설정이 필요 없습니다.",
+        "assignmentLabel": "담당자",
+        "assignmentModes": {
+          "none": "배정하지 않음"
+        }
       }
     }
   },
@@ -1619,7 +1671,9 @@
       "viewer": "뷰어",
       "viewerHint": "앱 전체를 읽기 전용으로 열람",
       "owner": "소유자",
-      "ownerHint": "계정과 결제에 대한 전체 권한"
+      "ownerHint": "계정과 결제에 대한 전체 권한",
+      "supervisor": "슈퍼바이저",
+      "supervisorHint": "워크스페이스 전체의 상담원을 감독합니다"
     },
     "whatsapp": {
       "title": "WhatsApp 연결",
@@ -1698,6 +1752,28 @@
         "server": "저희 쪽 오류로 저장하지 못했습니다(코드 {detail}). 자격 증명 문제가 아닙니다. 다시 시도하거나 지원팀에 문의하세요.",
         "registration": "자격 증명은 저장되었지만 Meta에서 번호를 등록하지 못했습니다: {detail}",
         "network": "서버가 응답하지 않습니다. 연결을 확인하고 다시 시도하세요."
+      },
+      "metaApp": {
+        "title": "Meta 앱",
+        "description": "이 배포의 기본 앱을 함께 쓰는 대신 직접 만든 Meta 앱을 사용합니다. 고객이 Business Manager를 소유하고 있어 우리 앱에 관리자 권한을 주지 않을 때 필요합니다.",
+        "ownerOnly": "계정 소유자만 이 섹션을 보고 편집할 수 있습니다.",
+        "needsWhatsAppFirst": "먼저 위에서 WhatsApp 번호를 저장하세요. 전용 Meta 앱은 그 연결에 붙습니다.",
+        "appId": "앱 ID",
+        "appIdPlaceholder": "예: 1234567890123456",
+        "appIdHint": "Meta for Developers → 앱 설정 → 기본 설정에서 확인합니다. 비워 두면 이 배포의 공용 앱 ID를 사용합니다.",
+        "appSecret": "앱 시크릿",
+        "appSecretPlaceholderSet": "설정됨 — 바꾸려면 새 값을 입력하세요",
+        "appSecretPlaceholderUnset": "앱 시크릿을 입력하세요",
+        "appSecretHint": "Meta for Developers → 앱 설정 → 기본 설정에서 확인합니다. 비워 두면 이 배포의 공용 앱 시크릿을 사용합니다.",
+        "webhookUrl": "이 계정의 웹훅 콜백 URL",
+        "webhookUrlHint": "이 고객의 Meta 앱 대시보드에는 위의 일반 URL이 아니라 이 URL을 웹훅 콜백으로 등록하세요.",
+        "save": "Meta 앱 저장",
+        "saving": "저장하는 중...",
+        "clear": "공용 앱으로 되돌리기",
+        "clearing": "되돌리는 중...",
+        "clearConfirm": "앱 ID와 앱 시크릿을 지우고 이 계정을 배포의 공용 Meta 앱으로 되돌립니다. 계속할까요?",
+        "savedToast": "Meta 앱 설정을 저장했습니다.",
+        "clearedToast": "공용 Meta 앱으로 되돌렸습니다."
       }
     },
     "sections": {
@@ -1711,7 +1787,12 @@
       "deals": "딜 & 통화",
       "members": "팀원",
       "api": "API 키",
-      "calls": "통화"
+      "calls": "통화",
+      "permissions": "역할별 권한",
+      "brand": "브랜드",
+      "quick-replies": "빠른 답장",
+      "ads": "광고 계정",
+      "export": "데이터 내보내기"
     },
     "groups": {
       "account": "계정",
@@ -1787,7 +1868,7 @@
     },
     "apiKeys": {
       "title": "API 키",
-      "description": "키는 공개 REST API(<apiCode>/api/v1</apiCode>)를 인증해 직접 자동화를 구축할 수 있게 해줍니다. <headerCode>Authorization: Bearer &lt;key&gt;</headerCode> 형식으로 전송하세요.",
+      "description": "키는 공개 REST API(<apiCode>/api/v1</apiCode>)를 인증해 직접 자동화를 구축할 수 있게 해줍니다. <headerCode>Authorization: Bearer '<'key'>'</headerCode> 형식으로 전송하세요.",
       "newApiKey": "새 API 키",
       "noApiKeys": "아직 API 키가 없습니다.",
       "createOneHint": "<bold>새 API 키</bold>를 클릭해 만드세요.",
@@ -1955,6 +2036,157 @@
       "save": "저장",
       "saved": "저장되었습니다.",
       "saveFailed": "저장하지 못했습니다."
+    },
+    "permissions": {
+      "title": "역할별 권한",
+      "description": "이 워크스페이스에서 각 역할이 할 수 있는 작업을 정하세요. 변경 사항은 다음 요청부터 적용됩니다.",
+      "role": "역할",
+      "allowed": "허용",
+      "deniedOption": "거부",
+      "defaultAllowed": "기본값 · 허용",
+      "defaultDenied": "기본값 · 거부",
+      "loading": "권한을 불러오는 중…",
+      "denied": "이 페이지에 접근할 권한이 없습니다.",
+      "failed": "권한을 불러오거나 저장하지 못했습니다.",
+      "actions": {
+        "conversations_read": "대화 보기",
+        "conversations_write": "대화 관리 및 응답",
+        "contacts_read": "연락처 보기",
+        "contacts_write": "연락처와 작업 관리",
+        "contacts_export": "연락처 내보내기",
+        "pipeline_read": "파이프라인과 거래 보기",
+        "pipeline_write": "거래 관리",
+        "reports_read": "보고서 보기",
+        "members_read": "팀 명단 보기",
+        "members_manage": "하위 권한 팀원과 초대 관리",
+        "calls_control": "통화 걸기 또는 받기",
+        "calls_read_own": "내 통화 보기",
+        "calls_read_team": "팀 통화 보기",
+        "transcripts_read_own": "내 통화 녹취록과 요약 보기",
+        "transcripts_read_team": "팀 통화 녹취록과 요약 보기",
+        "transcripts_export": "녹취록 내보내기",
+        "transcripts_delete": "녹취록 삭제",
+        "transcripts_configure": "전사 설정",
+        "learning_propose": "지식 업데이트 제안",
+        "learning_approve": "지식 업데이트 승인",
+        "memory_write": "연락처 메모리 편집"
+      }
+    },
+    "brand": {
+      "title": "브랜드",
+      "description": "팀이 사이드바와 브라우저 탭에서 보는 이름과 로고입니다.",
+      "identity": "이름과 로고",
+      "identityDesc": "이 계정의 모든 사용자에게 앱 안의 기본 마크를 대체합니다.",
+      "logo": "로고",
+      "logoHint": "PNG, JPG 또는 WebP, 최대 5MB. 브라우저 탭 아이콘으로도 쓰이므로 정사각형 이미지가 가장 좋습니다.",
+      "uploadLogo": "로고 업로드",
+      "changeLogo": "로고 변경",
+      "remove": "삭제",
+      "displayMode": "표시 방식",
+      "displayModeBoth": "로고와 텍스트",
+      "displayModeLogo": "로고만",
+      "displayModeText": "텍스트만",
+      "logoSize": "로고 크기",
+      "logoSizeSm": "작게 (32px)",
+      "logoSizeMd": "보통 (40px)",
+      "logoSizeLg": "크게 (48px)",
+      "preview": "사이드바 미리보기",
+      "nameLabel": "이름",
+      "namePlaceholder": "회사 이름",
+      "nameDesc": "사이드바 상단, 브라우저 탭, 초대장에 표시됩니다. 비워 두면 기본 이름으로 돌아갑니다.",
+      "adminOnlyHint": "계정 관리자만 브랜드를 바꿀 수 있습니다.",
+      "unsupportedImage": "지원하지 않는 이미지 형식입니다. PNG, JPG 또는 WebP를 사용하세요.",
+      "imageTooLarge": "이미지가 너무 큽니다. 최대 5MB까지 가능합니다.",
+      "save": "저장",
+      "saving": "저장하는 중...",
+      "saveFailed": "브랜드를 저장하지 못했습니다",
+      "saveSuccess": "브랜드를 업데이트했습니다"
+    },
+    "export": {
+      "title": "데이터 내보내기",
+      "description": "연락처 목록을 CSV로 내려받거나, AI 모델 미세 조정과 분석을 위해 전체 CRM 데이터를 JSONL로 추출하세요.",
+      "csvTitle": "연락처 CSV 내보내기",
+      "csvDesc": "연락처 가져오기와 같은 형식(전화번호, 이름, 이메일, 회사, 태그)에 유입 경로, 출처 캠페인, 생성일을 더했습니다.",
+      "csvNotice": "참고: 유입 경로는 보고용으로 내보내지지만, 이 CSV를 다시 가져와도 유입 경로 필드는 복원되지 않습니다.",
+      "downloadCsv": "연락처 CSV 다운로드",
+      "jsonlTitle": "AI용 전체 CRM JSONL 내보내기",
+      "jsonlDesc": "LLM 학습, 미세 조정 또는 RAG 컨텍스트에 맞게 구성한 전체 데이터셋입니다.",
+      "jsonlDetails": "연락처 프로필, 태그, 사용자 지정 필드, 유입 경로 정보, 영업 파이프라인 거래, 모든 미디어 유형의 전체 메시지 기록을 포함합니다.",
+      "downloadJsonl": "전체 JSONL 내보내기 다운로드",
+      "exportError": "내보내기 파일을 다운로드하지 못했습니다"
+    },
+    "ads": {
+      "title": "광고 계정",
+      "description": "Meta 광고를 연결하면 WhatsApp 리드를 보내는 캠페인의 지출과 리드당 비용을 볼 수 있습니다.",
+      "connectedAccounts": "연결된 계정",
+      "connectedAccountsDesc": "캠페인 페이지로 동기화되는 광고 계정입니다.",
+      "loading": "불러오는 중...",
+      "noAccounts": "아직 연결된 광고 계정이 없습니다.",
+      "status": {
+        "connected": "연결됨",
+        "disconnected": "연결 해제됨",
+        "error": "오류"
+      },
+      "lastSynced": "마지막 동기화 {time}",
+      "disconnect": "연결 해제",
+      "disconnectFailed": "광고 계정 연결을 해제하지 못했습니다",
+      "disconnected": "광고 계정 연결을 해제했습니다",
+      "syncNow": "지금 동기화",
+      "syncFailed": "동기화하지 못했습니다",
+      "syncSuccess": "광고 계정을 동기화했습니다",
+      "syncPartial": "계정 {count}개를 동기화하지 못했습니다. 각 계정 아래의 오류를 확인하세요",
+      "connectMeta": "Meta 광고 연결",
+      "connectMetaDesc": "아래 광고 계정에 대한 ads_read 권한이 있는 토큰이 필요합니다.",
+      "adAccountIdLabel": "광고 계정 ID",
+      "adAccountIdHint": "Meta 광고 관리자에서 확인할 수 있으며 act_1234567890 형식입니다.",
+      "accessTokenLabel": "액세스 토큰",
+      "accessTokenHint": "연결한 뒤에는 다시 표시되지 않습니다.",
+      "connect": "연결",
+      "connectFailed": "광고 계정을 연결하지 못했습니다",
+      "connected": "{name}에 연결했습니다",
+      "connectGoogle": "Google 광고",
+      "connectGoogleDesc": "Google은 여기서 자동 연결을 지원하지 않습니다. 활성화하면 추적 링크로 지출과 ROI를 직접 관리할 수 있습니다.",
+      "activateGoogle": "Google 광고 활성화",
+      "googleActivated": "Google 광고를 활성화했습니다",
+      "googleActivateFailed": "Google 광고를 활성화하지 못했습니다",
+      "googleAlreadyActive": "Google 광고가 이미 활성화되어 있습니다. 캠페인과 링크는 캠페인 페이지에서 관리하세요.",
+      "timezoneMismatch": "Meta는 일별 지출을 {adTimezone} 기준으로 집계하고 이 페이지는 {localTimezone}을(를) 사용하므로 날짜가 어긋나 보일 수 있습니다.",
+      "setupTitle": "플랫폼별 연결 방법",
+      "setupDesc": "CRM이 광고를 읽고 리드당 비용과 ROI를 보고할 수 있도록 단계별로 안내합니다.",
+      "metaGuideTitle": "Meta 광고(Facebook 및 Instagram)",
+      "metaStep1": "Meta for Developers에서 앱 열기 또는 만들기",
+      "metaStep1_1": "Business Manager를 관리하는 계정으로 developers.facebook.com에 접속하세요.",
+      "metaStep1_2": "아직 앱이 없다면 “비즈니스” 유형의 앱을 만드세요.",
+      "metaStep1_3": "그 앱에 “Marketing API” 제품을 추가하세요.",
+      "metaStep2": "만료되지 않는 토큰 생성",
+      "metaStep2_1": "필요한 권한은 ads_read뿐입니다. CRM은 읽기만 하며 광고를 만들거나 변경하지 않습니다.",
+      "metaStep2_2": "중요: Graph API 탐색기에서 받은 토큰은 몇 시간 안에 만료됩니다. 그 토큰을 쓰면 같은 날부터 동기화가 실패합니다.",
+      "metaStep2_3": "운영 환경에서는 Business Manager → 비즈니스 설정 → 시스템 사용자에서 “시스템 사용자” 토큰을 생성하고 광고 계정 접근 권한을 부여하세요. 이 토큰은 만료되지 않습니다.",
+      "metaStep3": "광고 계정 ID 복사",
+      "metaStep3_1": "광고 관리자 왼쪽 상단이나 URL의 act=123456789에서 확인할 수 있습니다.",
+      "metaStep3_2": "접두사를 포함해 act_123456789 형식으로 여기에 입력하세요.",
+      "metaStep4": "정보를 붙여넣고 동기화",
+      "metaStep4_1": "위의 두 필드를 채우고 저장하세요. CRM은 저장하기 전에 Meta에서 확인하므로 잘못된 값은 바로 실패합니다.",
+      "metaStep4_2": "“지금 동기화”를 누르고 캠페인 페이지에서 지출, 리드, 리드당 비용이 보이는지 확인하세요.",
+      "metaStep4_3": "최신 상태를 유지하려면 크론 시크릿을 사용해 /api/ads/sync를 매일 호출하도록 예약하세요.",
+      "googleGuideTitle": "Google 광고(및 기타 플랫폼)",
+      "googleGuideWhyManual": "Google은 승인에 몇 주가 걸리는 개발자 토큰을 요구하므로 자동 연결이 없습니다. 지출은 직접 입력하고 유입 경로는 추적 링크로 집계합니다. CRM에서 보는 결과(리드당 비용과 ROI)는 같습니다.",
+      "googleStep1": "여기서 Google 광고 활성화",
+      "googleStep1_1": "위의 “Google 광고 활성화” 버튼을 사용하세요. 자격 증명은 요구하지 않으며, 이 목록에 플랫폼을 표시할 뿐입니다.",
+      "googleStep2": "캠페인 페이지에서 캠페인 만들기",
+      "googleStep2_1": "캠페인 → “수동 캠페인 추가”로 이동해 Google 광고를 선택하고, 비교할 수 있도록 Google에서 쓰는 것과 같은 이름을 붙이세요.",
+      "googleStep2_2": "그 자리에서 날짜와 함께 초기 지출도 입력할 수 있습니다.",
+      "googleStep3": "추적 링크 만들기",
+      "googleStep3_1": "캠페인 → “추적 링크” → “새 링크”에서 WhatsApp 번호를 고르고, 방금 만든 캠페인에 링크를 연결하세요.",
+      "googleStep3_2": "링크를 열면 끝에 짧은 코드가 붙은 메시지가 미리 입력된 WhatsApp이 열립니다. 이 코드가 고객의 답장을 이 캠페인과 연결합니다.",
+      "googleStep3_3": "고객은 메시지를 보내기 전에 이 코드를 볼 수 있습니다. 직접 지우면 그 리드는 출처가 집계되지 않습니다.",
+      "googleStep4": "Google 광고에 링크 붙여넣기",
+      "googleStep4_1": "Google 광고에서 이 URL을 광고의 최종 URL로 사용하세요(Instagram 소개, 인쇄한 QR 코드 등 어디든 가능합니다).",
+      "googleStep4_2": "그때부터 이 경로로 들어온 모든 사람이 Google 광고로 표시되어 CRM에 들어옵니다.",
+      "googleStep5": "지출을 주기적으로 기록",
+      "googleStep5_1": "Google 대시보드를 확인할 때마다 CRM에 올바른 날짜로 지출을 기록하세요(캠페인 행의 연필 아이콘).",
+      "googleStep5_2": "날짜마다 금액이 따로 저장되므로 “최근 7일” ROI는 같은 기간의 지출과 매출을 비교합니다.",
+      "metaDocs": "Meta Marketing API 문서"
     }
   },
   "Calls": {
@@ -2058,7 +2290,40 @@
         "whatsapp_send_failed": "WhatsApp이 메시지를 수락하지 않았습니다",
         "sent_not_saved": "응답이 전송되었지만 저장되지 않았습니다"
       }
-    }
+    },
+    "propose": "학습 제안",
+    "proposeHint": "개인을 식별할 수 있는 정보 없이 일반적인 수정 사항을 작성하세요. 관리자가 검토한 후 게시합니다.",
+    "proposed": "검토를 위해 제안을 보냈습니다",
+    "title": "제목",
+    "content": "제안할 지식",
+    "submit": "검토 요청 보내기",
+    "failed": "작업을 완료하지 못했습니다.",
+    "reviews": "검토 대기 중인 학습 제안",
+    "loading": "불러오는 중…",
+    "noProposals": "검토 대기 중인 제안이 없습니다.",
+    "openConversation": "원본 대화 열기",
+    "scrubbed": "이 내용을 검토했으며 개인 정보와 민감한 정보를 제거했습니다.",
+    "approve": "승인 및 게시",
+    "reject": "거절",
+    "approved": "지식을 게시했습니다",
+    "rejected": "제안을 거절했습니다",
+    "memory": "영업 메모리",
+    "noMemory": "현재 영업 정보가 없습니다.",
+    "memorySaved": "메모리를 업데이트했습니다",
+    "name": "이름",
+    "product": "제품",
+    "interest": "관심사",
+    "preference": "선호 사항",
+    "expires": "{date} 만료",
+    "save": "저장",
+    "remove": "삭제",
+    "scope": "AI는 견적 요청과 정정 사항을 수집합니다. 가격, 할인, 판매, 배송은 상담원이 확정합니다.",
+    "unlimited": "자동 응답 무제한",
+    "resetHours": "자동 응답 허용 횟수를 초기화하기까지 비활동 시간",
+    "resumeIdle": "비활동 또는 기술적 문제 후 재개",
+    "memoryDays": "영업 메모리 보관 기간(일)",
+    "pauseIdle": "비활동으로 일시 중지",
+    "idleReason": "비활동으로 일시 중지됨"
   },
   "Ui": {
     "close": "닫기",
@@ -2113,5 +2378,187 @@
     "toastMarkReadFailed": "알림을 읽음으로 표시하지 못했습니다",
     "toastMarkAllFailed": "모두 읽음으로 표시하지 못했습니다",
     "loadFailed": "알림을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+  },
+  "JoinPage": {
+    "verifying": "초대를 확인하는 중…",
+    "fail": {
+      "not_found": {
+        "title": "초대를 찾을 수 없습니다",
+        "body": "이 링크는 유효한 초대와 일치하지 않습니다. 주소를 다시 확인하거나 초대한 사람에게 새 링크를 요청하세요."
+      },
+      "used": {
+        "title": "이미 사용된 초대입니다",
+        "body": "이 초대는 이미 수락되었습니다. 본인이 아니라면 계정 관리자에게 새 링크를 요청하세요."
+      },
+      "expired": {
+        "title": "만료된 초대입니다",
+        "body": "이 초대는 만료되었습니다. 계정 관리자에게 새 초대를 요청하세요. 생성하는 데 몇 초면 충분합니다."
+      },
+      "server_error": {
+        "title": "문제가 발생했습니다",
+        "body": "지금은 이 초대를 확인할 수 없습니다. 잠시 후 페이지를 새로 고쳐 보세요."
+      }
+    },
+    "tryAgain": "다시 시도",
+    "createAccountInstead": "대신 새 계정 만들기",
+    "signIn": "로그인",
+    "invitedTo": "<account>{name}</account>에 초대되었습니다",
+    "joinAs": "다음 역할로 합류합니다",
+    "linkValidUntil": "링크는 {date}까지 유효합니다.",
+    "accepting": "수락하는 중…",
+    "acceptInvitation": "초대 수락",
+    "acceptNote": "수락하면 로그인 정보가 <account>{name}</account>(으)로 이동합니다. 가입할 때 만들어진 빈 개인 계정은 정리됩니다.",
+    "conflictTitle": "이 계정으로는 {name}에 합류할 수 없습니다",
+    "conflictBody": "<account>{name}</account>에 합류하려면 로그아웃한 뒤 다른 이메일 주소로 다시 가입하세요. 초대 링크는 만료되지 않는 한 계속 유효합니다.",
+    "conflictFallback": "이미 다른 계정에 속해 있습니다. 이 계정에 합류하려면 다른 이메일로 로그인하세요.",
+    "staySignedIn": "로그인 상태 유지",
+    "signOutDifferentEmail": "로그아웃하고 다른 이메일 사용",
+    "signingOut": "로그아웃하는 중…",
+    "createAccountJoin": "계정 만들고 합류하기",
+    "haveAccount": "이미 계정이 있습니다",
+    "toastWelcome": "팀에 오신 것을 환영합니다",
+    "toastAcceptFailed": "초대를 수락하지 못했습니다",
+    "toastNoServer": "서버에 연결할 수 없습니다",
+    "toastSignOutFailed": "로그아웃하지 못했습니다. 페이지를 새로 고쳐 보세요."
+  },
+  "SignupPage": {
+    "title": "계정 만들기",
+    "titleJoin": "계정 만들고 합류하기",
+    "description": "WhatsApp용 CRM을 시작하세요",
+    "descriptionJoin": "이메일을 인증한 다음 초대를 수락해 팀에 합류하세요.",
+    "fullNameLabel": "이름",
+    "fullNamePlaceholder": "홍길동",
+    "emailLabel": "이메일",
+    "emailPlaceholder": "you@example.com",
+    "passwordLabel": "비밀번호",
+    "passwordPlaceholder": "8자 이상",
+    "confirmPasswordLabel": "비밀번호 확인",
+    "confirmPasswordPlaceholder": "비밀번호를 다시 입력하세요",
+    "creatingAccount": "계정을 만드는 중...",
+    "createAccount": "계정 만들기",
+    "haveAccount": "이미 계정이 있으신가요?",
+    "signIn": "로그인",
+    "sentTitle": "이메일을 확인하세요",
+    "sentDesc": "<bold>{email}</bold>(으)로 확인 링크를 보냈습니다. 받은편지함에서 링크를 눌러 계정을 인증하세요.",
+    "backToSignIn": "로그인으로 돌아가기",
+    "errorPasswordMismatch": "비밀번호가 일치하지 않습니다",
+    "inviteOnlyTitle": "초대로만 가입할 수 있습니다",
+    "inviteOnlyDesc": "이 플랫폼은 공개 가입을 받지 않습니다. 계정 관리자에게 초대 링크를 요청하세요.",
+    "errorPasswordShort8": "비밀번호는 8자 이상이어야 합니다",
+    "createdTitle": "계정을 만들었습니다",
+    "createdDesc": "이제 로그인하여 초대를 수락할 수 있습니다.",
+    "goToSignIn": "로그인으로 이동"
+  },
+  "ForgotPasswordPage": {
+    "title": "비밀번호 재설정",
+    "description": "이메일을 입력하면 재설정 링크를 보내 드립니다",
+    "emailLabel": "이메일",
+    "emailPlaceholder": "you@example.com",
+    "sending": "보내는 중...",
+    "sendLink": "재설정 링크 보내기",
+    "backToSignIn": "로그인으로 돌아가기",
+    "sentTitle": "이메일을 확인하세요",
+    "sentDesc": "<bold>{email}</bold>(으)로 비밀번호 재설정 링크를 보냈습니다. 받은편지함을 확인하세요."
+  },
+  "Campaigns": {
+    "page": {
+      "title": "캠페인",
+      "subtitle": "WhatsApp 메시지를 보내오는 광고의 지출, 리드, 리드당 비용입니다.",
+      "days": "{count}일",
+      "syncNow": "지금 동기화",
+      "syncSuccess": "캠페인을 동기화했습니다",
+      "syncFailed": "동기화하지 못했습니다",
+      "loadError": "캠페인을 불러오지 못했습니다",
+      "noAdAccountTitle": "연결된 광고 계정이 없습니다",
+      "noAdAccountHintAdmin": "설정에서 Meta 광고를 연결하거나 아래에서 수동 캠페인을 추가하면 지출과 리드당 비용을 여기서 볼 수 있습니다.",
+      "noAdAccountHint": "관리자에게 설정에서 광고 계정을 연결해 달라고 요청하세요.",
+      "noCampaignsTitle": "아직 캠페인이 없습니다",
+      "noCampaignsHint": "이 기간에는 동기화된 내용이 없습니다. 지금 동기화를 누르거나 더 넓은 기간을 선택하세요.",
+      "allPausedHint": "이 기간의 모든 캠페인이 일시 중지되었습니다. \"일시 중지 표시\"를 눌러 확인하세요.",
+      "showPaused": "일시 중지 표시 ({count})",
+      "hidePaused": "일시 중지 숨기기",
+      "columns": {
+        "campaign": "캠페인",
+        "status": "상태",
+        "spend": "지출",
+        "leads": "리드",
+        "costPerLead": "리드당 비용",
+        "revenue": "매출",
+        "dealsWon": "성사된 거래",
+        "roi": "ROI",
+        "messagingStarted": "시작된 대화(Meta)"
+      },
+      "platform": {
+        "meta": "Meta 광고",
+        "google": "Google 광고",
+        "other": "기타"
+      },
+      "manualEntry": "수동 입력",
+      "notAvailable": "해당 없음",
+      "notComparable": "통화가 다름",
+      "roiCurrencyMismatch": "이 캠페인의 통화가 계정 기본 통화와 달라 환산이 없으므로 ROI를 표시하지 않습니다.",
+      "doubleCountNotice": "“리드”는 CRM이 이 캠페인으로 귀속한 연락처 수이고, “시작된 대화”는 Meta가 자체 귀속 기간으로 센 수치입니다. 두 값이 항상 일치하지는 않습니다.",
+      "manageAdAccounts": "광고 계정 관리"
+    },
+    "manual": {
+      "trigger": "수동 캠페인 추가",
+      "title": "수동 캠페인 추가",
+      "description": "여기서 API로 연결되지 않는 플랫폼(Google 광고 등)은 지출을 직접 입력해 리드당 비용과 ROI를 확인하세요.",
+      "platformLabel": "플랫폼",
+      "platformGoogle": "Google 광고",
+      "platformOther": "기타",
+      "nameLabel": "캠페인 이름",
+      "namePlaceholder": "예: Google 검색 — 브랜드",
+      "currencyLabel": "통화",
+      "spendLabel": "지출",
+      "spendHint": "해당 날짜의 지출을 기록하세요. 날짜마다 금액 하나이며, 위의 기간은 그 기간에 포함된 날짜만 합산합니다.",
+      "save": "저장",
+      "createFailed": "캠페인을 만들지 못했습니다",
+      "created": "\"{name}\"을(를) 추가했습니다",
+      "editSpend": "지출 편집",
+      "editSpendFailed": "지출을 저장하지 못했습니다",
+      "editSpendSuccess": "지출을 업데이트했습니다",
+      "dateLabel": "날짜",
+      "spendInvalid": "지출은 0 이상의 숫자여야 합니다",
+      "historyTitle": "기록된 지출",
+      "historyLoading": "불러오는 중…",
+      "historyEmpty": "이 캠페인에 기록된 지출이 아직 없습니다.",
+      "deleteEntry": "항목 삭제",
+      "deleteEntryFailed": "항목을 삭제하지 못했습니다",
+      "entrySaved": "지출을 저장했습니다",
+      "totalSpend": "기록된 합계"
+    },
+    "trackedLinks": {
+      "title": "추적 링크",
+      "description": "자체 유입 정보가 없는 채널(Google 광고, 랜딩 페이지, 전단지)의 출처를 집계합니다. 각 링크는 이 캠페인으로 되돌려 주는 짧은 코드가 포함된 메시지가 미리 입력된 WhatsApp을 엽니다.",
+      "newLink": "새 링크",
+      "newLinkDesc": "미리 입력된 WhatsApp 메시지로 이동합니다. 메시지 끝에 붙은 코드로 답장이 이 링크에 귀속됩니다.",
+      "nameLabel": "이름",
+      "namePlaceholder": "예: Instagram 소개 링크",
+      "sourceLabel": "유입 경로",
+      "source": {
+        "google_ads": "Google 광고",
+        "web": "웹사이트",
+        "organic": "자연 유입",
+        "other": "기타"
+      },
+      "phoneLabel": "WhatsApp 번호",
+      "phoneHint": "국가 번호를 포함하세요. 고객의 메시지가 이 번호로 전달됩니다.",
+      "messageLabel": "미리 입력된 메시지",
+      "messagePlaceholder": "안녕하세요, 자세한 정보를 알고 싶습니다",
+      "campaignLabel": "캠페인(선택)",
+      "noCampaign": "캠페인 없음 — 출처만 추적",
+      "save": "링크 만들기",
+      "createFailed": "링크를 만들지 못했습니다",
+      "created": "링크를 만들었습니다",
+      "loading": "불러오는 중...",
+      "noLinks": "아직 추적 링크가 없습니다.",
+      "clicks": "클릭 {count}회",
+      "copyLink": "링크 복사",
+      "copied": "링크를 복사했습니다",
+      "deleteLink": "링크 삭제",
+      "deleteFailed": "링크를 삭제하지 못했습니다",
+      "deleted": "링크를 삭제했습니다"
+    }
   }
 }

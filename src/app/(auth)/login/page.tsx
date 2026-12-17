@@ -111,13 +111,13 @@ function LoginPageInner() {
             {searchParams.get("verify") === "1" && !error && (
               <div
                 data-testid="login-verify-notice"
-                className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-500"
+                className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning"
               >
                 {t("verifyEmailNotice")}
               </div>
             )}
             {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 {error}
               </div>
             )}

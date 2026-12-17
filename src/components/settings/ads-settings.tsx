@@ -260,7 +260,7 @@ export function AdsSettings() {
                         look shifted — say so rather than leaving the
                         operator to wonder why the numbers seem off by one. */}
                     {a.timezone && localZone && a.timezone !== localZone && (
-                      <p className="mt-0.5 flex items-start gap-1 text-xs text-amber-500">
+                      <p className="mt-0.5 flex items-start gap-1 text-xs text-warning">
                         <AlertTriangle className="mt-0.5 size-3 shrink-0" />
                         {t('timezoneMismatch', { adTimezone: a.timezone, localTimezone: localZone })}
                       </p>

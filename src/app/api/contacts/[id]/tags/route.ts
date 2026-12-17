@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth/permissions-server';
 
@@ -28,6 +29,7 @@ export async function POST(
   try {
     const ctx = await requirePermission('contacts.write');
     const { id: contactId } = await params;
+    if (!isUuid(contactId)) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     const tagId = await readTagId(request);
     if (!tagId) {
       return NextResponse.json({ error: 'tag_id required' }, { status: 400 });
@@ -56,6 +58,7 @@ export async function DELETE(
   try {
     const ctx = await requirePermission('contacts.write');
     const { id: contactId } = await params;
+    if (!isUuid(contactId)) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     const tagId = await readTagId(request);
     if (!tagId) {
       return NextResponse.json({ error: 'tag_id required' }, { status: 400 });

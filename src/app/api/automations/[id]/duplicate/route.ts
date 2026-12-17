@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -17,6 +18,8 @@ export async function POST(
   } catch (err) {
     return toErrorResponse(err)
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const admin = supabaseAdmin()
   const { data: original, error: origErr } = await admin

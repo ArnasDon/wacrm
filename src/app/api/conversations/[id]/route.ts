@@ -11,6 +11,7 @@
 // can't be used to route around it either.
 // ============================================================
 
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
@@ -56,6 +57,7 @@ export async function DELETE(
   try {
     const ctx = await requireRole('owner')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
 
     const limit = checkRateLimit(
       `conversation:delete:${ctx.userId}`,

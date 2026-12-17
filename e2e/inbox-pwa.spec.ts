@@ -3,12 +3,16 @@ import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "./support/auth";
 import { userByKey } from "./support/fixtures";
 import { inboxFixture, providerFixture } from "./support/inbox";
+import en from "../messages/en.json" with { type: "json" };
+import es from "../messages/es.json" with { type: "json" };
 
 test.use({ serviceWorkers: "allow" });
 
 type Fixture = Awaited<ReturnType<typeof inboxFixture>>;
 
 const button = (page: Page, name: RegExp) => page.getByRole("button", { name });
+/** `Sidebar.navigation`, in either language. */
+const sidebarName = new RegExp(`^(${en.Sidebar.navigation}|${es.Sidebar.navigation})$`);
 const chatActions = /^(Conversation actions|Acciones de conversación)$/;
 const aiAssistant = /^(AI assistant|Asistente IA)$/;
 
@@ -64,7 +68,7 @@ test("the mobile shell opens real modules, installs with a private brand, and sn
     await expect(main.getByRole("link", { name: /^(Contacts|Contactos)$/ })).toBeVisible();
     await expect(main.getByRole("link", { name: /^(Pipelines|Embudos)$/ })).toBeVisible();
     // The closed desktop drawer stays out of the accessibility tree.
-    await expect(page.getByRole("complementary", { name: "Primary" })).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: sidebarName })).toHaveCount(0);
     await page.getByRole("link", { name: /^(Inbox|Bandeja)$/ }).click();
     await page.getByTestId("conversation-list").locator(`button[data-conversation-id="${fixture.id}"]`).click();
     await page.getByRole("button", { name: /^(Conversation actions|Acciones de conversación)$/ }).click();
@@ -140,7 +144,7 @@ test("an internal note stays with the team and the message draft survives it", a
     const { data } = await fixture.admin.from("contact_notes").select("note_text, account_id").eq("contact_id", fixture.contactId);
     expect(data).toEqual([{ note_text: "Pide factura a nombre de su empresa", account_id: fixture.accountId }]);
 
-    await button(page, /^(Switch to message|Cambiar a mensaje)$/).click();
+    await button(page, /(Switch to message|Cambiar a mensaje)$/).click();
     await expect(input).toHaveValue("Borrador para el cliente");
     expect(sends).toEqual([]);
     expect(await sentByTeam(fixture)).toEqual([]);

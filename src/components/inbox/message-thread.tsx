@@ -926,7 +926,7 @@ export function MessageThread({
               <div className="min-w-0">
                 <Title className="text-foreground truncate text-sm font-semibold">{displayName}</Title>
                 <p className="text-muted-foreground truncate text-xs max-lg:hidden">{noPhone ? t("noPhone") : (contact?.phone ?? "\u00a0")}</p>
-                <p className="text-muted-foreground flex items-center gap-1 text-[10px] lg:hidden short:landscape:hidden"><span aria-hidden className="text-success">●</span> {noPhone ? t("noPhone") : "WhatsApp"}</p>
+                <p className="text-muted-foreground flex items-center gap-1 text-[10px] lg:hidden short:landscape:hidden">{noPhone ? t("noPhone") : <><span aria-hidden className="text-success">●</span> WhatsApp</>}</p>
               </div>
               {canViewContact && contact && <button type="button" onClick={() => setProfileOpen(true)} aria-label={mobile("contactProfile")} className="absolute -inset-y-1 inset-x-0 rounded-md lg:hidden" />}
             </div>
@@ -1127,7 +1127,7 @@ export function MessageThread({
         data-testid="message-thread"
         data-conversation-id={conversationId ?? ""}
         aria-busy={hasSelection && !messagesLoaded}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring short:landscape:max-lg:py-1"
+        className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none contain-strict focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring short:landscape:max-lg:py-1"
       >
         {hasSelection && messagesLoaded && canWrite && (
           <button type="button" onClick={focusComposer}

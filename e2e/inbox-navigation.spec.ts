@@ -336,3 +336,79 @@ test.describe("inbox · el contexto de trabajo sobrevive", () => {
     await expect(searchBox(page)).toHaveValue("");
   });
 });
+
+// ============================================================
+// MOB-002 y MOB-004: cambiar de chat no depende del servidor, y Atrás
+// deshace lo último que se abrió.
+// ============================================================
+
+test.describe("inbox · sin conexión y Atrás", () => {
+  test("sin red, un chat ya cargado se abre y lo escrito sobrevive a recargar", async ({ page, context }) => {
+    await loginAs(page, "acmeAgent");
+    await page.goto("/inbox");
+    await open(page, first.contactName, first.id);
+    await expect(page.getByTestId("message-thread").getByText(first.firstMessage)).toBeVisible();
+    await open(page, second.contactName, second.id);
+    await expect(page.getByTestId("message-thread").getByText(second.firstMessage)).toBeVisible();
+
+    await context.setOffline(true);
+    await expect(page.getByText(/^(Sin conexión\.|You're offline\.)/)).toBeVisible();
+    await open(page, first.contactName, first.id);
+    await expect(page.getByTestId("message-thread").getByText(first.firstMessage)).toBeVisible();
+    const input = page.locator("[data-composer-input]");
+    await input.fill("Escrito sin red");
+    await input.press("Enter");
+    await expect(page.getByRole("button", { name: /^(Reintentar|Try again)$/ })).toBeVisible();
+    await input.fill("Borrador sin red");
+
+    await context.setOffline(false);
+    await page.reload();
+    await expect(input).toHaveValue("Borrador sin red", { timeout: 30_000 });
+    await expect(page.getByTestId("message-thread").getByText("Escrito sin red")).toBeVisible();
+    await page.getByRole("button", { name: /^(Descartar|Discard)$/ }).click();
+    await expect(page.getByTestId("message-thread").getByText("Escrito sin red")).toHaveCount(0);
+  });
+
+  test("Atrás cierra la hoja antes que el chat, y la flecha no lo deja detrás", async ({ page }) => {
+    test.skip(!isSinglePane(page), "las hojas y la flecha son del teléfono");
+    await loginAs(page, "acmeAgent");
+    await page.goto("/notifications");
+    await page.goto("/inbox");
+    await open(page, first.contactName, first.id);
+    await page.getByRole("button", { name: /^(Acciones de conversación|Conversation actions)$/ }).click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/inbox/${first.id}$`));
+    await backToList(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/notifications$/);
+  });
+
+  test("con el teclado, del chat abierto al campo en diez tabulaciones o menos", async ({ page }) => {
+    test.skip(isSinglePane(page), "el recorrido con Tab es de escritorio");
+    await loginAs(page, "acmeAgent");
+    await page.goto("/inbox");
+    await page.getByTestId("conversation-list").locator(`button[data-conversation-id="${first.id}"]`).focus();
+    await page.keyboard.press("Enter");
+    const input = page.locator("[data-composer-input]");
+    await expect(input).toBeEnabled();
+    const focused = () => input.evaluate((node) => node === document.activeElement);
+    let presses = 0;
+    while (presses < 11 && !(await focused())) {
+      await page.keyboard.press("Tab");
+      presses++;
+    }
+    expect(presses).toBeLessThanOrEqual(10);
+  });
+
+  test("ninguna cola queda oculta al ensanchar la ventana (PROD-003)", async ({ page }) => {
+    await loginAs(page, "acmeAgent");
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.goto("/inbox");
+    await page.getByRole("button", { name: /^(Colas de atención|Queues|Inbox queues)$/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^(Mías|Mine)/ }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole("button", { name: /: (Mías|Mine)$/ })).toBeVisible();
+  });
+});

@@ -815,7 +815,7 @@ export function MessageComposer({
                     : t("attachMedia")
               }
               aria-label={t("attachMedia")}
-              className="text-muted-foreground hover:text-foreground hidden h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex"
+              className="text-muted-foreground hover:text-foreground hidden h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex pointer-coarse:size-11"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -883,7 +883,7 @@ export function MessageComposer({
                       ? undefined
                       : t("moreActions")
                 }
-                className="text-muted-foreground hover:text-foreground inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 disabled:cursor-not-allowed disabled:opacity-50"
+                className="text-muted-foreground hover:text-foreground inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md p-0 disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:size-11"
               >
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

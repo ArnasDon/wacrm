@@ -471,7 +471,7 @@ export const ConversationList = memo(function ConversationList({
       </ScrollArea>
 
       <div className="text-muted-foreground flex min-h-10 shrink-0 items-center justify-between gap-2 border-t px-3 text-xs short:landscape:max-lg:hidden">
-        <span className="min-w-0 truncate">{mobile(complete ? "conversationCount" : "conversationCountPartial", { count: visibleConversations.length })}</span>
+        <span className="min-w-0 truncate lg:hidden">{mobile(complete ? "conversationCount" : "conversationCountPartial", { count: visibleConversations.length })}</span>
         <button type="button" role="switch" aria-checked={unreplied} onClick={() => setView({ unreplied: !unreplied })} className={cn("flex min-h-10 shrink-0 items-center gap-2 pointer-coarse:min-h-11", unreplied && "text-foreground")}>
           <span className={cn("inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150", unreplied ? "bg-control-on" : "bg-control")}><span className={cn("size-3 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none", unreplied && "translate-x-3")} /></span>
           {mobile("unreplied")}

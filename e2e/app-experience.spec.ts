@@ -247,7 +247,7 @@ for (const user of ['acmeOwner', 'acmeAgent'])
             return {
               left: box(chat.firstElementChild).left - search.left,
               time: box(chat.querySelector('time')).right - search.right,
-              status: box(chat.querySelector('[title="open"]')).right - search.right,
+              status: box(chat.querySelector('[data-status="open"]')).right - search.right,
               overflow:
                 document.documentElement.scrollWidth -
                 document.documentElement.clientWidth,

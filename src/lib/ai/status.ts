@@ -38,6 +38,8 @@ export interface AiStatus {
   /** From this moment a new customer message ends the pause by itself.
    *  Null when only the team can end it. */
   resumesAt: string | null
+  /** What happened with the latest message the bot looked at in this chat. */
+  last: { outcome: string | null; reason: string | null; errorCode: string | null; at: string } | null
 }
 
 /** Mirrors `begin_ai_reply`. */
@@ -82,24 +84,36 @@ export async function findAutoResponder(
 export async function readAiStatus(
   db: SupabaseClient, accountId: string, conversation?: AiStatusConversation,
 ): Promise<AiStatus> {
-  const [{ data: config, error }, automation] = await Promise.all([
+  const [{ data: config, error }, automation, last] = await Promise.all([
     db.from('ai_configs')
       .select('is_active, auto_reply_enabled, api_key, auto_reply_unlimited, auto_reply_reset_hours, auto_reply_resume_idle')
       .eq('account_id', accountId).maybeSingle<AccountAi>(),
     findAutoResponder(db, accountId),
+    conversation ? readLastOutcome(db, accountId, conversation.id) : null,
   ])
   if (error) throw error
-  return describeAiStatus(config, automation, conversation)
+  return { ...describeAiStatus(config, automation, conversation), last }
+}
+
+async function readLastOutcome(
+  db: SupabaseClient, accountId: string, conversationId: string,
+): Promise<AiStatus['last']> {
+  const { data, error } = await db.from('ai_reply_dispatches')
+    .select('outcome, reason, error_code, created_at')
+    .eq('account_id', accountId).eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw error
+  return data && { outcome: data.outcome, reason: data.reason, errorCode: data.error_code, at: data.created_at }
 }
 
 export function describeAiStatus(
   config: AccountAi | null,
   automation: AiStatus['automation'],
   conversation?: AiStatusConversation,
-): AiStatus {
+): Omit<AiStatus, 'last'> {
   const status = (
     state: AiState, reason: AiStatusReason | null, source: AiStatus['source'], resumesAt: string | null = null,
-  ): AiStatus => ({ state, reason, source, automation, resumesAt })
+  ) => ({ state, reason, source, automation, resumesAt })
 
   if (!config?.api_key) return status('off', 'not_configured', 'account')
   if (!config.is_active) return status('off', 'disabled', 'account')

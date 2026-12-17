@@ -45,7 +45,7 @@ describe('GET /api/ai/status (PROD-001)', () => {
   test('activa: nada la detiene', async () => {
     const { conversationId } = await createChat(a)
     expect((await ask(conversationId)).body).toEqual({
-      state: 'active', reason: null, source: null, automation: null, resumesAt: null,
+      state: 'active', reason: null, source: null, automation: null, resumesAt: null, last: null,
     })
   })
 
@@ -108,6 +108,15 @@ describe('GET /api/ai/status (PROD-001)', () => {
   test('sin configurar', async () => {
     await must(admin.from('ai_configs').delete().eq('account_id', a.accountId).select('account_id'))
     expect((await ask()).body).toMatchObject({ state: 'off', reason: 'not_configured' })
+  })
+
+  test('dice qué pasó con el último mensaje (OBS-001)', async () => {
+    const { conversationId } = await createChat(a)
+    await must(admin.from('ai_reply_dispatches').insert({
+      account_id: a.accountId, conversation_id: conversationId, source_kind: 'message', source_id: 'm1',
+      activity_at: new Date().toISOString(), outcome: 'rate_limited',
+    }).select('id'))
+    expect((await ask(conversationId)).body).toMatchObject({ state: 'active', last: { outcome: 'rate_limited', errorCode: null } })
   })
 
   test('otra empresa no ve el chat, y la respuesta no lleva secretos', async () => {

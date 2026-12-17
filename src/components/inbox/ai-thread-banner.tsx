@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback } from "react";
 import { Sparkles, Hand, Undo2, Loader2, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import Link from "next/link";
 import { ProposeLearning } from "@/components/settings/ai-learning";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
-import { useAuth } from "@/hooks/use-auth";
-import { useAiAutoReply } from "@/hooks/use-ai-auto-reply";
+import { useAiStatus } from "@/hooks/use-ai-status";
+import { handoffLabels } from "@/lib/ai/commercial-policy";
+import type { AiStatus } from "@/lib/ai/status";
 
 interface AiThreadBannerProps {
   conversationId: string;
@@ -34,9 +36,11 @@ interface AiThreadBannerProps {
  * Inbox banner that surfaces + controls the AI auto-reply bot per
  * conversation:
  *   - bot active here → "AI is replying automatically" + [Take over]
- *   - bot paused here → the handoff note (if any) + [Resume AI]
- * Renders nothing when the account has no auto-reply configured, or when
- * the bot is active but a human already owns the thread (nothing to do).
+ *   - bot paused here → why, until when, the handoff note + [Resume AI]
+ *   - bot silenced in every chat by an automation → which one
+ * Renders nothing when the account has no auto-reply configured, when a human
+ * already owns the thread (nothing to do), or while the state is unknown: the
+ * banner only says what the server confirmed.
  */
 export function AiThreadBanner({
   conversationId,
@@ -49,10 +53,9 @@ export function AiThreadBanner({
   const t = useTranslations("Inbox.aiBanner");
   const commercial = useTranslations("AiCommercial");
   const mobile = useTranslations("Mobile");
-  const { accountId } = useAuth();
   const { can } = useWorkspacePermissions();
   const canControl = can("conversations.write");
-  const autoReplyOn = useAiAutoReply(accountId);
+  const status = useAiStatus(conversationId, `${disabled}:${assignedAgentId ?? ""}`);
   const [busy, setBusy] = useState(false);
   // Optimistic local mirror of the pause flag so the banner flips
   // instantly on click; re-seeds whenever the thread (or its server
@@ -98,7 +101,7 @@ export function AiThreadBanner({
   );
 
   // Account has no auto-reply → nothing to show. (Still loading → nothing.)
-  if (!autoReplyOn) return null;
+  if (!status || status.state === "off") return null;
 
   // Paused here (a human took over, or the model handed off).
   if (paused) {
@@ -106,11 +109,7 @@ export function AiThreadBanner({
       <Banner tone="muted">
         <div className="min-w-0 flex-1">
           <p className="font-medium text-foreground">{t("pausedTitle")}</p>
-          {handoffSummary && (
-            <p className="truncate text-muted-foreground" title={handoffSummary}>
-              {handoffSummary}
-            </p>
-          )}
+          <PauseDetail status={status} handoffSummary={handoffSummary} />
         </div>
         <ProposeLearning conversationId={conversationId} />
         {canControl && <BannerButton onClick={() => toggle(false)} busy={busy} icon={Undo2}>
@@ -125,6 +124,28 @@ export function AiThreadBanner({
     <div className="flex justify-end border-b px-3"><ProposeLearning conversationId={conversationId} /></div>
   ) : null;
 
+  // An automation answers for the account, so the AI stays quiet everywhere.
+  if (status.state === "inhibited") {
+    return (
+      <Banner tone="muted">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium text-foreground">{commercial("status.inhibited")}</p>
+          <p className="text-muted-foreground">
+            {commercial("status.inhibitedBy", { name: status.automation?.name ?? "" })}{" "}
+            <Link href="/automations" className="underline underline-offset-2 hover:text-foreground">
+              {commercial("status.viewAutomations")}
+            </Link>
+          </p>
+        </div>
+        <ProposeLearning conversationId={conversationId} />
+      </Banner>
+    );
+  }
+  // The chat just changed and the new state is still on its way.
+  if (status.state !== "active") return null;
+
+  const unanswered = status.last?.outcome && UNANSWERED.has(status.last.outcome) ? status.last.outcome : null;
+
   // Active on this thread.
   return (
     <Banner tone="primary">
@@ -133,6 +154,11 @@ export function AiThreadBanner({
         <span className="truncate font-medium text-foreground">
           <span className="max-lg:hidden">{t("activeText")}</span>
           <span className="text-primary lg:hidden">{mobile("aiReplying")}</span>
+          {unanswered && (
+            <span className="block truncate font-normal text-muted-foreground">
+              {commercial("status.unanswered", { reason: commercial(`status.outcomes.${unanswered}`) })}
+            </span>
+          )}
         </span>
       </div>
       <ProposeLearning conversationId={conversationId} />
@@ -146,6 +172,38 @@ export function AiThreadBanner({
       </BannerButton>}
     </Banner>
   );
+}
+
+/** Outcomes that leave a customer waiting while the AI is still on. */
+const UNANSWERED = new Set(["rate_limited", "attachment_unsupported", "failed"]);
+const KNOWN_SUMMARIES = new Set<string>([...Object.values(handoffLabels), "Pausa por inactividad"]);
+
+/** Why the AI is quiet here, whether it comes back alone, and the note left. */
+function PauseDetail({ status, handoffSummary }: { status: AiStatus; handoffSummary?: string | null }) {
+  const t = useTranslations("AiCommercial.status");
+  const locale = useLocale();
+  const reason = status.state === "paused" && status.reason !== "assigned" ? status.reason : null;
+  const errorCode = reason === "technical" ? status.last?.errorCode : null;
+  // The stored summary repeats the reason, except for a note from a flow.
+  const note = handoffSummary && !(reason && KNOWN_SUMMARIES.has(handoffSummary)) ? handoffSummary : null;
+  const lines = [
+    reason && t(`reasons.${reason}`),
+    errorCode && t.has(`errors.${errorCode}`) && t(`errors.${errorCode}`),
+    note,
+    reason && status.resumesAt && (new Date(status.resumesAt) <= new Date()
+      ? t("resumesNext")
+      : t("resumesAt", { time: formatMoment(status.resumesAt, locale) })),
+    status.automation && t("alsoInhibited", { name: status.automation.name }),
+  ].filter(Boolean).join(" · ");
+  return lines ? <p className="text-muted-foreground">{lines}</p> : null;
+}
+
+function formatMoment(iso: string, locale: string): string {
+  const date = new Date(iso);
+  const today = date.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit", minute: "2-digit", ...(today ? {} : { weekday: "long" }),
+  }).format(date);
 }
 
 function Banner({

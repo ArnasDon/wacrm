@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -13,16 +13,19 @@ export function ContactOptOut({ contactId, canEdit }: { contactId: string; canEd
   const [optedOut, setOptedOut] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    const { data, error } = await createClient()
+  useEffect(() => {
+    let current = true;
+    void createClient()
       .rpc('broadcast_opted_out_contacts')
       .eq('id', contactId)
-      .maybeSingle();
-    setOptedOut(error ? null : Boolean(data));
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (current) setOptedOut(error ? null : Boolean(data));
+      });
+    return () => {
+      current = false;
+    };
   }, [contactId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function change(next: boolean) {
     setSaving(true);

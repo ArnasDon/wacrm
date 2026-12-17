@@ -74,7 +74,8 @@ function canonical(value: unknown): unknown {
 
 /** The same content gives the same hash, whatever the order of its fields. */
 export function hashRequest(body: Record<string, unknown>): string {
-  const { idempotency_key: _key, ...content } = body;
+  const content = { ...body };
+  delete content.idempotency_key;
   return createHash('sha256').update(JSON.stringify(canonical(content))).digest('hex');
 }
 

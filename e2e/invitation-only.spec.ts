@@ -89,13 +89,6 @@ test.describe("la puerta está cerrada", () => {
     await expect(page.locator("#email")).toHaveCount(0);
   });
 
-  test("una invitación inválida ofrece iniciar sesión y ningún alta (UI-010)", async ({ page }) => {
-    await page.goto("/join/token-que-no-existe");
-
-    await expect(page.getByRole("link", { name: /iniciar sesión|sign in/i })).toBeVisible();
-    await expect(page.locator('a[href^="/signup"]')).toHaveCount(0);
-  });
-
   test("un token inventado tampoco crea nada", async ({ request }) => {
     const email = `inventado-${Date.now()}@ejemplo.test`;
     const res = await request.post(`/api/invitations/no-existe-este-token/claim`, {

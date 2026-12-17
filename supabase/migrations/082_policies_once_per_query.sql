@@ -24,8 +24,8 @@
 -- CUÁNDO: DESPUÉS de desplegar, en un momento tranquilo. Necesita la 081 y
 -- cierra un instante casi todas las tablas. No espera con ninguna cerrada: si
 -- alguna está en uso las suelta todas y reintenta durante unos 10 s. Si no lo
--- consigue, falla sin cambiar nada; basta con repetir. Dura menos de un
--- segundo. Idempotente. Ejecutar en una transacción.
+-- consigue, falla sin cambiar nada; basta con repetir. Dura un par de
+-- segundos. Idempotente. Ejecutar en una transacción.
 -- ============================================================
 
 SET LOCAL lock_timeout = '3s';

@@ -24,6 +24,8 @@ export interface LogFields {
   conversationId?: string | null
   /** WhatsApp message id. Written as a reference, never as received. */
   wamid?: string | null
+  /** The person being served. `withRoute` sets it. */
+  userId?: string | null
   /** Short machine-readable reason. */
   code?: string | number | null
   /** Reduced to name, code, masked message and first stack frame. */
@@ -71,3 +73,5 @@ export const log = {
 export function withLogContext<T>(fields: LogFields, fn: () => T): T {
   return context.run({ ...context.getStore(), ...fields }, fn)
 }
+
+export const currentLogContext = (): Readonly<LogFields> | undefined => context.getStore()

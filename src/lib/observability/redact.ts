@@ -45,3 +45,14 @@ export function describeError(error: unknown): Record<string, string> {
     ...(at ? { at } : {}),
   }
 }
+
+/** `/inbox/<id>` → `/inbox/:id`, so paths can be grouped and name no one. */
+export function normalizePath(pathname: string): string {
+  return redactText(
+    pathname
+      .split('/')
+      .map((part) => (/\d/.test(part) && part.length >= 8 ? ':id' : part))
+      .join('/')
+      .slice(0, 200)
+  )
+}

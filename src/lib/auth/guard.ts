@@ -23,12 +23,13 @@
 // EXTENSION POINTS
 //
 // Later tasks hang off this same seam rather than touching 71 files
-// again: module kill switches and the audit log (P1-OBS-02), and
-// re-authentication for critical actions (P0-SEC-09). They are not
-// implemented yet and this deliberately takes no options for them —
-// an unused parameter invites callers to guess at its meaning.
+// again. Two already do: re-authentication for critical actions
+// (P0-SEC-09) and the author of audited changes (P1-OBS-02), which
+// needs no option — the triggers of migration 081 decide what is
+// recorded. Module kill switches are not implemented yet.
 // ============================================================
 
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 import {
@@ -40,6 +41,8 @@ import {
 import type { AccountRole } from '@/lib/auth/roles';
 import type { WorkspacePermission } from '@/lib/auth/permissions';
 import { assertAccountPermission } from '@/lib/auth/permissions-server';
+import { log, withLogContext } from '@/lib/observability/log';
+import { normalizePath } from '@/lib/observability/redact';
 
 export interface RouteGuardOptions {
   /**
@@ -131,18 +134,27 @@ export function withRoute<TArgs extends unknown[]>(
       return toErrorResponse(err);
     }
 
-    try {
-      return await handler(ctx, request, ...args);
-    } catch (err) {
-      // Handler failures are separated from guard failures on purpose.
-      // A route that throws must not be reported as an authorisation
-      // problem: "403 Forbidden" for what is actually a bug sends
-      // whoever debugs it looking at roles for hours.
-      console.error('[withRoute] handler threw:', err);
-      return NextResponse.json(
-        { error: 'Internal server error' },
-        { status: 500 }
-      );
-    }
+    // Every line logged below carries who and where, and the changes written
+    // with the service role keep their author in `audit_log` (P1-OBS-02).
+    const fields = { requestId: randomUUID(), accountId: ctx.accountId, userId: ctx.userId };
+    return withLogContext(fields, async () => {
+      try {
+        return await handler(ctx, request, ...args);
+      } catch (err) {
+        // Handler failures are separated from guard failures on purpose.
+        // A route that throws must not be reported as an authorisation
+        // problem: "403 Forbidden" for what is actually a bug sends
+        // whoever debugs it looking at roles for hours.
+        log.error('route.failed', {
+          method: request.method,
+          path: normalizePath(new URL(request.url).pathname),
+          error: err,
+        });
+        return NextResponse.json(
+          { error: 'Internal server error' },
+          { status: 500 }
+        );
+      }
+    });
   };
 }

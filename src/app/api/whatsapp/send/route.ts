@@ -82,7 +82,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
     } catch (err) {
       if (err instanceof SendMessageError) {
         return NextResponse.json(
-          { error: err.message },
+          { error: err.message, code: err.code },
           { status: err.status }
         );
       }
@@ -172,7 +172,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
     } catch (err) {
       if (err instanceof SendMessageError) {
         return NextResponse.json(
-          { error: err.message },
+          { error: err.message, code: err.code },
           { status: err.status }
         );
       }

@@ -524,6 +524,8 @@ export class InboxStore {
       let older: Conversation[] | null = [];
       if (!entire) {
         const undated = undatedConversations(this.client, signal);
+        // Awaited below; if the other one fails first, this one is not loose.
+        undated.catch(() => {});
         // Those further down are not in this reading, but may have changed.
         older = previous ? await this.changes(signal) : [];
         older = older && [...older, ...(await undated)];

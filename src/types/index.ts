@@ -290,6 +290,10 @@ export interface Message {
   ai_generated?: boolean;
   call_outcome?: 'accepted' | 'missed' | 'rejected' | 'failed' | null;
   call_duration_seconds?: number | null;
+  /** Why Meta did not deliver it, when `status` is 'failed'. Migration 075. */
+  error_code?: number | null;
+  error_title?: string | null;
+  error_details?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';

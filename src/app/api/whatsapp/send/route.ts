@@ -164,6 +164,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
         templateMessageParams: template_message_params,
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
+        senderId: userId,
       }, supabaseAdmin());
 
       return NextResponse.json({

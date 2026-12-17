@@ -157,7 +157,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
-      if (table === 'whatsapp_config') return supabaseMock.from(table);
+      if (table === 'whatsapp_config' || table === 'messages') return supabaseMock.from(table);
       const b: Record<string, unknown> = {}
       const chain = () => b
       for (const m of ['update', 'eq', 'select']) b[m] = vi.fn(chain)
@@ -266,7 +266,7 @@ describe('POST /api/whatsapp/send — contact_id template path', () => {
     expect(res.status).toBe(200)
 
     expect(conversationInserts).toHaveLength(0)
-    expect(messageInserts[0]).toMatchObject({ conversation_id: 'conv-existing' })
+    expect(messageInserts[0]).toMatchObject({ conversation_id: 'conv-existing', sender_id: 'user-1' })
   })
 
   it('404s when the contact is not in the caller account', async () => {

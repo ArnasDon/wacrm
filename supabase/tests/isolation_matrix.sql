@@ -78,6 +78,7 @@ INSERT INTO casos VALUES
   ('workspace_permission_rules', NULL, NULL, NULL, NULL, '{}'),
   ('workspace_role_permissions', NULL, NULL, NULL, NULL, '{"role": "viewer", "permission": "transcripts.delete", "allowed": false}'),
   ('schema_release', NULL, NULL, NULL, NULL, '{}'),
+  ('pending_message_statuses', NULL, NULL, NULL, NULL, '{"wamid": "$n", "status": "sent", "status_at": "$d"}'),
   -- Integraciones.
   ('api_keys', 'viewer', 'owner', 'owner', 'owner', '{"name": "$n", "key_prefix": "x", "key_hash": "$n"}'),
   ('webhook_endpoints', 'viewer', 'admin', 'admin', 'admin', '{"url": "https://example.invalid/$n", "secret": "x"}'),

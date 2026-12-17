@@ -42,14 +42,14 @@ const context = {
 };
 
 function request(method: 'POST' | 'DELETE', body: unknown) {
-  return new Request('http://localhost/api/contacts/contact-1/tags', {
+  return new Request('http://localhost/api/contacts/22222222-2222-4222-8222-222222222222/tags', {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
-const params = { params: Promise.resolve({ id: 'contact-1' }) };
+const params = { params: Promise.resolve({ id: '22222222-2222-4222-8222-222222222222' }) };
 
 beforeEach(() => {
   mocks.requirePermission.mockReset();
@@ -69,7 +69,7 @@ describe('/api/contacts/[id]/tags', () => {
     expect(mocks.add).toHaveBeenCalledWith({
       db: context.supabase,
       accountId: 'account-1',
-      contactId: 'contact-1',
+      contactId: '22222222-2222-4222-8222-222222222222',
       tagId: 'tag-1',
     });
   });
@@ -91,7 +91,7 @@ describe('/api/contacts/[id]/tags', () => {
     expect(response.status).toBe(200);
     expect(mocks.remove).toHaveBeenCalledWith(context.supabase, {
       accountId: 'account-1',
-      contactId: 'contact-1',
+      contactId: '22222222-2222-4222-8222-222222222222',
       tagId: 'tag-1',
     });
   });

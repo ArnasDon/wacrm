@@ -23,11 +23,33 @@ const TYPE_ICON: Record<Notification["type"] | "missed_call", typeof Bell> = {
   missed_call: PhoneMissed,
 };
 
-// The assignment triggers write these two titles in English.
+// The database writes a title and a body in one language; what is known by
+// its type or its data is worded here, in the reader's.
 const LOCALIZED_TITLES: Partial<Record<string, "notification.conversation_assigned" | "notification.deal_assigned">> = {
   conversation_assigned: "notification.conversation_assigned",
   deal_assigned: "notification.deal_assigned",
 };
+
+function useNotificationText() {
+  const t = useTranslations("Notifications");
+  const mobile = useTranslations("Mobile");
+  return (n: Notification): { title: string; body?: string } => {
+    if (n.type === "ai_handoff") return { title: t("handoffTitle"), body: t("handoffBody") };
+    if (n.type === "missed_call") return { title: t("missedCallTitle"), body: t("missedCallBody") };
+    const title = LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title;
+    const data = n.data ?? {};
+    if (!Object.keys(data).length) return { title, body: n.body };
+    const actor = data.actor_name ?? t("someone");
+    if (n.type === "conversation_assigned") {
+      return { title, body: t("conversationAssigned", { actor, contact: data.contact_name ?? t("aContact") }) };
+    }
+    if (n.type === "deal_assigned") {
+      const deal = t("dealAssigned", { actor, deal: data.deal_title ?? t("untitledDeal") });
+      return { title, body: data.contact_name ? `${deal} (${data.contact_name})` : deal };
+    }
+    return { title, body: n.body };
+  };
+}
 
 export default function NotificationsPage() {
   const { accountId, user } = useAuth();
@@ -35,8 +57,10 @@ export default function NotificationsPage() {
 }
 
 function NotificationsContent({ accountId }: { accountId: string }) {
+  const textOf = useNotificationText();
   const mobile = useTranslations("Mobile");
   const t = useTranslations("Notifications");
+  const ui = useTranslations("Ui");
   // Without this, the relative timestamps below stay English ("about 2
   // hours ago") in the middle of otherwise-translated copy — date-fns
   // has no idea what locale next-intl resolved.
@@ -55,13 +79,13 @@ function NotificationsContent({ accountId }: { accountId: string }) {
       .order("created_at", { ascending: false })
       .limit(100);
     if (fetchErr) {
-      setError(fetchErr.message);
-      if (known) toast.error(fetchErr.message, { id: "notifications-load" });
+      setError(t("loadFailed"));
+      if (known) toast.error(t("loadFailed"), { id: "notifications-load" });
       return;
     }
     setError(null);
     setNotifications((data ?? []) as Notification[]);
-  }, [accountId, known, setNotifications]);
+  }, [accountId, known, setNotifications, t]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -179,7 +203,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
   if (notifications === null) {
     return (
       <div className="motion-late flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <Loader2 role="status" aria-label={ui("loading")} className="h-6 w-6 animate-spin text-primary" />
       </div>
     );
   }
@@ -234,6 +258,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
         <ul className="divide-y lg:divide-y-0 lg:space-y-2">
           {notifications.map((n) => {
             const Icon = TYPE_ICON[n.type] ?? Bell;
+            const text = textOf(n);
             const isUnread = !n.read_at;
             return (
               <li key={n.id}>
@@ -269,22 +294,22 @@ function NotificationsContent({ accountId }: { accountId: string }) {
                           isUnread ? "text-foreground" : "text-muted-foreground",
                         )}
                       >
-                        <span className="max-lg:hidden">{n.title}</span>
-                        <span className="lg:hidden">{LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title}</span>
+                        {text.title}
                       </span>
                       {isUnread && (
                         <span
+                          role="img"
                           aria-label={t("unread")}
                           className="h-2 w-2 flex-shrink-0 rounded-full bg-primary max-lg:ml-auto"
                         />
                       )}
                     </div>
-                    {n.body && (
+                    {text.body && (
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {n.body}
+                        {text.body}
                       </p>
                     )}
-                    <p className="mt-1 text-[11px] text-muted-foreground/70">
+                    <p className="mt-1 text-[11px] text-muted-foreground">
                       {formatDistanceToNow(new Date(n.created_at), {
                         addSuffix: true,
                         locale,

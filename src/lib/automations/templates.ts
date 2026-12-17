@@ -109,3 +109,40 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
 export function getTemplate(slug: string): AutomationTemplateDefinition | null {
   return AUTOMATION_TEMPLATES[slug as TemplateSlug] ?? null
 }
+
+/**
+ * What the person reads in each template, by message key under
+ * `Automations.templates.<slug>`. The English text above is only the shape
+ * of the seed: every screen shows `resolveTemplate`.
+ */
+const COPY: Record<TemplateSlug, { texts: Record<number, string>; keywords?: true }> = {
+  welcome_message: { texts: { 0: 'greeting' } },
+  out_of_office: { texts: { 1: 'offline' } },
+  lead_qualifier: { texts: { 0: 'qualify' }, keywords: true },
+}
+
+/** The template with its name, description, message texts and keywords in the
+ *  app's language. `t` is `Automations.templates`. */
+export function resolveTemplate(
+  slug: TemplateSlug,
+  t: (key: string) => string,
+): AutomationTemplateDefinition {
+  const base = AUTOMATION_TEMPLATES[slug]
+  const copy = COPY[slug]
+  return {
+    ...base,
+    name: t(`${slug}.name`),
+    description: t(`${slug}.description`),
+    trigger_config: copy.keywords
+      ? {
+          ...base.trigger_config,
+          keywords: t(`${slug}.keywords`).split(',').map((k) => k.trim()).filter(Boolean),
+        }
+      : base.trigger_config,
+    steps: base.steps.map((step, index) =>
+      copy.texts[index]
+        ? { ...step, step_config: { ...step.step_config, text: t(`${slug}.${copy.texts[index]}`) } }
+        : step,
+    ),
+  }
+}

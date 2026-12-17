@@ -20,7 +20,7 @@ import {
 
 import { createClient } from "@/lib/supabase/client"
 import { useCan } from "@/hooks/use-can"
-import { useTranslations } from "next-intl"
+import { useLocale, useTranslations } from "next-intl"
 import type { Automation } from "@/types"
 import { Button } from "@/components/ui/button"
 import { GatedButton } from "@/components/ui/gated-button"
@@ -40,8 +40,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { AUTOMATION_TEMPLATES, type TemplateSlug } from "@/lib/automations/templates"
-import { triggerMeta, formatRelative } from "@/lib/automations/trigger-meta"
+import { resolveTemplate, type TemplateSlug } from "@/lib/automations/templates"
+import { AiSilenceDialog, activationSilencesAi } from "@/components/automations/ai-silence"
+import { triggerMeta, formatRelative, isSupportedTrigger } from "@/lib/automations/trigger-meta"
 import { cn } from "@/lib/utils"
 
 const TEMPLATE_ORDER: TemplateSlug[] = [
@@ -60,10 +61,13 @@ export default function AutomationsPage() {
   const router = useRouter()
   const canCreate = useCan("send-messages")
   const t = useTranslations("Automations.list")
+  const tTemplates = useTranslations("Automations.templates")
   const [automations, setAutomations] = useRememberedState<Automation[] | null>('automations', null)
   const [error, setError] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Automation | null>(null)
   const [deleting, setDeleting] = useState(false)
+  // Turning on one that answers messages stops the AI: ask first.
+  const [pendingActivate, setPendingActivate] = useState<Automation | null>(null)
 
   async function load() {
     try {
@@ -74,14 +78,22 @@ export default function AutomationsPage() {
         .order("created_at", { ascending: false })
       if (fetchErr) throw fetchErr
       setAutomations((data ?? []) as Automation[])
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load automations")
+    } catch {
+      setError(t("loadError"))
     }
   }
 
   useEffect(() => {
     load()
   }, [])
+
+  async function requestToggle(a: Automation, next: boolean) {
+    if (next && (await activationSilencesAi(a.trigger_type))) {
+      setPendingActivate(a)
+      return
+    }
+    await toggleActive(a, next)
+  }
 
   async function toggleActive(a: Automation, next: boolean) {
     // Optimistic flip so the switch feels instant.
@@ -98,8 +110,7 @@ export default function AutomationsPage() {
       setAutomations((prev) =>
         prev?.map((x) => (x.id === a.id ? { ...x, is_active: !next } : x)) ?? prev,
       )
-      const body = await res.json().catch(() => ({}))
-      toast.error(body?.error ?? t("toasts.updateError"))
+      toast.error(t("toasts.updateError"))
       return
     }
     toast.success(next ? t("toasts.activated") : t("toasts.paused"))
@@ -108,8 +119,7 @@ export default function AutomationsPage() {
   async function duplicate(a: Automation) {
     const res = await fetch(`/api/automations/${a.id}/duplicate`, { method: "POST" })
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
-      toast.error(body?.error ?? t("toasts.duplicateError"))
+      toast.error(t("toasts.duplicateError"))
       return
     }
     toast.success(t("toasts.duplicated"))
@@ -122,8 +132,7 @@ export default function AutomationsPage() {
     const res = await fetch(`/api/automations/${pendingDelete.id}`, { method: "DELETE" })
     setDeleting(false)
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}))
-      toast.error(body?.error ?? t("toasts.deleteError"))
+      toast.error(t("toasts.deleteError"))
       return
     }
     toast.success(t("toasts.deleted"))
@@ -138,7 +147,7 @@ export default function AutomationsPage() {
   if (error) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
-        <p className="text-sm text-red-400">{error}</p>
+        <p role="alert" className="text-sm text-destructive">{error}</p>
         <Button variant="outline" onClick={() => window.location.reload()}>
           {t("retry")}
         </Button>
@@ -158,8 +167,8 @@ export default function AutomationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-foreground">{t("title")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("subtitle")}
@@ -181,19 +190,20 @@ export default function AutomationsPage() {
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{t("templatesTitle")}</h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {TEMPLATE_ORDER.map((slug) => {
-              const t = AUTOMATION_TEMPLATES[slug]
+              const template = resolveTemplate(slug, tTemplates)
               const Icon = TEMPLATE_ICON[slug]
               return (
                 <button
                   key={slug}
+                  type="button"
                   onClick={() => startFromTemplate(slug)}
                   className="group flex flex-col items-start rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-card/80"
                 >
                   <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary group-hover:bg-primary/15">
                     <Icon className="h-5 w-5" />
                   </div>
-                  <div className="text-sm font-semibold text-foreground">{t.name}</div>
-                  <p className="mt-1 text-xs text-muted-foreground">{t.description}</p>
+                  <div className="text-sm font-semibold text-foreground">{template.name}</div>
+                  <p className="mt-1 text-xs text-muted-foreground">{template.description}</p>
                 </button>
               )
             })}
@@ -217,7 +227,7 @@ export default function AutomationsPage() {
             <AutomationCard
               key={a.id}
               automation={a}
-              onToggle={(next) => toggleActive(a, next)}
+              onToggle={(next) => void requestToggle(a, next)}
               onEdit={() => router.push(`/automations/${a.id}/edit`)}
               onDuplicate={() => duplicate(a)}
               onLogs={() => router.push(`/automations/${a.id}/logs`)}
@@ -227,6 +237,16 @@ export default function AutomationsPage() {
           ))}
         </ul>
       )}
+
+      <AiSilenceDialog
+        open={!!pendingActivate}
+        onCancel={() => setPendingActivate(null)}
+        onConfirm={() => {
+          const target = pendingActivate
+          setPendingActivate(null)
+          if (target) void toggleActive(target, true)
+        }}
+      />
 
       <Dialog open={!!pendingDelete} onOpenChange={(v) => !v && setPendingDelete(null)}>
         <DialogContent>
@@ -277,6 +297,9 @@ function AutomationCard({
   t: ReturnType<typeof useTranslations>
 }) {
   const meta = triggerMeta(automation.trigger_type)
+  const tTriggers = useTranslations("Automations.builder.triggers")
+  const locale = useLocale()
+  const lastRun = formatRelative(automation.last_executed_at, locale)
   return (
     <li className="rounded-xl border border-border bg-card transition-colors hover:border-border">
       <div className="flex items-center gap-4 p-4">
@@ -297,8 +320,8 @@ function AutomationCard({
               {automation.name}
             </span>
             {automation.is_active && (
-              <span className="relative flex h-2 w-2" aria-label="active">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+              <span className="relative flex h-2 w-2" role="img" aria-label={t("activeBadge")}>
+                <span className="absolute inline-flex h-full w-full motion-ping rounded-full bg-primary opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
               </span>
             )}
@@ -313,7 +336,8 @@ function AutomationCard({
                 meta.pillClass,
               )}
             >
-              {meta.label}
+              {meta.labelKey ? tTriggers(`${meta.labelKey}.label`) : automation.trigger_type}
+              {!isSupportedTrigger(automation.trigger_type) ? ` (${t("unavailable")})` : ""}
             </span>
             <span className="tabular-nums">
               {automation.execution_count === 1
@@ -321,7 +345,7 @@ function AutomationCard({
                 : t("runsPlural", { count: automation.execution_count })}
             </span>
             <span aria-hidden>·</span>
-            <span>{t("lastRun", { time: formatRelative(automation.last_executed_at) })}</span>
+            <span>{lastRun ? t("lastRun", { time: lastRun }) : t("neverRun")}</span>
           </div>
         </button>
 
@@ -329,13 +353,13 @@ function AutomationCard({
           <Switch
             checked={automation.is_active}
             onCheckedChange={(v) => onToggle(!!v)}
-            aria-label={automation.is_active ? t("deactivate") : t("activate")}
+            aria-label={t(automation.is_active ? "deactivateNamed" : "activateNamed", { name: automation.name })}
           />
 
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Open menu"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted"
+              aria-label={t("menuNamed", { name: automation.name })}
+              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             >
               <MoreVertical className="h-4 w-4" />
             </DropdownMenuTrigger>

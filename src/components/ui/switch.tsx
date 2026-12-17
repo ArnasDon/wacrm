@@ -6,7 +6,8 @@ import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
 import { cn } from "@/lib/utils"
 
 // Root: primary token when checked (responds to the active color theme),
-// slate when unchecked.
+// control gray when unchecked. The ::after is the touch target: 24 px with a
+// mouse, 44 under a finger, without changing the drawing.
 function Switch({
   className,
   ...props
@@ -15,10 +16,11 @@ function Switch({
     <SwitchPrimitive.Root
       data-slot="switch"
       className={cn(
-        "inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[checked]:bg-primary data-[unchecked]:bg-muted",
+        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors",
+        "after:absolute after:-inset-x-0.5 after:-inset-y-1 pointer-coarse:after:-inset-x-1.5 pointer-coarse:after:-inset-y-3.5",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+        "data-[checked]:bg-control-on data-[unchecked]:bg-control",
         className,
       )}
       {...props}

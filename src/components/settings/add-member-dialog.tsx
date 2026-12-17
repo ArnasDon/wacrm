@@ -26,7 +26,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import {
   Select,
   SelectContent,
@@ -70,6 +71,7 @@ function generatePassword(): string {
 export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDialogProps) {
   const t = useTranslations('Settings.addMember');
   const tRoles = useTranslations('Settings.roles');
+  const tErrors = useTranslations('Ui.errors');
   const { account } = useAuth();
 
   const [fullName, setFullName] = useState('');
@@ -115,8 +117,7 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
       });
 
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to create member');
+        toast.error(tErrors(res.status === 409 ? 'userExists' : statusErrorKey(res.status)));
         return;
       }
 
@@ -124,12 +125,12 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
         email: email.trim(),
         password,
         role,
-        accountName: account?.name ?? 'our CRM account',
+        accountName: account?.name ?? t('defaultAccountName'),
       });
       onCreated();
     } catch (err) {
       console.error('[AddMemberDialog] create error:', err);
-      toast.error('Could not reach the server. Try again?');
+      toast.error(tErrors('network'));
     } finally {
       setSubmitting(false);
     }
@@ -181,24 +182,28 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
             </DialogHeader>
 
             <div className="space-y-3 py-2">
-              <div className="space-y-1.5">
-                <Label className="text-muted-foreground">{t('emailLabel')}</Label>
-                <Input
-                  readOnly
-                  value={result.email}
-                  className="bg-muted border-border text-foreground font-mono text-xs"
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-muted-foreground">{t('passwordLabel')}</Label>
-                <Input
-                  readOnly
-                  value={result.password}
-                  className="bg-muted border-border text-foreground font-mono text-xs"
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </div>
+              <Field label={t('emailLabel')} labelClassName="text-muted-foreground" className="gap-1.5">
+                {(control) => (
+                  <Input
+                    {...control}
+                    readOnly
+                    value={result.email}
+                    className="bg-muted border-border text-foreground font-mono text-xs"
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                )}
+              </Field>
+              <Field label={t('passwordLabel')} labelClassName="text-muted-foreground" className="gap-1.5">
+                {(control) => (
+                  <Input
+                    {...control}
+                    readOnly
+                    value={result.password}
+                    className="bg-muted border-border text-foreground font-mono text-xs"
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                )}
+              </Field>
 
               <Button
                 type="button"
@@ -209,8 +214,8 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
                 {t('copyCredentials')}
               </Button>
 
-              <div className="rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
-                <strong className="font-semibold text-amber-100">
+              <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+                <strong className="font-semibold text-warning">
                   {t('saveNow')}
                 </strong>{' '}
                 {t('saveNowHint')}
@@ -249,36 +254,48 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
             </DialogHeader>
 
             <div className="space-y-4 py-2">
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">
-                  {t('nameLabel')}{' '}
-                  <span className="text-xs text-muted-foreground">{t('optional')}</span>
-                </Label>
-                <Input
-                  placeholder={t('namePlaceholder')}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  maxLength={MAX_NAME_LEN}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+              <Field
+                label={<>{t('nameLabel')}{' '}<span className="text-xs text-muted-foreground">{t('optional')}</span></>}
+                labelClassName="text-muted-foreground"
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    autoComplete="off"
+                    placeholder={t('namePlaceholder')}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    maxLength={MAX_NAME_LEN}
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                  />
+                )}
+              </Field>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('emailLabel')}</Label>
-                <Input
-                  type="email"
-                  placeholder={t('emailPlaceholder')}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+              <Field label={t('emailLabel')} labelClassName="text-muted-foreground">
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="email"
+                    autoComplete="off"
+                    placeholder={t('emailPlaceholder')}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                  />
+                )}
+              </Field>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('passwordLabel')}</Label>
+              <Field
+                label={t('passwordLabel')}
+                hint={t('passwordHint', { min: MIN_PASSWORD_LEN })}
+                labelClassName="text-muted-foreground"
+              >
+                {(control) => (
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <Input
+                      {...control}
+                      autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder={t('passwordPlaceholder')}
                       value={password}
@@ -288,8 +305,9 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                       aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+                      aria-pressed={showPassword}
                     >
                       {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
@@ -307,29 +325,29 @@ export function AddMemberDialog({ open, onOpenChange, onCreated }: AddMemberDial
                     {t('generate')}
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {t('passwordHint', { min: MIN_PASSWORD_LEN })}
-                </p>
-              </div>
+                )}
+              </Field>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('roleLabel')}</Label>
-                <Select value={role} onValueChange={(v) => v && setRole(v as MemberRole)}>
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ASSIGNABLE_ROLES.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {tRoles(r)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {tRoles(`${role}Hint` as 'adminHint' | 'supervisorHint' | 'agentHint')}
-                </p>
-              </div>
+              <Field
+                label={t('roleLabel')}
+                hint={tRoles(`${role}Hint` as 'adminHint' | 'supervisorHint' | 'agentHint')}
+                labelClassName="text-muted-foreground"
+              >
+                {(control) => (
+                  <Select value={role} onValueChange={(v) => v && setRole(v as MemberRole)}>
+                    <SelectTrigger {...control} className="w-full bg-muted border-border text-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ASSIGNABLE_ROLES.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {tRoles(r)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
             </div>
 
             <DialogFooter className="bg-popover border-border">

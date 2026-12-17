@@ -15,6 +15,7 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { useTranslations } from 'next-intl';
+import { useRouteError } from '@/lib/i18n/use-route-error';
 
 interface DocSummary {
   id: string;
@@ -44,6 +45,10 @@ export function AiKnowledgeCard({
   const loadedAccountIdRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
   const commercial = useTranslations('AiCommercial');
+  const routeError = useRouteError();
+  /** Why the search by meaning stayed behind, when the answer names it. */
+  const reason = (code?: string) =>
+    code && code !== 'indexing_failed' ? routeError({ status: 502 }, { code }) : '';
 
   const fetchDocs = useCallback(async () => {
     setLoading(true);
@@ -51,13 +56,13 @@ export function AiKnowledgeCard({
       const res = await fetch('/api/ai/knowledge');
       const data = await res.json();
       if (res.ok) setDocs(data.documents ?? []);
-      else toast.error(data.error ?? t('loadFailed'));
+      else toast.error(routeError(res, data));
     } catch {
       toast.error(t('loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [routeError, t]);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
@@ -76,7 +81,7 @@ export function AiKnowledgeCard({
       const res = await fetch(`/api/ai/knowledge/${id}`);
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error ?? t('openFailed'));
+        toast.error(routeError(res, data));
         return;
       }
       setEditing(id);
@@ -112,12 +117,12 @@ export function AiKnowledgeCard({
       const data = await res.json();
       if (res.ok) {
         // A 200 with `warning` means saved but indexing degraded.
-        if (data.warning) toast.warning(data.warning);
+        if (data.warning) toast.warning(`${t('savedNotIndexed')} ${reason(data.code)}`.trim());
         else toast.success(isNew ? t('saveSuccessNew') : t('saveSuccessUpdate'));
         cancelEdit();
         await fetchDocs();
       } else {
-        toast.error(data.error ?? t('saveFailed'));
+        toast.error(routeError(res, data));
       }
     } catch {
       toast.error(t('saveFailed'));
@@ -134,7 +139,7 @@ export function AiKnowledgeCard({
         setDocs((d) => d.filter((x) => x.id !== id));
       } else {
         const data = await res.json();
-        toast.error(data.error ?? t('removeFailed'));
+        toast.error(routeError(res, data));
       }
     } catch {
       toast.error(t('removeFailed'));
@@ -149,7 +154,8 @@ export function AiKnowledgeCard({
       if (res.ok && data.success) {
         toast.success(t('reindexSuccess', { count: data.reindexed }));
       } else {
-        toast.error(data.error ?? t('reindexFailed'));
+        // It answers 200 with what stopped it.
+        toast.error(res.ok ? `${t('reindexFailed')} ${reason(data.code)}`.trim() : routeError(res, data));
       }
     } catch {
       toast.error(t('reindexFailed'));

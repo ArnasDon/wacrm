@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Field } from '@/components/ui/field';
 import {
   Dialog,
   DialogContent,
@@ -66,15 +67,17 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Broadcast Name */}
-      <div>
-        <label className="mb-1.5 block text-sm font-medium text-foreground">{t('scheduleSend.broadcastName')}</label>
-        <Input
-          value={name}
-          onChange={(e) => onNameChange(e.target.value)}
-          placeholder={t('scheduleSend.broadcastNamePlaceholder')}
-          className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
-        />
-      </div>
+      <Field label={t('scheduleSend.broadcastName')} labelClassName="text-sm text-foreground" required>
+        {(control) => (
+          <Input
+            {...control}
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            placeholder={t('scheduleSend.broadcastNamePlaceholder')}
+            className="bg-muted text-foreground placeholder:text-muted-foreground"
+          />
+        )}
+      </Field>
 
       {/* Summary Card */}
       <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
@@ -114,7 +117,7 @@ export function Step4ScheduleSend({
           </div>
         </div>
         {reach.count === 0 && (
-          <p role="alert" className="text-xs text-red-400">{t('scheduleSend.noRecipients')}</p>
+          <p role="alert" className="text-xs text-destructive">{t('scheduleSend.noRecipients')}</p>
         )}
       </div>
 

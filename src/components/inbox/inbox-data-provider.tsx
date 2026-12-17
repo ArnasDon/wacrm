@@ -20,6 +20,7 @@ import {
   subscribeInboxRecovery,
   type InboxReadReceipt,
 } from '@/lib/inbox/read-queue';
+import { forgetOtherWork } from '@/lib/inbox/draft-storage';
 import { InboxStore, type InboxState } from '@/lib/inbox/store';
 import { mergeUnreadState, type UnreadState } from '@/lib/inbox/unread';
 import { createClient } from '@/lib/supabase/client';
@@ -61,10 +62,19 @@ export function InboxDataProvider({ children }: { children: ReactNode }) {
   const store = useMemo(
     () =>
       scope && allowed
-        ? new InboxStore(scope.slice(scope.indexOf(':') + 1), createClient())
+        ? new InboxStore(
+            scope.slice(scope.indexOf(':') + 1),
+            createClient(),
+            scope.slice(0, scope.indexOf(':'))
+          )
         : null,
     [scope, allowed]
   );
+  // Drafts outlive a reload, not the session nor a change of user or account.
+  useEffect(() => {
+    if (resolvedScope) forgetOtherWork(resolvedScope);
+    else if (!user && !loading) forgetOtherWork(null);
+  }, [resolvedScope, user, loading]);
   return (
     <Context.Provider value={store}>
       {store && <InboxSync key={scope} store={store} />}
@@ -74,8 +84,9 @@ export function InboxDataProvider({ children }: { children: ReactNode }) {
 }
 
 const META_STALE_MS = 60_000;
-/** Screens that can change contacts, tags, stages or the connection. */
-const EDITS_INBOX_DATA = /^\/(contacts|pipelines|settings|agents)(\/|$)/;
+/** Screens that can change contacts, tags, stages, the connection or the AI. */
+const EDITS_INBOX_DATA =
+  /^\/(contacts|pipelines|settings|agents|automations)(\/|$)/;
 
 /** Headless: loads the store and applies what Realtime delivers to it. */
 function InboxSync({ store }: { store: InboxStore }) {
@@ -217,15 +228,11 @@ async function loadInboxMeta(
             apply({ stages: latest });
           })
       : apply({ stages: new Map() }),
-    fetch('/api/ai/config', { cache: 'no-store', signal })
+    // Not its settings but whether it answers: an active automation keeps it
+    // quiet in every chat.
+    fetch('/api/ai/status', { cache: 'no-store', signal })
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) =>
-        apply({
-          hasAi: Boolean(
-            data?.configured && data?.is_active && data?.auto_reply_enabled
-          ),
-        })
-      ),
+      .then((data) => apply({ hasAi: data?.state === 'active' })),
     client
       .rpc('get_whatsapp_connection_status', { target_account_id: accountId })
       .abortSignal(signal)

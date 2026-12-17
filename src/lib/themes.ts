@@ -4,7 +4,8 @@
  * The CSS variables themselves live in `src/app/globals.css` under
  * `html[data-theme="..."]` blocks — that file is the one we paste
  * theme tokens into. This module only carries the metadata the UI
- * (settings picker, no-flash boot script) needs.
+ * (settings picker, no-flash boot script) needs. Names and taglines are
+ * texts: they live in `Ui.themes.<id>` of messages/*.json.
  *
  * Adding a new theme is a two-step change:
  *   1. Append the new `html[data-theme="<id>"]` block in globals.css
@@ -55,8 +56,6 @@ export function isMode(value: unknown): value is Mode {
 
 export interface ThemeMeta {
   id: ThemeId;
-  name: string;
-  tagline: string;
   /**
    * Static swatch color for the picker chip. Hard-coded so the boot
    * script / picker cards don't need a getComputedStyle round trip
@@ -69,33 +68,23 @@ export interface ThemeMeta {
 export const THEMES: ReadonlyArray<ThemeMeta> = [
   {
     id: "violet",
-    name: "Violet",
-    tagline: "The default — confident, slightly playful.",
-    swatch: "oklch(0.526 0.247 293)",
+    swatch: "oklch(0.544 0.247 293)",
   },
   {
     id: "emerald",
-    name: "Emerald",
-    tagline: "Growth-coded, nods at messaging without copying WhatsApp green.",
     swatch: "oklch(0.62 0.16 162)",
   },
   {
     id: "cobalt",
-    name: "Cobalt",
-    tagline: "Clean B2B-SaaS blue — calm and product-y.",
-    swatch: "oklch(0.585 0.2 254)",
+    swatch: "oklch(0.555 0.178 254)",
   },
   {
     id: "amber",
-    name: "Amber",
-    tagline: "Warm and friendly — feels good for SMB teams.",
     swatch: "oklch(0.745 0.16 65)",
   },
   {
     id: "rose",
-    name: "Rose",
-    tagline: "Bold and modern — D2C, creator-economy, lifestyle.",
-    swatch: "oklch(0.645 0.22 16)",
+    swatch: "oklch(0.585 0.22 16)",
   },
 ];
 

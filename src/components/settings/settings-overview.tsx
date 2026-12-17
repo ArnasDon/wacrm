@@ -48,6 +48,8 @@ export function SettingsOverview({
   // ("roles.owner") and log a MISSING_MESSAGE on every settings visit.
   const tRoles = useTranslations('Settings.roles');
   const tSections = useTranslations('Settings.sections');
+  const tThemes = useTranslations('Ui.themes');
+  const tModes = useTranslations('Settings.appearance.modes');
 
   const [counts, setCounts] = useState<OverviewCounts | null>(null);
   const [countsLoading, setCountsLoading] = useState(true);
@@ -150,8 +152,7 @@ export function SettingsOverview({
 
   const currencyLabel =
     CURRENCIES.find((c) => c.code === defaultCurrency)?.label ?? defaultCurrency;
-  const themeName = THEMES.find((t) => t.id === theme)?.name ?? theme;
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const themeName = THEMES.some((entry) => entry.id === theme) ? tThemes(`${theme}.name`) : theme;
 
   // Per-tile loading + subtitle. `null` counts render as a graceful
   // fallback so a single failed query never blanks a tile.
@@ -217,7 +218,7 @@ export function SettingsOverview({
     {
       section: 'appearance',
       loading: false,
-      subtitle: t('appearance', { mode: cap(mode), theme: themeName }),
+      subtitle: t('appearance', { mode: tModes(mode), theme: themeName }),
     },
   ];
 

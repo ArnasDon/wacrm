@@ -60,11 +60,10 @@ export default function NewBroadcastPage() {
         toast.error(t('toastAudienceChanged'));
         return;
       }
-      // Previously swallowed with console.error — the wizard would
-      // just no-op, leaving the user confused. Surface the reason.
-      const message = err instanceof Error ? err.message : 'Broadcast failed';
+      // The hook's own message is internal and in English: log it, and tell
+      // the person what happened in their language.
       console.error('Broadcast failed:', err);
-      toast.error(message);
+      toast.error(t('toastSendFailed'));
     }
   }
 
@@ -117,7 +116,8 @@ export default function NewBroadcastPage() {
     });
 
     if (error) {
-      toast.error(t('toastFailedDraft', { error: error.message }));
+      console.error('Draft save failed:', error);
+      toast.error(t('toastFailedDraft'));
       return;
     }
     toast.success(t('toastDraftSaved'));

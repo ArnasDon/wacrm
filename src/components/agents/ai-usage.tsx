@@ -23,7 +23,8 @@ import { Skeleton } from '@/components/dashboard/skeleton';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { formatCompactNumber } from '@/lib/currency';
 import { parseISO } from 'date-fns';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { formatMonthDay } from '@/lib/i18n/date-locale';
 
 interface UsageResponse {
@@ -58,6 +59,8 @@ const WINDOWS = [7, 30, 90] as const;
  */
 export function AiUsageCard() {
   const locale = useLocale();
+  const t = useTranslations('Settings.aiConfig.usage');
+  const tErrors = useTranslations('Ui.errors');
   const { accountId, accountRole, profileLoading } = useAuth();
   const canView = accountRole ? canEditSettings(accountRole) : false;
 
@@ -74,18 +77,18 @@ export function AiUsageCard() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
-        toast.error(json?.error ?? 'Failed to load usage');
+        toast.error(tErrors(statusErrorKey(res.status)));
         setData(null);
         return;
       }
       setData(json as UsageResponse);
     } catch {
-      toast.error('Failed to load usage');
+      toast.error(tErrors('network'));
       setData(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tErrors]);
 
   useEffect(() => {
     if (!canView || !accountId) return;
@@ -101,7 +104,7 @@ export function AiUsageCard() {
   const chartData =
     data?.daily.map((d) => ({
       day: formatMonthDay(parseISO(d.date), locale),
-      Tokens: d.tokens,
+      [t('tokensSeries')]: d.tokens,
     })) ?? [];
   const hasSpend = (data?.totals.total_tokens ?? 0) > 0;
 
@@ -111,24 +114,23 @@ export function AiUsageCard() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="h-4 w-4 text-primary" /> Token usage
+              <BarChart3 className="h-4 w-4 text-primary" /> {t('title')}
             </CardTitle>
             <CardDescription>
-              Token counts for drafts, automatic replies, and conversation
-              summaries billed to your provider key.
+              {t('description')}
             </CardDescription>
           </div>
           <Select
             value={String(days)}
             onValueChange={(v) => setDays(Number(v))}
           >
-            <SelectTrigger className="w-32 flex-shrink-0">
+            <SelectTrigger className="w-40 flex-shrink-0" aria-label={t('windowLabel')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {WINDOWS.map((w) => (
                 <SelectItem key={w} value={String(w)}>
-                  Last {w} days
+                  {t('lastDays', { count: w })}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -141,37 +143,37 @@ export function AiUsageCard() {
         ) : !hasSpend ? (
           <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-sm text-muted-foreground">
             <BarChart3 className="h-8 w-8 opacity-40" />
-            <p>No AI usage in the last {data.window_days} days yet.</p>
+            <p>{t('empty', { count: data.window_days })}</p>
             <p className="text-xs">
-              Drafts, automatic replies, and summaries will appear here.
+              {t('emptyHint')}
             </p>
           </div>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-              <Stat label="Total tokens" value={formatCompactNumber(data.totals.total_tokens)} />
-              <Stat label="LLM calls" value={String(data.totals.calls)} />
+              <Stat label={t('totalTokens')} value={formatCompactNumber(data.totals.total_tokens)} />
+              <Stat label={t('calls')} value={String(data.totals.calls)} />
               <Stat
-                label="Auto-reply"
+                label={t('autoReply')}
                 value={formatCompactNumber(data.by_mode.auto_reply.tokens)}
                 icon={Bot}
               />
               <Stat
-                label="Drafts"
+                label={t('drafts')}
                 value={formatCompactNumber(data.by_mode.draft.tokens)}
                 icon={PencilLine}
               />
-              <Stat label="Summaries" value={formatCompactNumber(data.by_mode.summary.tokens)} />
+              <Stat label={t('summaries')} value={formatCompactNumber(data.by_mode.summary.tokens)} />
             </div>
 
             <div>
               <p className="mb-2 text-xs font-medium text-muted-foreground">
-                Tokens per day
+                {t('perDay')}
               </p>
               <BarChart
                 data={chartData}
                 index="day"
-                categories={['Tokens']}
+                categories={[t('tokensSeries')]}
                 colors={['violet']}
                 valueFormatter={(v) => formatCompactNumber(v)}
                 showLegend={false}
@@ -183,7 +185,7 @@ export function AiUsageCard() {
             {data.by_model.length > 0 && (
               <div>
                 <p className="mb-2 text-xs font-medium text-muted-foreground">
-                  By model
+                  {t('byModel')}
                 </p>
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {data.by_model.map((m) => (
@@ -198,8 +200,7 @@ export function AiUsageCard() {
                         </span>
                       </span>
                       <span className="flex-shrink-0 tabular-nums text-muted-foreground">
-                        {formatCompactNumber(m.tokens)} tok · {m.calls}{' '}
-                        {m.calls === 1 ? 'call' : 'calls'}
+                        {t('modelLine', { tokens: formatCompactNumber(m.tokens), calls: m.calls })}
                       </span>
                     </li>
                   ))}
@@ -209,8 +210,7 @@ export function AiUsageCard() {
 
             {data.truncated && (
               <p className="text-xs text-muted-foreground">
-                Showing a partial window — usage is high enough that only the
-                most recent records are summarized here.
+                {t('truncated')}
               </p>
             )}
           </>

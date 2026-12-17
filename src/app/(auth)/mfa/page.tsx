@@ -25,6 +25,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, ShieldCheck, ShieldAlert } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,6 +39,7 @@ import {
 } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_SIGNED_IN_PATH, sanitizeNextPath } from "@/lib/auth/next-path";
+import { authErrorKey } from "@/lib/i18n/errors";
 
 type Phase = "loading" | "enroll" | "challenge" | "done";
 
@@ -59,6 +61,8 @@ export default function MfaPage() {
 }
 
 function MfaPageInner() {
+  const t = useTranslations("LoginPage.mfa");
+  const tErrors = useTranslations("Ui.errors");
   const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
@@ -86,7 +90,7 @@ function MfaPageInner() {
       const { data: factors, error: listErr } = await supabase.auth.mfa.listFactors();
       if (cancelled) return;
       if (listErr) {
-        setError(listErr.message);
+        setError(tErrors(authErrorKey(listErr)));
         setPhase("enroll");
         return;
       }
@@ -112,7 +116,7 @@ function MfaPageInner() {
       });
       if (cancelled) return;
       if (enrollErr || !data) {
-        setError(enrollErr?.message ?? "No se pudo iniciar la inscripción");
+        setError(enrollErr ? tErrors(authErrorKey(enrollErr)) : t("enrollFailed"));
         setPhase("enroll");
         return;
       }
@@ -143,7 +147,7 @@ function MfaPageInner() {
         factorId = (factors?.totp ?? []).find((f) => f.status === "verified")?.id;
       }
       if (!factorId) {
-        setError("No hay ningún factor con el que continuar.");
+        setError(t("noFactor"));
         setBusy(false);
         return;
       }
@@ -153,7 +157,7 @@ function MfaPageInner() {
         code: code.trim(),
       });
       if (verifyErr) {
-        setError(verifyErr.message);
+        setError(tErrors(authErrorKey(verifyErr)));
         setBusy(false);
         return;
       }
@@ -164,7 +168,7 @@ function MfaPageInner() {
       // siguiente petición, o el shell rebotaría aquí otra vez.
       window.location.href = destination;
     },
-    [code, destination, enroll?.factorId, supabase],
+    [code, destination, enroll?.factorId, supabase, t, tErrors],
   );
 
   if (phase === "loading" || phase === "done") {
@@ -189,13 +193,11 @@ function MfaPageInner() {
             <ShieldCheck className="h-6 w-6 text-primary" />
           )}
         </div>
-        <CardTitle className="text-xl text-foreground">
-          {enrolling ? "Activar verificación en dos pasos" : "Introduce tu código"}
+        <CardTitle level={1} className="text-xl text-foreground">
+          {enrolling ? t("enrollTitle") : t("challengeTitle")}
         </CardTitle>
         <CardDescription className="text-muted-foreground">
-          {enrolling
-            ? "Escanea el código con tu app de autenticación. Podrás desactivarla cuando quieras desde Ajustes."
-            : "Abre tu app de autenticación y escribe el código de seis dígitos."}
+          {enrolling ? t("enrollDesc") : t("challengeDesc")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -203,7 +205,9 @@ function MfaPageInner() {
           {error && (
             <div
               data-testid="mfa-error"
-              className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400"
+              id="mfa-error"
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
               {error}
             </div>
@@ -221,7 +225,7 @@ function MfaPageInner() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={enroll.qr}
-                alt="Código QR para la app de autenticación"
+                alt={t("qrAlt")}
                 width={180}
                 height={180}
                 className="rounded-lg bg-white p-2"
@@ -230,7 +234,7 @@ function MfaPageInner() {
                 {/* Para quien no pueda escanear: teclado, lector de
                     pantalla, o un escritorio sin cámara. */}
                 <summary className="cursor-pointer">
-                  ¿No puedes escanear? Introduce la clave a mano
+                  {t("noScan")}
                 </summary>
                 <code
                   data-testid="mfa-secret"
@@ -244,13 +248,15 @@ function MfaPageInner() {
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="code" className="text-muted-foreground">
-              Código de seis dígitos
+              {t("codeLabel")}
             </Label>
             <Input
               id="code"
               data-testid="mfa-code"
               inputMode="numeric"
               autoComplete="one-time-code"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "mfa-error" : undefined}
               placeholder="000000"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -265,7 +271,7 @@ function MfaPageInner() {
             data-testid="mfa-submit"
             className="h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
-            {busy ? "Comprobando…" : enrolling ? "Activar" : "Continuar"}
+            {busy ? t("checking") : enrolling ? t("activate") : t("continue")}
           </Button>
         </form>
 
@@ -279,7 +285,7 @@ function MfaPageInner() {
             onClick={() => router.push(destination)}
             className="mt-6 w-full text-center text-sm text-muted-foreground hover:text-foreground"
           >
-            Ahora no
+            {t("notNow")}
           </button>
         )}
 
@@ -291,7 +297,7 @@ function MfaPageInner() {
           }}
           className="mt-3 w-full text-center text-sm text-muted-foreground hover:text-foreground"
         >
-          Cerrar sesión
+          {t("signOut")}
         </button>
       </CardContent>
     </Shell>

@@ -3,14 +3,17 @@
 import { useEffect, useState } from "react";
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   closestCenter,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import {
   SortableContext,
+  sortableKeyboardCoordinates,
   useSortable,
   arrayMove,
   verticalListSortingStrategy,
@@ -27,7 +30,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import {
   Trash2,
   Plus,
@@ -93,7 +97,26 @@ export function PipelineSettings({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const announce = (key: "reorderPosition" | "reorderCancelled", id: string | number, at: string | number = id) =>
+    t(key, {
+      name: localStages.find((stage) => stage.id === id)?.name ?? "",
+      position: localStages.findIndex((stage) => stage.id === at) + 1,
+      total: localStages.length,
+    });
+  const accessibility = {
+    screenReaderInstructions: { draggable: t("reorderInstructions") },
+    announcements: {
+      onDragStart: ({ active }: Pick<DragStartEvent, "active">) => announce("reorderPosition", active.id),
+      onDragOver: ({ active, over }: Pick<DragEndEvent, "active" | "over">) =>
+        announce("reorderPosition", active.id, over?.id),
+      onDragEnd: ({ active, over }: Pick<DragEndEvent, "active" | "over">) =>
+        announce("reorderPosition", active.id, over?.id),
+      onDragCancel: ({ active }: Pick<DragStartEvent, "active">) => announce("reorderCancelled", active.id),
+    },
+  };
 
   function handleReorder(event: DragEndEvent) {
     const { active, over } = event;
@@ -208,10 +231,10 @@ export function PipelineSettings({
 
         {showDeleteConfirm ? (
           <div className="py-4">
-            <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-red-400" />
+            <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4">
+              <AlertTriangle className="h-5 w-5 shrink-0 text-destructive" />
               <div>
-                <p className="text-sm font-medium text-red-400">
+                <p className="text-sm font-medium text-destructive">
                   {t("deletePipeline")}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -230,7 +253,7 @@ export function PipelineSettings({
               <Button
                 onClick={handleDeletePipeline}
                 disabled={deleting}
-                className="bg-red-600 text-white hover:bg-red-700"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive-hover"
               >
                 {deleting ? t("deleting") : t("deletePipelineBtn")}
               </Button>
@@ -239,19 +262,22 @@ export function PipelineSettings({
         ) : (
           <>
             <div className="grid gap-4 py-2">
-              <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("pipelineName")}</Label>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="border-border bg-muted text-foreground"
-                />
-              </div>
+              <Field label={t("pipelineName")} labelClassName="text-muted-foreground">
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="bg-muted text-foreground"
+                  />
+                )}
+              </Field>
 
               <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("stages")}</Label>
+                <h3 className="text-sm font-medium text-muted-foreground">{t("stages")}</h3>
                 <DndContext
                   sensors={sensors}
+                  accessibility={accessibility}
                   collisionDetection={closestCenter}
                   onDragEnd={handleReorder}
                 >
@@ -290,7 +316,7 @@ export function PipelineSettings({
                       key={color}
                       type="button"
                       onClick={() => setNewStageColor(color)}
-                      className="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
+                      className="h-6 w-6 rounded-full border-2 transition-transform hover:scale-110"
                       style={{
                         backgroundColor: color,
                         borderColor:
@@ -298,7 +324,8 @@ export function PipelineSettings({
                             ? "var(--foreground)"
                             : "transparent",
                       }}
-                      aria-label={`Pick color ${color}`}
+                      aria-label={t("pickColor", { color })}
+                      aria-pressed={newStageColor === color}
                     />
                   ))}
                 </div>
@@ -307,7 +334,8 @@ export function PipelineSettings({
                     value={newStageName}
                     onChange={(e) => setNewStageName(e.target.value)}
                     placeholder={t("newStageNamePlaceholder")}
-                    className="border-border bg-muted text-sm text-foreground"
+                    aria-label={t("newStageNamePlaceholder")}
+                    className="bg-muted text-sm text-foreground"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") handleAddStage();
                     }}
@@ -339,7 +367,7 @@ export function PipelineSettings({
               <Button
                 variant="destructive"
                 onClick={() => setShowDeleteConfirm(true)}
-                className="mr-auto bg-red-600 hover:bg-red-700"
+                className="mr-auto"
               >
                 {t("deletePipeline")}
               </Button>
@@ -401,34 +429,37 @@ function SortableStageRow({
         {...attributes}
         {...listeners}
         className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
-        aria-label={t("dragToReorder")}
+        aria-label={t("dragToReorder", { name: stage.name })}
       >
         <GripVertical className="h-4 w-4" />
       </button>
-      <ColorSwatch value={stage.color} onChange={onColorChange} colors={colors} t={t} />
+      <ColorSwatch name={stage.name} value={stage.color} onChange={onColorChange} colors={colors} t={t} />
       <Input
         value={stage.name}
+        aria-label={t("stageName")}
         onChange={(e) => onNameChange(e.target.value)}
         className="h-7 flex-1 border-transparent bg-transparent text-sm text-foreground focus:border-border"
       />
-      <Button
-        variant="ghost"
+      <IconButton
+        label={t("deleteStage", { name: stage.name })}
         size="icon-xs"
         onClick={onRemove}
-        className="text-muted-foreground hover:text-red-400"
+        className="text-muted-foreground hover:text-destructive"
       >
         <Trash2 className="h-3 w-3" />
-      </Button>
+      </IconButton>
     </div>
   );
 }
 
 function ColorSwatch({
+  name,
   value,
   onChange,
   colors,
   t,
 }: {
+  name: string;
   value: string;
   onChange: (v: string) => void;
   colors: string[];
@@ -441,9 +472,10 @@ function ColorSwatch({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="h-4 w-4 rounded-full border border-border"
+        className="relative h-4 w-4 rounded-full border border-border after:absolute after:-inset-1"
         style={{ backgroundColor: value }}
-        aria-label={t("changeColor")}
+        aria-label={t("changeColor", { name })}
+        aria-expanded={open}
       />
       {open && (
         <>
@@ -453,11 +485,12 @@ function ColorSwatch({
               <button
                 key={c}
                 type="button"
+                aria-label={t("pickColor", { color: c })}
                 onClick={() => {
                   onChange(c);
                   setOpen(false);
                 }}
-                className="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
+                className="h-6 w-6 rounded-full border-2 transition-transform hover:scale-110"
                 style={{
                   backgroundColor: c,
                   borderColor:

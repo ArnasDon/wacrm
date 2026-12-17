@@ -16,19 +16,16 @@ const mocks = vi.hoisted(() => ({
   reset: vi.fn(),
   onMessage: vi.fn(),
   onConversation: vi.fn(),
-  push: vi.fn(),
   translate: (key: string) => key,
+  format: { dateTime: (date: Date) => date.toISOString() },
 }));
 vi.mock('next/navigation', () => ({
-  useParams: () => ({
-    conversationId: mocks.routeId ? [mocks.routeId] : undefined,
-  }),
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
   usePathname: () => (mocks.routeId ? `/inbox/${mocks.routeId}` : '/inbox'),
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => mocks.translate,
   useLocale: () => 'es',
+  useFormatter: () => mocks.format,
 }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({

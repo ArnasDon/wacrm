@@ -135,7 +135,7 @@ test.describe("activarlo es un camino, no un muro", () => {
 
     await expect(page.getByAltText(/QR/i)).toBeVisible({ timeout: 30_000 });
     // Y una alternativa para quien no pueda escanear.
-    await page.getByText(/no puedes escanear/i).click();
+    await page.getByText(/no puedes escanear|can.t scan/i).click();
     await expect(page.getByTestId("mfa-secret")).toBeVisible();
   });
 
@@ -145,7 +145,7 @@ test.describe("activarlo es un camino, no un muro", () => {
     await loginAs(page, "acmeAgent");
     await page.goto("/mfa?next=%2Finbox");
 
-    await page.getByText(/ahora no/i).click();
+    await page.getByText(/ahora no|not now/i).click();
 
     await page.waitForURL(/\/inbox/, { timeout: 30_000 });
     await expect(page).not.toHaveURL(/\/mfa/);

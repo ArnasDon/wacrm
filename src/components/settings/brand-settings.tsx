@@ -174,7 +174,8 @@ export function BrandSettings() {
       router.refresh();
       toast.success(t("saveSuccess"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("saveFailed"));
+      console.error("Brand save error:", err);
+      toast.error(t("saveFailed"));
     } finally {
       setSaving(false);
     }

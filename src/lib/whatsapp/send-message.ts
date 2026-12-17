@@ -94,6 +94,8 @@ export interface SendMessageParams {
 export interface SendMessageResult {
   /** Our `messages.id` (the persisted row). */
   messageId: string;
+  /** When it was stored, on the database's clock. */
+  createdAt: string;
   /** Meta's `wamid` for the delivered message. */
   whatsappMessageId: string;
 }
@@ -545,5 +547,9 @@ export async function sendMessageToConversation(
     );
   }
 
-  return { messageId: messageRecord.id, whatsappMessageId: waMessageId };
+  return {
+    messageId: messageRecord.id,
+    createdAt: messageRecord.created_at,
+    whatsappMessageId: waMessageId,
+  };
 }

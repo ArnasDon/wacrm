@@ -442,6 +442,12 @@ WITH checks AS (
     'supabase/migrations/076_predictable_ai.sql'
   UNION ALL
   SELECT
+    '077 notification texts',
+    EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'data'),
+    'supabase/migrations/077_notification_texts.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

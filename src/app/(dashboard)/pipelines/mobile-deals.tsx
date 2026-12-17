@@ -79,9 +79,9 @@ export function MobileDeals({ stages, deals, teamDeals, canMove, canOpenChat, on
           <article key={deal.id} className="bg-muted rounded-[10px] p-3.5">
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <h3 className="text-[15px] font-semibold break-words">{deal.title}</h3>
+                <h3 className="text-[15px] font-semibold wrap-anywhere">{deal.title}</h3>
                 <p className="text-muted-foreground mt-1 truncate text-xs">
-                  {[deal.contact?.name || deal.contact?.phone || card('noContact'), stage?.name, deal.status === 'won' ? card('won') : deal.status === 'lost' ? card('lost') : null].filter(Boolean).join(' · ')}
+                  {[deal.contact?.name || deal.contact?.phone || card(deal.contact ? 'noPhone' : 'noContact'), stage?.name, deal.status === 'won' ? card('won') : deal.status === 'lost' ? card('lost') : null].filter(Boolean).join(' · ')}
                 </p>
               </div>
               {canMove && (

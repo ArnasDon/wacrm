@@ -18,8 +18,10 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Loader2, ShieldCheck, ShieldOff } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 
 import { createClient } from '@/lib/supabase/client';
+import { authErrorKey } from '@/lib/i18n/errors';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -38,6 +40,8 @@ import {
 } from '@/components/ui/dialog';
 
 export function MfaCard() {
+  const t = useTranslations('Settings.security.mfaCard');
+  const tErrors = useTranslations('Ui.errors');
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
@@ -60,21 +64,19 @@ export function MfaCard() {
     try {
       const supabase = createClient();
       const { data, error: listErr } = await supabase.auth.mfa.listFactors();
-      if (listErr) throw new Error(listErr.message);
+      if (listErr) throw listErr;
 
       for (const factor of data?.totp ?? []) {
         const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
         // Desinscribir un factor verificado exige aal2. Quien está aquí
         // ya lo superó al entrar, así que un fallo es real y se dice.
-        if (error) throw new Error(error.message);
+        if (error) throw error;
       }
       setEnabled(false);
       setConfirming(false);
-      toast.success('Segundo factor desactivado');
+      toast.success(t('disabledToast'));
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : 'No se pudo desactivar el segundo factor',
-      );
+      toast.error(tErrors(authErrorKey(err as { message?: string })));
     }
     setWorking(false);
   };
@@ -89,12 +91,12 @@ export function MfaCard() {
             ) : (
               <ShieldOff className="h-4 w-4 text-muted-foreground" />
             )}
-            Verificación en dos pasos
+            {t('title')}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
             {enabled
-              ? 'Activada. Al iniciar sesión te pediremos el código de tu app de autenticación.'
-              : 'Opcional. Añade un código de un solo uso además de tu contraseña.'}
+              ? t('enabledDesc')
+              : t('disabledDesc')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -107,7 +109,7 @@ export function MfaCard() {
               onClick={() => setConfirming(true)}
               className="border-border text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              Desactivar
+              {t('disable')}
             </Button>
           ) : (
             <Link href="/mfa?next=%2Fsettings%3Ftab%3Dsecurity">
@@ -115,7 +117,7 @@ export function MfaCard() {
                 data-testid="mfa-enable"
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                Activar
+                {t('enable')}
               </Button>
             </Link>
           )}
@@ -126,11 +128,10 @@ export function MfaCard() {
         <DialogContent className="border-border bg-card">
           <DialogHeader>
             <DialogTitle className="text-foreground">
-              ¿Desactivar la verificación en dos pasos?
+              {t('confirmTitle')}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              Tu cuenta volverá a estar protegida solo por la contraseña. Puedes
-              volver a activarla cuando quieras.
+              {t('confirmDesc')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -140,10 +141,10 @@ export function MfaCard() {
               disabled={working}
               className="border-border text-muted-foreground"
             >
-              Cancelar
+              {t('cancel')}
             </Button>
             <Button onClick={disable} disabled={working}>
-              {working ? 'Desactivando…' : 'Desactivar'}
+              {working ? t('disabling') : t('disable')}
             </Button>
           </DialogFooter>
         </DialogContent>

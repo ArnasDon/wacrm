@@ -15,10 +15,10 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 
-import { useLocale, useTranslations } from "next-intl";
-import { dateFnsLocale } from "@/lib/i18n/date-locale";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { CLOCK, DATE_AND_TIME, dateFnsLocale } from "@/lib/i18n/date-locale";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -64,36 +64,30 @@ interface EventRow {
 
 const STATUS_META: Record<
   RunRow["status"],
-  { label: string; classes: string; icon: typeof Clock }
+  { classes: string; icon: typeof Clock }
 > = {
   active: {
-    label: "Active",
-    classes: "border-emerald-600/40 bg-emerald-500/10 text-emerald-300",
+    classes: "border-success/40 bg-success/10 text-success",
     icon: PlayCircle,
   },
   completed: {
-    label: "Completed",
     classes: "border-border bg-muted text-muted-foreground",
     icon: CircleCheck,
   },
   handed_off: {
-    label: "Handed off",
-    classes: "border-amber-600/40 bg-amber-500/10 text-amber-300",
+    classes: "border-warning/40 bg-warning/10 text-warning",
     icon: UserPlus,
   },
   timed_out: {
-    label: "Timed out",
     classes: "border-border bg-muted/60 text-muted-foreground",
     icon: Clock,
   },
   paused_by_agent: {
-    label: "Paused by agent",
     classes: "border-border bg-muted text-muted-foreground",
     icon: PauseCircle,
   },
   failed: {
-    label: "Failed",
-    classes: "border-red-600/40 bg-red-500/10 text-red-300",
+    classes: "border-destructive/40 bg-destructive/10 text-destructive",
     icon: CircleAlert,
   },
 };
@@ -170,7 +164,7 @@ export default function FlowRunsPage() {
         <button
           type="button"
           onClick={() => router.push("/flows")}
-          className="text-sm text-primary hover:opacity-80"
+          className="text-sm text-primary hover:underline pointer-coarse:min-h-11"
         >
           {tEdit("backToFlows")}
         </button>
@@ -183,7 +177,7 @@ export default function FlowRunsPage() {
       <button
         type="button"
         onClick={() => router.push(`/flows/${flow.id}`)}
-        className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
       >
         <ArrowLeft className="h-3 w-3" />
         {flow.name}
@@ -230,6 +224,7 @@ function RunCard({
 }) {
   const meta = STATUS_META[run.status];
   const dateLocale = dateFnsLocale(useLocale());
+  const format = useFormatter();
   const StatusIcon = meta.icon;
   const contactLabel =
     run.contact?.name?.trim() || run.contact?.phone || t("unknownContact");
@@ -244,12 +239,13 @@ function RunCard({
       <button
         type="button"
         onClick={onToggle}
+        aria-expanded={expanded}
         className="flex w-full items-center gap-3 px-4 py-3 text-left"
       >
         {expanded ? (
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
         ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -281,9 +277,7 @@ function RunCard({
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <span>
               {t("started", {
-                time: format(new Date(run.started_at), "PP p", {
-                  locale: dateLocale,
-                }),
+                time: format.dateTime(new Date(run.started_at), DATE_AND_TIME),
               })}
             </span>
             {run.reprompt_count > 0 && (
@@ -311,7 +305,7 @@ function RunCard({
                 {t("noEvents")}
               </p>
             ) : (
-              events.map((ev, ix) => <EventLine key={ix} ev={ev} />)
+              events.map((ev, ix) => <EventLine key={ix} ev={ev} label={t.has(`events.${ev.event_type}`) ? t(`events.${ev.event_type}`) : ev.event_type} />)
             )}
           </div>
         </div>
@@ -321,26 +315,27 @@ function RunCard({
 }
 
 const EVENT_COLOR: Record<string, string> = {
-  started: "text-emerald-300",
+  started: "text-success",
   node_entered: "text-muted-foreground",
-  message_sent: "text-sky-300",
+  message_sent: "text-info",
   reply_received: "text-primary",
-  fallback_fired: "text-amber-300",
-  handoff: "text-amber-300",
+  fallback_fired: "text-warning",
+  handoff: "text-warning",
   timeout: "text-muted-foreground",
-  error: "text-red-300",
-  completed: "text-emerald-300",
+  error: "text-destructive",
+  completed: "text-success",
 };
 
-function EventLine({ ev }: { ev: EventRow }) {
+function EventLine({ ev, label }: { ev: EventRow; label: string }) {
+  const format = useFormatter();
   const cls = EVENT_COLOR[ev.event_type] ?? "text-muted-foreground";
   return (
     <div className="flex items-start gap-2 rounded-md px-2 py-1 text-xs">
       <span className="w-32 shrink-0 text-[10px] text-muted-foreground">
-        {format(new Date(ev.created_at), "HH:mm:ss")}
+        {format.dateTime(new Date(ev.created_at), { ...CLOCK, second: "2-digit" })}
       </span>
       <span className={cn("w-32 shrink-0 font-mono text-[10px]", cls)}>
-        {ev.event_type}
+        {label}
       </span>
       {ev.node_key && (
         <code className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">

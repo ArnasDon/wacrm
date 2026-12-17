@@ -6,7 +6,9 @@ import { Eye, EyeOff, Copy, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 
 interface MetaAppState {
@@ -31,6 +33,7 @@ interface MetaAppState {
  */
 export function MetaAppSettings() {
   const t = useTranslations('Settings.whatsapp.metaApp');
+  const tErrors = useTranslations('Ui.errors');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -72,7 +75,7 @@ export function MetaAppSettings() {
 
   function handleCopyWebhookUrl() {
     navigator.clipboard.writeText(webhookUrl);
-    toast.success('Webhook URL copied to clipboard');
+    toast.success(t('webhookCopied'));
   }
 
   async function handleSave() {
@@ -92,7 +95,7 @@ export function MetaAppSettings() {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || 'Failed to save Meta app settings');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       setState(data);
@@ -102,7 +105,7 @@ export function MetaAppSettings() {
       toast.success(t('savedToast'));
     } catch (err) {
       console.error('Save Meta app error:', err);
-      toast.error('Failed to save Meta app settings');
+      toast.error(tErrors('network'));
     } finally {
       setSaving(false);
     }
@@ -116,7 +119,7 @@ export function MetaAppSettings() {
       const res = await fetch('/api/whatsapp/meta-app', { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || 'Failed to reset Meta app settings');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       setState(data);
@@ -126,7 +129,7 @@ export function MetaAppSettings() {
       toast.success(t('clearedToast'));
     } catch (err) {
       console.error('Clear Meta app error:', err);
-      toast.error('Failed to reset Meta app settings');
+      toast.error(tErrors('network'));
     } finally {
       setClearing(false);
     }
@@ -166,21 +169,23 @@ export function MetaAppSettings() {
         <CardDescription className="text-muted-foreground">{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="space-y-2">
-          <Label className="text-muted-foreground">{t('appId')}</Label>
-          <Input
-            placeholder={t('appIdPlaceholder')}
-            value={appId}
-            onChange={(e) => setAppId(e.target.value.replace(/\D/g, ''))}
-            className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-          />
-          <p className="text-xs text-muted-foreground">{t('appIdHint')}</p>
-        </div>
+        <Field label={t('appId')} hint={t('appIdHint')} labelClassName="text-muted-foreground">
+          {(control) => (
+            <Input
+              {...control}
+              placeholder={t('appIdPlaceholder')}
+              value={appId}
+              onChange={(e) => setAppId(e.target.value.replace(/\D/g, ''))}
+              className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+            />
+          )}
+        </Field>
 
-        <div className="space-y-2">
-          <Label className="text-muted-foreground">{t('appSecret')}</Label>
+        <Field label={t('appSecret')} hint={t('appSecretHint')} labelClassName="text-muted-foreground">
+          {(control) => (
           <div className="relative">
             <Input
+              {...control}
               type={showSecret ? 'text' : 'password'}
               placeholder={
                 state.has_app_secret ? t('appSecretPlaceholderSet') : t('appSecretPlaceholderUnset')
@@ -195,34 +200,38 @@ export function MetaAppSettings() {
             <button
               type="button"
               onClick={() => setShowSecret(!showSecret)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              aria-label={showSecret ? t('hideSecret') : t('showSecret')}
+              aria-pressed={showSecret}
+              className="absolute right-1 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             >
               {showSecret ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
-          <p className="text-xs text-muted-foreground">{t('appSecretHint')}</p>
-        </div>
+          )}
+        </Field>
 
         {state.webhook_token && (
-          <div className="space-y-2">
-            <Label className="text-muted-foreground">{t('webhookUrl')}</Label>
-            <div className="flex gap-2">
-              <Input
-                readOnly
-                value={webhookUrl}
-                className="bg-muted border-border text-muted-foreground font-mono text-sm"
-              />
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={handleCopyWebhookUrl}
-                className="shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
-              >
-                <Copy className="size-4" />
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{t('webhookUrlHint')}</p>
-          </div>
+          <Field label={t('webhookUrl')} hint={t('webhookUrlHint')} labelClassName="text-muted-foreground">
+            {(control) => (
+              <div className="flex gap-2">
+                <Input
+                  {...control}
+                  readOnly
+                  value={webhookUrl}
+                  className="bg-muted border-border text-muted-foreground font-mono text-sm"
+                />
+                <IconButton
+                  label={t('copyWebhookUrl')}
+                  variant="outline"
+                  size="icon"
+                  onClick={handleCopyWebhookUrl}
+                  className="shrink-0 border-border text-muted-foreground hover:text-foreground hover:bg-muted"
+                >
+                  <Copy className="size-4" />
+                </IconButton>
+              </div>
+            )}
+          </Field>
         )}
 
         <div className="flex flex-wrap gap-3 pt-2">

@@ -63,11 +63,11 @@ function CampaignsContent() {
       )
       setCampaigns(result.campaigns)
       setHasAdAccounts(result.hasAdAccounts)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load campaigns')
+    } catch {
+      setError(t('loadErrorHint'))
     }
     setLoading(false)
-  }, [supabase, range, defaultCurrency, setCampaigns, setHasAdAccounts])
+  }, [supabase, range, defaultCurrency, setCampaigns, setHasAdAccounts, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -86,7 +86,7 @@ function CampaignsContent() {
     const data = await res.json().catch(() => ({}))
     setSyncing(false)
     if (!res.ok) {
-      toast.error(data.error || t('syncFailed'))
+      toast.error(t('syncFailed'))
       return
     }
     // A 200 only means the sync ran, not that every connected account
@@ -105,16 +105,17 @@ function CampaignsContent() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('title')}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{t('subtitle')}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded-lg bg-muted/60 p-1">
             {([7, 30, 90] as RangeDays[]).map((r) => (
               <button
                 key={r}
                 type="button"
+                aria-pressed={range === r}
                 onClick={() => {
                   if (r === range) return
                   // Never show one period's figures under another's label.
@@ -122,7 +123,7 @@ function CampaignsContent() {
                   setRange(r)
                 }}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  'rounded-md px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11',
                   range === r
                     ? 'bg-secondary text-secondary-foreground'
                     : 'text-muted-foreground hover:text-foreground',
@@ -223,7 +224,7 @@ function CampaignsContent() {
                           variant={c.effectiveStatus === 'ACTIVE' ? 'default' : 'secondary'}
                           className="text-[10px]"
                         >
-                          {c.effectiveStatus}
+                          {t.has(`status.${c.effectiveStatus}`) ? t(`status.${c.effectiveStatus}`) : c.effectiveStatus}
                         </Badge>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
@@ -240,13 +241,13 @@ function CampaignsContent() {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {!c.roiComparable ? (
-                        <span className="text-xs text-amber-500" title={t('roiCurrencyMismatch')}>
+                        <span className="text-xs text-warning" title={t('roiCurrencyMismatch')}>
                           {t('notComparable')}
                         </span>
                       ) : c.roi === null ? (
                         t('notAvailable')
                       ) : (
-                        <span className={c.roi >= 0 ? 'text-emerald-500' : 'text-destructive'}>
+                        <span className={c.roi >= 0 ? 'text-success' : 'text-destructive'}>
                           {(c.roi * 100).toFixed(0)}%
                         </span>
                       )}

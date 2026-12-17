@@ -3,12 +3,16 @@ import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "./support/auth";
 import { userByKey } from "./support/fixtures";
 import { inboxFixture, providerFixture } from "./support/inbox";
+import en from "../messages/en.json" with { type: "json" };
+import es from "../messages/es.json" with { type: "json" };
 
 test.use({ serviceWorkers: "allow" });
 
 type Fixture = Awaited<ReturnType<typeof inboxFixture>>;
 
 const button = (page: Page, name: RegExp) => page.getByRole("button", { name });
+/** `Sidebar.navigation`, in either language. */
+const sidebarName = new RegExp(`^(${en.Sidebar.navigation}|${es.Sidebar.navigation})$`);
 const chatActions = /^(Conversation actions|Acciones de conversación)$/;
 const aiAssistant = /^(AI assistant|Asistente IA)$/;
 
@@ -64,7 +68,7 @@ test("the mobile shell opens real modules, installs with a private brand, and sn
     await expect(main.getByRole("link", { name: /^(Contacts|Contactos)$/ })).toBeVisible();
     await expect(main.getByRole("link", { name: /^(Pipelines|Embudos)$/ })).toBeVisible();
     // The closed desktop drawer stays out of the accessibility tree.
-    await expect(page.getByRole("complementary", { name: "Primary" })).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: sidebarName })).toHaveCount(0);
     await page.getByRole("link", { name: /^(Inbox|Bandeja)$/ }).click();
     await page.getByTestId("conversation-list").locator(`button[data-conversation-id="${fixture.id}"]`).click();
     await page.getByRole("button", { name: /^(Conversation actions|Acciones de conversación)$/ }).click();
@@ -140,7 +144,7 @@ test("an internal note stays with the team and the message draft survives it", a
     const { data } = await fixture.admin.from("contact_notes").select("note_text, account_id").eq("contact_id", fixture.contactId);
     expect(data).toEqual([{ note_text: "Pide factura a nombre de su empresa", account_id: fixture.accountId }]);
 
-    await button(page, /^(Switch to message|Cambiar a mensaje)$/).click();
+    await button(page, /(Switch to message|Cambiar a mensaje)$/).click();
     await expect(input).toHaveValue("Borrador para el cliente");
     expect(sends).toEqual([]);
     expect(await sentByTeam(fixture)).toEqual([]);
@@ -157,7 +161,7 @@ test("the contact profile shows the sale and changes its stage by hand", async (
   try {
     const { data: owner } = await fixture.admin.from("profiles").select("user_id").eq("email", userByKey("acmeOwner").email).single();
     for (const insert of [
-      () => fixture.admin.from("pipelines").insert({ id: pipelineId, user_id: owner!.user_id, account_id: fixture.accountId, name: "Ventas E2E" }),
+      () => fixture.admin.from("pipelines").insert({ id: pipelineId, user_id: owner!.user_id, account_id: fixture.accountId, name: "Ventas E2E", created_at: "2020-01-01T00:00:00Z" }), // La primera que abre Embudos.
       () => fixture.admin.from("pipeline_stages").insert(stages.map((id, position) => ({ id, pipeline_id: pipelineId, name: ["Por cotizar", "Cotizado"][position], position }))),
       () => fixture.admin.from("deals").insert({ id: dealId, user_id: owner!.user_id, account_id: fixture.accountId, pipeline_id: pipelineId, stage_id: stages[0], contact_id: fixture.contactId, title: "Pedido E2E", value: 120 }),
     ]) expect((await insert()).error).toBeNull();
@@ -172,6 +176,8 @@ test("the contact profile shows the sale and changes its stage by hand", async (
     await expect(profile.getByRole("button", { name: /^(Conversation|Conversación)/ })).toContainText(/Open|Abierta/);
     await profile.getByRole("button", { name: /^(Stage|Etapa)/ }).click();
     await page.getByRole("menuitemradio", { name: "Cotizado" }).click();
+    // It is the last stage: the app asks whether the sale was won.
+    await button(page, /^(Leave it open|Leave open|Dejarlo abierto|Dejar abierto)$/).click();
     await expect(profile.getByRole("button", { name: /^(Stage|Etapa)/ })).toContainText("Cotizado");
     await expect.poll(async () => (await fixture.admin.from("deals").select("stage_id").eq("id", dealId).single()).data?.stage_id).toBe(stages[1]);
     await profile.getByRole("button", { name: /^(Send message|Enviar mensaje)$/ }).click();
@@ -332,7 +338,7 @@ test("notifications are marked read together, and signing out removes this devic
   const endpoint = `https://web.push.apple.com/e2e-${randomUUID()}`;
   try {
     const me = await agent(fixture);
-    const rows = ["Uno", "Dos"].map((title) => ({ account_id: fixture.accountId, user_id: me.user_id, type: "ai_handoff", conversation_id: fixture.id, title: `${title} ${fixture.name}` }));
+    const rows = ["Uno", "Dos"].map((title) => ({ account_id: fixture.accountId, user_id: me.user_id, type: "task_due", conversation_id: fixture.id, title: `${title} ${fixture.name}` }));
     expect((await fixture.admin.from("notifications").insert(rows)).error).toBeNull();
     expect((await fixture.admin.from("web_push_subscriptions").insert({ endpoint, account_id: fixture.accountId, user_id: me.user_id, p256dh: "e2e", auth: "e2e" })).error).toBeNull();
     // Real push needs the vendor's service; only the browser's handle is simulated.

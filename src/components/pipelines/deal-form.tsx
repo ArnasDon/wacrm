@@ -1,15 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { CURRENCIES } from "@/lib/currency";
 import type {
   Contact,
-  Conversation,
   Deal,
   DealStatus,
+  Pipeline,
   PipelineStage,
   Profile,
 } from "@/types";
@@ -19,20 +19,28 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { LoadError } from "@/components/dashboard/load-error";
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Check,
   X,
   Trash2,
   MessageSquare,
-  DollarSign,
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { isFinalStage, isOpenDeal } from "./stages";
+import { WonPrompt } from "./won-prompt";
+
+type ContactOption = Pick<Contact, "id" | "name" | "phone">;
+
+const LABEL = "text-muted-foreground";
+const SELECT =
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-muted px-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 aria-invalid:border-destructive pointer-coarse:min-h-11";
 
 interface DealFormProps {
   open: boolean;
@@ -41,6 +49,13 @@ interface DealFormProps {
   pipelineId: string;
   stages: PipelineStage[];
   defaultStageId?: string;
+  /** The contact is already known, as when the form opens from its chat. */
+  contact?: ContactOption;
+  /** To choose where a new deal goes, when the screen around has not. */
+  pipelines?: Pipeline[];
+  onPipelineChange?: (pipelineId: string) => void;
+  /** Shown in place of the fields while there is no pipeline to save to. */
+  instead?: ReactNode;
   onSaved: () => void;
 }
 
@@ -51,6 +66,10 @@ export function DealForm({
   pipelineId,
   stages,
   defaultStageId,
+  contact,
+  pipelines,
+  onPipelineChange,
+  instead,
   onSaved,
 }: DealFormProps) {
   const t = useTranslations("Pipelines.form");
@@ -66,10 +85,16 @@ export function DealForm({
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
   const [notes, setNotes] = useState("");
 
-  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [contacts, setContacts] = useState<ContactOption[]>([]);
+  const [contactsFailed, setContactsFailed] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [linkedConversation, setLinkedConversation] =
-    useState<Conversation | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+
+  const titleInput = useRef<HTMLInputElement>(null);
+  const contactInput = useRef<HTMLSelectElement>(null);
+  const [errors, setErrors] = useState<{ title?: boolean; contact?: boolean }>({});
+  /** Just saved in the last stage without saying whether it was won. */
+  const [undecided, setUndecided] = useState<{ id: string; title: string } | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
@@ -83,6 +108,7 @@ export function DealForm({
   useEffect(() => {
     if (!open) return;
     setConfirmDelete(false);
+    setErrors({});
     if (deal) {
       setTitle(deal.title);
       setValue(String(deal.value ?? ""));
@@ -98,88 +124,116 @@ export function DealForm({
       setTitle("");
       setValue("");
       setCurrency(defaultCurrency);
-      setContactId("");
-      setStageId(defaultStageId || stages[0]?.id || "");
+      setContactId(contact?.id ?? "");
+      setStageId("");
       setAssignedTo("");
       setExpectedCloseDate("");
       setNotes("");
     }
-  }, [open, deal, defaultStageId, stages, defaultCurrency]);
+  }, [open, deal, contact?.id, defaultCurrency]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  // Until one is chosen. Not part of the reset above: the stages can change
+  // with the form open, and that must not erase what was typed.
+  const currentStageId =
+    [stageId, defaultStageId].find((id) => stages.some((stage) => stage.id === id)) ?? stages[0]?.id ?? "";
+
   // Load supporting data once the sheet is open
+  const hasContact = contact !== undefined;
+  const loadContacts = useCallback(() => {
+    void supabase.from("contacts").select("id, name, phone").order("name").then(({ data, error }) => {
+      setContactsFailed(Boolean(error));
+      if (data) setContacts(data as ContactOption[]);
+    });
+  }, [supabase]);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    (async () => {
-      const [c, p] = await Promise.all([
-        supabase.from("contacts").select("*").order("name"),
-        supabase.from("profiles").select("*").order("full_name"),
-      ]);
-      if (cancelled) return;
-      setContacts((c.data ?? []) as Contact[]);
-      setProfiles((p.data ?? []) as Profile[]);
-    })();
+    if (!hasContact) loadContacts();
+    void supabase.from("profiles").select("*").order("full_name").then(({ data }) => {
+      if (!cancelled) setProfiles((data ?? []) as Profile[]);
+    });
     return () => {
       cancelled = true;
     };
-  }, [open, supabase]);
+  }, [open, supabase, hasContact, loadContacts]);
 
-  // Fetch linked conversation for the selected contact (newest open one).
+  // The list may not have this contact yet, or not bring it at all.
+  const known = contact ?? deal?.contact;
+  const options = known && !contacts.some((c) => c.id === known.id) ? [known, ...contacts] : contacts;
+
+  // Fetch the conversation of the selected contact (newest one).
   // Clearing on no-selection is sync with prop state; the populated
-  // case runs setLinkedConversation inside the async fetch callback.
+  // case runs the setter inside the async fetch callback.
   useEffect(() => {
-    if (!open || !contactId) {
+    if (!open || !contactId || hasContact) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLinkedConversation(null);
+      setConversationId(null);
       return;
     }
     let cancelled = false;
     (async () => {
       const { data } = await supabase
         .from("conversations")
-        .select("*")
+        .select("id")
         .eq("contact_id", contactId)
         .order("last_message_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (cancelled) return;
-      setLinkedConversation((data as Conversation | null) ?? null);
+      setConversationId((data?.id as string | undefined) ?? null);
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, contactId, supabase]);
+  }, [open, contactId, hasContact, supabase]);
 
-  async function handleSave() {
-    if (!title.trim() || !contactId || !stageId) {
-      toast.error(t("toastRequired"));
-      return;
-    }
-    setSaving(true);
+  /** Saves the form; with a `status`, what was typed goes along with it. */
+  async function save(status?: DealStatus) {
+    // A deal outlives its contact, and can still be edited and closed.
+    const contactRequired = !deal || Boolean(deal.contact_id);
+    const missing = { title: !title.trim(), contact: contactRequired && !contactId };
+    setErrors(missing);
+    if (missing.title) return titleInput.current?.focus();
+    if (missing.contact) return contactInput.current?.focus();
+    if (!currentStageId) return;
 
     const payload = {
       title: title.trim(),
       value: parseFloat(value) || 0,
       currency,
-      contact_id: contactId,
+      contact_id: contactId || null,
       pipeline_id: pipelineId,
-      stage_id: stageId,
+      stage_id: currentStageId,
       assigned_to: assignedTo || null,
       notes: notes.trim() || null,
       expected_close_date: expectedCloseDate || null,
+      // closed_at is set once, here, on the only transition that means
+      // "this deal is decided" — never touched by ordinary edits
+      // afterward, so ROI/reporting can trust it as the actual close date
+      // (see migration 039). Reopening clears it: an "open" deal has no
+      // close date, and if it closes again later this is where it gets
+      // stamped again.
+      ...(status
+        ? { status, closed_at: status === "open" ? null : new Date().toISOString() }
+        : {}),
     };
 
+    let savedId: string;
     if (deal) {
-      const { error } = await supabase
+      // Read the row back: a write blocked by RLS is not an error, it just
+      // matches nothing.
+      const { data, error } = await supabase
         .from("deals")
         .update(payload)
-        .eq("id", deal.id);
-      if (error) {
-        toast.error(t("toastFailedSave"));
-        setSaving(false);
+        .eq("id", deal.id)
+        .select("id")
+        .maybeSingle();
+      if (error || !data) {
+        toast.error(status ? t("toastFailedStatus") : t("toastFailedSave"));
         return;
       }
+      savedId = deal.id;
     } else {
       const {
         data: { session },
@@ -187,56 +241,47 @@ export function DealForm({
       const user = session?.user;
       if (!user) {
         toast.error(t("toastNotSignedIn"));
-        setSaving(false);
         return;
       }
       if (!accountId) {
         toast.error(t("toastNotLinked"));
-        setSaving(false);
         return;
       }
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("deals")
-        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" });
-      if (error) {
+        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" })
+        .select("id")
+        .single();
+      if (error || !data) {
         toast.error(t("toastFailedCreate"));
-        setSaving(false);
         return;
       }
+      savedId = data.id;
     }
 
-    setSaving(false);
-    toast.success(deal ? t("toastUpdated") : t("toastCreated"));
+    toast.success(
+      status === "won" ? t("toastMarkedWon")
+        : status === "lost" ? t("toastMarkedLost")
+          : status === "open" ? t("toastReopened")
+            : deal ? t("toastUpdated") : t("toastCreated"),
+    );
+    if (!status && (!deal || isOpenDeal(deal)) && deal?.stage_id !== currentStageId && isFinalStage(currentStageId, stages)) {
+      setUndecided({ id: savedId, title: payload.title });
+    }
     onOpenChange(false);
     onSaved();
   }
 
+  async function handleSave() {
+    setSaving(true);
+    await save();
+    setSaving(false);
+  }
+
   async function handleStatusChange(status: DealStatus) {
-    if (!deal) return;
     setStatusAction(status);
-    const { error } = await supabase
-      .from("deals")
-      .update({
-        status,
-        // Set once, here, on the only transition that means "this deal
-        // is decided" — never touched by ordinary edits afterward, so
-        // ROI/reporting can trust it as the actual close date (see
-        // migration 039). Reopening clears it: an "open" deal has no
-        // close date, and if it closes again later this is where it
-        // gets stamped again.
-        closed_at: status === "open" ? null : new Date().toISOString(),
-      })
-      .eq("id", deal.id);
+    await save(status);
     setStatusAction(null);
-    if (error) {
-      toast.error(t("toastFailedStatus"));
-      return;
-    }
-    toast.success(
-      status === "won" ? t("toastMarkedWon") : status === "lost" ? t("toastMarkedLost") : t("toastReopened"),
-    );
-    onOpenChange(false);
-    onSaved();
   }
 
   async function handleDelete() {
@@ -255,10 +300,11 @@ export function DealForm({
   }
 
   return (
+    <>
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="bg-popover border-border text-popover-foreground sm:max-w-lg w-full p-0"
+        className="bg-popover border-border text-popover-foreground p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
       >
         <div className="flex h-full flex-col">
           <SheetHeader className="border-b border-border/50 p-4">
@@ -267,36 +313,64 @@ export function DealForm({
             </SheetTitle>
           </SheetHeader>
 
+          {instead ? <div className="p-4">{instead}</div> : <>
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("title")}</Label>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={t("titlePlaceholder")}
-                className="border-border bg-muted text-foreground"
-              />
-            </div>
+            <Field
+              label={t("title")}
+              labelClassName={LABEL}
+              required
+              error={errors.title ? t("titleRequired") : undefined}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  ref={titleInput}
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setErrors((prev) => ({ ...prev, title: false }));
+                  }}
+                  placeholder={t("titlePlaceholder")}
+                  className="bg-muted text-foreground"
+                />
+              )}
+            </Field>
 
             <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("contact")}</Label>
-              <select
-                value={contactId}
-                onChange={(e) => setContactId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              <Field
+                label={t("contact")}
+                labelClassName={LABEL}
+                error={errors.contact ? t("contactRequired") : undefined}
               >
-                <option value="">{t("selectContact")}</option>
-                {contacts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name || c.phone}
-                  </option>
-                ))}
-              </select>
+                {(control) => (
+                  <select
+                    {...control}
+                    ref={contactInput}
+                    value={contactId}
+                    disabled={hasContact}
+                    onChange={(e) => {
+                      setContactId(e.target.value);
+                      setErrors((prev) => ({ ...prev, contact: false }));
+                    }}
+                    className={SELECT}
+                  >
+                    <option value="">{t("selectContact")}</option>
+                    {options.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name || c.phone || t("noPhone")}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              {contactsFailed && !hasContact && (
+                <LoadError message={t("contactsFailed")} retry={t("retry")} onRetry={loadContacts} />
+              )}
 
-              {linkedConversation && (
+              {conversationId && (
                 <Link
-                  href="/inbox"
-                  className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
+                  href={`/inbox/${conversationId}`}
+                  className="mt-1 inline-flex min-h-6 items-center gap-1.5 justify-self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20 pointer-coarse:min-h-11"
                 >
                   <MessageSquare className="h-3 w-3" />
                   {t("linkToConversation")}
@@ -305,92 +379,120 @@ export function DealForm({
             </div>
 
             <div className="grid grid-cols-[1fr_110px] gap-3">
-              <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("value")}</Label>
-                <div className="relative">
-                  <DollarSign className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Field label={t("value")} labelClassName={LABEL}>
+                {(control) => (
                   <Input
+                    {...control}
                     type="number"
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     placeholder="0"
-                    className="border-border bg-muted pl-7 text-foreground"
+                    className="h-9 bg-muted text-foreground"
                   />
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label className="text-muted-foreground">{t("currency")}</Label>
+                )}
+              </Field>
+              <Field label={t("currency")} labelClassName={LABEL}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className={SELECT}
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            </div>
+
+            <Field label={t("expectedCloseDate")} labelClassName={LABEL}>
+              {(control) => (
+                <Input
+                  {...control}
+                  type="date"
+                  value={expectedCloseDate}
+                  onChange={(e) => setExpectedCloseDate(e.target.value)}
+                  className="bg-muted text-foreground"
+                />
+              )}
+            </Field>
+
+            {!deal && pipelines && pipelines.length > 1 && (
+              <Field label={t("pipeline")} labelClassName={LABEL}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={pipelineId}
+                    onChange={(e) => onPipelineChange?.(e.target.value)}
+                    className={SELECT}
+                  >
+                    {pipelines.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+
+            <Field label={t("stage")} labelClassName={LABEL}>
+              {(control) => (
                 <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
+                  {...control}
+                  value={currentStageId}
+                  onChange={(e) => setStageId(e.target.value)}
+                  className={SELECT}
                 >
-                  {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code}
+                  {stages.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
                     </option>
                   ))}
                 </select>
-              </div>
-            </div>
+              )}
+            </Field>
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("expectedCloseDate")}</Label>
-              <Input
-                type="date"
-                value={expectedCloseDate}
-                onChange={(e) => setExpectedCloseDate(e.target.value)}
-                className="border-border bg-muted text-foreground"
-              />
-            </div>
+            <Field label={t("assignedTo")} labelClassName={LABEL}>
+              {(control) => (
+                <select
+                  {...control}
+                  value={assignedTo}
+                  onChange={(e) => setAssignedTo(e.target.value)}
+                  className={SELECT}
+                >
+                  <option value="">{t("unassigned")}</option>
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name || p.email}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("stage")}</Label>
-              <select
-                value={stageId}
-                onChange={(e) => setStageId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
-              >
-                {stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("assignedTo")}</Label>
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
-              >
-                <option value="">{t("unassigned")}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name || p.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t("notes")}</Label>
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={t("notesPlaceholder")}
-                className="min-h-[100px] border-border bg-muted text-foreground"
-              />
-            </div>
+            <Field label={t("notes")} labelClassName={LABEL}>
+              {(control) => (
+                <Textarea
+                  {...control}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={t("notesPlaceholder")}
+                  className="min-h-[100px] bg-muted text-foreground"
+                />
+              )}
+            </Field>
 
             {deal && (
               <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
                 <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {t("status")}
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     onClick={() => handleStatusChange("won")}
@@ -410,7 +512,7 @@ export function DealForm({
                     type="button"
                     onClick={() => handleStatusChange("lost")}
                     disabled={!!statusAction || deal.status === "lost"}
-                    className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                    className="flex-1 bg-destructive text-destructive-foreground hover:bg-destructive-hover disabled:opacity-50"
                   >
                     {statusAction === "lost" ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -448,7 +550,7 @@ export function DealForm({
               </Button>
               <Button
                 onClick={handleSave}
-                disabled={saving || !title.trim() || !contactId || !stageId}
+                disabled={saving || !!statusAction || !currentStageId}
                 className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
               >
                 {saving ? t("saving") : deal ? t("saveChanges") : t("createDeal")}
@@ -457,14 +559,14 @@ export function DealForm({
 
             {deal &&
               (confirmDelete ? (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
-                  <span className="text-red-300">{t("deletePrompt")}</span>
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs">
+                  <span className="text-destructive">{t("deletePrompt")}</span>
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
                       disabled={deleting}
-                      className="rounded px-2 py-1 text-muted-foreground hover:bg-muted"
+                      className="min-h-6 rounded px-2 py-1 text-muted-foreground hover:bg-muted pointer-coarse:min-h-11"
                     >
                       {t("cancel")}
                     </button>
@@ -472,7 +574,7 @@ export function DealForm({
                       type="button"
                       onClick={handleDelete}
                       disabled={deleting}
-                      className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                      className="min-h-6 rounded bg-destructive px-2 py-1 font-medium text-destructive-foreground hover:bg-destructive-hover disabled:opacity-50 pointer-coarse:min-h-11"
                     >
                       {deleting ? t("deleting") : t("confirm")}
                     </button>
@@ -482,15 +584,18 @@ export function DealForm({
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
+                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-destructive min-h-6 hover:underline pointer-coarse:min-h-11"
                 >
                   <Trash2 className="h-3 w-3" />
                   {t("deleteDeal")}
                 </button>
               ))}
           </div>
+          </>}
         </div>
       </SheetContent>
     </Sheet>
+    <WonPrompt deal={undecided} onClose={() => setUndecided(null)} onWon={onSaved} />
+    </>
   );
 }

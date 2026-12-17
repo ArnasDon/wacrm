@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { authErrorKey } from "@/lib/i18n/errors";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ export default function ForgotPasswordPage() {
 
 function ForgotPasswordPageInner() {
   const t = useTranslations("ForgotPasswordPage");
+  const tErrors = useTranslations("Ui.errors");
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   // /auth/callback sends users back here with `?error=link_invalid`
@@ -39,7 +41,7 @@ function ForgotPasswordPageInner() {
   // submit handler below uses for a failed send.
   const [error, setError] = useState<string | null>(() =>
     searchParams.get("error") === "link_invalid"
-      ? "That link isn't valid anymore — it may have expired or already been used. Request a new one below."
+      ? tErrors("linkExpired")
       : null,
   );
   const [loading, setLoading] = useState(false);
@@ -56,7 +58,7 @@ function ForgotPasswordPageInner() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(tErrors(authErrorKey(error)));
       setLoading(false);
       return;
     }
@@ -73,7 +75,7 @@ function ForgotPasswordPageInner() {
             <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
               <CheckCircle className="h-6 w-6 text-primary" />
             </div>
-            <CardTitle className="text-xl text-foreground">
+            <CardTitle level={1} className="text-xl text-foreground">
               {t("sentTitle")}
             </CardTitle>
             <CardDescription className="text-muted-foreground">
@@ -107,7 +109,7 @@ function ForgotPasswordPageInner() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <MessageSquare className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-foreground">{t("title")}</CardTitle>
+          <CardTitle level={1} className="text-xl text-foreground">{t("title")}</CardTitle>
           <CardDescription className="text-muted-foreground">
             {t("description")}
           </CardDescription>
@@ -115,7 +117,11 @@ function ForgotPasswordPageInner() {
         <CardContent>
           <form onSubmit={handleReset} className="flex flex-col gap-4">
             {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              <div
+                id="forgot-error"
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
                 {error}
               </div>
             )}
@@ -127,6 +133,9 @@ function ForgotPasswordPageInner() {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "forgot-error" : undefined}
                 placeholder={t("emailPlaceholder")}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

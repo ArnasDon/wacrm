@@ -72,7 +72,7 @@ test('long names/URLs keep indicators and composer inside actual app geometry', 
         width,
         row
       );
-      const status = await fits(row.locator('[title="open"]'), width, row);
+      const status = await fits(row.locator('[data-status="open"]'), width, row);
       await expect(row.locator('[data-unread-count]')).toHaveText('1');
       expect(indicator.x + indicator.width).toBeLessThanOrEqual(status.x + 1);
       expect(
@@ -108,7 +108,10 @@ test('long names/URLs keep indicators and composer inside actual app geometry', 
           /^(Escribe un mensaje|Type a message)\.\.\.$/
         );
         await expect(page.getByText(/Toca ✨|Tap the ✨/)).toBeHidden();
-      } else await expect(page.getByText(/Toca ✨|Tap the ✨/)).toBeVisible();
+      } else if (width < 1024 && height <= 480)
+        // A phone on its side gives up the hints to keep the field in sight.
+        await expect(page.getByText(/Toca ✨|Tap the ✨/)).toBeHidden();
+      else await expect(page.getByText(/Toca ✨|Tap the ✨/)).toBeVisible();
       await input.fill('Texto de prueba');
       await more(page).click();
       const menu = page.getByRole('menu');
@@ -369,6 +372,81 @@ test('mobile attachment chooser uploads to local Storage, cancels and sends', as
     if (paths.length)
       await fixture.admin.storage.from('chat-media').remove(paths);
     await providers?.cleanup();
+    await fixture.cleanup();
+  }
+});
+
+test('with the phone on its side, the keyboard leaves the field and send in sight', async ({
+  page,
+}) => {
+  const fixture = await inboxFixture();
+  try {
+    await fixture.message();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await loginAs(page, 'acmeAgent');
+    await page.goto(`/inbox/${fixture.id}`);
+    const input = page.locator('[data-composer-input]');
+    await expect(input).toBeEnabled();
+    // What iPhone leaves over its keyboard. The test contact has no phone,
+    // so this includes the line that says so.
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, 'height', {
+        configurable: true,
+        get: () => 140,
+      });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    });
+    for (const control of [input, send(page)])
+      await expect
+        .poll(async () => {
+          const box = await bounds(control);
+          return box.y >= 0 && box.y + box.height <= 140;
+        })
+        .toBe(true);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('touch and hold opens the message actions; nothing unseen takes a tap', async ({
+  page,
+}) => {
+  const fixture = await inboxFixture();
+  try {
+    const message = await fixture.message();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginAs(page, 'acmeAgent');
+    await page.goto(`/inbox/${fixture.id}`);
+    const bubble = page
+      .getByTestId('message-thread')
+      .getByText(message.content_text);
+    await expect(bubble).toBeVisible();
+    await page.mouse.move(0, 0);
+    const box = await bounds(page.locator('[data-message-id]').first());
+    expect(
+      await page.evaluate(
+        ([x, y]) =>
+          Boolean(
+            document
+              .elementFromPoint(x, y)
+              ?.closest('[data-message-toolbar]')
+          ),
+        [box.x + 60, box.y - 4]
+      )
+    ).toBe(false);
+    await bubble.dispatchEvent('pointerdown', {
+      pointerType: 'touch',
+      isPrimary: true,
+    });
+    const reply = page.getByRole('menuitem', { name: /^(Responder|Reply)$/ });
+    await expect(reply).toBeVisible();
+    for (const item of await page.getByRole('menuitem').all())
+      expect((await bounds(item)).height).toBeGreaterThanOrEqual(44);
+    await reply.click();
+    await expect(
+      page.getByRole('button', { name: /Cancelar respuesta|Cancel reply/i })
+    ).toBeVisible();
+  } finally {
     await fixture.cleanup();
   }
 });

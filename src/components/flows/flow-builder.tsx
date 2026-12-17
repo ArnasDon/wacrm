@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Field, type FieldControl } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -223,10 +224,12 @@ export function FlowBuilder() {
 function KeywordsInput({
   keywords,
   onChange,
+  control,
   t,
 }: {
   keywords: string[];
   onChange: (keywords: string[]) => void;
+  control?: Partial<FieldControl>;
   t: ReturnType<typeof useTranslations>;
 }) {
   const [draft, setDraft] = useState(keywords.join(', '));
@@ -242,6 +245,7 @@ function KeywordsInput({
 
   return (
     <Input
+      {...control}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -276,57 +280,56 @@ function TriggerPanel({
     <section className="border-border bg-card rounded-lg border p-4">
       <h2 className="text-foreground mb-3 text-sm font-semibold">{t('triggerTitle')}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
-          <label className="text-muted-foreground mb-1 block text-xs">
-            {t('whenLabel')}
-          </label>
-          <Select
-            value={state.trigger_type}
-            onValueChange={(v) =>
-              setState((s) => ({
-                ...s,
-                trigger_type: v as BuilderState['trigger_type'],
-                trigger_config:
-                  v === 'keyword' ? { keywords: [] } : v === 'manual' ? {} : {},
-              }))
-            }
-          >
-            <SelectTrigger className="bg-muted">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="keyword">
-                {t('triggerKeywordTitle')}
-              </SelectItem>
-              <SelectItem value="first_inbound_message">
-                {t('triggerFirstInboundTitle')}
-              </SelectItem>
-              <SelectItem value="manual">
-                {t('triggerManualTitle')}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {state.trigger_type === 'keyword' && (
-          <div>
-            <label className="text-muted-foreground mb-1 block text-xs">
-              {t('keywordsLabel')}
-            </label>
-            <KeywordsInput
-              keywords={
-                Array.isArray(state.trigger_config.keywords)
-                  ? (state.trigger_config.keywords as string[])
-                  : []
-              }
-              onChange={(keywords) =>
+        <Field label={t('whenLabel')} labelClassName="text-muted-foreground text-xs" className="gap-1">
+          {(control) => (
+            <Select
+              value={state.trigger_type}
+              onValueChange={(v) =>
                 setState((s) => ({
                   ...s,
-                  trigger_config: { ...s.trigger_config, keywords },
+                  trigger_type: v as BuilderState['trigger_type'],
+                  trigger_config:
+                    v === 'keyword' ? { keywords: [] } : v === 'manual' ? {} : {},
                 }))
               }
-              t={t}
-            />
-          </div>
+            >
+              <SelectTrigger {...control} className="bg-muted">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="keyword">
+                  {t('triggerKeywordTitle')}
+                </SelectItem>
+                <SelectItem value="first_inbound_message">
+                  {t('triggerFirstInboundTitle')}
+                </SelectItem>
+                <SelectItem value="manual">
+                  {t('triggerManualTitle')}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        {state.trigger_type === 'keyword' && (
+          <Field label={t('keywordsLabel')} labelClassName="text-muted-foreground text-xs" className="gap-1">
+            {(control) => (
+              <KeywordsInput
+                control={control}
+                keywords={
+                  Array.isArray(state.trigger_config.keywords)
+                    ? (state.trigger_config.keywords as string[])
+                    : []
+                }
+                onChange={(keywords) =>
+                  setState((s) => ({
+                    ...s,
+                    trigger_config: { ...s.trigger_config, keywords },
+                  }))
+                }
+                t={t}
+              />
+            )}
+          </Field>
         )}
       </div>
       {triggerIssues.length > 0 && (
@@ -359,6 +362,7 @@ function EntryPicker({
       <CornerDownRight className="text-primary h-4 w-4 shrink-0" />
       <span className="text-muted-foreground text-xs">{t('entryNodeTitle')}</span>
       <NodeKeySelect
+        label={t('entryNodeTitle')}
         value={state.entry_node_id}
         nodes={state.nodes}
         onChange={(key) => setState((s) => ({ ...s, entry_node_id: key }))}
@@ -413,7 +417,7 @@ function NodeCard({
       className={cn(
         'bg-card relative overflow-hidden rounded-xl border transition-shadow duration-500',
         hasError
-          ? 'border-red-500/40'
+          ? 'border-destructive/40'
           : isEntry
             ? 'border-primary/50'
             : 'border-border',
@@ -428,6 +432,7 @@ function NodeCard({
       <button
         type="button"
         onClick={onToggle}
+        aria-expanded={expanded}
         className="flex w-full items-center gap-3 px-4 py-3 pl-5 text-left"
       >
         <NodeIconChip type={node.node_type} size={32} iconSize={16} />
@@ -458,12 +463,12 @@ function NodeCard({
           )}
         </div>
         {hasError && (
-          <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-400" />
+          <CircleAlert aria-label={t('hasErrors')} role="img" className="h-3.5 w-3.5 shrink-0 text-destructive" />
         )}
         {expanded ? (
-          <ChevronUp className="text-muted-foreground h-4 w-4" />
+          <ChevronUp aria-hidden className="text-muted-foreground h-4 w-4" />
         ) : (
-          <ChevronDown className="text-muted-foreground h-4 w-4" />
+          <ChevronDown aria-hidden className="text-muted-foreground h-4 w-4" />
         )}
       </button>
       {expanded && (
@@ -487,14 +492,14 @@ function NodeCard({
               variant="ghost"
               size="sm"
               onClick={onRemove}
-              className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {t('removeNode')}
             </Button>
           </div>
           {issues.length > 0 && (
-            <div className="mt-3 flex flex-col gap-1 rounded-md bg-red-500/5 p-2">
+            <div className="mt-3 flex flex-col gap-1 rounded-md bg-destructive/5 p-2">
               {issues.map((i, ix) => (
                 <IssueLine key={ix} issue={i} />
               ))}
@@ -540,7 +545,8 @@ function NodeConfigWithAdvanced({
         <button
           type="button"
           onClick={() => setShowAdvanced((v) => !v)}
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
+          aria-expanded={showAdvanced}
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs pointer-coarse:min-h-11"
         >
           {showAdvanced ? (
             <ChevronUp className="h-3 w-3" />
@@ -551,18 +557,18 @@ function NodeConfigWithAdvanced({
         </button>
         {showAdvanced && (
           <div className="mt-3 flex flex-col gap-3">
-            <div>
-              <label className="text-muted-foreground mb-1 block text-xs">
-                {t('nodeKeyLabel')}
-              </label>
-              <Input
-                value={node.node_key}
-                onChange={(e) =>
-                  onUpdate({ node_key: slugify(e.target.value, node.node_key) })
-                }
-                className="bg-muted font-mono text-xs"
-              />
-            </div>
+            <Field label={t('nodeKeyLabel')} labelClassName="text-muted-foreground text-xs" className="gap-1">
+              {(control) => (
+                <Input
+                  {...control}
+                  value={node.node_key}
+                  onChange={(e) =>
+                    onUpdate({ node_key: slugify(e.target.value, node.node_key) })
+                  }
+                  className="bg-muted font-mono text-xs"
+                />
+              )}
+            </Field>
             {hasReplyIds && (
               <p className="text-muted-foreground text-[10px]">
                 {t('replyIdsHint')}

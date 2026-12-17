@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { toast } from 'sonner';
 import { Loader2, Plus } from 'lucide-react';
 
@@ -40,6 +41,7 @@ interface ManualCampaignDialogProps {
  */
 export function ManualCampaignDialog({ defaultCurrency, onCreated }: ManualCampaignDialogProps) {
   const t = useTranslations('Campaigns.manual');
+  const tErrors = useTranslations('Ui.errors');
 
   const [open, setOpen] = useState(false);
   const [platform, setPlatform] = useState<'google' | 'other'>('google');
@@ -73,10 +75,9 @@ export function ManualCampaignDialog({ defaultCurrency, onCreated }: ManualCampa
         date,
       }),
     });
-    const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      toast.error(data.error || t('createFailed'));
+      toast.error(tErrors(statusErrorKey(res.status)));
       return;
     }
     toast.success(t('created', { name: name.trim() }));

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { Bell, Download, ChevronRight } from "lucide-react";
 import { getDevicePush, PUSH_DEVICE_SCOPE, revokeDevicePush, supportsPush } from "@/lib/push/device";
+import { chatIdFromPath, openChat } from "@/lib/inbox/navigation";
 import { useAuth } from "@/hooks/use-auth";
 
 interface InstallPrompt extends Event {
@@ -12,8 +14,40 @@ interface InstallPrompt extends Event {
 
 let pendingInstall: InstallPrompt | null = null;
 
+/**
+ * The worker, with the build and language of this page. Offline the build is
+ * unknown, and the worker already there stays.
+ */
+async function registerWorker(locale: string) {
+  // Only the header matters: a body left unread keeps the request open.
+  const response = await fetch("/api/pwa/manifest", { method: "HEAD", cache: "no-store" });
+  const build = response.headers.get("x-wacrm-build");
+  const query = new URLSearchParams({ lang: locale, ...(build ? { v: build } : {}) });
+  await navigator.serviceWorker.register(`/wacrm-sw.js?${query}`, { scope: "/", updateViaCache: "none" });
+}
+
 export function PwaServiceWorker() {
   const { user, loading, accountId } = useAuth();
+  const locale = useLocale();
+  const router = useRouter();
+
+  // A notice was tapped with the app already open: go there in this window,
+  // keeping the call and whatever is half written.
+  useEffect(() => {
+    if (!user || !("serviceWorker" in navigator)) return;
+    const open = (event: MessageEvent) => {
+      const target: unknown = event.data?.type === "wacrm:open" ? event.data.target : null;
+      if (typeof target !== "string" || !/^\/inbox([/?]|$)/.test(target)) return;
+      event.ports[0]?.postMessage("ok");
+      // Between chats there is nothing to ask the server for.
+      const chat = chatIdFromPath(target);
+      if (chat && window.location.pathname.startsWith("/inbox")) {
+        if (chat !== chatIdFromPath(window.location.pathname)) openChat(chat, window.location.pathname === "/inbox");
+      } else router.push(target);
+    };
+    navigator.serviceWorker.addEventListener("message", open);
+    return () => navigator.serviceWorker.removeEventListener("message", open);
+  }, [user, router]);
 
   // The installed app paints the system bars with theme-color. Follow the
   // mode chosen in WACRM, which can differ from the device's.
@@ -47,13 +81,13 @@ export function PwaServiceWorker() {
       window.dispatchEvent(new Event("wacrm:install-available"));
     };
     window.addEventListener("beforeinstallprompt", rememberInstall);
-    void navigator.serviceWorker.register("/wacrm-sw.js", { scope: "/", updateViaCache: "none" }).then(async () => {
+    void registerWorker(locale).then(async () => {
       if (!supportsPush()) return;
       const device = await getDevicePush();
       if (device && localStorage.getItem(PUSH_DEVICE_SCOPE) !== `${user.id}:${accountId}`) await revokeDevicePush();
     }).catch(() => {});
     return () => window.removeEventListener("beforeinstallprompt", rememberInstall);
-  }, [user, accountId]);
+  }, [user, accountId, locale]);
   return null;
 }
 
@@ -102,7 +136,7 @@ export function PwaControls() {
         return;
       }
       const registration = await navigator.serviceWorker.getRegistration("/");
-      if (!registration?.active || !configured) throw new Error("Service worker unavailable");
+      if (!registration?.active || !configured) throw new Error("no_worker");
       const key = configured.replace(/-/g, "+").replace(/_/g, "/");
       const appKey = Uint8Array.from(atob(key.padEnd(Math.ceil(key.length / 4) * 4, "=")), (char) => char.charCodeAt(0));
       const previous = await registration.pushManager.getSubscription();
@@ -115,7 +149,7 @@ export function PwaControls() {
       });
       if (!response.ok) {
         await subscription.unsubscribe();
-        throw new Error("Push registration failed");
+        throw new Error("not_registered");
       }
       localStorage.setItem(PUSH_DEVICE_SCOPE, scope);
       setActive(true);

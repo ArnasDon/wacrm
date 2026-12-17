@@ -51,7 +51,7 @@ export function MobileContactList({ contacts, canEdit, canOpenChat, selected, on
                 : <ContactAvatar contact={contact} name={name} channel={Boolean(conversationId)} />}
               <span className="min-w-0">
                 <span className="block truncate text-sm">{name}</span>
-                {contact.name && <span className="text-muted-foreground block truncate text-xs">{contact.phone}</span>}
+                {(contact.name || !contact.phone) && <span className="text-muted-foreground block truncate text-xs">{contact.phone || page('noPhone')}</span>}
               </span>
             </button>
             <ActionSheet

@@ -27,18 +27,21 @@
 
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { pageTitle } from '@/components/layout/route-messages';
 
-export const metadata: Metadata = {
+const access: Metadata = {
   referrer: 'no-referrer',
   // Belt-and-braces against an invite URL ending up in search
   // results if a join page is ever crawled.
   robots: { index: false, follow: false },
 };
 
+export const generateMetadata = async () => ({ ...access, ...(await pageTitle('Ui.titles.join')()) });
+
 export default function JoinLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <main className="flex min-h-screen items-center justify-center bg-background px-4">
       {children}
-    </div>
+    </main>
   );
 }

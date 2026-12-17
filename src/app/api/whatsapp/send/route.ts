@@ -82,7 +82,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
     } catch (err) {
       if (err instanceof SendMessageError) {
         return NextResponse.json(
-          { error: err.message },
+          { error: err.message, code: err.code },
           { status: err.status }
         );
       }
@@ -167,12 +167,14 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
       return NextResponse.json({
         success: true,
         message_id: result.messageId,
+        // The inbox orders and looks up messages by this, not by its own clock.
+        created_at: result.createdAt,
         whatsapp_message_id: result.whatsappMessageId,
       });
     } catch (err) {
       if (err instanceof SendMessageError) {
         return NextResponse.json(
-          { error: err.message },
+          { error: err.message, code: err.code },
           { status: err.status }
         );
       }

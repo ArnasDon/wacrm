@@ -6,8 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ size: string }> }) {
   const { size } = await params;
-  if (!["180", "192", "512"].includes(size)) return new Response(null, { status: 404 });
-  const dimension = Number(size);
+  if (!["180", "192", "512", "maskable"].includes(size)) return new Response(null, { status: 404 });
+  const dimension = size === "maskable" ? 512 : Number(size);
+  // The system cuts a maskable icon to its own shape: only a centred circle
+  // of 80 % is sure to be seen, and a square fits in it at 56 %.
+  const logoScale = size === "maskable" ? 0.56 : 0.75;
   const brand = await getBrand();
   const assetPath = parseBrandAssetPath(brand.logoUrl);
   let logo: string | null = null;
@@ -23,7 +26,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
   }
   return new ImageResponse(
     <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: logo ? "#ffffff" : "#7441d0" }}>
-      {logo ? <img src={logo} alt="" width={dimension * 0.75} height={dimension * 0.75} style={{ objectFit: "contain" }} /> : (
+      {logo ? <img src={logo} alt="" width={dimension * logoScale} height={dimension * logoScale} style={{ objectFit: "contain" }} /> : (
         <svg width={dimension * 0.56} height={dimension * 0.56} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
         </svg>

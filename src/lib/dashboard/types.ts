@@ -58,8 +58,10 @@ export type ActivityKind =
 export interface ActivityItem {
   id: string
   kind: ActivityKind
-  /** Primary line of text rendered in the feed. Pre-formatted. */
-  text: string
+  /** What happened: a sentence of `Dashboard.activityFeed.items`, and its data. */
+  text: 'message' | 'contact' | 'deal' | 'dealInStage' | 'broadcast' | 'automation' | 'automationFailed'
+  /** Null when it has no name to show. */
+  values: Record<string, string | number | null>
   /** ISO timestamp the item happened at, drives relative-time + sort. */
   at: string
   /** Optional deep-link for the whole row (not all items have a target). */

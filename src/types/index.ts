@@ -215,6 +215,8 @@ export interface Notification {
   actor_user_id?: string;
   title: string;
   body?: string;
+  /** What an assignment is about, to word it in the reader's language (077). */
+  data?: { actor_name?: string; contact_name?: string; deal_title?: string };
   read_at?: string;
   created_at: string;
 }

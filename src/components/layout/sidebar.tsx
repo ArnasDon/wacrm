@@ -31,6 +31,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hasMinRole, type AccountRole } from "@/lib/auth/roles";
+import { SECTIONS, sectionOf, type SectionId } from "@/components/layout/sections";
 
 // Per-role chip metadata used in the sidebar's account strip + the
 // Members tab roster. Keeping this near both consumers in a single
@@ -45,7 +46,7 @@ const ROLE_CHIP: Record<
     labelKey: "roleOwner",
     // Amber: scarce, immutable, "the boss" — gets visual emphasis.
     className:
-      "border-amber-500/40 bg-amber-500/10 text-amber-300",
+      "border-warning/40 bg-warning/10 text-warning",
   },
   admin: {
     icon: Shield,
@@ -88,8 +89,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 interface NavItem {
-  href: string;
-  labelKey: string;
+  /** Its path and its name come from the section map. */
+  id: SectionId;
   icon: typeof LayoutDashboard;
   /**
    * When true, the nav row renders a small "Beta" chip after the label.
@@ -107,20 +108,20 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard, permission: "reports.read" },
-  { href: "/inbox", labelKey: "inbox", icon: MessageSquare, permission: "conversations.read" },
-  { href: "/notifications", labelKey: "notifications", icon: Bell },
-  { href: "/contacts", labelKey: "contacts", icon: Users, permission: "contacts.read" },
-  { href: "/pipelines", labelKey: "pipelines", icon: GitBranch, permission: "pipeline.read" },
-  { href: "/campaigns", labelKey: "campaigns", icon: Megaphone, permission: "reports.read" },
-  { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
-  { href: "/automations", labelKey: "automations", icon: Zap },
-  { href: "/flows", labelKey: "flows", icon: Workflow, beta: true, minRole: "admin" },
-  { href: "/agents", labelKey: "aiAgents", icon: Bot, minRole: "admin" },
+  { id: "dashboard", icon: LayoutDashboard, permission: "reports.read" },
+  { id: "inbox", icon: MessageSquare, permission: "conversations.read" },
+  { id: "notifications", icon: Bell },
+  { id: "contacts", icon: Users, permission: "contacts.read" },
+  { id: "pipelines", icon: GitBranch, permission: "pipeline.read" },
+  { id: "campaigns", icon: Megaphone, permission: "reports.read" },
+  { id: "broadcasts", icon: Radio },
+  { id: "automations", icon: Zap },
+  { id: "flows", icon: Workflow, beta: true, minRole: "admin" },
+  { id: "agents", icon: Bot, minRole: "admin" },
 ];
 
-const bottomNavItems = [
-  { href: "/settings", labelKey: "settings", icon: Settings },
+const bottomNavItems: NavItem[] = [
+  { id: "settings", icon: Settings },
 ];
 
 interface SidebarProps {
@@ -134,6 +135,7 @@ import { useTranslations } from "next-intl";
 export function Sidebar({ open = false, onClose }: SidebarProps) {
   const t = useTranslations("Sidebar");
   const pathname = usePathname();
+  const currentSection = sectionOf(pathname);
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
 
   // Fail closed: while the role is still loading, gated items stay
@@ -227,7 +229,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       <aside
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
-          "fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r border-border bg-card",
+          "fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r border-border bg-card pl-[env(safe-area-inset-left)]",
           "transition-[transform,visibility] duration-200 ease-out will-change-transform",
           // A closed drawer must also leave the tab order and the
           // accessibility tree, not just slide off screen.
@@ -235,7 +237,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           // Desktop: static, always visible — reset all the mobile framing.
           "lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
         )}
-        aria-label="Primary"
+        aria-label={t("navigation")}
       >
         {/* Logo row. On mobile we put a close button here; on desktop the
             close button is hidden since the sidebar is always-visible. */}
@@ -289,24 +291,23 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="flex flex-col gap-1">
             {visibleNavItems.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              const isActive = currentSection === item.id;
 
               const showUnreadDot =
-                item.href === "/inbox" && totalUnread > 0 && !isActive;
+                item.id === "inbox" && totalUnread > 0 && !isActive;
 
               // Unlike the inbox dot, the notifications count stays visible
               // even while the page is active — it reflects unread state
               // (cleared by marking notifications read), not "currently
               // viewing this section".
               const showNotificationBadge =
-                item.href === "/notifications" && unreadNotifications > 0;
+                item.id === "notifications" && unreadNotifications > 0;
 
               return (
-                <li key={item.href}>
+                <li key={item.id}>
                   <Link
-                    href={item.href}
+                    href={`/${item.id}`}
+                    aria-current={isActive ? "page" : undefined}
                     className={cn(
                       // Taller on mobile so fingers can hit the row reliably (≥44px).
                       "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
@@ -316,26 +317,27 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{t(item.labelKey as string)}</span>
+                    <span className="flex-1">{t(SECTIONS[item.id].label)}</span>
                     {item.beta && (
                       <span
-                        aria-label={t("beta")}
-                        className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
+                        className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-warning"
                       >
                         {t("beta")}
                       </span>
                     )}
                     {showUnreadDot && (
                       <span
+                        role="img"
                         aria-label={t("unreadConversations", { count: totalUnread })}
                         className="relative flex h-2 w-2"
                       >
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                        <span className="absolute inline-flex h-full w-full motion-ping rounded-full bg-primary opacity-75" />
                         <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
                       </span>
                     )}
                     {showNotificationBadge && (
                       <span
+                        role="img"
                         aria-label={t("unreadNotifications", { count: unreadNotifications })}
                         className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
                       >
@@ -352,11 +354,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
 
           <ul className="flex flex-col gap-1">
             {bottomNavItems.map((item) => {
-              const isActive = pathname.startsWith(item.href);
+              const isActive = currentSection === item.id;
               return (
-                <li key={item.href}>
+                <li key={item.id}>
                   <Link
-                    href={item.href}
+                    href={`/${item.id}`}
+                    aria-current={isActive ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
                       isActive
@@ -365,7 +368,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     )}
                   >
                     <item.icon className="h-4 w-4" />
-                    {t(item.labelKey as string)}
+                    {t(SECTIONS[item.id].label)}
                   </Link>
                 </li>
               );
@@ -422,7 +425,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             </div>
           ) : null}
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 focus:bg-muted/60 focus:outline-none data-popup-open:bg-muted/60">
+            <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted/60">
               <Avatar className="size-8 shrink-0">
                 {profile?.avatar_url ? (
                   <AvatarImage

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 
+import { useRequireRole } from "@/hooks/use-require-role"
+
 import {
   AutomationBuilder,
   fromServerSteps,
@@ -21,6 +23,7 @@ export default function EditAutomationPage({
   const { id } = use(params)
   const router = useRouter()
   const t = useTranslations("Automations.edit")
+  const allowed = useRequireRole("agent")
   const [initial, setInitial] = useState<BuilderInitial | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -50,13 +53,15 @@ export default function EditAutomationPage({
     }
   }, [id])
 
+  if (!allowed) return null
+
   if (error) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-3">
-        <p className="text-sm text-red-400">{error}</p>
+        <p className="text-sm text-destructive">{error}</p>
         <button
           onClick={() => router.push("/automations")}
-          className="text-sm text-primary hover:text-primary/80"
+          className="text-sm text-primary hover:underline"
         >
           {t("back")}
         </button>

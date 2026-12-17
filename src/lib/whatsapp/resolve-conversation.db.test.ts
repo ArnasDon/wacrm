@@ -68,3 +68,31 @@ test("seis envíos simultáneos a un número nuevo terminan en un contacto y un 
   expect(new Set(results.map((r) => `${r.contactId}/${r.conversationId}`)).size).toBe(1);
   expect(results.filter((r) => r.contactCreated)).toHaveLength(1);
 });
+
+describe("el nombre de un contacto al enviar a su teléfono (UPS-012)", () => {
+  const nameOf = async (id: string) =>
+    (await must(admin.from("contacts").select("name").eq("id", id).single())).name as string;
+  const savedAs = async (phone: string, name: string) => {
+    const id = await newContact(phone);
+    await must(admin.from("contacts").update({ name }).eq("id", id).select("id"));
+    return id;
+  };
+
+  test("un contacto con nombre propio lo conserva", async () => {
+    const id = await savedAs("51961220021", "Marta Quispe");
+    await resolveConversationByPhone(admin, a.accountId, "51961220021", "Otro nombre");
+    expect(await nameOf(id)).toBe("Marta Quispe");
+  });
+
+  test("uno que lleva su propio teléfono como nombre recibe el nuevo", async () => {
+    const id = await savedAs("51961220022", "+51 961 220 022");
+    await resolveConversationByPhone(admin, a.accountId, "51961220022", "Luz Rojas");
+    expect(await nameOf(id)).toBe("Luz Rojas");
+  });
+
+  test("uno nuevo nace con el nombre recibido", async () => {
+    const result = await resolveConversationByPhone(admin, a.accountId, "51961220023", "Ana Díaz");
+    expect(result.contactCreated).toBe(true);
+    expect(await nameOf(result.contactId)).toBe("Ana Díaz");
+  });
+});

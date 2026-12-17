@@ -170,6 +170,23 @@ describe("un mensaje del cliente mueve el flujo a la vez (BIZ-006)", () => {
   });
 });
 
+describe("un flujo que pierde su ejecución a mitad no envía nada más (BIZ-006)", () => {
+  test.each([
+    ["un agente toma el chat", { status: "handed_off", ended_at: new Date().toISOString() }],
+    ["otro proceso la reserva", { lease_token: crypto.randomUUID() }],
+  ])("%s mientras sale el primer mensaje", async (_why, change) => {
+    const flowId = await createFlow([say("a", "UNO", "b"), say("b", "DOS", "c"), menu("c", "MENÚ", { x: "fin" }), end]);
+    const chat = await createChat(company);
+    provider.meta = async () => {
+      await must(admin.from("flow_runs").update(change).eq("flow_id", flowId).select("id"));
+      return undefined;
+    };
+    await dispatch(chat, { text: "menu" });
+    expect(sent(chat)).toEqual(["UNO"]);
+    expect(await runs(flowId)).toMatchObject([{ ...("status" in change ? { status: change.status } : change), current_node_key: "a" }]);
+  });
+});
+
 describe("ningún flujo envía sin parar (COV-001)", () => {
   test("un bucle ya activo manda cada mensaje una vez y se detiene", async () => {
     const flowId = await createFlow([say("a", "A", "b"), say("b", "B", "a")]);

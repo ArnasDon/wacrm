@@ -233,6 +233,11 @@ CREATE OR REPLACE TRIGGER audit_change AFTER DELETE ON public.conversations
 -- sean menos que el lote.
 -- ------------------------------------------------------------
 
+-- Borrar un historial busca sus esperas: sin índice, recorre la tabla entera
+-- por cada fila borrada.
+CREATE INDEX IF NOT EXISTS idx_automation_pending_log
+  ON public.automation_pending_executions (log_id);
+
 CREATE OR REPLACE FUNCTION public.purge_technical_records(p_kind text, p_limit integer DEFAULT 1000)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -243,7 +248,7 @@ BEGIN
   WHEN 'automation_pending_executions' THEN
     DELETE FROM public.automation_pending_executions WHERE id IN (
       SELECT id FROM public.automation_pending_executions
-      WHERE status IN ('done', 'failed') AND run_at < v_before LIMIT p_limit);
+      WHERE status IN ('done', 'failed', 'cancelled') AND run_at < v_before LIMIT p_limit);
   WHEN 'automation_logs' THEN
     DELETE FROM public.automation_logs WHERE id IN (
       SELECT l.id FROM public.automation_logs l

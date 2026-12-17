@@ -78,6 +78,7 @@ CREATE TRIGGER check_account_timezone
 
 ALTER TABLE public.automation_pending_executions
   ADD COLUMN IF NOT EXISTS resume_after_step_id uuid,
+  ADD COLUMN IF NOT EXISTS stop_at_step_id uuid,
   ADD COLUMN IF NOT EXISTS running_step_id uuid,
   ADD COLUMN IF NOT EXISTS claim_token uuid,
   ADD COLUMN IF NOT EXISTS claimed_at timestamptz,
@@ -85,6 +86,8 @@ ALTER TABLE public.automation_pending_executions
 
 COMMENT ON COLUMN public.automation_pending_executions.resume_after_step_id IS
   'Último paso terminado: se sigue por el siguiente. Sin clave ajena, porque guardar la automatización borra y vuelve a crear sus pasos. Nulo en las esperas anteriores a la 080.';
+COMMENT ON COLUMN public.automation_pending_executions.stop_at_step_id IS
+  'Condición de cuya rama no se sale, porque la aplicación anterior a la 080 ya siguió por debajo al aparcar la rama. Nulo: se sigue hasta el final.';
 COMMENT ON COLUMN public.automation_pending_executions.running_step_id IS
   'Paso empezado y sin confirmar. Si la reserva caduca con él puesto, no se sabe si llegó al cliente.';
 
@@ -101,9 +104,10 @@ CREATE INDEX IF NOT EXISTS idx_automation_pending_running
 
 -- Aparca una ejecución en un paso «esperar». Sustituye la espera anterior del
 -- mismo contacto en el mismo paso, que queda `cancelled`.
+DROP FUNCTION IF EXISTS public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision);
 CREATE OR REPLACE FUNCTION public.schedule_automation_wait(
   p_automation uuid, p_step uuid, p_contact uuid, p_log uuid,
-  p_context jsonb, p_delay_seconds double precision
+  p_context jsonb, p_delay_seconds double precision, p_stop_at uuid DEFAULT NULL
 ) RETURNS uuid
 LANGUAGE plpgsql
 SET search_path = ''
@@ -135,10 +139,10 @@ BEGIN
 
   INSERT INTO public.automation_pending_executions (
     automation_id, account_id, user_id, contact_id, log_id,
-    parent_step_id, branch, next_step_position, resume_after_step_id, context, run_at, status
+    parent_step_id, branch, next_step_position, resume_after_step_id, stop_at_step_id, context, run_at, status
   ) VALUES (
     p_automation, v_automation.account_id, v_automation.user_id, p_contact, p_log,
-    v_step.parent_step_id, v_step.branch, v_step.position + 1, p_step, coalesce(p_context, '{}'::jsonb),
+    v_step.parent_step_id, v_step.branch, v_step.position + 1, p_step, p_stop_at, coalesce(p_context, '{}'::jsonb),
     now() + make_interval(secs => p_delay_seconds), 'pending'
   ) RETURNING id INTO v_id;
   RETURN v_id;
@@ -364,13 +368,13 @@ CREATE TRIGGER clear_contact_engine_state
 -- Permisos: solo el servidor
 -- ------------------------------------------------------------
 
-REVOKE ALL ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.claim_automation_wait(uuid, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.claim_flow_run(uuid, uuid, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.enter_flow_node(uuid, uuid, text, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.expire_flow_runs(uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.save_flow(uuid, uuid, text, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision) TO service_role;
+GRANT EXECUTE ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_automation_wait(uuid, double precision) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_flow_run(uuid, uuid, double precision) TO service_role;
 GRANT EXECUTE ON FUNCTION public.enter_flow_node(uuid, uuid, text, double precision) TO service_role;

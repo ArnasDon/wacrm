@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { admin, createChat, createCompany, dropCompany, must, provider, type Company } from '@/test/db/harness'
-import { purgeTechnicalRecords } from './retention'
+import { admin, createChat, createCompany, dropCompany, inRollback, must, provider, type Company } from '@/test/db/harness'
+import { PURGED_RECORDS, purgeTechnicalRecords } from './retention'
 
 let company: Company
 let chat: Awaited<ReturnType<typeof createChat>>
@@ -34,6 +34,7 @@ it('borra a cada lado del plazo solo lo que toca (PRIV-007, DB-004)', async () =
   })))
   const waits = await insert('automation_pending_executions', [
     ...sides.map((run_at) => ({ run_at, status: 'done', log_id: null })),
+    ...sides.map((run_at) => ({ run_at, status: 'cancelled', log_id: null })),
     // Un paso que aún espera, con un historial muy antiguo.
     { run_at: daysAgo(-5), status: 'pending', log_id: logs[2].id },
   ].map((row) => ({ ...owner(), automation_id: automation.id, next_step_position: 0, context: { message_text: 'x' }, ...row })))
@@ -76,7 +77,7 @@ it('borra a cada lado del plazo solo lo que toca (PRIV-007, DB-004)', async () =
   expect(result.purged).toMatchObject({ automation_logs: 1, ai_reply_dispatches: 1 })
 
   expect(await left('automation_logs', logs)).toEqual([false, true, true])
-  expect(await left('automation_pending_executions', waits)).toEqual([false, true, true])
+  expect(await left('automation_pending_executions', waits)).toEqual([false, true, false, true, true])
   expect(await left('flow_run_events', events)).toEqual([false, true, true])
   expect(await left('notifications', notices)).toEqual([false, true])
   expect(await left('ai_reply_dispatches', dispatches)).toEqual([false, true])
@@ -95,6 +96,46 @@ it('si una tabla falla, sigue con las demás y lo dice', async () => {
   provider.dbFail = (url, init) => url.includes('/rpc/purge_technical_records') && String(init?.body).includes('"notifications"')
   expect((await purgeTechnicalRecords()).failed).toBe(1)
 })
+
+it('una tabla que no se acaba no deja a las demás sin purgar', async () => {
+  const realFetch = globalThis.fetch
+  const asked = new Set<string>()
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).includes('/rpc/purge_technical_records')) return realFetch(input, init)
+    const { p_kind } = JSON.parse(String(init?.body)) as { p_kind: string }
+    asked.add(p_kind)
+    if (p_kind !== PURGED_RECORDS[0]) return Response.json(0)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    return Response.json(1000)
+  }) as typeof fetch
+  try {
+    await purgeTechnicalRecords({ budgetMs: 200 })
+  } finally {
+    globalThis.fetch = realFetch
+  }
+  expect([...asked].sort()).toEqual([...PURGED_RECORDS].sort())
+})
+
+it('borrar el historial no recorre todas las esperas por cada fila (DB-004)', async () => {
+  const purged = await inRollback(async (db) => {
+    const { rows: [automation] } = await db.query(
+      "insert into automations (account_id, user_id, name, trigger_type) values ($1, $2, 'A', 'new_contact_created') returning id",
+      [company.accountId, company.ownerId],
+    )
+    const ids = [company.accountId, company.ownerId, automation.id]
+    await db.query(
+      `insert into automation_logs (account_id, user_id, automation_id, trigger_event, status, created_at)
+       select $1, $2, $3, 't', 'success', now() - interval '100 days' from generate_series(1, 1000)`, ids)
+    await db.query(
+      `insert into automation_pending_executions (account_id, user_id, automation_id, next_step_position, run_at, status)
+       select $1, $2, $3, 0, now(), 'done' from generate_series(1, 60000)`, ids)
+    // Unas cien veces lo que tarda; recorriendo la tabla harían falta segundos.
+    await db.query("set local statement_timeout = '500ms'")
+    const { rows: [result] } = await db.query("select purge_technical_records('automation_logs', 1000) as count")
+    return result.count
+  })
+  expect(purged).toBe(1000)
+}, 60_000)
 
 it('una sesión no puede purgar', async () => {
   const { error } = await company.members.owner.client.rpc('purge_technical_records', { p_kind: 'audit_log' })

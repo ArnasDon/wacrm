@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr) {
-      console.error('[ai/draft] conversation lookup error:', convErr)
+      console.error('[ai/draft] conversation lookup error:', convErr.code)
       return NextResponse.json({ error: 'Failed to load conversation' }, { status: 500 })
     }
     if (!conversation) {

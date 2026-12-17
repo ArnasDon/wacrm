@@ -41,6 +41,7 @@ import {
 } from "./meta-send";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { isCommercialIntake } from "@/lib/ai/commercial-intake";
+import { sendAccountPush } from "@/lib/push/deliver";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { removeContactTag } from "@/lib/contacts/tag-write";
 import {
@@ -110,31 +111,6 @@ export function matchesKeywordTrigger(
     }
   }
   return false;
-}
-
-/** Nodes that advance to a next_node_key without waiting for input. */
-export function isAutoAdvancing(node_type: string): boolean {
-  return (
-    node_type === "start" ||
-    node_type === "send_message" ||
-    node_type === "send_media" ||
-    node_type === "condition" ||
-    node_type === "set_tag"
-  );
-}
-
-/** Nodes that send a prompt and suspend awaiting a customer reply. */
-export function isSuspending(node_type: string): boolean {
-  return (
-    node_type === "send_buttons" ||
-    node_type === "send_list" ||
-    node_type === "collect_input"
-  );
-}
-
-/** Nodes that end the run. */
-export function isTerminal(node_type: string): boolean {
-  return node_type === "handoff" || node_type === "end";
 }
 
 /**
@@ -458,23 +434,47 @@ async function sendPromptOrFail(
   }
 }
 
+/**
+ * Leave the conversation to the team: pending, with the AI paused until
+ * someone resumes it, and with a notice for the assignee or the whole team.
+ */
+async function transferToTeam(
+  db: AdminClient,
+  run: FlowRunRow,
+  nodeKey: string | null,
+  assignTo?: string,
+  note?: string,
+): Promise<void> {
+  if (!run.conversation_id) return;
+  const { data, error } = await db.rpc("transfer_flow_conversation", {
+    p_account: run.account_id,
+    p_conversation: run.conversation_id,
+    p_target: assignTo || null,
+    p_summary: note ?? null,
+  });
+  if (error) {
+    console.error("[flows] transfer error:", error.code);
+    await logEvent(db, run.id, "error", nodeKey, { reason: "transfer_failed" });
+    return;
+  }
+  const userIds = (data ?? []) as string[];
+  if (userIds.length) {
+    await sendAccountPush({
+      accountId: run.account_id,
+      userIds,
+      kind: "transfer",
+      conversationId: run.conversation_id,
+    });
+  }
+}
+
 async function executeHandoff(
   db: AdminClient,
   run: FlowRunRow,
   node: FlowNodeRow,
 ): Promise<void> {
   const cfg = node.config as { assign_to?: string; note?: string };
-  const convUpdate: Record<string, unknown> = {
-    status: "pending",
-    updated_at: new Date().toISOString(),
-  };
-  if (cfg.assign_to) convUpdate.assigned_agent_id = cfg.assign_to;
-  if (run.conversation_id) {
-    await db
-      .from("conversations")
-      .update(convUpdate)
-      .eq("id", run.conversation_id);
-  }
+  await transferToTeam(db, run, node.node_key, cfg.assign_to, cfg.note);
   await logEvent(db, run.id, "handoff", node.node_key, {
     note: cfg.note ?? null,
     assigned_to: cfg.assign_to ?? null,
@@ -1073,12 +1073,7 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
   }
   if (action.type === "handoff") {
-    if (run.conversation_id) {
-      await db
-        .from("conversations")
-        .update({ status: "pending", updated_at: new Date().toISOString() })
-        .eq("id", run.conversation_id);
-    }
+    await transferToTeam(db, run, run.current_node_key);
     await logEvent(db, run.id, "handoff", run.current_node_key, {
       reason: "fallback_exhausted",
     });

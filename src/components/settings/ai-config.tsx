@@ -355,13 +355,13 @@ export function AiConfig() {
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>{t('provider')}</Label>
+                <Label htmlFor="ai-provider">{t('provider')}</Label>
                 <Select
                   value={provider}
                   onValueChange={(v) => handleProviderChange(v as AiProvider)}
                   disabled={disabled || !canManageIntegration}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger id="ai-provider">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -410,6 +410,7 @@ export function AiConfig() {
                   <button
                     type="button"
                     onClick={() => setShowKey((s) => !s)}
+                    aria-label={commercial(showKey ? 'hideKey' : 'showKey')}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     tabIndex={-1}
                   >
@@ -499,6 +500,7 @@ export function AiConfig() {
                 </p>
               </div>
               <Switch
+                aria-label={t('enableAssistant')}
                 checked={isActive}
                 onCheckedChange={setIsActive}
                 disabled={disabled}
@@ -515,6 +517,7 @@ export function AiConfig() {
                 </p>
               </div>
               <Switch
+                aria-label={t('autoReply')}
                 checked={autoReplyEnabled}
                 onCheckedChange={setAutoReplyEnabled}
                 disabled={disabled || !isActive}

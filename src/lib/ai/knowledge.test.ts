@@ -16,8 +16,7 @@ interface FakeState {
   rpcCalls: string[]
   rpcArgs: Record<string, unknown>[]
   ftsByQuery: Record<string, { id: string; content: string }[]>
-  inserted: Record<string, unknown>[] | null
-  deletedFor: string | null
+  stored: { p_account: string; p_document: string; p_chunks: Record<string, unknown>[] } | null
 }
 
 function makeDb() {
@@ -28,8 +27,7 @@ function makeDb() {
     rpcCalls: [],
     rpcArgs: [],
     ftsByQuery: {},
-    inserted: null,
-    deletedFor: null,
+    stored: null,
   }
   const db = {
     rpc: (name: string, args: Record<string, unknown>) => {
@@ -39,6 +37,7 @@ function makeDb() {
         return Promise.resolve({ data: state.semantic, error: null })
       if (name === 'match_ai_knowledge_fts')
         return Promise.resolve({ data: state.ftsByQuery[String(args.p_query)] ?? state.fts, error: null })
+      if (name === 'replace_ai_knowledge_chunks') state.stored = args as FakeState['stored']
       return Promise.resolve({ data: null, error: null })
     },
     from: () => ({
@@ -46,16 +45,6 @@ function makeDb() {
       select: () => ({
         eq: () => Promise.resolve({ count: state.chunkCount, error: null }),
       }),
-      delete: () => ({
-        eq: (_col: string, val: string) => {
-          state.deletedFor = val
-          return Promise.resolve({ error: null })
-        },
-      }),
-      insert: (rows: Record<string, unknown>[]) => {
-        state.inserted = rows
-        return Promise.resolve({ error: null })
-      },
     }),
   }
   return { db: db as unknown as SupabaseClient, state }
@@ -116,8 +105,16 @@ describe('retrieveKnowledge', () => {
     const out = await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'q', 3)
     expect(out).toEqual(['S1', 'S2', 'S3'])
     expect(h.embedTexts).toHaveBeenCalledTimes(1)
-    // Enough semantic hits → no FTS top-up.
-    expect(state.rpcCalls).toEqual(['match_ai_knowledge_semantic'])
+  })
+
+  it('keeps room for word matches the semantic search cannot see (COV-006)', async () => {
+    const { db, state } = makeDb()
+    state.semantic = ['S1', 'S2', 'S3', 'S4', 'S5'].map((id) => ({ id, content: id }))
+    state.fts = [{ id: 'S1', content: 'S1' }, { id: 'f1', content: 'F1' }]
+    const ask = () => retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'q')
+    expect(await ask()).toEqual(['S1', 'S2', 'S3', 'S4', 'F1'])
+    state.fts = ['f1', 'f2', 'f3'].map((id) => ({ id, content: id }))
+    expect(await ask()).toEqual(['S1', 'S2', 'S3', 'f1', 'f2'])
   })
 
   it.each([
@@ -176,10 +173,6 @@ describe('retrieveKnowledge', () => {
     ]
     const out = await retrieveKnowledge(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'q', 3)
     expect(out).toEqual(['S1', 'S2', 'F1'])
-    expect(state.rpcCalls).toEqual([
-      'match_ai_knowledge_semantic',
-      'match_ai_knowledge_fts',
-    ])
   })
 })
 
@@ -187,26 +180,33 @@ describe('ingestDocument', () => {
   it('embeds chunks when a key is present', async () => {
     const { db, state } = makeDb()
     await ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', 'hello world')
-    expect(h.embedTexts).toHaveBeenCalledTimes(1)
-    expect(state.deletedFor).toBe('doc-1')
-    expect(state.inserted).toHaveLength(1)
-    expect(state.inserted![0].embedding).toBe('[0,0]') // literal from mocked embed
-    expect(state.inserted![0].account_id).toBe('acct')
+    expect(state.stored).toEqual({
+      p_account: 'acct', p_document: 'doc-1', p_chunks: [{ content: 'hello world', embedding: '[0,0]' }],
+    })
   })
 
   it('stores chunks without embeddings when there is no key', async () => {
     const { db, state } = makeDb()
     await ingestDocument(db, 'acct', { embeddingsApiKey: null }, 'doc-1', 'hello world')
     expect(h.embedTexts).not.toHaveBeenCalled()
-    expect(state.inserted![0].embedding).toBeNull()
+    expect(state.stored!.p_chunks[0].embedding).toBeNull()
   })
 
-  it('deletes existing chunks and inserts nothing for empty content', async () => {
+  it('leaves no chunks for empty content', async () => {
     const { db, state } = makeDb()
     await ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', '   ')
-    expect(state.deletedFor).toBe('doc-1')
-    expect(state.inserted).toBeNull()
+    expect(state.stored!.p_chunks).toEqual([])
     expect(h.embedTexts).not.toHaveBeenCalled()
+  })
+
+  it('does not touch the stored chunks until the embeddings are ready (DB-005)', async () => {
+    const { db, state } = makeDb()
+    h.embedTexts.mockImplementationOnce(async () => {
+      expect(state.rpcCalls).toEqual([])
+      return [[1, 1]]
+    })
+    await ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', 'hello world')
+    expect(state.rpcCalls).toEqual(['replace_ai_knowledge_chunks'])
   })
 
   it('still stores lexical chunks when embedding fails, then rethrows', async () => {
@@ -215,8 +215,6 @@ describe('ingestDocument', () => {
     await expect(
       ingestDocument(db, 'acct', { embeddingsApiKey: 'sk-x' }, 'doc-1', 'hello world'),
     ).rejects.toThrow('rate limited')
-    // Chunks were inserted (lexical search works) despite the embed failure…
-    expect(state.inserted).toHaveLength(1)
-    expect(state.inserted![0].embedding).toBeNull()
+    expect(state.stored!.p_chunks).toEqual([{ content: 'hello world', embedding: null }])
   })
 })

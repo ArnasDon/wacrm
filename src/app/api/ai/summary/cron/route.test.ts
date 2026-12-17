@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {
   const rpc = vi.fn()
-  return { rpc, admin: vi.fn(() => ({ rpc })), drain: vi.fn() }
+  return { rpc, admin: vi.fn(() => ({ rpc })), drain: vi.fn(), embed: vi.fn() }
 })
 
 vi.mock('@/lib/ai/summary', () => ({ runAiSummaryJobs: mocks.drain }))
+vi.mock('@/lib/ai/knowledge', () => ({ embedPendingChunks: mocks.embed }))
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mocks.admin }))
 
 import { GET } from './route'
@@ -20,6 +21,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.admin.mockReturnValue({ rpc: mocks.rpc })
   mocks.rpc.mockResolvedValue({ data: [], error: null })
+  mocks.embed.mockResolvedValue(0)
   mocks.drain.mockResolvedValue({ claimed: 0, generated: 0, skipped: 0, retried: 0 })
 })
 
@@ -49,11 +51,11 @@ describe('AI summary cron', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(await response.json()).toEqual({
-      batches: 1, queued: 4, claimed: 3, generated: 2, skipped: 1, retried: 0,
+      batches: 1, queued: 4, claimed: 3, generated: 2, skipped: 1, retried: 0, embedded: 0,
     })
     expect(mocks.rpc).toHaveBeenCalledTimes(3)
     expect(mocks.rpc).toHaveBeenCalledWith('enqueue_due_ai_summary_jobs')
-    expect(mocks.drain).toHaveBeenCalledWith({ rpc: mocks.rpc }, { limit: 4 })
+    expect(mocks.drain).toHaveBeenCalledWith({ rpc: mocks.rpc }, { limit: 20 })
   })
 
   it('runs accepted close work even when no daily scan is due', async () => {
@@ -61,6 +63,16 @@ describe('AI summary cron', () => {
     const response = await GET(request('local-secret'))
     expect(response.status).toBe(200)
     expect(mocks.drain).toHaveBeenCalledOnce()
+  })
+
+  it('reports the summaries even when the pending vectors cannot be completed', async () => {
+    vi.stubEnv('AUTOMATION_CRON_SECRET', 'local-secret')
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mocks.embed.mockRejectedValue(new Error('provider text'))
+    const response = await GET(request('local-secret'))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ embedded: 0 })
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('provider text')
   })
 
   it('bounds overlapping enqueue work and leaves the cursor for the next tick', async () => {

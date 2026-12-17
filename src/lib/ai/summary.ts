@@ -10,6 +10,9 @@ const HISTORY_PAGE_SIZE = 250
 const CHUNK_CHARACTERS = 20_000
 const CHUNK_ATTACHMENTS = 1
 const MERGE_BATCH_SIZE = 4
+// Each extension works from the previous short note, so small losses add up.
+// Reading the whole history again now and then puts them back.
+const MAX_EXTENSIONS = 20
 
 const SUMMARY_EVIDENCE_PROMPT = [
   'Use the main language of the conversation and write for the seller.',
@@ -33,6 +36,11 @@ const MERGE_PROMPT = [
   'Keep earlier agreements that still matter and use the latest evidence when details changed.',
 ].join(' ')
 
+const EXTEND_PROMPT = [
+  'The text starts with the current note, which covers every earlier message, followed by the newer messages.',
+  'Keep what still matters from the note and use the newer messages when details changed.',
+].join(' ')
+
 const PARTIAL_NOTE_PROMPT = [
   'Capture the relevant facts from this excerpt for a later merge.',
   'Preserve unresolved details and label file evidence whose connection to the request is unclear.',
@@ -40,6 +48,7 @@ const PARTIAL_NOTE_PROMPT = [
 
 interface SummaryJob {
   conversation_id: string
+  account_id: string
   request_version: number
   lease_token: string
   attempts: number
@@ -59,6 +68,11 @@ interface HistoryMessage {
 interface StoredSummary {
   source_version: number
   source_fingerprint: string
+  note_text: string
+  unreadable_attachments: string[]
+  /** Messages the fingerprint covers. Null for notes older than this column. */
+  covered_messages: number | null
+  extensions_since_rebuild: number
 }
 
 interface SummaryContent {
@@ -146,10 +160,12 @@ async function summarizeHistory(input: {
   conversationId: string
   config: AiConfig
   rows: HistoryMessage[]
+  /** A note that already covers the first `covered` rows. */
+  extend?: { note: SummaryContent; covered: number }
   refreshLease: RefreshLease
 }): Promise<SummaryContent> {
-  const { db, accountId, conversationId, config, rows, refreshLease } = input
-  const unreadable: string[] = []
+  const { db, accountId, conversationId, config, rows, extend, refreshLease } = input
+  const unreadable: string[] = [...extend?.note.unreadable ?? []]
   const partials: string[] = []
   let parts: ChatContentPart[] = []
   let chunkLabels: string[] = []
@@ -179,7 +195,8 @@ async function summarizeHistory(input: {
   async function flush(lastChunk = false) {
     if (parts.length === 0) return
     const notePrompt = lastChunk && partials.length === 0 ? FINAL_NOTE_PROMPT : PARTIAL_NOTE_PROMPT
-    const systemPrompt = `${SUMMARY_EVIDENCE_PROMPT} ${notePrompt}`
+    const extendPrompt = extend && partials.length === 0 ? ` ${EXTEND_PROMPT}` : ''
+    const systemPrompt = `${SUMMARY_EVIDENCE_PROMPT}${extendPrompt} ${notePrompt}`
     try {
       const content = parts.length === 1 && parts[0].type === 'text'
         ? parts[0].text
@@ -212,7 +229,9 @@ async function summarizeHistory(input: {
     }
   }
 
+  if (extend) await appendText(`Current note:\n${extend.note.text}\n\nNewer messages:\n`)
   for (const [index, row] of rows.entries()) {
+    if (extend && index < extend.covered) continue
     const isImage = row.content_type === 'image'
     const isDocument = row.content_type === 'document'
     const readFile = (isImage && (config.summaryReadImages ?? true))
@@ -295,7 +314,7 @@ async function processJob(db: SupabaseClient, job: SummaryJob): Promise<boolean>
     version,
   ] = await Promise.all([
     db.from('conversations').select('account_id').eq('id', job.conversation_id).maybeSingle(),
-    db.from('ai_conversation_summaries').select('source_version,source_fingerprint')
+    db.from('ai_conversation_summaries').select('source_version,source_fingerprint,note_text,unreadable_attachments,covered_messages,extensions_since_rebuild')
       .eq('conversation_id', job.conversation_id).maybeSingle(),
     readSourceVersion(db, job.conversation_id),
   ])
@@ -329,33 +348,53 @@ async function processJob(db: SupabaseClient, job: SummaryJob): Promise<boolean>
     return false
   }
 
+  // Only the new messages go to the provider while the covered ones are intact.
+  const covered = note?.covered_messages ?? 0
+  const extend = note && covered > 0 && covered < rows.length
+    && note.extensions_since_rebuild < MAX_EXTENSIONS
+    && contentFingerprint(rows.slice(0, covered)) === note.source_fingerprint
+    ? { note: { text: note.note_text, unreadable: note.unreadable_attachments }, covered }
+    : undefined
+
   const content = await summarizeHistory({
     db,
     accountId: conversation.account_id,
     conversationId: job.conversation_id,
     config,
     rows,
+    extend,
     refreshLease,
   })
   await finish({ version, fingerprint, summary: content })
+  // Tied to this fingerprint. If it is lost, the next summary reads everything.
+  const { error: coverageError } = await db.from('ai_conversation_summaries')
+    .update({
+      covered_messages: rows.length,
+      extensions_since_rebuild: extend ? note!.extensions_since_rebuild + 1 : 0,
+    })
+    .eq('conversation_id', job.conversation_id).eq('source_fingerprint', fingerprint)
+  if (coverageError) console.warn('[ai summary] coverage not recorded', coverageError.code)
   return true
 }
 
-/** Drain durable summary requests with a service-role client. The time budget
- * governs starting another job. A claimed conversation can finish its request. */
+/** Drain durable summary requests with a service-role client, taking turns
+ * between accounts. The time budget governs starting another job. A claimed
+ * conversation can finish its request. */
 export async function runAiSummaryJobs(
   db: SupabaseClient,
   { limit = 1, timeBudgetMs = 30_000 }: { limit?: number; timeBudgetMs?: number } = {},
 ) {
   const result = { claimed: 0, generated: 0, skipped: 0, retried: 0 }
   const startedAt = Date.now()
+  const served: string[] = []
 
   while (result.claimed < limit && Date.now() - startedAt < timeBudgetMs) {
-    const { data, error } = await db.rpc('claim_ai_summary_job')
+    const { data, error } = await db.rpc('claim_next_ai_summary_job', { p_served: served })
     if (error) throw error
     const job = (data as SummaryJob[] | null)?.[0]
     if (!job) break
     result.claimed += 1
+    served.push(job.account_id)
 
     try {
       if (await processJob(db, job)) result.generated += 1

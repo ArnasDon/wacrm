@@ -20,6 +20,18 @@ export async function prepareCallTranscription(
   return { status: 'ENABLED', purpose: data, announcement_language: 'es' }
 }
 
+/** The latest record decides, as in `opt_in_call_transcription`. */
+async function hasCurrentConsent(
+  db: ReturnType<typeof supabaseAdmin>, accountId: string, contactId: string | null,
+): Promise<boolean> {
+  if (!contactId) return false
+  const { data, error } = await db.from('call_transcription_consents').select('granted, valid_until')
+    .eq('account_id', accountId).eq('contact_id', contactId)
+    .order('recorded_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle()
+  if (error) throw error
+  return data?.granted === true && (!data.valid_until || new Date(data.valid_until) > new Date())
+}
+
 export async function queueCallTranscript(
   accountId: string, phoneNumberId: string, metaCallId: string,
   document: { id?: string; sha256?: string; mime_type?: string } | undefined,
@@ -96,7 +108,7 @@ export async function processCallTranscripts(now = new Date()) {
 
   await Promise.all(jobs.map(async (job) => {
     const key = { account_id: job.account_id, call_session_id: job.call_session_id }
-    const { data: session } = await db.from('call_sessions').select('phone_number_id, conversation_id, duration_seconds, ended_at')
+    const { data: session } = await db.from('call_sessions').select('phone_number_id, conversation_id, contact_id, duration_seconds, ended_at')
       .eq('account_id', job.account_id).eq('id', job.call_session_id).maybeSingle()
     if (!session?.ended_at) return
     const summaryOnly = job.state === 'available'
@@ -134,8 +146,14 @@ export async function processCallTranscripts(now = new Date()) {
         return
       }
 
-      const config = await loadAiConfig(db, job.account_id, { requireActive: false })
-      if (!config || config.provider !== 'openai') throw new Error('OpenAI is not configured for this company')
+      // Both can change while the job waits. Checked last, right before the
+      // text would leave for the provider.
+      const config = await loadAiConfig(db, job.account_id)
+      if (!config || !await hasCurrentConsent(db, job.account_id, session.contact_id)) {
+        await save({ summary_state: 'idle' })
+        return
+      }
+      if (config.provider !== 'openai') throw new Error('OpenAI is not configured for this company')
       const result = await generateOpenAi({
         apiKey: config.apiKey, model: config.model, timeoutMs: 25_000, store: false,
         systemPrompt: 'Resume en español hechos expresamente mencionados, solicitudes y próximos pasos. ' +

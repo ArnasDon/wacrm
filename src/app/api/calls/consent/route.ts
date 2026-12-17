@@ -19,6 +19,15 @@ export async function GET(request: Request) {
   }
 }
 
+async function countRetained(accountId: string, contactId: string): Promise<number> {
+  const { count, error } = await supabaseAdmin().from('call_transcripts')
+    .select('call_session_id, call_sessions!inner(contact_id)', { count: 'exact', head: true })
+    .eq('account_id', accountId).eq('call_sessions.contact_id', contactId)
+    .not('transcript_text', 'is', null)
+  if (error) throw error
+  return count ?? 0
+}
+
 export async function POST(request: Request) {
   try {
     const ctx = await requirePermission('contacts.write')
@@ -40,7 +49,10 @@ export async function POST(request: Request) {
     })
     if (error) throw error
     if (!data) return Response.json({ error: 'Contact unavailable' }, { status: 404 })
-    return Response.json({ success: true }, { status: 201 })
+    // Withdrawing stops new transcripts and summaries but keeps existing text.
+    // The caller has to be told, so someone can decide whether to delete it.
+    const retained = body.granted ? 0 : await countRetained(ctx.accountId, body.contactId)
+    return Response.json({ success: true, retained }, { status: 201 })
   } catch (error) {
     return toErrorResponse(error)
   }

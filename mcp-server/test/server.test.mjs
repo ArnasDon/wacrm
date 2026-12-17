@@ -27,6 +27,7 @@ before(async () => {
       method: req.method,
       url: req.url,
       key: req.headers.authorization,
+      idempotencyKey: req.headers['idempotency-key'],
       body: body ? JSON.parse(body) : undefined,
     });
     answer(res);
@@ -102,7 +103,7 @@ test('a read tool calls the API with the key and returns its data', async (t) =>
   const result = await client.callTool({ name: 'list_contacts', arguments: { search: 'Ana', limit: 5 } });
   assert.deepEqual(JSON.parse(result.content[0].text), { data: [{ id: 'c1' }], next_cursor: 'abc' });
   assert.deepEqual(requests, [
-    { method: 'GET', url: '/api/v1/contacts?search=Ana&limit=5', key: 'Bearer wacrm_live_test', body: undefined },
+    { method: 'GET', url: '/api/v1/contacts?search=Ana&limit=5', key: 'Bearer wacrm_live_test', idempotencyKey: undefined, body: undefined },
   ]);
 });
 
@@ -132,6 +133,34 @@ test('a broadcast needs an explicit confirmation', async (t) => {
   assert.deepEqual(requests, []);
   await client.callTool({ name: 'send_broadcast', arguments: { ...args, confirm: true } });
   assert.deepEqual(requests[0].body, args);
+});
+
+test('the idempotency key travels as a header, never in the body', async (t) => {
+  const client = await connect(t, WRITES);
+  const message = { to: '+14155550123', type: 'text', text: 'hi' };
+  await client.callTool({
+    name: 'send_message',
+    arguments: { ...message, idempotency_key: 'message-1' },
+  });
+  const broadcast = {
+    name: 'b',
+    template_name: 't',
+    template_language: 'en_US',
+    recipients: [{ to: '+14155550123' }],
+  };
+  await client.callTool({
+    name: 'send_broadcast',
+    arguments: { ...broadcast, confirm: true, idempotency_key: 'broadcast-1' },
+  });
+  await client.callTool({ name: 'send_message', arguments: message });
+  assert.deepEqual(
+    requests.map(({ idempotencyKey, body }) => ({ idempotencyKey, body })),
+    [
+      { idempotencyKey: 'message-1', body: message },
+      { idempotencyKey: 'broadcast-1', body: broadcast },
+      { idempotencyKey: undefined, body: message },
+    ],
+  );
 });
 
 test('create_contact says what happens to a contact that already exists', async (t) => {

@@ -7,6 +7,9 @@
  * (e.g. `(accessToken, phoneNumberId)` vs `(phoneNumberId, accessToken)`).
  * With named params, a typo surfaces immediately as a TypeScript error
  * instead of a runtime rejection from Meta.
+ *
+ * In the senders, `to` is a phone number or a WhatsApp user id (see
+ * `sendTarget`).
  */
 
 import {
@@ -14,7 +17,9 @@ import {
   metaDownload,
   metaFetch,
   type MetaDownload,
+  type MetaDownloadOptions,
 } from './meta-api-request'
+import { recipientFields } from './recipient'
 
 const META_API_VERSION = 'v21.0'
 const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
@@ -242,8 +247,7 @@ export async function sendTextMessage(
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to,
+    ...recipientFields(to),
     type: 'text',
     text: { body: text },
   }
@@ -309,8 +313,7 @@ export async function sendMediaMessage(
 
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to,
+    ...recipientFields(to),
     type: kind,
     [kind]: media,
   }
@@ -425,8 +428,7 @@ export async function sendTemplateMessage(
 
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to,
+    ...recipientFields(to),
     type: 'template',
     template: templatePayload,
   }
@@ -697,8 +699,7 @@ export async function sendReactionMessage(
     },
     body: JSON.stringify({
       messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to,
+      ...recipientFields(to),
       type: 'reaction',
       reaction: { message_id: targetMessageId, emoji },
     }),
@@ -817,8 +818,7 @@ export async function sendInteractiveButtons(
 
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to,
+    ...recipientFields(to),
     type: 'interactive',
     interactive,
   }
@@ -949,8 +949,7 @@ export async function sendInteractiveList(
 
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
-    recipient_type: 'individual',
-    to,
+    ...recipientFields(to),
     type: 'interactive',
     interactive,
   }
@@ -1009,11 +1008,11 @@ export interface GetMediaUrlArgs {
 
 /**
  * Resolve a media ID to Meta's (short-lived, authenticated) CDN URL
- * plus the MIME type. Step one of the media-proxy flow.
+ * plus the MIME type and the size in bytes. Step one of the media-proxy flow.
  */
 export async function getMediaUrl(
   args: GetMediaUrlArgs
-): Promise<{ url: string; mimeType: string }> {
+): Promise<{ url: string; mimeType: string; size: number | null }> {
   const { mediaId, accessToken, signal } = args
   const response = await metaFetch('query', `${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -1024,10 +1023,14 @@ export async function getMediaUrl(
   }
   const data = await response.json()
   if (!data.url) throw new Error('Media URL not found in Meta response')
-  return { url: data.url, mimeType: data.mime_type || 'application/octet-stream' }
+  return {
+    url: data.url,
+    mimeType: data.mime_type || 'application/octet-stream',
+    size: Number(data.file_size) || null,
+  }
 }
 
-export interface DownloadMediaArgs {
+export interface DownloadMediaArgs extends MetaDownloadOptions {
   downloadUrl: string
   accessToken: string
 }
@@ -1037,6 +1040,6 @@ export interface DownloadMediaArgs {
  * Step two of the media-proxy flow.
  */
 export async function downloadMedia(args: DownloadMediaArgs): Promise<MetaDownload> {
-  const { downloadUrl, accessToken } = args
-  return metaDownload(downloadUrl, { Authorization: `Bearer ${accessToken}` })
+  const { downloadUrl, accessToken, ...options } = args
+  return metaDownload(downloadUrl, { Authorization: `Bearer ${accessToken}` }, options)
 }

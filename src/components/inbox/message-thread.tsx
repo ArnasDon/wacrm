@@ -36,6 +36,7 @@ import {
   type OutgoingMessage,
   type SendRequest,
 } from "@/lib/inbox/outgoing";
+import { sendTarget } from "@/lib/whatsapp/recipient";
 import { sessionWindow } from "@/lib/inbox/session-window";
 import type { ThreadPage } from "@/lib/inbox/store";
 import { hasMinRole } from "@/lib/auth/roles";
@@ -822,6 +823,7 @@ export function MessageThread({
   // On phones the chat is the whole screen, and this its title.
   const Title = isMobile ? "h1" : "h2";
   const noPhone = Boolean(contact) && !contact?.phone;
+  const unreachable = Boolean(contact) && !sendTarget(contact);
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status,
   );
@@ -968,7 +970,7 @@ export function MessageThread({
             <button type="button" disabled={!messagesLoaded} aria-label={mobile("quickActions")} onClick={() => setSheet("quick")}
               className="text-muted-foreground grid size-11 shrink-0 place-items-center disabled:opacity-40 max-[359px]:hidden lg:hidden"><Zap className="size-5" /></button>
           )}
-          <CallActions conversationId={conversation.id} contactId={contact?.id ?? null} />
+          <CallActions conversationId={conversation.id} contactId={unreachable ? null : contact?.id ?? null} />
           {canWrite && (
             <button type="button" disabled={!messagesLoaded} aria-label={mobile(conversation.status === "closed" ? "reopen" : "resolve")}
               className={cn("grid size-11 shrink-0 place-items-center disabled:opacity-40 lg:hidden", conversation.status === "closed" ? "text-primary" : "text-muted-foreground")}
@@ -1253,7 +1255,8 @@ export function MessageThread({
           conversationId={conversation.id}
           sessionExpired={sessionExpired}
           sessionTimer={sessionTimer}
-          noPhone={noPhone}
+          unreachable={unreachable}
+          continuesIn={(contact as { continues_in_contact_id?: string | null } | null)?.continues_in_contact_id}
           onSend={handleSend}
           onSendMedia={handleSendMedia}
           onSendInteractive={handleSendInteractive}

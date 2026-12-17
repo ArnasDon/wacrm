@@ -97,6 +97,7 @@
     "dark": "Oscuro",
     "light": "Claro",
     "callSettings": "Llamadas",
+    "licenses": "Licencias de terceros",
     "install": "Instalar la app",
     "installInstructions": "En iPhone, abre Compartir en Safari y elige Añadir a pantalla de inicio. En Android, abre el menú del navegador y elige Instalar aplicación.",
     "installRequested": "Instalación solicitada",
@@ -474,7 +475,8 @@
       "openDeals": "{count} {count, plural, =1 {negocio abierto} other {negocios abiertos}}",
       "noChange": "Sin cambios {suffix}",
       "loadFailed": "No se pudieron cargar todos los datos del panel.",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "otherCurrencies": "además {amounts}"
     },
     "quickActions": {
       "newContact": "Nuevo contacto",
@@ -524,7 +526,8 @@
       "noOpenDealsHint": "Crea negocios en Embudos para ver el desglose por etapa aquí.",
       "dealCount": "{count} {count, plural, =1 {negocio} other {negocios}}",
       "total": "Total",
-      "ariaLabel": "Valor del embudo por etapa"
+      "ariaLabel": "Valor del embudo por etapa",
+      "currency": "Moneda"
     },
     "responseTimeChart": {
       "title": "Tiempo promedio de primera respuesta",
@@ -679,7 +682,9 @@
       "fileTooLarge": "El archivo pesa {size} MB. El límite es {max} MB.",
       "recordingTooLarge": "La grabación es demasiado larga (más de 16 MB).",
       "uploadFailed": "No se pudo subir el archivo.",
-      "noPhoneHint": "Este contacto aún no tiene teléfono: todavía no se le puede responder."
+      "unreachableHint": "WhatsApp no compartió el número de este contacto y todavía no se le puede responder. Podrás hacerlo cuando vuelva a escribir o si agregas su teléfono.",
+      "continuesInHint": "Esta persona ahora escribe desde otro chat.",
+      "continuesInOpen": "Abrir ese chat"
     },
     "bubble": {
       "photo": "Foto",
@@ -1178,7 +1183,8 @@
       "dragPicked": "{title}, en {stage}. Elige una etapa con las flechas.",
       "dragOver": "Etapa {stage}.",
       "dragDropped": "{title} queda en {stage}.",
-      "dragCancelled": "{title} sigue donde estaba."
+      "dragCancelled": "{title} sigue donde estaba.",
+      "showMore": "Ver más ({shown} de {total})"
     },
     "card": {
       "noContact": "Sin contacto",
@@ -1237,7 +1243,11 @@
       "contactsFailed": "No se pudieron cargar los contactos.",
       "pipelineFailed": "No se pudo cargar el embudo.",
       "noPipeline": "Aún no hay embudos. Crea uno en Embudos para registrar negocios.",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "searchContact": "Buscar contacto",
+      "searchContactPlaceholder": "Nombre, teléfono o correo",
+      "moreContacts": "Se muestran {count} contactos. Busca para encontrar otro.",
+      "noContactFound": "Ningún contacto coincide con la búsqueda."
     },
     "settings": {
       "managePipeline": "Gestionar embudo",
@@ -1329,7 +1339,7 @@
       "manualEntry": "entrada manual",
       "notAvailable": "n/d",
       "notComparable": "moneda distinta",
-      "roiCurrencyMismatch": "La moneda de esta campaña es distinta a la moneda por defecto de la cuenta — no se muestra el ROI porque no hay conversión de moneda.",
+      "roiCurrencyMismatch": "Gasto: {spend}. Ventas: {revenue}. Son monedas distintas y no hay conversión, así que no se calcula el ROI.",
       "doubleCountNotice": "«Leads» cuenta los contactos que el CRM atribuyó a esta campaña; «Conversaciones iniciadas» es el conteo propio de Meta con su propia ventana de atribución — los dos números no siempre coincidirán.",
       "manageAdAccounts": "Administrar cuentas publicitarias",
       "loadErrorHint": "Revisa la conexión e inténtalo de nuevo.",
@@ -3275,6 +3285,15 @@
       "created": "Respuesta rápida creada.",
       "updated": "Respuesta rápida actualizada.",
       "deleteConfirm": "¿Eliminar esta respuesta rápida?"
+    },
+    "timezone": {
+      "title": "Zona horaria de la empresa",
+      "description": "Decide las horas que ve todo el equipo, dónde empieza cada día en los informes y los horarios de las automatizaciones.",
+      "label": "Zona horaria",
+      "now": "Ahora son las {time} en esa zona.",
+      "save": "Guardar zona horaria",
+      "saved": "Zona horaria guardada",
+      "adminOnly": "Solo el propietario o un administrador pueden cambiarla."
     }
   },
   "Interactive": {

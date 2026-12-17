@@ -44,7 +44,47 @@ export const CURRENCIES: CurrencyOption[] = [
   { code: "MXN", label: "Mexican Peso", symbol: "$" },
   { code: "COP", label: "Colombian Peso", symbol: "$" },
   { code: "PEN", label: "Peruvian Sol", symbol: "S/" },
+  { code: "CLP", label: "Chilean Peso", symbol: "$" },
 ];
+
+/** An amount in one currency. Amounts in different ones are never added up. */
+export interface Money {
+  currency: string;
+  value: number;
+}
+
+/** Same currency, however it was written. Mirrors `currency_code` (084). */
+export const currencyCode = (currency: string | null | undefined): string =>
+  currency?.trim().toUpperCase() || DEFAULT_CURRENCY;
+
+/** One total per currency: the account's own first, then by code. */
+export function totalsByCurrency<T extends Money>(
+  amounts: readonly T[],
+  accountCurrency: string = DEFAULT_CURRENCY,
+): Money[] {
+  const totals = new Map<string, number>();
+  for (const { currency, value } of amounts) {
+    const code = currencyCode(currency);
+    totals.set(code, (totals.get(code) ?? 0) + (Number(value) || 0));
+  }
+  const first = currencyCode(accountCurrency);
+  return [...totals]
+    .map(([currency, value]) => ({ currency, value }))
+    .sort((a, b) =>
+      a.currency === first ? -1 : b.currency === first ? 1 : a.currency.localeCompare(b.currency),
+    );
+}
+
+/** "S/ 1,200 · $300": every total, side by side. Zero when there is none. */
+export function formatTotals(
+  amounts: readonly Money[],
+  accountCurrency: string = DEFAULT_CURRENCY,
+): string {
+  const totals = totalsByCurrency(amounts, accountCurrency);
+  return (totals.length > 0 ? totals : [{ currency: accountCurrency, value: 0 }])
+    .map(({ currency, value }) => formatCurrency(value, currency))
+    .join(" · ");
+}
 
 /**
  * Format a deal value as a currency string. Whole-number output

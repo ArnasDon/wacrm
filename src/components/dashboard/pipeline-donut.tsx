@@ -1,8 +1,10 @@
 "use client"
 
 import { GitBranch } from 'lucide-react'
+import { useState } from 'react'
 import type { PipelineDonutData } from '@/lib/dashboard/types'
-import { formatCurrencyShort } from '@/lib/currency'
+import { currencyCode, formatCurrencyShort } from '@/lib/currency'
+import { cn } from '@/lib/utils'
 import { EmptyState } from './empty-state'
 import { Skeleton } from './skeleton'
 
@@ -10,7 +12,7 @@ interface PipelineDonutProps {
   data: PipelineDonutData | null
   loading: boolean
   failed?: boolean
-  /** Account default currency for the totals. */
+  /** The account's currency: its ring is the one shown first. */
   currency: string
 }
 
@@ -18,6 +20,11 @@ import { useTranslations } from 'next-intl'
 
 export function PipelineDonut({ data, loading, failed, currency }: PipelineDonutProps) {
   const t = useTranslations('Dashboard.pipelineDonut')
+  const [chosen, setChosen] = useState<string | null>(null)
+  // A ring compares its stages, so it can only hold one currency.
+  const account = currencyCode(currency)
+  const rings = [...(data?.rings ?? [])].sort((a, b) => Number(b.currency === account) - Number(a.currency === account))
+  const ring = rings.find((one) => one.currency === chosen) ?? rings[0]
   return (
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
       <header className="border-b border-border px-5 py-4">
@@ -32,7 +39,7 @@ export function PipelineDonut({ data, loading, failed, currency }: PipelineDonut
           <EmptyState failed />
         ) : loading || !data ? (
           <Skeleton className="h-56 w-full" />
-        ) : data.stages.length === 0 ? (
+        ) : !ring ? (
           <EmptyState
             icon={GitBranch}
             title={t('noOpenDeals')}
@@ -40,9 +47,27 @@ export function PipelineDonut({ data, loading, failed, currency }: PipelineDonut
           />
         ) : (
           <>
-            <Donut data={data} currency={currency} />
+            {rings.length > 1 && (
+              <div role="group" aria-label={t('currency')} className="mb-3 flex items-center gap-1 self-center rounded-lg bg-muted/60 p-1">
+                {rings.map((one) => (
+                  <button
+                    key={one.currency}
+                    type="button"
+                    aria-pressed={one === ring}
+                    onClick={() => setChosen(one.currency)}
+                    className={cn(
+                      'min-h-6 rounded-md px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-11',
+                      one === ring ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {one.currency}
+                  </button>
+                ))}
+              </div>
+            )}
+            <Donut data={ring} />
             <ul className="mt-5 space-y-2">
-              {data.stages.map((s) => (
+              {ring.stages.map((s) => (
                 <li key={s.id} className="flex items-center gap-3 text-xs">
                   <span
                     className="h-2.5 w-2.5 flex-shrink-0 rounded-full"
@@ -54,7 +79,7 @@ export function PipelineDonut({ data, loading, failed, currency }: PipelineDonut
                     {t('dealCount', { count: s.dealCount })}
                   </span>
                   <span className="w-20 text-right text-muted-foreground tabular-nums">
-                    {formatCurrencyShort(s.totalValue, currency)}
+                    {formatCurrencyShort(s.totalValue, ring.currency)}
                   </span>
                 </li>
               ))}
@@ -72,7 +97,7 @@ export function PipelineDonut({ data, loading, failed, currency }: PipelineDonut
 // between segments are implied by a thin slate-900 stroke between
 // them for a cleaner look.
 // ------------------------------------------------------------
-function Donut({ data, currency }: { data: PipelineDonutData; currency: string }) {
+function Donut({ data }: { data: PipelineDonutData['rings'][number] }) {
   const t = useTranslations('Dashboard.pipelineDonut')
   const size = 200
   const r = 80
@@ -131,7 +156,7 @@ function Donut({ data, currency }: { data: PipelineDonutData; currency: string }
           textAnchor="middle"
           className="fill-foreground text-[18px] font-semibold tabular-nums"
         >
-          {formatCurrencyShort(data.totalValue, currency)}
+          {formatCurrencyShort(data.totalValue, data.currency)}
         </text>
       </svg>
     </div>

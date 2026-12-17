@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { SECTION_META, type SettingsSection } from './settings-sections';
 import { SettingsChip, StatusDot } from './settings-chip';
 import { ROLE_META } from './role-meta';
+import { TimezoneCard } from './timezone-card';
 
 interface OverviewCounts {
   members: number | null;
@@ -289,6 +290,8 @@ export function SettingsOverview({
           );
         })}
       </div>
+
+      <TimezoneCard />
     </section>
   );
 }

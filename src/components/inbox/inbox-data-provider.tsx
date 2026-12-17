@@ -21,6 +21,7 @@ import {
   type InboxReadReceipt,
 } from '@/lib/inbox/read-queue';
 import { forgetOtherWork } from '@/lib/inbox/draft-storage';
+import { latestPulse, subscribePulse } from '@/lib/inbox/pulse';
 import { InboxStore, type InboxState } from '@/lib/inbox/store';
 import { mergeUnreadState, type UnreadState } from '@/lib/inbox/unread';
 import { createClient } from '@/lib/supabase/client';
@@ -90,6 +91,8 @@ const EDITS_INBOX_DATA =
 
 /** Headless: loads the store and applies what Realtime delivers to it. */
 function InboxSync({ store }: { store: InboxStore }) {
+  const { user } = useAuth();
+  const userId = user?.id;
   const { can } = useWorkspacePermissions();
   const readPipeline = can('pipeline.read');
   const pathname = usePathname();
@@ -107,15 +110,20 @@ function InboxSync({ store }: { store: InboxStore }) {
   }, []);
 
   const metaAt = useRef(0);
+  /** Contacts whose stage has been asked for. */
+  const askedStages = useRef(new Set<string>());
+  const syncStages = useRef(() => {});
   const loadMeta = useRef<(force?: boolean) => void>(() => {});
   useEffect(() => {
     if (!active) return;
-    store.start();
+    // Outside the inbox the first page is enough: it opens with something to
+    // show, and the rest is read if it is opened.
+    store.start(visited ? 'window' : 'preview');
     const aborter = new AbortController();
     loadMeta.current = (force) => {
       if (!force && Date.now() - metaAt.current < META_STALE_MS) return;
       metaAt.current = Date.now();
-      void loadInboxMeta(store, readPipeline, aborter.signal);
+      void loadInboxMeta(store, aborter.signal);
     };
     loadMeta.current(true);
     void store.refresh();
@@ -137,18 +145,44 @@ function InboxSync({ store }: { store: InboxStore }) {
         receipt.acknowledged_ids
       );
     };
+    const known = latestPulse(`${userId}:${store.accountId}`);
+    if (known) store.reconcile(known);
+    const stopPulse = subscribePulse(store.reconcile);
     const snapshot = (event: Event) =>
       store.applySnapshot((event as CustomEvent<UnreadState[]>).detail);
     window.addEventListener(INBOX_READ_EVENT, acknowledge);
     window.addEventListener(INBOX_SNAPSHOT_EVENT, snapshot);
     return () => {
       recover();
+      stopPulse();
       window.removeEventListener(INBOX_READ_EVENT, acknowledge);
       window.removeEventListener(INBOX_SNAPSHOT_EVENT, snapshot);
       aborter.abort();
       store.stop();
     };
-  }, [store, active, readPipeline]);
+  }, [store, active, visited, readPipeline, userId]);
+
+  // The stage of each client in the list, asked for as they come in. Before
+  // the effect below, which asks for them again after a visit to Pipelines.
+  const conversations = useInboxSlice(store, (state) => state.conversations);
+  useEffect(() => {
+    if (!active) return;
+    if (!readPipeline) {
+      store.set({ stages: new Map() });
+      return;
+    }
+    syncStages.current = () => {
+      const asked = askedStages.current;
+      const contacts = store.getState().conversations.map((row) => row.contact_id);
+      const ids = [...new Set(contacts)].filter((id) => id && !asked.has(id));
+      if (!ids.length) return;
+      for (const id of ids) asked.add(id);
+      void loadStages(store, ids).then((ok) => {
+        if (!ok) for (const id of ids) asked.delete(id);
+      });
+    };
+    syncStages.current();
+  }, [store, active, readPipeline, conversations]);
 
   const previousPath = useRef(pathname);
   useEffect(() => {
@@ -156,15 +190,34 @@ function InboxSync({ store }: { store: InboxStore }) {
     previousPath.current = pathname;
     if (!active || previous === pathname) return;
     if (EDITS_INBOX_DATA.test(previous) && !EDITS_INBOX_DATA.test(pathname)) {
-      void store.refresh('full');
+      void store.refresh('top');
       loadMeta.current(true);
+      askedStages.current.clear();
+      syncStages.current();
     } else if (onInbox && !previous.startsWith('/inbox')) loadMeta.current();
   }, [store, active, onInbox, pathname]);
 
+  // The list takes the companies from the chats, unless they are not all here.
+  const partial = useInboxSlice(store, (state) => state.queueCounts !== null);
+  useEffect(() => {
+    if (!visited || !partial) return;
+    const aborter = new AbortController();
+    void createClient()
+      .rpc('inbox_companies')
+      .abortSignal(aborter.signal)
+      .then(({ data }) => {
+        if (!aborter.signal.aborted && Array.isArray(data))
+          store.set({ companies: data as string[] });
+      });
+    return () => aborter.abort();
+  }, [store, visited, partial]);
+
+  const conversationId = useInboxSlice(store, (state) => state.activeThread);
   const { isConnected } = useRealtime({
-    channelName: 'inbox-realtime',
+    conversationId,
     onMessageEvent: store.onMessageEvent,
     onConversationEvent: store.onConversationEvent,
+    onMessageGap: store.resyncThread,
     enabled: active,
   });
   useEffect(() => {
@@ -175,11 +228,7 @@ function InboxSync({ store }: { store: InboxStore }) {
 }
 
 /** What the list shows around each chat. Every part fails on its own. */
-async function loadInboxMeta(
-  store: InboxStore,
-  readPipeline: boolean,
-  signal: AbortSignal
-) {
+async function loadInboxMeta(store: InboxStore, signal: AbortSignal) {
   const client = createClient();
   const { accountId } = store;
   const apply = (patch: Partial<InboxState>) => {
@@ -210,24 +259,6 @@ async function loadInboxMeta(
       .then(({ data }) => {
         if (data) apply({ tags: data as Tag[] });
       }),
-    readPipeline
-      ? client
-          .from('deals')
-          .select('contact_id, stage:pipeline_stages(name)')
-          .eq('account_id', accountId)
-          .order('updated_at', { ascending: false })
-          .abortSignal(signal)
-          .then(({ data }) => {
-            if (!data) return;
-            const latest = new Map<string, string>();
-            for (const row of data) {
-              const stage = row.stage as unknown as { name: string } | null;
-              if (row.contact_id && stage?.name && !latest.has(row.contact_id))
-                latest.set(row.contact_id, stage.name);
-            }
-            apply({ stages: latest });
-          })
-      : apply({ stages: new Map() }),
     // Not its settings but whether it answers: an active automation keeps it
     // quiet in every chat.
     fetch('/api/ai/status', { cache: 'no-store', signal })
@@ -240,4 +271,18 @@ async function loadInboxMeta(
         if (!error) apply({ whatsappConnected: data === 'connected' });
       }),
   ]);
+}
+
+/** The stage of the newest deal of each contact, by name. False if it failed. */
+async function loadStages(store: InboxStore, contactIds: string[]) {
+  const { data, error } = await createClient().rpc('contact_stages', {
+    p_contact_ids: contactIds,
+  });
+  if (error) return false;
+  const stages = new Map(store.getState().stages);
+  for (const id of contactIds) stages.delete(id);
+  for (const [id, stage] of Object.entries((data ?? {}) as Record<string, string>))
+    stages.set(id, stage);
+  store.set({ stages });
+  return true;
 }

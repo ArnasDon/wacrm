@@ -77,6 +77,8 @@ may be reworded.
 | 429    | `rate_limited` | Per-key rate limit exceeded                      |
 | 400    | `bad_request`  | Malformed input                                  |
 | 404    | `not_found`    | No such resource                                 |
+| 409    | `idempotency_in_progress` | An earlier request with the same `Idempotency-Key` is still running |
+| 422    | `idempotency_key_reused`  | That `Idempotency-Key` was already used for a different request |
 | 500    | `internal`     | Server error                                     |
 
 ## Rate limits
@@ -161,9 +163,25 @@ Response (201):
 }
 ```
 
+`to` is an E.164 number, or the WhatsApp user ID of someone who does not
+show their number (the `whatsapp_user_id` that contacts and conversations
+carry).
+
+**Repeating a request safely.** Send an `Idempotency-Key` header (1 to 255
+visible ASCII characters, such as a UUID) and repeat the request with the same
+key after a timeout or a dropped connection: the first answer comes back with
+an `Idempotent-Replayed: true` header and nothing is sent twice. The same key
+with a different body is `422 idempotency_key_reused`. If the first request is
+still running after about 10 seconds, the repeat gets `409
+idempotency_in_progress`; wait and repeat. When Meta rejects the send, the key
+is released and the same request can be tried again. Keys are kept for 7 days.
+
 Domain error codes beyond the table above: `whatsapp_not_configured`
 (400), `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500).
+send), `template_malformed` (500), and `send_unconfirmed` (504 — WhatsApp did
+not confirm in time and the message may have been delivered: **check the
+conversation before sending it again**; repeating the same `Idempotency-Key`
+returns the same 504 instead of sending a second copy).
 
 ### `GET /api/v1/contacts`
 
@@ -177,7 +195,7 @@ that is not an id, a `search` without letters or digits — returns
 {
   "data": [
     {
-      "id": "…", "phone": "+14155550123", "name": "Jane Doe",
+      "id": "…", "phone": "+14155550123", "whatsapp_user_id": null, "name": "Jane Doe",
       "email": null, "company": "Acme", "avatar_url": null,
       "tags": [{ "id": "…", "name": "vip", "color": "#3b82f6" }],
       "created_at": "…", "updated_at": "…"
@@ -186,6 +204,9 @@ that is not an id, a `search` without letters or digits — returns
   "meta": { "next_cursor": "…" }
 }
 ```
+
+`phone` is empty for someone who wrote without showing their number; their
+`whatsapp_user_id` identifies them and can be used as `to` when sending.
 
 ### `POST /api/v1/contacts`
 
@@ -207,7 +228,7 @@ contact in another account returns `404`.
 List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
 and `?contact_id=`. Any other `status`, or a `contact_id` that is not an
-id, returns `400 bad_request`. Each conversation embeds its contact + tags.
+id, returns `400 bad_request`. Each conversation embeds its contact (with `whatsapp_user_id`) + tags.
 
 ### `GET /api/v1/conversations/{id}`
 
@@ -245,6 +266,8 @@ curl -X POST https://your-crm.example.com/api/v1/broadcasts \
 ```
 
 Recipients are capped at **1000 per request** — split larger sends.
+`Idempotency-Key` works as in `POST /api/v1/messages`: repeating the request
+with the same key returns the first answer and creates no second broadcast.
 Invalid phone numbers are dropped and counted as `rejected`. Response
 (202):
 
@@ -263,9 +286,15 @@ Invalid phone numbers are dropped and counted as `rejected`. Response
 ### `GET /api/v1/broadcasts/{id}`
 
 Broadcast status + counts. Scope: `broadcasts:read` (a key with
-`broadcasts:send` can read them too). `status` moves
-`sending` → `sent`; `delivered_count` / `read_count` keep climbing as
-Meta delivery webhooks arrive. `404` for another account's broadcast.
+`broadcasts:send` can read them too). `status` is one of `draft`,
+`scheduled`, `sending`, `sent`, `failed`, `paused` or `cancelled`. It normally
+moves `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
+Meta delivery webhooks arrive. The server sends the broadcast at a steady
+pace and **pauses** it (`paused`) if Meta blocks the line or the template stops
+being usable; the team resumes or **cancels** (`cancelled`) it from the app.
+Recipients who opted out are skipped, and anyone whose send got no answer from
+Meta is left unconfirmed and not messaged again. `404` for another account's
+broadcast.
 
 ## Pagination
 
@@ -362,17 +391,21 @@ const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1));
 
 ### Delivery semantics
 
-Delivery is **best-effort**: a single attempt per event with a short
-timeout, and **redirects are not followed**. `message.status_updated`
-covers messages CRM stores (inbox + API sends), not broadcast-only
-sends, and — because providers re-send and re-order status callbacks —
-the same status may arrive more than once or out of order; **dedupe on
-`id` and don't assume ordering**. Each consecutive failure increments
-`failure_count`; after enough consecutive failures the endpoint is
-auto-disabled (`is_active: false`) — re-enable it with `PATCH` (which
-resets the counter). Durable retry-with-backoff (a delivery queue) is a
-future enhancement; today, treat missed deliveries as possible and
-reconcile with the read endpoints when it matters.
+Each event is signed and sent with a short timeout, and **redirects are not
+followed**. `message.status_updated` covers messages CRM stores (inbox + API
+sends), not broadcast-only sends. Providers re-send status callbacks, so the
+same status may arrive more than once; a status that would move a message
+backwards is not sent. **Dedupe on `id`.**
+
+- **Queue off (default):** a single attempt per event. Each consecutive
+  failure increments `failure_count`; after 15 consecutive failures the
+  endpoint is auto-disabled (`is_active: false`) — re-enable it with `PATCH`
+  (which resets the counter). Treat missed deliveries as possible and
+  reconcile with the read endpoints when it matters.
+- **Queue on (per company, set by whoever runs the installation):** a failed
+  delivery is retried with growing waits for about 9 hours, always with the
+  **same `id`**. The endpoint is disabled only after a full day of failures, and
+  the company's owner and admins are notified before that happens.
 
 **Target restrictions (SSRF).** The `url` must be `https://` and must
 resolve to a public address — requests to `localhost`, private/RFC1918
@@ -382,7 +415,5 @@ internal targets are refused at delivery time.
 ## Roadmap
 
 The public API now covers messaging, contacts, conversations,
-broadcasts, and outbound webhooks — the full scope of
-[#245](https://github.com/ArnasDon/wacrm/issues/245). Future ideas
-(deals/pipelines, templates, flows, a delivery queue for webhooks) are
-not yet scheduled.
+broadcasts, and outbound webhooks. Future ideas (deals/pipelines,
+templates, flows) are not yet scheduled.

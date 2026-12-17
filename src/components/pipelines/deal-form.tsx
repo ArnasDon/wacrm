@@ -35,8 +35,13 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { isFinalStage, isOpenDeal } from "./stages";
 import { WonPrompt } from "./won-prompt";
+import { contactSearchFilter } from "@/app/(dashboard)/contacts/contact-search";
 
 type ContactOption = Pick<Contact, "id" | "name" | "phone">;
+
+/** More than anyone reads in a list; the rest is a search away. */
+const CONTACT_OPTIONS = 50;
+const SEARCH_PAUSE_MS = 250;
 
 const LABEL = "text-muted-foreground";
 const SELECT =
@@ -87,6 +92,9 @@ export function DealForm({
 
   const [contacts, setContacts] = useState<ContactOption[]>([]);
   const [contactsFailed, setContactsFailed] = useState(false);
+  const [contactSearch, setContactSearch] = useState("");
+  /** The one chosen, so that another search does not take it off the list. */
+  const [picked, setPicked] = useState<ContactOption | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
 
@@ -109,6 +117,8 @@ export function DealForm({
     if (!open) return;
     setConfirmDelete(false);
     setErrors({});
+    setContactSearch("");
+    setPicked(null);
     if (deal) {
       setTitle(deal.title);
       setValue(String(deal.value ?? ""));
@@ -140,27 +150,38 @@ export function DealForm({
 
   // Load supporting data once the sheet is open
   const hasContact = contact !== undefined;
+  const term = contactSearch.trim();
+  const contactRequest = useRef(0);
   const loadContacts = useCallback(() => {
-    void supabase.from("contacts").select("id, name, phone").order("name").then(({ data, error }) => {
+    const request = ++contactRequest.current;
+    let query = supabase.from("contacts").select("id, name, phone").order("name").order("id").limit(CONTACT_OPTIONS);
+    if (term) query = query.or(contactSearchFilter(term));
+    void query.then(({ data, error }) => {
+      if (request !== contactRequest.current) return;
       setContactsFailed(Boolean(error));
       if (data) setContacts(data as ContactOption[]);
     });
-  }, [supabase]);
+  }, [supabase, term]);
+  useEffect(() => {
+    if (!open || hasContact) return;
+    const timer = setTimeout(loadContacts, term ? SEARCH_PAUSE_MS : 0);
+    return () => clearTimeout(timer);
+  }, [open, hasContact, loadContacts, term]);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    if (!hasContact) loadContacts();
     void supabase.from("profiles").select("*").order("full_name").then(({ data }) => {
       if (!cancelled) setProfiles((data ?? []) as Profile[]);
     });
     return () => {
       cancelled = true;
     };
-  }, [open, supabase, hasContact, loadContacts]);
+  }, [open, supabase]);
 
   // The list may not have this contact yet, or not bring it at all.
-  const known = contact ?? deal?.contact;
-  const options = known && !contacts.some((c) => c.id === known.id) ? [known, ...contacts] : contacts;
+  const known = (contact ? [contact] : [picked, picked?.id === deal?.contact?.id ? null : deal?.contact])
+    .filter((c): c is ContactOption => Boolean(c) && !contacts.some((listed) => listed.id === c!.id));
+  const options = [...known, ...contacts];
 
   // Fetch the conversation of the selected contact (newest one).
   // Clearing on no-selection is sync with prop state; the populated
@@ -337,6 +358,20 @@ export function DealForm({
             </Field>
 
             <div className="grid gap-2">
+              {!hasContact && (
+                <Field label={t("searchContact")} labelClassName={LABEL}>
+                  {(control) => (
+                    <Input
+                      {...control}
+                      type="search"
+                      value={contactSearch}
+                      onChange={(e) => setContactSearch(e.target.value)}
+                      placeholder={t("searchContactPlaceholder")}
+                      className="bg-muted text-foreground"
+                    />
+                  )}
+                </Field>
+              )}
               <Field
                 label={t("contact")}
                 labelClassName={LABEL}
@@ -350,6 +385,7 @@ export function DealForm({
                     disabled={hasContact}
                     onChange={(e) => {
                       setContactId(e.target.value);
+                      setPicked(options.find((c) => c.id === e.target.value) ?? null);
                       setErrors((prev) => ({ ...prev, contact: false }));
                     }}
                     className={SELECT}
@@ -363,6 +399,12 @@ export function DealForm({
                   </select>
                 )}
               </Field>
+              {!hasContact && !contactsFailed && contacts.length >= CONTACT_OPTIONS && (
+                <p className="text-xs text-muted-foreground">{t("moreContacts", { count: CONTACT_OPTIONS })}</p>
+              )}
+              {!hasContact && !contactsFailed && term && contacts.length === 0 && (
+                <p role="status" className="text-xs text-muted-foreground">{t("noContactFound")}</p>
+              )}
               {contactsFailed && !hasContact && (
                 <LoadError message={t("contactsFailed")} retry={t("retry")} onRetry={loadContacts} />
               )}

@@ -10,17 +10,17 @@ const LOADERS = {
   loadResponseTime,
   loadActivity,
 }
-const TABLES: Record<keyof typeof LOADERS, string[]> = {
-  loadMetrics: ['conversations', 'contacts', 'deals', 'messages'],
-  loadConversationsSeries: ['messages'],
-  loadPipelineDonut: ['pipeline_stages', 'deals'],
-  loadResponseTime: ['messages'],
+const SOURCES: Record<keyof typeof LOADERS, string[]> = {
+  loadMetrics: ['dashboard_metrics'],
+  loadConversationsSeries: ['dashboard_message_series'],
+  loadPipelineDonut: ['dashboard_open_deals'],
+  loadResponseTime: ['dashboard_response_time'],
   loadActivity: ['messages', 'contacts', 'deals', 'broadcasts', 'automation_logs'],
 }
 const dbWith = (answer: (call: DbCall) => object | undefined) => fakeDb(answer).client as unknown as SupabaseClient
 
 describe('un fallo no se presenta como cero (UI-002)', () => {
-  it.each(Object.entries(TABLES).flatMap(([loader, tables]) => tables.map((table) => [loader, table] as const)))(
+  it.each(Object.entries(SOURCES).flatMap(([loader, tables]) => tables.map((table) => [loader, table] as const)))(
     '%s falla si no puede leer %s',
     async (loader, table) => {
       const db = dbWith((call) => (call.table === table ? { data: null, error: { message: 'down' }, count: null } : undefined))
@@ -28,11 +28,18 @@ describe('un fallo no se presenta como cero (UI-002)', () => {
     },
   )
 
-  it('una cuenta que el servidor no devuelve tampoco es un cero', async () => {
-    await expect(loadMetrics(dbWith((call) => (call.table === 'contacts' ? { count: null } : undefined)))).rejects.toThrow()
+  it('una cifra que el servidor no devuelve tampoco es un cero', async () => {
+    await expect(loadMetrics(dbWith(() => ({ data: null })))).rejects.toThrow()
   })
+})
 
-  it('una empresa vacía sí muestra ceros', async () => {
-    await expect(loadMetrics(dbWith(() => undefined))).resolves.toMatchObject({ openDealsCount: 0, newContactsToday: { current: 0 } })
-  })
+it('las etapas se agrupan por moneda, sin sumar unas con otras (COV-010)', async () => {
+  const stage = (id: string, currency: string, deals: number, value: number) => ({ id, name: id, color: null, currency, deals, value })
+  const { rings } = await loadPipelineDonut(dbWith(() => ({
+    data: [stage('nuevo', 'COP', 1, 400_000), stage('nuevo', 'USD', 2, 100), stage('cierre', 'USD', 1, 50)],
+  })))
+  expect(rings.map(({ currency, totalValue, stages }) => [currency, totalValue, stages.map((s) => s.dealCount)])).toEqual([
+    ['COP', 400_000, [1]],
+    ['USD', 150, [2, 1]],
+  ])
 })

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendReactionMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { sanitizePhoneForMeta } from '@/lib/whatsapp/phone-utils';
+import { sendTarget } from '@/lib/whatsapp/recipient';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -68,7 +68,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
 
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('id, account_id, contact:contacts(phone)')
+      .select('id, account_id, contact:contacts(phone, wa_user_id, wa_phone)')
       .eq('id', targetMessage.conversation_id)
       .eq('account_id', accountId)
       .maybeSingle();
@@ -83,9 +83,10 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
     const contact = Array.isArray(conversation.contact)
       ? conversation.contact[0]
       : conversation.contact;
-    if (!contact?.phone) {
+    const to = sendTarget(contact);
+    if (!to) {
       return NextResponse.json(
-        { error: 'Contact phone number not found' },
+        { error: 'WhatsApp has not shared a way to reach this contact yet' },
         { status: 400 }
       );
     }
@@ -105,13 +106,12 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
     }
 
     const accessToken = decrypt(config.access_token);
-    const sanitizedPhone = sanitizePhoneForMeta(contact.phone);
 
     try {
       await sendReactionMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
-        to: sanitizedPhone,
+        to,
         targetMessageId: targetMessage.message_id,
         emoji,
       });

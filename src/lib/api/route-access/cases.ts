@@ -126,6 +126,7 @@ export const ROUTES: Record<string, RouteCase> = {
     access: admin,
     call: () => ({ body: { role: "viewer", permission: "reports.read", allowed: null } }),
   },
+  "account/timezone#PUT": { access: admin, call: () => ({ body: { timezone: "America/Lima" } }) },
   "account/transfer-ownership#POST": {
     access: owner,
     call: (_own, other) => ({ body: { newOwnerUserId: other.userId("admin") } }),

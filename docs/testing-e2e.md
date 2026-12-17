@@ -8,6 +8,9 @@ Estas pruebas corren contra la aplicación real y una **pila local de Supabase**
 
 ## Ejecutar en local
 
+Necesitas Supabase local y un `.env.local` con sus claves: `pnpm dev:setup` lo prepara
+([desarrollo.md](./desarrollo.md)). Después, con Supabase en marcha:
+
 ```bash
 pnpm run supabase:start:inbox:test
 ```
@@ -16,7 +19,11 @@ pnpm run supabase:start:inbox:test
 pnpm test:e2e
 ```
 
-Eso es todo: `globalSetup` siembra los datos y Playwright levanta el servidor de desarrollo si no hay uno escuchando.
+`globalSetup` carga `.env.local` y siembra los datos; Playwright arranca **su propio** servidor
+de desarrollo en el puerto 3100, con Meta y los proveedores de IA sustituidos por dobles
+(`e2e/support/provider-mocks.mjs`). No reutiliza un servidor que ya esté abierto: un `pnpm dev`
+sin esos dobles mediría otra cosa. **Cierra `pnpm dev` antes** (o usa otro puerto con
+`E2E_PORT`), o la ejecución termina en `is already used`.
 
 Otros comandos:
 
@@ -50,6 +57,7 @@ pnpm exec playwright install chromium webkit
 | Arranque: carga `.env.local` y siembra | `e2e/global-setup.ts` |
 | Ayudante de login | `e2e/support/auth.ts` |
 | Smoke | `e2e/smoke.spec.ts` |
+| Dobles de Meta y de la IA | `e2e/support/provider-mocks.mjs` (los mismos que `pnpm dev:mock`) |
 | CI | `.github/workflows/e2e.yml` |
 
 **Dos proyectos**, porque el Inbox colapsa a un panel en viewport estrecho y añade un control de volver que el escritorio no renderiza: `desktop-chromium` (1280×800) y `mobile-safari` (iPhone 13). No es cobertura redundante, es otro árbol de componentes.
@@ -97,7 +105,12 @@ Presente en `localhost`, ausente en `127.0.0.1`.
 
 ### 2. Un solo servidor de desarrollo por directorio
 
-Next 16 se niega a arrancar un segundo `next dev` sobre el mismo directorio: detecta el primero y sale con código 1. Por eso la suite usa el puerto **3100** —el mismo de `.claude/launch.json`— y reutiliza el servidor existente, en vez de un puerto dedicado. Con un puerto propio, cualquiera con `pnpm dev` abierto no podría lanzar las pruebas nunca.
+Next 16 se niega a arrancar un segundo `next dev` sobre el mismo directorio: detecta el primero y
+sale con código 1. La suite usa el puerto **3100**, el de `.claude/launch.json`, y arranca su
+propio servidor: `reuseExistingServer` está desactivado mientras los dobles de proveedor estén
+puestos (`E2E_PROVIDER_MOCKS`, que `playwright.config.ts` activa por defecto). Por eso hay que
+cerrar `pnpm dev` antes de lanzar las pruebas. No actives `reuseExistingServer` para evitarlo: las
+pruebas correrían sin los dobles.
 
 ### 3. Esperar a la hidratación no es esperar a que los campos tengan valor
 
@@ -107,14 +120,15 @@ Un input sin hidratar es **no controlado**: el texto se queda puesto perfectamen
 
 ## `data-testid` en producción
 
-Hay exactamente dos, ambos en el Inbox:
+Hay unos veinte, repartidos por la bandeja, la sesión y el segundo factor (`grep -rn data-testid src`).
+Existen donde no sirve un rol ni un texto accesible. Los dos de la bandeja,
+`conversation-list` y `message-thread`, hacen falta porque el último mensaje de una conversación se
+renderiza **en dos sitios a la vez**: como burbuja en el hilo y como línea de vista previa en la
+lista. Sin acotar, `getByText(...)` resuelve a dos elementos y la aserción pasaría aunque el hilo
+nunca se hubiera abierto.
 
-- `conversation-list` — `src/components/inbox/conversation-list.tsx`
-- `message-thread` — `src/components/inbox/message-thread.tsx`
-
-Existen porque el último mensaje de una conversación se renderiza **en dos sitios a la vez**: como burbuja en el hilo y como línea de vista previa en la lista. Sin acotar, `getByText(...)` resuelve a dos elementos y la aserción pasaría aunque el hilo nunca se hubiera abierto.
-
-Añadir más `data-testid` es aceptable cuando no hay un rol o texto accesible que sirva. Preferir siempre el selector accesible cuando exista.
+Añadir más `data-testid` es aceptable cuando no hay un rol o texto accesible que sirva. Preferir
+siempre el selector accesible cuando exista.
 
 ---
 
@@ -125,6 +139,15 @@ Añadir más `data-testid` es aceptable cuando no hay un rol o texto accesible q
 `supabase start` aplica `supabase/migrations/*` y `supabase/seed.sql`. Si ese paso falla, la causa casi siempre es una migración que no es idempotente — el mismo fallo que encontraría un cliente en un proyecto nuevo, así que conviene que se vea.
 
 El informe HTML se sube siempre; trazas, capturas y vídeos solo cuando hay fallos.
+
+La pasada de CI usa el build de producción (`E2E_PROD=1`). La reproducción de la expulsión de
+sesión (`e2e/auth-trace.spec.ts`) depende de cómo programa `next dev` los refrescos de
+autenticación, así que esa prueba se omite en producción y el workflow la ejecuta aparte contra
+`next dev`. En local: `pnpm test:e2e:dev-session`.
+
+Las llamadas con audio solo corren en Chromium (WebKit no ofrece micrófono sintético); en todos los
+proyectos se comprueba que una llamada suena, se rechaza y se cierra. El audio de iPhone sigue en
+la prueba manual de [acceptance-wacrm-next.md](testing/acceptance-wacrm-next.md).
 
 
 La validación de lectura y compositor, el transporte local de Meta/IA y la pasada

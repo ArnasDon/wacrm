@@ -47,7 +47,7 @@ beforeAll(async () => {
   );
   const deals = await insertAll(
     "deals",
-    contacts.map((c) => ({ ...base, pipeline_id: pipeline.id, stage_id: stage.id, contact_id: c.id, title: "Venta", value: 2, status: "won" })),
+    contacts.map((c) => ({ ...base, pipeline_id: pipeline.id, stage_id: stage.id, contact_id: c.id, title: "Venta", value: 2, currency: "PEN", status: "won" })),
   );
   // La base fija `closed_at` al marcar la venta; aquí se lleva dentro del rango.
   for (let i = 0; i < deals.length; i += 100) {
@@ -60,9 +60,39 @@ test("Anuncios suma todos los contactos, ventas y días de cada campaña", async
   const { campaigns } = await loadCampaigns(
     company.members.agent.client,
     { since: new Date("2026-01-01T12:00:00Z"), until: new Date("2026-12-01T12:00:00Z") },
-    "PEN",
   );
   expect(campaigns).toHaveLength(4);
-  expect(campaigns.map((c) => c.spend)).toEqual([300, 300, 300, 300]);
-  expect(campaigns[0]).toMatchObject({ leads: CONTACTS, dealsWon: CONTACTS, revenue: CONTACTS * 2 });
+  expect(campaigns.map((c) => c.spend)).toEqual(Array(4).fill([{ currency: "PEN", value: 300 }]));
+  expect(campaigns[0]).toMatchObject({
+    // Meta no informó de conversaciones: «no se sabe», que no es cero.
+    messagingStarted: null, platform: "meta", leads: CONTACTS, dealsWon: CONTACTS, revenue: [{ currency: "PEN", value: CONTACTS * 2 }],
+    costPerLead: 300 / CONTACTS, roi: (CONTACTS * 2 - 300) / 300, roiComparable: true,
+  });
+  // Sin ventas, el gasto es una pérdida; sin contactos no hay costo por contacto.
+  expect(campaigns[1]).toMatchObject({ leads: 0, costPerLead: null, revenue: [], roi: -1 });
+});
+
+test("El rango va por días de la empresa, y las ventas en otra moneda se muestran aparte (COV-010)", async () => {
+  const db = company.members.agent.client;
+  // El 2 de enero a las 02:00 UTC todavía es día 1 en Lima.
+  const range = { since: new Date("2026-01-01T12:00:00Z"), until: new Date("2026-01-03T02:00:00Z") };
+  expect((await loadCampaigns(db, range)).campaigns[0].spend).toEqual([{ currency: "PEN", value: 1 }]);
+
+  const [sale] = await must(admin.from("deals").select("id").eq("account_id", company.accountId).limit(1));
+  await must(admin.from("deals").update({ value: 400_000, currency: "COP" }).eq("id", sale.id).select("id"));
+  const { campaigns } = await loadCampaigns(db, { since: new Date("2026-01-01T12:00:00Z"), until: new Date("2026-12-01T12:00:00Z") });
+  expect(campaigns[0]).toMatchObject({
+    revenue: [{ currency: "COP", value: 400_000 }, { currency: "PEN", value: (CONTACTS - 1) * 2 }],
+    roiComparable: false, roi: null, roas: null,
+  });
+});
+
+test("Otra empresa no ve estas campañas", async () => {
+  const other = await createCompany("ads-otra");
+  try {
+    const range = { since: new Date("2026-01-01T12:00:00Z"), until: new Date("2026-12-01T12:00:00Z") };
+    expect(await loadCampaigns(other.members.owner.client, range)).toEqual({ campaigns: [], hasAdAccounts: false });
+  } finally {
+    await dropCompany(other);
+  }
 });

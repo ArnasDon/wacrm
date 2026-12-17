@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -80,6 +81,10 @@ export function useListPosition(
         setMounted((count) => (count < rows.length ? count + CHUNK : count));
     });
   }, [remember, rows.length]);
+
+  // More rows came for someone already at the end, where there is nothing left
+  // to scroll that would mount them.
+  useEffect(() => onScroll(), [onScroll]);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;

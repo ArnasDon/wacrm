@@ -21,6 +21,8 @@ export function isCallsWebhookField(field: string): boolean {
 export interface WhatsAppCall {
   id?: string
   from?: string
+  /** WhatsApp's id for the caller, also when they hide their number. */
+  from_user_id?: string
   to?: string
   direction?: 'USER_INITIATED' | 'BUSINESS_INITIATED'
   session_id?: string
@@ -51,7 +53,7 @@ export interface WhatsAppCallsWebhookChange {
   value: {
     messaging_product: 'whatsapp'
     metadata: { display_phone_number?: string; phone_number_id: string }
-    contacts?: Array<{ profile?: { name?: string }; wa_id?: string }>
+    contacts?: Array<{ profile?: { name?: string }; wa_id?: string; user_id?: string }>
     calls?: WhatsAppCall[]
     statuses?: WhatsAppCallStatus[]
   }
@@ -135,9 +137,13 @@ async function processCall(accountId: string, line: string, call: WhatsAppCall, 
   if (offer && (!sdp?.startsWith('v=0') || sdp.length > 65536 || expiresAt <= now)) return
 
   const contacts = change.value.contacts ?? []
-  const from = call.from ?? (change.value.calls?.length === 1 ? contacts[0]?.wa_id : undefined)
-  const contactName = contacts.find((contact) => contact.wa_id === from)?.profile?.name
-  const resolved = existing ?? (from ? await resolveConversationByPhone(db, accountId, from, contactName) : null)
+  // A call that names nobody is from the only contact of its delivery.
+  const named = Boolean(call.from || call.from_user_id)
+  const caller = contacts.find((contact) => named
+    ? (call.from && contact.wa_id === call.from) || (call.from_user_id && contact.user_id === call.from_user_id)
+    : change.value.calls?.length === 1)
+  const from = call.from ?? caller?.wa_id ?? call.from_user_id ?? caller?.user_id
+  const resolved = existing ?? (from ? await resolveConversationByPhone(db, accountId, from, caller?.profile?.name) : null)
   const conversationId = resolved && ('conversationId' in resolved ? resolved.conversationId : resolved.conversation_id)
   const contactId = resolved && ('contactId' in resolved ? resolved.contactId : resolved.contact_id)
 

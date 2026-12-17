@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import type { Deal, PipelineStage } from "@/types";
+import type { PipelineStage } from "@/types";
 import {
   DollarSign,
   TrendingUp,
@@ -18,97 +18,33 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
-import { startOfLocalMonth } from "@/lib/dashboard/date-utils";
+import { formatTotals } from "@/lib/currency";
+import { pipelineStats, vendorStats, type DealGroup } from "./summary";
 import { useTranslations } from "next-intl";
 
 interface PipelineAnalyticsProps {
   stages: PipelineStage[];
-  /** Deals for the metric cards above — respects the board's own
-   *  vendor filter/"mine" toggle, so the headline numbers match what's
-   *  visible on the board underneath them. */
-  deals: Deal[];
-  /** Every deal in the pipeline, filter-independent — the per-vendor
-   *  breakdown below always compares the whole team, otherwise
-   *  filtering to "mine" would hide the very comparison it's for.
-   *  Falls back to `deals` when omitted. */
-  teamDeals?: Deal[];
+  /** For the metric cards — respects the board's own vendor filter/"mine"
+   *  toggle, so the headline numbers match the board underneath them. */
+  groups: DealGroup[];
+  /** The whole pipeline, filter-independent — the per-vendor breakdown
+   *  below always compares the whole team, otherwise filtering to "mine"
+   *  would hide the very comparison it's for. */
+  teamGroups: DealGroup[];
+  /** Who each `profiles.id` is. */
+  names: ReadonlyMap<string, string>;
 }
 
-/**
- * Weighted pipeline value: value × per-stage probability.
- * First stage ≈ 10%, stages interpolate up to 90% before the final stage,
- * final stage (Won) = 100%. Lost deals excluded.
- */
-export function computeStageProbability(
-  stage: PipelineStage,
-  sortedStages: PipelineStage[],
-): number {
-  const n = sortedStages.length;
-  if (n <= 1) return 1;
-  const index = sortedStages.findIndex((s) => s.id === stage.id);
-  if (index < 0) return 0;
-  if (index === n - 1) return 1;
-  const slots = n - 1;
-  if (slots <= 1) return 0.1;
-  const t = index / (slots - 1);
-  return 0.1 + t * (0.9 - 0.1);
-}
-
-export function PipelineAnalytics({ stages, deals, teamDeals }: PipelineAnalyticsProps) {
+export function PipelineAnalytics({ stages, groups, teamGroups, names }: PipelineAnalyticsProps) {
   const t = useTranslations("Pipelines.analytics");
   const { defaultCurrency } = useAuth();
-  const sortedStages = useMemo(
-    () => [...stages].sort((a, b) => a.position - b.position),
-    [stages],
+  const stats = useMemo(
+    () => pipelineStats(groups, stages, defaultCurrency),
+    [groups, stages, defaultCurrency],
   );
-
-  const stats = useMemo(() => {
-    const active = deals.filter((d) => d.status !== "lost");
-    const openDeals = active.filter((d) => d.status !== "won");
-
-    const totalCount = active.length;
-    const totalValue = active.reduce((sum, d) => sum + Number(d.value || 0), 0);
-    const avgValue = totalCount > 0 ? totalValue / totalCount : 0;
-
-    const stageById = new Map(sortedStages.map((s) => [s.id, s]));
-    const weightedValue = openDeals.reduce((sum, d) => {
-      const stage = stageById.get(d.stage_id);
-      if (!stage) return sum;
-      const prob = computeStageProbability(stage, sortedStages);
-      return sum + Number(d.value || 0) * prob;
-    }, 0);
-
-    const monthStart = startOfLocalMonth();
-    const thisMonth = (d: Deal) => {
-      // closed_at (migration 039) is the real close date and is only
-      // ever set on the won/lost transition; updated_at/created_at
-      // stay as fallbacks for deals closed before that migration ran
-      // and never touched since (their closed_at was backfilled from
-      // updated_at, so this order changes nothing for them either).
-      const ts = d.closed_at ?? d.updated_at ?? d.created_at;
-      return ts ? new Date(ts) >= monthStart : false;
-    };
-    const wonThisMonth = deals.filter(
-      (d) => d.status === "won" && thisMonth(d),
-    ).length;
-    const lostThisMonth = deals.filter(
-      (d) => d.status === "lost" && thisMonth(d),
-    ).length;
-
-    return {
-      totalCount,
-      totalValue,
-      avgValue,
-      weightedValue,
-      wonThisMonth,
-      lostThisMonth,
-    };
-  }, [deals, sortedStages]);
-
   const byVendor = useMemo(
-    () => computeVendorStats(teamDeals ?? deals),
-    [teamDeals, deals],
+    () => vendorStats(teamGroups, defaultCurrency),
+    [teamGroups, defaultCurrency],
   );
 
   return (
@@ -124,21 +60,21 @@ export function PipelineAnalytics({ stages, deals, teamDeals }: PipelineAnalytic
         <Metric
           icon={<DollarSign className="h-4 w-4 text-primary" />}
           label={t("pipelineValue")}
-          value={formatCurrency(stats.totalValue, defaultCurrency)}
+          value={formatTotals(stats.totals, defaultCurrency)}
           tooltip={t("pipelineValueTooltip")}
           t={t}
         />
         <Metric
           icon={<Target className="h-4 w-4 text-info" />}
           label={t("avgDealSize")}
-          value={formatCurrency(stats.avgValue, defaultCurrency)}
+          value={formatTotals(stats.averages, defaultCurrency)}
           tooltip={t("avgDealSizeTooltip")}
           t={t}
         />
         <Metric
           icon={<TrendingUp className="h-4 w-4 text-purple-700 dark:text-purple-300" />}
           label={t("weightedValue")}
-          value={formatCurrency(stats.weightedValue, defaultCurrency)}
+          value={formatTotals(stats.weighted, defaultCurrency)}
           tooltip={t("weightedValueTooltip")}
           t={t}
         />
@@ -175,13 +111,13 @@ export function PipelineAnalytics({ stages, deals, teamDeals }: PipelineAnalytic
             </thead>
             <tbody>
               {byVendor.map((v) => (
-                <tr key={v.key} className="border-b border-border/50 last:border-0">
+                <tr key={v.id ?? "unassigned"} className="border-b border-border/50 last:border-0">
                   <td className="py-2 text-foreground">
-                    {v.key === "unassigned" ? t("unassigned") : v.name}
+                    {v.id === null ? t("unassigned") : names.get(v.id) ?? ""}
                   </td>
                   <td className="py-2 text-right tabular-nums text-foreground">{v.dealCount}</td>
                   <td className="py-2 text-right tabular-nums text-foreground">
-                    {formatCurrency(v.totalValue, defaultCurrency)}
+                    {formatTotals(v.totals, defaultCurrency)}
                   </td>
                   <td className="py-2 text-right tabular-nums text-foreground">{v.wonCount}</td>
                   <td className="py-2 text-right tabular-nums text-muted-foreground">
@@ -197,60 +133,6 @@ export function PipelineAnalytics({ stages, deals, teamDeals }: PipelineAnalytic
       )}
     </TooltipProvider>
   );
-}
-
-interface VendorStat {
-  key: string;
-  name: string;
-  /** Active (non-lost) deals — same "active" definition as the
-   *  headline pipeline-value metric above. */
-  dealCount: number;
-  totalValue: number;
-  wonCount: number;
-  /** won / (won + lost). Null when nothing has been decided yet, so
-   *  the table can show "n/a" instead of a misleading 0%. */
-  conversionRate: number | null;
-}
-
-/**
- * Group deals by `assigned_to` (falling back to an "unassigned"
- * bucket) and roll up the same active/value/won shape the headline
- * metrics use, per vendor. Pure — testable without a component render.
- */
-function computeVendorStats(deals: Deal[]): VendorStat[] {
-  const groups = new Map<string, { name: string; deals: Deal[] }>();
-  for (const d of deals) {
-    const key = d.assigned_to ?? "unassigned";
-    const existing = groups.get(key);
-    if (existing) {
-      existing.deals.push(d);
-    } else {
-      groups.set(key, { name: d.assignee?.full_name ?? "", deals: [d] });
-    }
-  }
-
-  const stats: VendorStat[] = [];
-  for (const [key, group] of groups) {
-    const active = group.deals.filter((d) => d.status !== "lost");
-    const won = group.deals.filter((d) => d.status === "won");
-    const lost = group.deals.filter((d) => d.status === "lost");
-    const decided = won.length + lost.length;
-    stats.push({
-      key,
-      name: group.name,
-      dealCount: active.length,
-      totalValue: active.reduce((sum, d) => sum + Number(d.value || 0), 0),
-      wonCount: won.length,
-      conversionRate: decided > 0 ? won.length / decided : null,
-    });
-  }
-
-  // Unassigned always last; everyone else by pipeline value, highest first.
-  return stats.sort((a, b) => {
-    if (a.key === "unassigned") return 1;
-    if (b.key === "unassigned") return -1;
-    return b.totalValue - a.totalValue;
-  });
 }
 
 function Metric({

@@ -44,6 +44,8 @@ export function mediaProxyHeaders(mediaId: string, contentType: string): Record<
 
   return {
     'Content-Type': mime,
+    // Safari only plays video and audio that it can ask for in parts.
+    'Accept-Ranges': 'bytes',
     'Content-Disposition': `${disposition}; filename="${mediaFilename(mediaId, mime)}"`,
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'X-Content-Type-Options': 'nosniff',

@@ -19,7 +19,10 @@ export const CONTACT_SELECT = '*, contact_tags(tags(*))';
 
 export interface ApiContact {
   id: string;
+  /** Empty for someone who wrote without showing their number. */
   phone: string;
+  /** WhatsApp's id for this person; `to` of a message also takes it. */
+  whatsapp_user_id: string | null;
   name: string | null;
   email: string | null;
   company: string | null;
@@ -47,6 +50,7 @@ export function serializeContact(row: Record<string, unknown>): ApiContact {
   return {
     id: row.id as string,
     phone: row.phone as string,
+    whatsapp_user_id: (row.wa_user_id as string | null) ?? null,
     name: (row.name as string | null) ?? null,
     email: (row.email as string | null) ?? null,
     company: (row.company as string | null) ?? null,

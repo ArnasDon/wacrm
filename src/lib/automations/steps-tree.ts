@@ -33,11 +33,19 @@ const uid = () =>
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36)
 
+/** All the steps change, or none does: a failed save keeps the previous ones. */
 export async function replaceSteps(
   automationId: string,
   input: BuilderStepInput[],
 ): Promise<string | null> {
   const admin = supabaseAdmin()
+  const { error } = await admin.rpc('replace_automation_steps', {
+    p_automation: automationId,
+    p_steps: toRows(automationId, input),
+  })
+  // The function comes with 082, applied after this code is deployed.
+  if (error?.code !== 'PGRST202') return error?.message ?? null
+
   const { error: delErr } = await admin
     .from('automation_steps')
     .delete()
@@ -50,7 +58,14 @@ export async function insertSteps(
   automationId: string,
   input: BuilderStepInput[],
 ): Promise<string | null> {
-  if (!input || input.length === 0) return null
+  const rows = toRows(automationId, input)
+  if (rows.length === 0) return null
+  const { error } = await supabaseAdmin().from('automation_steps').insert(rows)
+  return error?.message ?? null
+}
+
+function toRows(automationId: string, input: BuilderStepInput[]): InsertRow[] {
+  if (!input || input.length === 0) return []
 
   const looksFlat = input.some(
     (s) => s.branch !== undefined || s.parent_index !== undefined,
@@ -81,10 +96,7 @@ export async function insertSteps(
     })
   }
   walk(tree, null, null)
-
-  if (rows.length === 0) return null
-  const { error } = await supabaseAdmin().from('automation_steps').insert(rows)
-  return error?.message ?? null
+  return rows
 }
 
 function seedsToTree(seeds: BuilderStepInput[]): BuilderStepInput[] {

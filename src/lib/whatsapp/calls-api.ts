@@ -8,6 +8,7 @@
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { metaFetch } from './meta-api-request'
+import { isWhatsAppUserId, recipientFields } from './recipient'
 
 export const META_CALLS_API_VERSION = 'v23.0'
 const META_CALLS_API_BASE = `https://graph.facebook.com/${META_CALLS_API_VERSION}`
@@ -299,7 +300,8 @@ export async function verifyOutboundPermission(options: MetaCallsApiOptions & {
   explicitGrantRecorded?: boolean
 }): Promise<boolean> {
   const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
-  const query = new URLSearchParams({ user_wa_id: options.recipient })
+  const query = new URLSearchParams(
+    { [isWhatsAppUserId(options.recipient) ? 'recipient' : 'user_wa_id']: options.recipient })
   const response = await fetch(`${META_CALLS_API_BASE}/${phoneNumberId}/call_permissions?${query}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(8000),
@@ -329,7 +331,7 @@ export async function connectOutboundCall(options: MetaCallsApiOptions & {
     body: JSON.stringify({
       messaging_product: 'whatsapp',
       action: 'connect',
-      to: options.recipient,
+      ...(isWhatsAppUserId(options.recipient) ? { recipient: options.recipient } : { to: options.recipient }),
       session: { sdp_type: 'offer', sdp: options.sdp },
       biz_opaque_callback_data: options.sessionId,
       transcription: options.transcription,
@@ -351,7 +353,7 @@ export async function sendCallPermissionRequest(options: MetaCallsApiOptions & {
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(8000),
     body: JSON.stringify({
-      messaging_product: 'whatsapp', recipient_type: 'individual', to: options.recipient, type: 'interactive',
+      messaging_product: 'whatsapp', ...recipientFields(options.recipient), type: 'interactive',
       interactive: { type: 'call_permission_request', action: { name: 'call_permission_request' }, body: { text: options.text } },
     }),
   })

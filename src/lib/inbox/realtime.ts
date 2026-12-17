@@ -8,7 +8,10 @@ export function subscribeInboxChannel(
   client: SupabaseClient,
   name: string,
   configure: (channel: RealtimeChannel) => RealtimeChannel,
-  connected: (ready: boolean) => void = () => {}
+  connected: (ready: boolean) => void = () => {},
+  /** Something may have been missed. By default, the whole app catches up. */
+  announce: () => void = () =>
+    window.dispatchEvent(new Event(INBOX_RECOVERY_EVENT))
 ) {
   let disposed = false;
   let channel: RealtimeChannel | null = null;
@@ -19,7 +22,6 @@ export function subscribeInboxChannel(
   let readyTimer: ReturnType<typeof setTimeout> | undefined;
   const available = () =>
     document.visibilityState === 'visible' && navigator.onLine;
-  const announce = () => window.dispatchEvent(new Event(INBOX_RECOVERY_EVENT));
   const degraded = () => {
     if (disposed) return;
     ready = false;

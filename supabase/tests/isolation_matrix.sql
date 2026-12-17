@@ -103,7 +103,8 @@ INSERT INTO casos VALUES
   -- Conversaciones.
   ('conversations', 'viewer', 'agent', 'agent', 'owner', '{"ai_paused_by": null}'),
   ('messages', 'viewer', NULL, NULL, NULL, '{"sender_type": "agent", "content_text": "x"}'),
-  ('message_reactions', 'viewer', 'agent', 'agent', 'agent', '{"actor_type": "agent", "emoji": "$n"}'),
+  -- La fila de muestra la escribió el propietario: solo él la cambia (REACTIONS-OWNER).
+  ('message_reactions', 'viewer', 'agent', 'owner', 'owner', '{"actor_type": "agent", "emoji": "$n"}'),
   -- Embudos.
   ('pipelines', 'viewer', 'admin', 'admin', 'admin', '{"name": "$n"}'),
   ('pipeline_stages', 'viewer', 'admin', 'admin', 'admin', '{"name": "$n"}'),
@@ -176,6 +177,8 @@ JOIN pg_attribute fa ON fa.attrelid = k.confrelid AND fa.attnum = par.a_
 JOIN pg_class t ON t.oid = k.conrelid
 JOIN pg_class p ON p.oid = k.confrelid JOIN pg_namespace n ON n.oid = p.relnamespace
 WHERE k.contype = 'f' AND t.relnamespace = 'public'::regnamespace;
+-- Autor sin clave foránea: puede ser una persona o un contacto.
+INSERT INTO claves_foraneas VALUES ('message_reactions', 'actor_id', 'auth', 'users', 'id');
 
 -- Fila válida de una empresa: padres de esa empresa y `p_autor` como autor.
 CREATE FUNCTION pg_temp.fila(p_empresa text, p_tabla text, p_autor uuid, p_extra jsonb DEFAULT '{}')
@@ -510,6 +513,9 @@ INSERT INTO reglas (hallazgo, rol, sin_permisos, sentencia, descripcion) VALUES
   (NULL, 'agent', '{}', $q$INSERT INTO public.messages (conversation_id, sender_type) VALUES ('{a.conversations.id}', 'bot')$q$, 'los mensajes automáticos los escribe el servidor'),
   (NULL, 'agent', '{}', $q$INSERT INTO public.messages (conversation_id, sender_type, sender_id) VALUES ('{a.conversations.id}', 'agent', '{a.owner}')$q$, 'quien envía un mensaje figura como su autor'),
   (NULL, 'agent', '{}', $q$UPDATE public.messages SET sender_id = '{a.owner}' WHERE id = '{a.messages.id}'$q$, 'el autor de un mensaje no se edita'),
+  (NULL, 'agent', '{}', $q$INSERT INTO public.message_reactions (message_id, conversation_id, actor_type, actor_id, emoji) VALUES ('{a.messages.id}', '{a.conversations.id}', 'customer', '{a.contacts.id}', 'x')$q$, 'las reacciones del cliente las escribe el servidor'),
+  (NULL, 'agent', '{}', $q$INSERT INTO public.message_reactions (message_id, conversation_id, actor_type, actor_id, emoji) VALUES ('{a.messages.id}', '{a.conversations.id}', 'agent', '{a.admin}', 'x')$q$, 'quien reacciona figura como su autor'),
+  (NULL, 'owner', '{}', $q$UPDATE public.message_reactions SET actor_type = 'customer', actor_id = '{a.contacts.id}' WHERE id = '{a.message_reactions.id}'$q$, 'el autor de una reacción no se edita'),
   (NULL, 'agent', '{contacts.read}', $q$SELECT count(*) FROM public.attribution_events$q$, 'attribution_events respeta la lectura retirada'),
   (NULL, 'agent', '{contacts.read}', $q$SELECT count(*) FROM public.broadcast_recipients$q$, 'broadcast_recipients respeta la lectura retirada'),
   (NULL, 'agent', '{conversations.read}', $q$SELECT count(*) FROM public.automation_logs$q$, 'automation_logs respeta la lectura retirada'),

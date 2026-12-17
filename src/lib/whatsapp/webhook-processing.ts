@@ -1,8 +1,6 @@
-import { createHash } from 'node:crypto'
 import { sendAccountPush } from '@/lib/push/deliver'
 import { isCommercialIntake } from '@/lib/ai/commercial-intake'
-import { normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
-import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
+import { isValidE164, normalizePhone, phonesMatch } from '@/lib/whatsapp/phone-utils'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
@@ -24,6 +22,13 @@ import {
 } from '@/lib/whatsapp/call-webhook'
 import { handleOptOutKeyword } from '@/lib/whatsapp/broadcast-core-opt-out'
 import { findOrCreateConversation } from '@/lib/whatsapp/resolve-conversation'
+import { isWhatsAppUserId, sendTarget } from '@/lib/whatsapp/recipient'
+import {
+  changeSenderUserId,
+  findOrCreateContact,
+  resolveSender,
+} from '@/lib/whatsapp/sender-contact'
+import { resolveAuditUserId } from '@/lib/api/v1/contacts'
 import { log, withLogContext } from '@/lib/observability/log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import type { JobContext } from '@/lib/jobs/types'
@@ -82,6 +87,8 @@ export interface WhatsAppMessage {
    * the value configured on the template in `payload`.
    */
   button?: { text?: string; payload?: string }
+  /** Notice about the sender's account. With `previous_user_id`, Meta gave them a new id. */
+  system?: { type?: string; user_id?: string; previous_user_id?: string; wa_id?: string }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
   /**
@@ -110,7 +117,8 @@ export interface WhatsAppMessageStatus {
   id: string
   status: string
   timestamp: string
-  recipient_id: string
+  /** Absent when the message went to someone who hides their number. */
+  recipient_id?: string
   /** Why Meta could not deliver it. Only on `failed`. */
   errors?: Array<{
     code?: number
@@ -313,7 +321,8 @@ async function accountsForChange(
   return [
     {
       accountId: config.account_id,
-      ownerUserId: config.user_id,
+      // Whoever connected the line may have left since (migration 085).
+      ownerUserId: config.user_id ?? (await resolveAuditUserId(supabaseAdmin(), config.account_id)),
       callsAllowed: !config.meta_app_secret_encrypted || Boolean(options.isEntryAuthorized),
       change,
     },
@@ -347,9 +356,9 @@ export function unitsOf({ ownerUserId, callsAllowed, change }: AccountChange): D
           ...calls,
           value: {
             ...calls.value,
-            // Alone, a call without a number takes the only contact as its
+            // Alone, a call that names nobody takes the only contact as its
             // caller. That guess is not valid for one of several.
-            contacts: events.length > 1 && !call.from ? [] : contacts,
+            contacts: events.length > 1 && !call.from && !call.from_user_id ? [] : contacts,
             calls: [call],
             statuses: [],
           },
@@ -608,7 +617,7 @@ export interface InboundTurn {
   conversationId: string
   contactId: string
   assignedAgentId: string | null
-  /** False when Meta withheld the number: there is nowhere to send an answer. */
+  /** False when Meta said neither the number nor the id: there is nowhere to send an answer. */
   canReply: boolean
   contactCreated: boolean
   isFirstInboundMessage: boolean
@@ -633,6 +642,12 @@ export async function storeMessage(
   const { message, contact, ownerUserId } = unit
   if (message.interactive?.type === 'call_permission_reply') {
     await recordCallPermission(accountId, unit)
+    return null
+  }
+
+  if (message.type === 'system' && message.system?.previous_user_id) {
+    // Not something the customer said: there is nothing to show or answer.
+    await changeSenderUserId(supabaseAdmin(), accountId, message.system)
     return null
   }
 
@@ -666,7 +681,7 @@ export async function storeMessage(
   const isNew = (row: { created_at?: string | null }, created: boolean) =>
     created || (!!job && job.attempt > 1 && Date.parse(row.created_at ?? '') >= Date.parse(job.createdAt))
 
-  const contactOutcome = await findOrCreateContact(accountId, ownerUserId, sender)
+  const contactOutcome = await findOrCreateContact(supabaseAdmin(), accountId, ownerUserId, sender)
   const contactRecord = contactOutcome.contact
 
   const { conversation, created: conversationCreated } = await findOrCreateConversation(supabaseAdmin(), {
@@ -752,7 +767,7 @@ export async function storeMessage(
     conversationId: conversation.id,
     contactId: contactRecord.id,
     assignedAgentId: conversation.assigned_agent_id ?? null,
-    canReply: Boolean(normalizePhone(contactRecord.phone ?? '')),
+    canReply: sendTarget(contactRecord) !== null,
     contactCreated: isNew(contactRecord, contactOutcome.wasCreated),
     message,
   }
@@ -767,9 +782,10 @@ export async function storeMessage(
 
 async function recordCallPermission(accountId: string, { message, contact, line, callsAllowed }: MessageUnit) {
   const reply = message.interactive?.call_permission_reply
-  const recipient = (message.from ?? contact?.wa_id ?? '').replace(/\D/g, '')
+  const phone = normalizePhone(message.from ?? contact?.wa_id ?? '')
+  const recipient = phone || message.from_user_id || contact?.user_id || ''
   const seconds = Number(message.timestamp)
-  if (!callsAllowed || !/^[1-9]\d{6,14}$/.test(recipient) ||
+  if (!callsAllowed || !(isValidE164(recipient) || isWhatsAppUserId(recipient)) ||
     !reply || (reply.response !== 'accept' && reply.response !== 'reject') ||
     !(Number.isFinite(seconds) && seconds > 0 && seconds * 1000 < Date.now() + 60000)) return
   const { error } = await supabaseAdmin().rpc('record_whatsapp_call_grant', {
@@ -853,9 +869,10 @@ export async function attendMessage(
   // no active flows take the runner's early-exit "no_match" path
   // basically for free (one indexed SELECT for the active run).
   //
-  // Flows and the AI only exist to answer, and without a number there is
-  // nowhere to send the answer: both are skipped and the chat waits for
-  // the team. Automations still run — they can also tag or assign.
+  // Flows and the AI only exist to answer. When Meta says neither the number
+  // nor the id of who wrote, there is nowhere to send the answer: both are
+  // skipped and the chat waits for the team. Automations still run — they
+  // can also tag or assign.
   // ============================================================
   const earlier = repeated ? await earlierFlowResult(accountId, contactId, message.id) : null
   const flowResult = earlier ?? (canReply
@@ -1244,182 +1261,4 @@ function parseMessageContent(message: WhatsAppMessage): {
         contentText: `[Unsupported message type: ${message.type}]`,
       }
   }
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ContactRow = any
-
-interface ContactOutcome {
-  contact: ContactRow
-  /** True when this call created the row; drives new_contact_created
-   *  automation dispatch in processMessage. */
-  wasCreated: boolean
-}
-
-interface Sender {
-  /** Digits only; '' when Meta withheld the number. */
-  phone: string
-  /** Meta's business-scoped id, when the payload has one. */
-  userId: string | null
-  /**
-   * Contact id for a sender known by something other than a phone. Being
-   * derived from that identity, the primary key does for them what the
-   * unique index on `phone_normalized` does for numbers: repeated and
-   * simultaneous deliveries land on one contact.
-   */
-  contactId: string | null
-  /** Profile name, or ''. */
-  name: string
-  /** Labels we put on the contact while its profile has no name. */
-  fallbackNames: string[]
-}
-
-export function resolveSender(
-  accountId: string,
-  message: WhatsAppMessage,
-  contact: WhatsAppContact | undefined,
-): Sender {
-  // `message.from` is authoritative; the paired contact's `wa_id` is the
-  // same number and covers a payload that omits `from`.
-  const phone =
-    normalizePhone(message.from ?? '') || normalizePhone(contact?.wa_id ?? '')
-  // With a number, `contact` may be a positional guess, so its id is only
-  // trusted for a sender who has nothing else.
-  const userId =
-    message.from_user_id?.trim() || (!phone && contact?.user_id?.trim()) || null
-  const username = contact?.profile?.username?.trim().replace(/^@/, '')
-  // The message's own id as a last resort: one chat per message, never two
-  // strangers in the same one.
-  const key = userId ? `user:${userId}` : phone ? null : `message:${message.id}`
-
-  return {
-    phone,
-    userId,
-    contactId: key && derivedContactId(accountId, key),
-    name: contact?.profile?.name?.trim() ?? '',
-    fallbackNames: [username && `@${username}`, userId, 'WhatsApp'].filter(
-      (label): label is string => !!label,
-    ),
-  }
-}
-
-/** Stable UUID (version 8, RFC 9562) for an identity within an account. */
-function derivedContactId(accountId: string, key: string): string {
-  const bytes = createHash('sha256')
-    .update(`${accountId}:${key}`)
-    .digest()
-    .subarray(0, 16)
-  bytes[6] = (bytes[6] & 0x0f) | 0x80
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  return bytes
-    .toString('hex')
-    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
-}
-
-async function findSenderContact(
-  accountId: string,
-  sender: Sender,
-): Promise<ContactRow | null> {
-  // By phone first. The shared helper pre-filters in SQL by the
-  // last-8-digit suffix (so we don't pull every contact on every inbound
-  // message) then applies the strict `phonesMatch` in JS on the small
-  // candidate set. The same helper backs the manual contact form and CSV
-  // import, so all paths agree on what "same number" means (issue #212).
-  const byPhone = await findExistingContact(
-    supabaseAdmin(),
-    accountId,
-    sender.phone,
-  )
-  if (byPhone || !sender.contactId) return byPhone
-
-  const { data, error } = await supabaseAdmin()
-    .from('contacts')
-    .select('*')
-    .eq('account_id', accountId)
-    .eq('id', sender.contactId)
-    .maybeSingle()
-  if (error) log.error('contact.lookup_failed', { error })
-  // Writing from another number than the one saved makes it another
-  // contact, as always: answering the saved one could reach someone else.
-  const saved = normalizePhone(data?.phone ?? '')
-  if (saved && sender.phone && !phonesMatch(saved, sender.phone)) return null
-  return data ?? null
-}
-
-/** False while the contact only carries its number or a label of ours. */
-function hasOwnName(contact: ContactRow, sender: Sender): boolean {
-  const name = (contact.name ?? '').trim()
-  if (!name || sender.fallbackNames.includes(name)) return false
-  // Usernames change, so an old `@handle` of ours may not be in the list.
-  if (contact.id === sender.contactId && /^@\S+$/.test(name)) return false
-  const looksLikePhone = /^[\d\s()+.-]+$/.test(name)
-  return !(looksLikePhone && phonesMatch(name, contact.phone ?? ''))
-}
-
-async function findOrCreateContact(
-  accountId: string,
-  configOwnerUserId: string,
-  sender: Sender
-): Promise<ContactOutcome> {
-  const existingContact = await findSenderContact(accountId, sender)
-
-  if (existingContact) {
-    // Only fill what is missing: a name the team wrote or imported wins
-    // over the WhatsApp profile, and so does a number already saved.
-    const patch: { name?: string; phone?: string } = {}
-    if (sender.name && !hasOwnName(existingContact, sender)) {
-      patch.name = sender.name
-    }
-    if (sender.phone && !normalizePhone(existingContact.phone ?? '')) {
-      patch.phone = sender.phone
-    }
-    if (Object.keys(patch).length > 0) {
-      const { error } = await supabaseAdmin()
-        .from('contacts')
-        .update({ ...patch, updated_at: new Date().toISOString() })
-        .eq('id', existingContact.id)
-      if (error) log.error('contact.not_completed', { error })
-      else Object.assign(existingContact, patch)
-    }
-    return { contact: existingContact, wasCreated: false }
-  }
-
-  // Create new contact. account_id is the tenancy column;
-  // user_id is the NOT NULL FK audit column (no inbound message
-  // has a single "user who created" it — we attribute to the
-  // WhatsApp config owner as a stable default).
-  const { data: newContact, error: createError } = await supabaseAdmin()
-    .from('contacts')
-    .insert({
-      ...(sender.contactId ? { id: sender.contactId } : {}),
-      account_id: accountId,
-      user_id: configOwnerUserId,
-      // '' without a number: the column is NOT NULL, and the unique index
-      // leaves empty values out.
-      phone: sender.phone,
-      name: sender.name || sender.phone || sender.fallbackNames[0],
-    })
-    .select()
-    .single()
-
-  if (createError) {
-    // Lost a race: a concurrent inbound delivery (or another path)
-    // created this contact between our lookup and insert, and the
-    // unique index (migration 022) or the primary key rejected the
-    // duplicate. Re-resolve the existing row instead of dropping the message.
-    if (isUniqueViolation(createError)) {
-      const raced = await findSenderContact(accountId, sender)
-      if (raced) return { contact: raced, wasCreated: false }
-      // The derived id is taken by a contact that isn't this sender's.
-      if (sender.contactId) {
-        return findOrCreateContact(accountId, configOwnerUserId, {
-          ...sender,
-          contactId: null,
-        })
-      }
-    }
-    throw createError
-  }
-
-  return { contact: newContact, wasCreated: true }
 }

@@ -15,12 +15,8 @@ import { log } from '@/lib/observability/log';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api-request';
-import {
-  isRecipientNotAllowedError,
-  isValidE164,
-  phoneVariants,
-  sanitizePhoneForMeta,
-} from '@/lib/whatsapp/phone-utils';
+import { isRecipientNotAllowedError, phoneVariants } from '@/lib/whatsapp/phone-utils';
+import { isWhatsAppUserId, sendTarget } from '@/lib/whatsapp/recipient';
 
 export interface SendLine {
   phoneNumberId: string;
@@ -34,6 +30,7 @@ export interface EngineTarget {
 }
 
 export interface EngineRecipient extends EngineTarget {
+  /** The number, or the WhatsApp user id of someone who hides it. */
   phone: string;
   line: SendLine;
 }
@@ -48,17 +45,17 @@ export async function resolveEngineRecipient(
 ): Promise<EngineRecipient> {
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone')
+    .select('id, phone, wa_user_id, wa_phone')
     .eq('id', target.contactId)
     .eq('account_id', target.accountId)
     .maybeSingle();
-  if (contactErr || !contact?.phone) {
+  if (contactErr || !contact) {
     throw new Error('contact not found for this account');
   }
   await assertConversationInScope(db, target);
 
-  const phone = sanitizePhoneForMeta(contact.phone);
-  if (!isValidE164(phone)) throw new Error('contact phone invalid');
+  const phone = sendTarget(contact);
+  if (!phone) throw new Error('contact has no valid phone or WhatsApp user id');
 
   const { data: config, error: configErr } = await db
     .from('whatsapp_config')
@@ -83,7 +80,7 @@ export async function resolveEngineRecipient(
 /**
  * Calls Meta, trying the other ways of writing the number only when Meta
  * says this one is not a recipient it knows. With `contact`, the form that
- * worked is saved for next time.
+ * worked is saved for next time. A WhatsApp user id has only one form.
  */
 export async function sendWithPhoneVariants(
   phone: string,
@@ -91,7 +88,7 @@ export async function sendWithPhoneVariants(
   contact?: { db: SupabaseClient; id: string; accountId: string }
 ): Promise<string> {
   let lastError: unknown = new Error('No phone number to send to');
-  for (const variant of phoneVariants(phone)) {
+  for (const variant of isWhatsAppUserId(phone) ? [phone] : phoneVariants(phone)) {
     try {
       const { messageId } = await attempt(variant);
       if (contact && variant !== phone) {

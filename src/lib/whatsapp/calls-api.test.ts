@@ -6,6 +6,8 @@ import {
   terminateCall,
   getCallSettings,
   verifyOutboundPermission,
+  connectOutboundCall,
+  sendCallPermissionRequest,
   META_CALLS_API_VERSION,
 } from './calls-api'
 
@@ -245,5 +247,28 @@ describe('calls-api', () => {
       expect(await check(body, { explicitGrantRequired: true })).toBe(false)
       expect(await check(body, { explicitGrantRequired: true, explicitGrantRecorded: true })).toBe(true)
     })
+  })
+
+  it('addresses a customer who hides their number by their WhatsApp id', async () => {
+    const line = { phoneNumberId: '1', accessToken: 't', recipient: 'PE.1349' }
+    const answers = [
+      { permission: { status: 'no_permission' }, actions: [] },
+      { calls: [{ id: 'wacid.1' }] },
+      { messages: [{ id: 'wamid.1' }] },
+    ]
+    const fetchMock = vi.fn(async (..._request: [string, RequestInit]) => ({ ok: true, json: async () => answers.shift() }))
+    global.fetch = fetchMock as never
+
+    await verifyOutboundPermission({ ...line, explicitGrantRequired: false })
+    await connectOutboundCall({ ...line, sdp: 'v=0', sessionId: 's' })
+    await sendCallPermissionRequest({ ...line, text: '¿Podemos llamarte?' })
+
+    const [query, call, request] = fetchMock.mock.calls
+    expect(new URL(query[0]).search).toBe('?recipient=PE.1349')
+    for (const [, init] of [call, request]) {
+      const body = JSON.parse(String(init.body))
+      expect(body).toMatchObject({ recipient: 'PE.1349' })
+      expect(body).not.toHaveProperty('to')
+    }
   })
 })

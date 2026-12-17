@@ -53,3 +53,16 @@ test("ni un visor, ni otra empresa, ni sin sesión (TEST-003)", async () => {
   expect(provider.calls).toEqual([]);
   expect(await reactions()).toEqual([]);
 });
+
+test("también a quien escribe sin mostrar su número (UPS-006)", async () => {
+  const { contact_id } = await must(
+    admin.from("messages").select("...conversations(contact_id)").eq("id", messageId).single(),
+  ) as unknown as { contact_id: string };
+  await admin.from("contacts").update({ phone: "", wa_user_id: "PE.1349" }).eq("id", contact_id);
+  expect(await react(a.members.agent.client, "👍")).toBe(200);
+  expect(provider.calls.at(-1)!.body).toMatchObject({ recipient: "PE.1349", type: "reaction" });
+  expect(provider.calls.at(-1)!.body).not.toHaveProperty("to");
+
+  await admin.from("contacts").update({ wa_user_id: null }).eq("id", contact_id);
+  expect(await react(a.members.agent.client, "👍")).toBe(400);
+});

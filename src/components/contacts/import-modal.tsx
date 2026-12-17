@@ -43,6 +43,8 @@ import {
 import { useTranslations } from 'next-intl';
 
 const DEFAULT_TAG_COLOR = '#3b82f6';
+/** They travel in the URL, and gateways reject long ones. */
+const LOOKUP_CHUNK = 100;
 const PREVIEW_LIMIT = 5;
 
 function truncateFilename(name: string, max = 48): string {
@@ -275,19 +277,19 @@ export function ImportModal({
       const { unique, repeated } = dedupeByPhone(parsedRows);
       skipped.push(...repeated.map((row) => issue(row, 'repeated')));
 
-      // 2) Skip numbers already in this account. One read of the
-      //    generated `phone_normalized` column (migration 022) → Set.
-      const { data: existingRows } = await supabase
-        .from('contacts')
-        .select('phone_normalized')
-        .eq('account_id', accountId);
-      const existing = new Set(
-        (existingRows ?? [])
-          .map(
-            (r) => (r as { phone_normalized: string | null }).phone_normalized
-          )
-          .filter((p): p is string => !!p)
-      );
+      // 2) Skip numbers already in this account, asking only about the ones
+      //    in the file (generated `phone_normalized` column, migration 022).
+      //    Reading every contact instead would stop at the API's row limit.
+      const keys = unique.map((row) => normalizeKey(row.phone)).filter(Boolean);
+      const existing = new Set<string>();
+      for (let i = 0; i < keys.length; i += LOOKUP_CHUNK) {
+        const { data } = await supabase
+          .from('contacts')
+          .select('phone_normalized')
+          .eq('account_id', accountId)
+          .in('phone_normalized', keys.slice(i, i + LOOKUP_CHUNK));
+        for (const row of data ?? []) existing.add(row.phone_normalized as string);
+      }
 
       const toInsert = unique.filter((row) => {
         if (existing.has(normalizeKey(row.phone))) {

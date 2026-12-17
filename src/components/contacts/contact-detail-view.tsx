@@ -10,6 +10,7 @@ import { CommercialMemory } from './commercial-memory';
 import { AiSummaryNoteCard } from './ai-summary-note';
 import { tagStyle } from './tag-style';
 import { cleanPhone, isUniqueViolation, phoneProblem } from '@/lib/contacts/dedupe';
+import { sendTarget } from '@/lib/whatsapp/recipient';
 import { formatCurrency } from '@/lib/currency';
 import { useContactConversations } from '@/hooks/use-contact-conversations';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
@@ -352,24 +353,29 @@ export function ContactDetailView({
     setSavingCustom(true);
 
     try {
-      // Delete existing values and re-insert
-      await supabase
-        .from('contact_custom_values')
-        .delete()
-        .eq('contact_id', contactId);
-
-      const rows = Object.entries(customValues)
+      const entries = Object.entries(customValues);
+      const rows = entries
         .filter(([, val]) => val.trim())
         .map(([fieldId, val]) => ({
           contact_id: contactId,
           custom_field_id: fieldId,
           value: val.trim(),
         }));
+      const emptied = entries.filter(([, val]) => !val.trim()).map(([fieldId]) => fieldId);
 
+      // Saved before anything is removed: a failure never loses a value.
       if (rows.length > 0) {
         const { error } = await supabase
           .from('contact_custom_values')
-          .insert(rows);
+          .upsert(rows, { onConflict: 'contact_id,custom_field_id' });
+        if (error) throw error;
+      }
+      if (emptied.length > 0) {
+        const { error } = await supabase
+          .from('contact_custom_values')
+          .delete()
+          .eq('contact_id', contactId)
+          .in('custom_field_id', emptied);
         if (error) throw error;
       }
 
@@ -513,7 +519,7 @@ export function ContactDetailView({
                 <Button
                   size="sm"
                   onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate || !contact.phone}
+                  disabled={sendingTemplate || !sendTarget(contact)}
                   className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
                   {sendingTemplate ? (

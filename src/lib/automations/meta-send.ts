@@ -25,7 +25,7 @@ interface SendTextArgs {
   /** Original author of the automation/flow — used for INSERT audit
    *  columns (messages.sender_id-ish) and for resolving the agent's
    *  identity in logs. Not consulted for tenancy. */
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   text: string
@@ -33,7 +33,7 @@ interface SendTextArgs {
 
 interface SendTemplateArgs {
   accountId: string
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   templateName: string
@@ -53,7 +53,7 @@ export async function engineSendTemplate(
 
 interface SendInteractiveArgs {
   accountId: string
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   payload: InteractiveMessagePayload

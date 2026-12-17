@@ -5,7 +5,7 @@ import { RequireWorkspacePermission } from '@/components/auth/require-workspace-
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
-import { formatCurrency } from '@/lib/currency'
+import { formatCurrency, formatTotals, totalsByCurrency } from '@/lib/currency'
 import {
   MessageSquare,
   UserPlus,
@@ -140,6 +140,9 @@ function DashboardContent() {
     [series, setRange, setSeries, settle],
   )
 
+  // One figure per currency: the account's in large, the others below.
+  const openDeals = totalsByCurrency(metrics?.openDeals ?? [], defaultCurrency)
+
   return (
     <div className="space-y-5">
       {/* Header — the mobile shell already shows the page title. */}
@@ -191,9 +194,12 @@ function DashboardContent() {
             />
             <MetricCard
               title={t('openDealsValue')}
-              value={formatCurrency(metrics.openDealsValue, defaultCurrency)}
+              value={formatCurrency(openDeals[0]?.value ?? 0, openDeals[0]?.currency ?? defaultCurrency)}
               icon={DollarSign}
-              subtitle={t('openDeals', { count: metrics.openDealsCount })}
+              subtitle={[
+                t('openDeals', { count: metrics.openDealsCount }),
+                openDeals.length > 1 && t('otherCurrencies', { amounts: formatTotals(openDeals.slice(1), defaultCurrency) }),
+              ].filter(Boolean).join(' · ')}
             />
             <MetricCard
               title={t('messagesSentToday')}

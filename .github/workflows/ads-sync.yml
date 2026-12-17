@@ -18,7 +18,7 @@ name: Ads sync
 #                           shared with /api/automations/cron, so
 #                           there's only one secret to manage.
 #   CRM_BASE_URL            the deployed origin, no trailing slash
-#                           (e.g. https://crm.agenciakibo.com).
+#                           (e.g. https://crm.example.com).
 
 on:
   schedule:

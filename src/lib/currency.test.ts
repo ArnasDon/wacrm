@@ -4,6 +4,8 @@ import {
   DEFAULT_CURRENCY,
   formatCurrency,
   formatCurrencyShort,
+  formatTotals,
+  totalsByCurrency,
 } from "./currency";
 
 describe("formatCurrency", () => {
@@ -61,5 +63,32 @@ describe("formatCurrencyShort", () => {
 
   it("falls back to the code prefix for unknown currencies (no throw)", () => {
     expect(formatCurrencyShort(1_000, "ZZZ")).toBe("ZZZ 1.0k");
+  });
+});
+
+describe("totals with several currencies (COV-010)", () => {
+  const amounts = [
+    { currency: "USD", value: 100 },
+    { currency: "COP", value: 400_000 },
+    { currency: " usd", value: 50 },
+  ];
+
+  it("never adds one currency to another, and the account's goes first", () => {
+    expect(totalsByCurrency(amounts, "USD")).toEqual([
+      { currency: "USD", value: 150 },
+      { currency: "COP", value: 400_000 },
+    ]);
+    expect(totalsByCurrency(amounts, "COP")[0]).toEqual({ currency: "COP", value: 400_000 });
+  });
+
+  it("shows every total, and a zero in the account's currency when there is none", () => {
+    expect(formatTotals(amounts, "USD")).toBe(
+      `${formatCurrency(150, "USD")} · ${formatCurrency(400_000, "COP")}`,
+    );
+    expect(formatTotals([], "PEN")).toBe(formatCurrency(0, "PEN"));
+  });
+
+  it("offers the Chilean peso", () => {
+    expect(CURRENCIES.map((c) => c.code)).toContain("CLP");
   });
 });

@@ -12,15 +12,25 @@ vi.mock('@/components/auth/require-workspace-permission', () => ({
   RequireWorkspacePermission: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('@/components/pipelines/pipeline-board', () => ({
-  PipelineBoard: ({ onDealMoved }: { onDealMoved: (deal: string, stage: string) => void }) => {
+  PipelineBoard: ({ deals, onDealMoved, onLoadMore }: {
+    deals: { title: string }[]; onDealMoved: (deal: string, stage: string) => void; onLoadMore: (stage: string) => void;
+  }) => {
     mocks.move = onDealMoved;
-    return <p>Tablero</p>;
+    return (
+      <>
+        <p>Tablero</p>
+        <p data-testid="cards">{deals.map((deal) => deal.title).join(',')}</p>
+        <button onClick={() => onLoadMore('s0')}>más</button>
+      </>
+    );
   },
 }));
 vi.mock('@/components/pipelines/pipeline-settings', () => ({ PipelineSettings: () => null }));
 
 const { default: PipelinesPage } = await import('./page');
 
+const deal = (id: string, title: string, created_at: string) =>
+  ({ id, title, created_at, pipeline_id: 'p', stage_id: 's0', status: 'open', value: 5, currency: 'PEN', assigned_to: null });
 let down: string[] = [];
 let empty = false;
 let db: ReturnType<typeof fakeDb>;
@@ -36,7 +46,11 @@ beforeEach(() => {
     if (call.table === 'pipeline_stages') {
       return { data: [{ id: 's0', pipeline_id: 'p', name: 'Nuevo', position: 0 }, { id: 's1', pipeline_id: 'p', name: 'Ganado', position: 1 }] };
     }
-    if (call.table === 'deals') return { data: [{ id: 'd1', title: 'Pedido', pipeline_id: 'p', stage_id: 's0', status: 'open', value: 5 }] };
+    if (call.table === 'pipeline_board') return { data: [deal('d1', 'Pedido', '2026-12-10T00:00:00Z')] };
+    if (call.table === 'pipeline_summary') {
+      return { data: [{ stage_id: 's0', assigned_to: null, status: 'open', currency: 'PEN', deals: 2500, value: 3_126_250, closed_this_month: 0 }] };
+    }
+    if (call.table === 'deals') return { data: [deal('d1', 'Pedido', '2026-12-10T00:00:00Z'), deal('d2', 'Antiguo', '2026-12-01T00:00:00Z')] };
   });
   mocks.client = db.client;
 });
@@ -55,8 +69,11 @@ describe('errores de carga (UI-002)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('sin los negocios no muestra métricas en cero', async () => {
-    down = ['deals', 'pipeline_stages'];
+  it.each([
+    ['las etapas y los negocios', ['pipeline_board', 'pipeline_stages']],
+    ['las cifras', ['pipeline_summary']],
+  ])('sin %s no muestra métricas en cero', async (_what, tables) => {
+    down = tables;
     renderEs(<PipelinesPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar los negocios de este embudo.');
     expect(screen.queryByText('Valor del embudo')).toBeNull();
@@ -70,11 +87,24 @@ describe('errores de carga (UI-002)', () => {
   });
 });
 
+it('las cifras son de todos los negocios, y las tarjetas se piden por páginas (PERF-005)', async () => {
+  renderEs(<PipelinesPage />);
+  await screen.findByText('Tablero');
+  expect(screen.getByText('Total de negocios').closest('.rounded-lg')).toHaveTextContent('2500');
+  expect(screen.getByText('Valor del embudo').closest('.rounded-lg')).toHaveTextContent(/PEN\s?3,126,250/);
+  expect(screen.getByTestId('cards')).toHaveTextContent('Pedido');
+  fireEvent.click(screen.getByRole('button', { name: 'más' }));
+  await waitFor(() => expect(screen.getByTestId('cards')).toHaveTextContent('Pedido,Antiguo'));
+  const [more] = db.calls.filter((call) => call.table === 'deals');
+  expect(more.filters).toContainEqual(['limit', 50]);
+  expect(more.filters).toContainEqual(['or', 'created_at.lt.2026-12-10T00:00:00Z,and(created_at.eq.2026-12-10T00:00:00Z,id.lt.d1)']);
+});
+
 describe('mover a la última etapa (UX-006)', () => {
   it('pregunta, y solo gana el negocio si se confirma', async () => {
     renderEs(<PipelinesPage />);
     await screen.findByText('Tablero');
-    await waitFor(() => expect(screen.getAllByText('1').length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getByTestId('cards')).toHaveTextContent('Pedido'));
     mocks.move!('d1', 's1');
     expect(await screen.findByText('¿Marcar como ganado?')).toBeVisible();
     expect(updates()).toEqual([{ stage_id: 's1' }]);

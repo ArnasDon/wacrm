@@ -417,7 +417,7 @@ export function AdsSettings() {
                 href="https://developers.facebook.com/docs/marketing-api/get-started"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-primary transition-colors hover:text-primary/80"
+                className="inline-flex items-center gap-1.5 text-sm text-primary transition-colors hover:underline"
               >
                 <ExternalLink className="size-3.5" />
                 {t('metaDocs')}

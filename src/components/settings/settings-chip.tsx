@@ -6,10 +6,8 @@ import { cn } from '@/lib/utils';
  * Small status / role pill used across the settings redesign
  * (Overview tiles, WhatsApp banner, the "Active" appearance markers).
  *
- * Status colours (emerald = good, amber = attention) follow the same
- * Tailwind palette the members tab already uses for role chips — they
- * are semantic accents, not neutrals, so they're intentionally not
- * tokenized. Neutrals stay on design tokens.
+ * Status colours use the semantic tokens (success = good, warning =
+ * attention), which carry their own legible text colour in each mode.
  */
 export type ChipVariant = 'owner' | 'admin' | 'ok' | 'warn' | 'muted';
 

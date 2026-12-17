@@ -116,7 +116,7 @@ export function AiPlayground({ onGoToSetup }: { onGoToSetup?: () => void }) {
       >
         {turns.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center text-center text-sm text-muted-foreground">
-            <Bot className="mb-2 h-8 w-8 text-muted-foreground/60" />
+            <Bot className="mb-2 h-8 w-8 text-muted-foreground" />
             <p>{t('emptyTitle')}</p>
             <p className="mt-1 text-xs">
               {t('emptyHint')}

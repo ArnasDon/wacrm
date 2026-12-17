@@ -6,8 +6,7 @@ import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
 import { validateFlowForActivation } from '@/lib/flows/validate';
-import { cycleIssues } from './cycles';
-import { flowIssueCode, flowIssueText, type FlowIssue, type FlowIssueCode } from './flow-issues';
+import { flowIssueText, type FlowIssue } from './flow-issues';
 import type { BuilderNode } from './shared';
 
 const bad = (node_type: BuilderNode['node_type'], config: Record<string, unknown> = {}, key: string = node_type): BuilderNode => ({
@@ -30,18 +29,18 @@ const nodes: BuilderNode[] = [
   bad('set_tag', { mode: 'add', tag_id: 't', next_node_key: 'ghost' }, 'tag2'),
   bad('handoff', {}),
   bad('end', {}),
+  bad('send_message', { text: 'x'.repeat(5000), next_node_key: 'x' }, 'long_text'),
+  bad('send_list', { text: 't', header_text: 'x'.repeat(61), footer_text: 'x'.repeat(61), button_label: 'x'.repeat(34), sections: Array.from({ length: 11 }, () => ({ rows: [] })) }, 'long_list'),
   bad('mystery' as BuilderNode['node_type'], {}),
   bad('send_message', { text: 'x', next_node_key: 'x' }, 'dup'),
   bad('send_message', { text: 'x', next_node_key: 'x' }, 'dup'),
 ];
 
-const issuesFor = (flowNodes: BuilderNode[], over: Record<string, unknown> = {}): FlowIssue[] => [
-  ...validateFlowForActivation(
+const issuesFor = (flowNodes: BuilderNode[], over: Record<string, unknown> = {}): FlowIssue[] =>
+  validateFlowForActivation(
     { name: '', trigger_type: 'keyword', trigger_config: { keywords: [] }, entry_node_id: null, ...over } as never,
     flowNodes,
-  ),
-  ...cycleIssues(flowNodes),
-];
+  );
 
 describe('texto de los problemas de un flujo', () => {
   const all = [
@@ -55,16 +54,8 @@ describe('texto de los problemas de un flujo', () => {
     expect(new Set(all.map((i) => i.message.replace(/"[^"]*"|\d+/g, '#'))).size).toBeGreaterThan(35);
   });
 
-  it.each([...new Set(all.map((i) => i.message))])('«%s» tiene su código', (message) => {
-    const issue = all.find((i) => i.message === message)!;
-    const { code } = flowIssueCode(issue);
-    // El tipo de nodo desconocido y los casos que no se pueden dar desde la
-    // pantalla pueden caer en el genérico; lo demás, no.
-    expect(code, message).not.toBe('generic');
-  });
-
   it('todos los códigos tienen texto en español, inglés y coreano', () => {
-    const codes = [...new Set(all.map((i) => flowIssueCode(i).code))] as FlowIssueCode[];
+    const codes = [...new Set(all.map((i) => i.code))];
     for (const [name, messages] of [['es', es], ['en', en], ['ko', ko]] as const) {
       const table = (messages as unknown as { Flows: { issues: Record<string, string> } }).Flows.issues;
       expect(codes.filter((code) => !table[code]), name).toEqual([]);
@@ -77,7 +68,8 @@ describe('texto de los problemas de un flujo', () => {
       `${key}:${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(',')}`;
     const issue = all.find((i) => /^Button 2 title is over/.test(i.message))!;
     expect(flowIssueText(issue, t)).toBe('itemTitleTooLong:n=2,max=20');
-    const loop = cycleIssues([bad('send_message', { next_node_key: 'b' }, 'a'), bad('send_message', { next_node_key: 'a' }, 'b')])[0];
+    const loop = issuesFor([bad('send_message', { next_node_key: 'b' }, 'a'), bad('send_message', { next_node_key: 'a' }, 'b')])
+      .find((i) => i.code === 'cycle')!;
     expect(flowIssueText(loop, t)).toBe('cycle:nodes=a → b');
   });
 });

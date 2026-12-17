@@ -62,9 +62,11 @@ const logsOf = (id: string) =>
   must(admin.from("automation_logs").select("*").eq("automation_id", id).order("created_at"));
 const makeDue = (id: string) =>
   must(
-    admin.from("automation_pending_executions").update({ run_at: new Date(Date.now() - 1000).toISOString() })
+    admin.from("automation_pending_executions").update({ run_at: hourAgo })
       .eq("automation_id", id).eq("status", "pending").select("id"),
   );
+// Lejos de «ahora»: el reloj del contenedor puede no ir igual.
+const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
 const long = new Date(Date.now() - 3 * 86_400_000).toISOString();
 
 describe("una espera por contacto y paso (BIZ-008)", () => {

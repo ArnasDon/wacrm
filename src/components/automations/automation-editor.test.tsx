@@ -149,7 +149,7 @@ describe('errores al activar', () => {
       '/api/account/members': { body: { members: [] } },
       '/api/automations/a1': {
         status: 400,
-        body: { error: 'Cannot keep automation active', issues: [{ path: 'steps[0].yes.steps[1].url', message: 'webhook URL is not a valid URL' }] },
+        body: { error: 'Cannot keep automation active', issues: [{ path: 'steps[0].yes.steps[1].url', code: 'webhookUrlInvalid', message: 'webhook URL is not a valid URL' }] },
       },
     });
     const hook: BuilderStep = { cid: 'h1', step_type: 'send_webhook', step_config: { url: 'https://ok.example' } };

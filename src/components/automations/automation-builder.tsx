@@ -85,6 +85,8 @@ import { useInertOutside } from "./use-inert-outside"
 export interface BuilderStep {
   /** Client id; the API assigns real UUIDs server-side. */
   cid: string
+  /** The saved step it comes from, when it has been saved. */
+  id?: string
   step_type: AutomationStepType
   step_config: Record<string, unknown>
   branches?: { yes: BuilderStep[]; no: BuilderStep[] }
@@ -2112,6 +2114,7 @@ function moveInBranches(
 // ------------------------------------------------------------
 
 interface ApiStep {
+  id?: string
   step_type: string
   step_config: Record<string, unknown>
   branches?: { yes?: ApiStep[]; no?: ApiStep[] }
@@ -2119,6 +2122,8 @@ interface ApiStep {
 
 function toApiSteps(steps: BuilderStep[]): ApiStep[] {
   return steps.map((s) => ({
+    // Kept across saves: a contact waiting on this step goes on from it.
+    id: s.id,
     step_type: s.step_type,
     step_config: s.step_config,
     branches: s.branches
@@ -2141,6 +2146,7 @@ export interface ServerStepNode {
 export function fromServerSteps(nodes: ServerStepNode[]): BuilderStep[] {
   return nodes.map((n) => ({
     cid: cid(),
+    id: n.id,
     step_type: n.step_type as AutomationStepType,
     step_config: n.step_config ?? {},
     branches:

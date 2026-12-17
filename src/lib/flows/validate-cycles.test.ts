@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { cycleIssues } from './cycles';
-import type { BuilderNode } from './shared';
+import { cycleIssues } from './validate';
 
+type BuilderNode = Parameters<typeof cycleIssues>[0][number];
 const msg = (key: string, next: string): BuilderNode => ({ node_key: key, node_type: 'send_message', config: { text: 'x', next_node_key: next } });
 const menu = (key: string, targets: string[]): BuilderNode => ({
   node_key: key,

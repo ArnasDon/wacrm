@@ -1,39 +1,13 @@
 import { interactiveErrorCode } from "@/components/interactive/interactive-errors"
-import type { ValidationIssue } from "@/lib/automations/validate"
+import type { IssueCode as ServerIssueCode, ValidationIssue } from "@/lib/automations/validate"
 
 /**
- * What is wrong with an automation, by code. The server says it in English
- * with a path (`steps[1].yes.steps[0].text`); that text is internal and is
- * never shown. The path says where and the field says what, and the screen
- * words it in the person's language.
+ * What is wrong with an automation. The server says it with a code and a path
+ * (`steps[1].yes.steps[0].text`); its English text is internal and is never
+ * shown. The path says where, and the screen words the code in the person's
+ * language.
  */
-export type IssueCode =
-  | "noSteps"
-  | "messageText"
-  | "template"
-  | "tag"
-  | "agent"
-  | "contactField"
-  | "fieldValue"
-  | "pipeline"
-  | "stage"
-  | "dealTitle"
-  | "waitAmount"
-  | "waitUnit"
-  | "conditionSubject"
-  | "conditionOperand"
-  | "webhookUrl"
-  | "webhookUrlScheme"
-  | "webhookUrlInvalid"
-  | "interactive"
-  | "unknownStep"
-  | "keywords"
-  | "keywordsBlank"
-  | "matchType"
-  | "triggerUnavailable"
-  | "replyIds"
-  | "replyIdsBlank"
-  | "generic"
+export type IssueCode = ServerIssueCode | "generic"
 
 export interface IssueStepRef {
   index: number
@@ -57,45 +31,14 @@ interface StepShape {
   branches?: { yes: StepShape[]; no: StepShape[] }
 }
 
-const STEP_FIELD_CODES: Record<string, IssueCode> = {
-  text: "messageText",
-  template_name: "template",
-  tag_id: "tag",
-  agent_id: "agent",
-  field: "contactField",
-  value: "fieldValue",
-  pipeline_id: "pipeline",
-  stage_id: "stage",
-  title: "dealTitle",
-  amount: "waitAmount",
-  unit: "waitUnit",
-  subject: "conditionSubject",
-  operand: "conditionOperand",
-}
-
-const TRIGGER_FIELD_CODES: Record<string, IssueCode> = {
-  tag_id: "tag",
-  match_type: "matchType",
-  type: "triggerUnavailable",
-}
-
-/** Where an issue points and what it is about. Never reads the English text,
- *  except to tell apart the reasons a webhook address can be refused. */
-export function locateIssue(issue: { path?: string; message?: string }): LocatedIssue {
+/** Where an issue points and what it is about. */
+export function locateIssue(issue: Partial<ValidationIssue>): LocatedIssue {
   const path = issue.path ?? ""
-  const message = issue.message ?? ""
+  const code: IssueCode = issue.code ?? "generic"
 
-  if (path === "steps") return { scope: "general", steps: [], field: "steps", code: "noSteps" }
-
+  if (path === "steps") return { scope: "general", steps: [], field: "steps", code }
   if (path.startsWith("trigger.")) {
-    const field = path.slice("trigger.".length)
-    const code =
-      field === "keywords"
-        ? /empty/i.test(message) ? "keywordsBlank" : "keywords"
-        : field === "reply_ids"
-          ? /empty/i.test(message) ? "replyIdsBlank" : "replyIds"
-          : (TRIGGER_FIELD_CODES[field] ?? "generic")
-    return { scope: "trigger", steps: [], field, code }
+    return { scope: "trigger", steps: [], field: path.slice("trigger.".length), code }
   }
 
   const steps: IssueStepRef[] = []
@@ -116,18 +59,12 @@ export function locateIssue(issue: { path?: string; message?: string }): Located
   if (steps.length === 0) return { scope: "general", steps: [], field: "", code: "generic" }
 
   const field = rest.replace(/^\./, "")
-  if (field === "") return { scope: "step", steps, field, code: "unknownStep" }
-  if (field === "interactive") {
-    const detail = interactiveErrorCode(message)
-    return { scope: "step", steps, field, code: "interactive", interactiveCode: detail.code, limit: detail.limit }
+  if (code === "interactive") {
+    // Which limit it broke is only in the sentence of `validateInteractivePayload`.
+    const detail = interactiveErrorCode(issue.message ?? "")
+    return { scope: "step", steps, field, code, interactiveCode: detail.code, limit: detail.limit }
   }
-  if (field === "url") {
-    const code = /http or https/i.test(message)
-      ? "webhookUrlScheme"
-      : /not a valid/i.test(message) ? "webhookUrlInvalid" : "webhookUrl"
-    return { scope: "step", steps, field, code }
-  }
-  return { scope: "step", steps, field, code: STEP_FIELD_CODES[field] ?? "generic" }
+  return { scope: "step", steps, field, code }
 }
 
 /** The step a list of refs ends at, or null if the tree moved on. */
@@ -157,7 +94,7 @@ export interface IssueView {
 
 /** The words for an issue, ready for the screen. `t` is `Automations.builder`, `tInteractive` is `Interactive`. */
 export function describeIssues(
-  issues: readonly ValidationIssue[] | readonly { path?: string; message?: string }[],
+  issues: readonly Partial<ValidationIssue>[],
   steps: StepShape[],
   t: Translate,
   tInteractive: Translate,

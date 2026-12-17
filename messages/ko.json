@@ -1209,7 +1209,8 @@
       "status": {
         "success": "성공",
         "partial": "부분 성공",
-        "failed": "실패"
+        "failed": "실패",
+        "running": "진행 중"
       },
       "back": "뒤로",
       "backAria": "뒤로"
@@ -1372,7 +1373,8 @@
         "assignmentLabel": "담당자",
         "assignmentModes": {
           "none": "배정하지 않음"
-        }
+        },
+        "timeZoneHint": "회사 시간대인 {zone} 기준입니다. 예: 18:00-09:00."
       },
       "nameLabel": "자동화 이름",
       "unsaved": "저장하지 않은 변경 사항",
@@ -1426,7 +1428,8 @@
           "triggerUnavailable": "이 트리거는 사용할 수 없습니다. 다른 것을 선택하세요.",
           "replyIds": "답장 ID를 하나 이상 입력하세요.",
           "replyIdsBlank": "비어 있는 답장 ID가 있습니다. 삭제하세요.",
-          "generic": "이 항목을 확인하세요."
+          "generic": "이 항목을 확인하세요.",
+          "messageTooLong": "텍스트가 4096자를 초과합니다 (WhatsApp 제한)."
         }
       },
       "preview": {
@@ -1733,7 +1736,9 @@
         "deleteFailed": "플로우를 삭제하지 못했습니다.",
         "unauthorized": "세션이 종료되었습니다. 다시 로그인하세요.",
         "forbidden": "현재 역할로는 이 작업을 할 수 없습니다.",
-        "notFound": "이 플로우는 더 이상 존재하지 않습니다."
+        "notFound": "이 플로우는 더 이상 존재하지 않습니다.",
+        "changed": "편집하는 동안 플로우 상태가 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
+        "invalid": "활성 상태인 플로우에 수정할 문제가 있습니다. 저장되지 않았으며 이전 버전이 계속 실행됩니다."
       }
     },
     "summary": {
@@ -1821,7 +1826,12 @@
       "tagMissing": "태그를 선택하세요.",
       "unknownType": "알 수 없는 노드 유형입니다.",
       "cycle": "이 노드들은 고객의 응답을 기다리지 않는 반복 구조라 메시지를 계속 보내게 됩니다: {nodes}. 메뉴, 목록 또는 질문을 거치도록 하세요.",
-      "generic": "이 노드를 확인하세요."
+      "generic": "이 노드를 확인하세요.",
+      "textTooLong": "텍스트가 {max}자를 초과합니다 (WhatsApp 제한).",
+      "headerTooLong": "머리글이 {max}자를 초과합니다.",
+      "footerTooLong": "바닥글이 {max}자를 초과합니다.",
+      "listButtonTooLong": "목록 버튼 텍스트가 {max}자를 초과합니다.",
+      "tooManySections": "목록에는 섹션을 최대 {max}개까지 넣을 수 있습니다."
     },
     "templates": {
       "welcome_menu": {

@@ -122,6 +122,7 @@ INSERT INTO casos VALUES
   ('flow_run_events', 'viewer', NULL, NULL, NULL, '{"event_type": "started"}'),
   -- Anuncios y atribución.
   ('attribution_events', 'viewer', NULL, NULL, NULL, '{}'),
+  ('conversation_ads', 'viewer', NULL, NULL, NULL, '{"wamid": "$n", "occurred_at": "2026-01-01"}'),
   ('ad_accounts', 'viewer', 'owner', 'owner', 'owner', '{"platform": "meta", "external_id": "$n", "name": "x"}'),
   ('ad_campaigns', 'viewer', 'admin', 'admin', 'admin', '{"external_id": "$n", "name": "x", "is_manual": true}'),
   ('ad_entities', 'viewer', NULL, NULL, NULL, '{"ad_id": "$n"}'),
@@ -517,6 +518,7 @@ INSERT INTO reglas (hallazgo, rol, sin_permisos, sentencia, descripcion) VALUES
   (NULL, 'agent', '{}', $q$INSERT INTO public.message_reactions (message_id, conversation_id, actor_type, actor_id, emoji) VALUES ('{a.messages.id}', '{a.conversations.id}', 'agent', '{a.admin}', 'x')$q$, 'quien reacciona figura como su autor'),
   (NULL, 'owner', '{}', $q$UPDATE public.message_reactions SET actor_type = 'customer', actor_id = '{a.contacts.id}' WHERE id = '{a.message_reactions.id}'$q$, 'el autor de una reacción no se edita'),
   (NULL, 'agent', '{contacts.read}', $q$SELECT count(*) FROM public.attribution_events$q$, 'attribution_events respeta la lectura retirada'),
+  (NULL, 'agent', '{conversations.read}', $q$SELECT count(*) FROM public.conversation_ads$q$, 'conversation_ads respeta la lectura retirada'),
   (NULL, 'agent', '{contacts.read}', $q$SELECT count(*) FROM public.broadcast_recipients$q$, 'broadcast_recipients respeta la lectura retirada'),
   (NULL, 'agent', '{conversations.read}', $q$SELECT count(*) FROM public.automation_logs$q$, 'automation_logs respeta la lectura retirada'),
   (NULL, 'admin', '{reports.read}', $q$SELECT count(*) FROM public.ai_usage_log$q$, 'ai_usage_log respeta la lectura retirada'),

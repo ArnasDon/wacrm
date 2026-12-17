@@ -113,19 +113,19 @@ DROP POLICY IF EXISTS broadcast_settings_select ON public.broadcast_settings;
 CREATE POLICY broadcast_settings_select ON public.broadcast_settings FOR SELECT TO authenticated
   USING (public.is_account_member(account_id));
 
--- Contactos de baja, con los permisos de quien pregunta.
-CREATE OR REPLACE FUNCTION public.broadcast_opted_out_contacts(p_account uuid)
+-- Contactos de baja que puede ver quien pregunta (decide RLS).
+CREATE OR REPLACE FUNCTION public.broadcast_opted_out_contacts()
 RETURNS TABLE (id uuid)
 LANGUAGE sql STABLE
 SET search_path = ''
 AS $$
   SELECT c.id FROM public.broadcast_opt_outs o
     JOIN public.contacts c ON c.id = o.contact_id AND c.account_id = o.account_id
-    WHERE o.account_id = p_account AND o.revoked_at IS NULL
+    WHERE o.revoked_at IS NULL
   UNION
   SELECT c.id FROM public.broadcast_opt_outs o
     JOIN public.contacts c ON c.account_id = o.account_id AND c.phone_normalized = o.phone_normalized
-    WHERE o.account_id = p_account AND o.revoked_at IS NULL;
+    WHERE o.revoked_at IS NULL;
 $$;
 
 -- Devuelve true si cambió algo.
@@ -184,7 +184,8 @@ BEGIN
 END;
 $$;
 
--- Empieza o reanuda. Devuelve false si la campaña no estaba en pausa.
+-- Empieza o reanuda. Devuelve false si la campaña no estaba en pausa o si su
+-- lista de destinatarios quedó a medias.
 CREATE OR REPLACE FUNCTION public.start_broadcast(p_account uuid, p_broadcast uuid)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -192,7 +193,8 @@ SET search_path = ''
 AS $$
 BEGIN
   UPDATE public.broadcasts SET status = 'sending', pause_reason = NULL
-    WHERE id = p_broadcast AND account_id = p_account AND delivery_mode = 'server' AND status = 'paused';
+    WHERE id = p_broadcast AND account_id = p_account AND delivery_mode = 'server' AND status = 'paused'
+      AND total_recipients = (SELECT count(*) FROM public.broadcast_recipients r WHERE r.broadcast_id = p_broadcast);
   IF NOT FOUND THEN RETURN false; END IF;
   RETURN public.queue_broadcast(p_account, p_broadcast);
 END;
@@ -307,8 +309,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.send_requests TO service_role;
 
 -- ------------------------------------------------------------
 
-REVOKE ALL ON FUNCTION public.broadcast_opted_out_contacts(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.broadcast_opted_out_contacts(uuid) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.broadcast_opted_out_contacts() FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.broadcast_opted_out_contacts() TO authenticated;
 REVOKE ALL ON FUNCTION public.set_broadcast_opt_out(uuid, uuid, boolean, text, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.queue_broadcast(uuid, uuid, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.start_broadcast(uuid, uuid) FROM PUBLIC, anon, authenticated;

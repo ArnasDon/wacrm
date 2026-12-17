@@ -304,7 +304,7 @@ describe("1.202 contactos", () => {
         NextIntlClientProvider,
         { locale: "es", timeZone: "UTC", messages } as never,
         createElement(Step4ScheduleSend, {
-          name: "Campaña", template, audience, isProcessing: false, progress: 0,
+          name: "Campaña", template, audience, isProcessing: false,
           onNameChange: noop, onSend: noop, onBack: noop,
         }),
       ),

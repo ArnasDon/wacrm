@@ -26,7 +26,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { normalizeStatus } from './template-status-normalize'
+import { log } from '@/lib/observability/log'
+import { statusFromEvent } from './template-status-normalize'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -120,7 +121,11 @@ async function handleStatusUpdate(
     return
   }
 
-  const status = normalizeStatus(value.event)
+  const status = statusFromEvent(value.event)
+  if (!status) {
+    log.warn('template.event_ignored', { code: value.event, templateId: metaTemplateId })
+    return
+  }
 
   // Persist the rejection reason on REJECTED — that's the only event
   // where Meta sends a human-readable explanation. Clear it on any

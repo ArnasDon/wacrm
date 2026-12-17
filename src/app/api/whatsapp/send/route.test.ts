@@ -91,6 +91,7 @@ function makeSupabaseMock() {
             error: null,
           }
         case 'messages':
+        case 'send_requests':
           return { data: { id: 'msg-1' }, error: null }
         default:
           return { data: null, error: null }

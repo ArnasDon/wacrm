@@ -3,12 +3,12 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder';
-import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
+import { sendWithPhoneVariants } from '@/lib/whatsapp/send-message-common';
+import { loadTemplateRow, TemplateMalformedError } from '@/lib/whatsapp/template-row';
+import type { MessageTemplate } from '@/types';
 import {
   sanitizePhoneForMeta,
   isValidE164,
-  phoneVariants,
-  isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
 import {
   checkRateLimit,
@@ -22,7 +22,7 @@ import { describeError, maskPhones } from '@/lib/whatsapp/webhook-processing-log
  * A read failed before anything was sent. `retryable` tells the wizard
  * it can replay the batch without messaging anyone twice.
  */
-function notSentYet(reason: string, error: { message: string }) {
+function notSentYet(reason: string, error: unknown) {
   console.error(`[broadcast] ${reason}:`, describeError(error));
   return NextResponse.json({ error: reason, retryable: true }, { status: 503 });
 }
@@ -69,6 +69,9 @@ interface NewRecipient {
   messageParams?: SendTimeParams;
 }
 
+// Kept for tabs opened before the server sent the campaigns
+// (`./campaigns`), and for whoever posts a batch here directly.
+//
 // Launching a broadcast reaches every contact in the audience at once,
 // so `admin` rather than `agent`.
 export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
@@ -148,26 +151,26 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
     // the loop would N+1 against Supabase for every recipient.
     // Guard against a malformed local row crashing every send in
     // the loop with the same opaque TypeError — fail loudly once.
-    const { data: rawTemplateRow, error: templateError } = await supabase
-      .from('message_templates')
-      .select('*')
+    let templateRow: MessageTemplate | null;
+    try {
+      templateRow = await loadTemplateRow(supabase, accountId, template_name, template_language);
+    } catch (error) {
+      if (!(error instanceof TemplateMalformedError)) {
+        return notSentYet('Could not read the message template', error);
+      }
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    const { data: optOuts, error: optOutError } = await supabaseAdmin()
+      .from('broadcast_opt_outs')
+      .select('phone_normalized')
       .eq('account_id', accountId)
-      .eq('name', template_name)
-      .eq('language', template_language || 'en_US')
-      .maybeSingle();
-    if (templateError) {
-      return notSentYet('Could not read the message template', templateError);
+      .is('revoked_at', null)
+      .in('phone_normalized', recipients.map((r) => sanitizePhoneForMeta(r.phone)));
+    if (optOutError) {
+      return notSentYet('Could not read who opted out', optOutError);
     }
-    if (rawTemplateRow && !isMessageTemplate(rawTemplateRow)) {
-      return NextResponse.json(
-        {
-          error:
-            'Template row is malformed locally — run "Sync from Meta" in Settings to repair it before broadcasting.',
-        },
-        { status: 500 }
-      );
-    }
-    const templateRow = rawTemplateRow ?? null;
+    const optedOut = new Set(optOuts.map((row) => row.phone_normalized as string));
 
     const results: BroadcastResult[] = [];
     let sentCount = 0;
@@ -186,37 +189,29 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
         continue;
       }
 
-      // Retry with phone variants on "not in allowed list" so numbers
-      // that differ only in a trunk-prefix 0 still reach recipients.
-      const variants = phoneVariants(sanitized);
+      if (optedOut.has(sanitized)) {
+        results.push({ phone: recipient.phone, status: 'failed', error: 'Opted out of campaigns' });
+        failedCount++;
+        continue;
+      }
+
       let sentMessageId: string | null = null;
       let lastError: string | null = null;
-
-      for (const variant of variants) {
-        try {
-          const result = await sendTemplateMessage({
+      try {
+        sentMessageId = await sendWithPhoneVariants(sanitized, (to) =>
+          sendTemplateMessage({
             phoneNumberId: config.phone_number_id,
             accessToken,
-            to: variant,
+            to,
             templateName: template_name,
             language: template_language || 'en_US',
             template: templateRow ?? undefined,
             messageParams: recipient.messageParams,
             params: recipient.params ?? [],
-          });
-          sentMessageId = result.messageId;
-          lastError = null;
-          break;
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : 'Unknown error';
-          if (!isRecipientNotAllowedError(errorMessage)) {
-            lastError = errorMessage;
-            break;
-          }
-          lastError = errorMessage;
-          // retry with next variant
-        }
+          })
+        );
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : 'Unknown error';
       }
 
       if (sentMessageId) {

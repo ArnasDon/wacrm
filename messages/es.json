@@ -1407,7 +1407,11 @@
       "delivered": "Entregado",
       "read": "Leído",
       "replied": "Respondido",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "paused": "En pausa",
+      "cancelled": "Cancelada",
+      "unconfirmed": "Sin confirmar",
+      "skipped": "No enviado"
     },
     "detail": {
       "backToBroadcasts": "Volver a Difusiones",
@@ -1465,7 +1469,8 @@
       "toastFailedDraft": "No se pudo guardar el borrador. Inténtalo de nuevo.",
       "toastDraftSaved": "Borrador guardado",
       "toastAudienceChanged": "La audiencia cambió desde que la confirmaste. Revisa el número y vuelve a enviar.",
-      "toastSendFailed": "No se pudo enviar la difusión. Revisa la conexión de WhatsApp e inténtalo de nuevo."
+      "toastSendFailed": "No se pudo enviar la difusión. Revisa la conexión de WhatsApp e inténtalo de nuevo.",
+      "draftNotLoaded": "No se pudo abrir el borrador. Inténtalo de nuevo."
     },
     "wizard": {
       "next": "Siguiente",
@@ -1565,7 +1570,7 @@
         "variablesMapped": "{count} asignadas",
         "saveDraft": "Guardar como borrador",
         "sendNow": "Enviar difusión",
-        "sending": "Enviando...",
+        "sending": "Preparando la difusión…",
         "preparing": "Preparando...",
         "progressDesc": "Procesando {current} de {total} destinatarios...",
         "toastFailedPreview": "No se pudieron cargar los datos de vista previa",
@@ -1581,6 +1586,60 @@
         "error": "No se pudo calcular la audiencia.",
         "retry": "Reintentar"
       }
+    },
+    "controls": {
+      "sending": "La difusión sigue aunque cierres esta página.",
+      "fromBrowser": "Esta difusión se enviaba desde una pestaña del navegador. Si esa pestaña se cerró, ya no avanza: cancélala para cerrarla. No se puede reanudar porque parte de los pendientes pudo recibirla.",
+      "draft": "Borrador sin enviar.",
+      "continueDraft": "Continuar",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "cancel": "Cancelar difusión",
+      "cancelPrompt": "No se enviará a los pendientes y no se podrá reanudar.",
+      "cancelConfirm": "Sí, cancelar",
+      "keep": "Volver",
+      "changed": "La difusión ya había cambiado de estado.",
+      "failed": "No se pudo hacer el cambio. Inténtalo de nuevo.",
+      "done": {
+        "pause": "Difusión en pausa",
+        "resume": "Difusión reanudada",
+        "cancel": "Difusión cancelada"
+      },
+      "reason": {
+        "user": "En pausa. Al reanudar, solo se envía a los pendientes.",
+        "creating": "No se terminó de preparar y no se envió a nadie. Cancélala y vuelve a crearla.",
+        "not_configured": "En pausa: WhatsApp no está conectado. Conéctalo en Ajustes y reanuda.",
+        "template": "En pausa: la plantilla guardada está dañada. Sincronízala en Ajustes y reanuda.",
+        "meta_blocked": "En pausa: Meta no deja enviar desde esta línea. Revisa la conexión, el pago o los avisos de tu cuenta de WhatsApp y reanuda.",
+        "error": "En pausa por un fallo repetido. Reanuda para continuar con los pendientes."
+      }
+    },
+    "outcome": {
+      "no_answer": "WhatsApp no confirmó el envío. Puede haber llegado, por eso no se repite.",
+      "interrupted": "El envío se interrumpió en este contacto. Puede haber llegado, por eso no se repite.",
+      "opted_out": "Pidió no recibir difusiones",
+      "no_phone": "Contacto sin teléfono",
+      "contact_deleted": "El contacto ya no existe",
+      "cancelled": "La difusión se canceló antes"
+    },
+    "optOut": {
+      "button": "Bajas",
+      "title": "Bajas de difusiones",
+      "description": "Quien envíe uno de estos mensajes deja de recibir difusiones. Los chats y las respuestas no cambian.",
+      "words": "Mensajes de baja",
+      "wordsHint": "Uno por línea. Cuenta solo si es el mensaje completo; no importan mayúsculas, acentos ni signos.",
+      "useDefaults": "Usar los predeterminados",
+      "save": "Guardar",
+      "saved": "Bajas guardadas",
+      "failed": "No se pudo guardar. Inténtalo de nuevo.",
+      "loadFailed": "No se pudieron cargar las palabras.",
+      "loading": "Cargando",
+      "stateIn": "Recibe difusiones",
+      "stateOut": "No recibe difusiones",
+      "optOut": "Dar de baja",
+      "optIn": "Volver a incluir",
+      "optedOut": "No recibirá más difusiones",
+      "optedIn": "Volverá a recibir difusiones"
     }
   },
   "Automations": {

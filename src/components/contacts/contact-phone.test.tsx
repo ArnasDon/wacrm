@@ -31,8 +31,11 @@ beforeEach(() => {
 const writes = () => db.calls.filter((call) => call.table === 'contacts' && (call.op === 'insert' || call.op === 'update'));
 
 describe('alta de contacto (UX-011, A11Y-008)', () => {
-  const open = (props: Partial<Parameters<typeof ContactForm>[0]> = {}) =>
+  const open = async (props: Partial<Parameters<typeof ContactForm>[0]> = {}) => {
     renderEs(<ContactForm open onOpenChange={() => {}} onSaved={() => {}} {...props} />);
+    // El diálogo pone el foco al abrirse.
+    await waitFor(() => expect(screen.getByLabelText('Nombre')).toHaveFocus());
+  };
   const phone = () => screen.getByLabelText(/Número de teléfono/);
 
   it.each([
@@ -40,9 +43,7 @@ describe('alta de contacto (UX-011, A11Y-008)', () => {
     ['Prueba UX', 'Escribe un número con código de país'],
     ['1234567', 'Escribe un número con código de país'],
   ])('con «%s» lo dice en el campo, le da el foco y no guarda', async (value, message) => {
-    open();
-    // El diálogo pone el foco al abrirse.
-    await waitFor(() => expect(screen.getByLabelText('Nombre')).toHaveFocus());
+    await open();
     fireEvent.change(phone(), { target: { value } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
     expect(phone()).toHaveAccessibleDescription(expect.stringContaining(message));
@@ -53,7 +54,7 @@ describe('alta de contacto (UX-011, A11Y-008)', () => {
   });
 
   it('acepta espacios y prefijo', async () => {
-    open();
+    await open();
     fireEvent.change(phone(), { target: { value: ' +51 987 654 321 ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
@@ -61,7 +62,7 @@ describe('alta de contacto (UX-011, A11Y-008)', () => {
   });
 
   it('señala un correo que no es válido', async () => {
-    open();
+    await open();
     fireEvent.change(phone(), { target: { value: '+51987654321' } });
     fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'no-es-correo' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear' }));
@@ -71,7 +72,7 @@ describe('alta de contacto (UX-011, A11Y-008)', () => {
   });
 
   it('un contacto sin teléfono se edita sin pedirlo ni tocarlo', async () => {
-    open({ contact: contact({ phone: '' }) });
+    await open({ contact: contact({ phone: '' }) });
     expect(phone()).not.toBeRequired();
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana Ríos' } });
     fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));

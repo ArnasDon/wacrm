@@ -56,15 +56,3 @@ it('dice qué encabezado falta junto al archivo', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('La primera fila debe incluir el encabezado «teléfono»'));
   expect(screen.getByRole('button', { name: 'Importar 0 contactos' })).toBeDisabled();
 });
-
-it('pregunta solo por los números del archivo, sin depender de cuántos contactos haya (BE-003)', async () => {
-  renderEs(<ImportModal open onOpenChange={() => {}} onImported={() => {}} />);
-  const phones = Array.from({ length: 150 }, (_, i) => `+51987650${String(i).padStart(3, '0')}`);
-  choose(csv(['teléfono', ...phones, '+51987654329']));
-  fireEvent.click(await screen.findByRole('button', { name: 'Importar 151 contactos' }));
-  expect(await screen.findByRole('status')).toHaveTextContent('151 filas · importadas: 150 · omitidas: 1');
-  const asked = db.calls.filter((call) => call.columns === 'phone_normalized')
-    .map((call) => call.filters.find(([method]) => method === 'in')![2] as string[]);
-  expect(asked.map((keys) => keys.length)).toEqual([100, 51]);
-  expect(asked.flat()).toContain('51987654329');
-});

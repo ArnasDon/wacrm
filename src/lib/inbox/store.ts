@@ -596,7 +596,8 @@ export class InboxStore {
       return;
     }
     const page = new AbortController();
-    const signal = AbortSignal.any([page.signal, this.aborter.signal]);
+    // `stop` aborts it too.
+    const { signal } = page;
     this.paging = page;
     const baseline = this.rows;
     // What is above the base is here already, whatever the filters.

@@ -22,7 +22,16 @@ describe('metaConnectionError', () => {
     expect(metaConnectionError(new Error(message))).toBe(code);
   });
 
+  it('reconoce el token rechazado por su código, diga lo que diga el texto', () => {
+    const rejected = Object.assign(new Error('The user has not authorized application 1'), { code: 190 });
+    expect(metaConnectionError(rejected)).toBe('meta_token');
+    const limited = Object.assign(new Error('(#4) Application request limit reached'), { code: 4 });
+    expect(metaConnectionError(limited)).toBe('meta_other');
+  });
+
   it('sin respuesta de Meta no culpa a las credenciales', () => {
+    const late = Object.assign(new Error('Meta did not answer within 8 seconds.'), { name: 'MetaTimeoutError' });
+    expect(metaConnectionError(late)).toBe('meta_unreachable');
     expect(metaConnectionError(new TypeError('fetch failed'))).toBe('meta_unreachable');
     expect(metaConnectionError(new DOMException('timed out', 'TimeoutError'))).toBe('meta_unreachable');
   });

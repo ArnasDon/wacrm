@@ -17,14 +17,15 @@ export type ConnectionError = (typeof CONNECTION_ERRORS)[number];
 /**
  * Causa de un fallo al verificar el número con Meta.
  *
- * `verifyPhoneNumber` solo conserva el texto de Meta, no su código, así que
- * se reconoce por el texto. Lo que no encaje es `meta_other`, que se muestra
- * con el mensaje original: mejor eso que atribuirle una causa equivocada.
+ * El código 190 de Meta es un token que no vale. El resto, o un error sin
+ * código, se reconoce por el texto. Lo que no encaje es `meta_other`, que se
+ * muestra con el mensaje original: mejor eso que atribuirle otra causa.
  */
 export function metaConnectionError(err: unknown): ConnectionError {
   if (!(err instanceof Error)) return 'meta_other';
+  if ((err as { code?: unknown }).code === 190) return 'meta_token';
   // `fetch` rechaza con TypeError si no hubo respuesta.
-  if (err instanceof TypeError || err.name === 'TimeoutError' || err.name === 'AbortError') {
+  if (err instanceof TypeError || ['TimeoutError', 'AbortError', 'MetaTimeoutError'].includes(err.name)) {
     return 'meta_unreachable';
   }
   const status = /^Meta API error: (\d{3})$/.exec(err.message)?.[1];

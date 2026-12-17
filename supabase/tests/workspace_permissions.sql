@@ -119,6 +119,22 @@ $$;
 SELECT set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000001', true);
 SELECT public.set_workspace_role_permission(current_setting('workspace_test.account_a')::uuid, 'supervisor', 'conversations.read', false);
 SELECT public.set_workspace_role_permission(current_setting('workspace_test.account_a')::uuid, 'supervisor', 'transcripts.export', false);
+
+-- Delegating member management belongs to the owner.
+DO $$
+DECLARE a uuid := current_setting('workspace_test.account_a')::uuid;
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.get_workspace_permission_settings(a)
+    WHERE permission IN ('members.manage', 'contacts.export') AND configurable)
+  THEN RAISE EXCEPTION 'An administrator must not be offered owner-only settings';
+  END IF;
+  PERFORM public.set_workspace_role_permission(a, 'supervisor', 'members.manage', true);
+  RAISE EXCEPTION 'An administrator delegated an owner-only permission';
+EXCEPTION WHEN insufficient_privilege THEN
+  NULL;
+END;
+$$;
+SELECT set_config('request.jwt.claim.sub', 'd4000000-0000-4000-8000-000000000006', true);
 SELECT public.set_workspace_role_permission(current_setting('workspace_test.account_a')::uuid, 'supervisor', 'members.manage', true);
 
 RESET ROLE;

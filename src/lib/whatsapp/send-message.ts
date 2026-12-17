@@ -36,10 +36,7 @@ import {
 } from '@/lib/whatsapp/interactive';
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import {
-  sanitizePhoneForMeta,
-  isValidE164,
-} from '@/lib/whatsapp/phone-utils';
+import { sendTarget } from '@/lib/whatsapp/recipient';
 import { log } from '@/lib/observability/log';
 import { SendMessageError } from '@/lib/whatsapp/send-message-error';
 import {
@@ -250,19 +247,13 @@ export async function sendMessageToConversation(
   }
 
   const contact = conversation.contact;
-  if (!contact?.phone) {
+  const target = sendTarget(contact);
+  if (!target) {
     throw new SendMessageError(
       'bad_request',
-      'Contact phone number not found',
-      400
-    );
-  }
-
-  const sanitizedPhone = sanitizePhoneForMeta(contact.phone);
-  if (!isValidE164(sanitizedPhone)) {
-    throw new SendMessageError(
-      'bad_request',
-      'Invalid phone number format',
+      contact?.phone
+        ? 'Invalid phone number format'
+        : 'WhatsApp has not shared a way to reach this contact yet',
       400
     );
   }
@@ -341,12 +332,12 @@ export async function sendMessageToConversation(
     }
   }
 
-  const attempt = async (phone: string): Promise<{ messageId: string }> => {
+  const attempt = async (to: string): Promise<{ messageId: string }> => {
     if (messageType === 'template') {
       return sendTemplateMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
-        to: phone,
+        to,
         templateName: templateName!,
         language: templateLanguage || 'en_US',
         template: templateRow ?? undefined,
@@ -359,7 +350,7 @@ export async function sendMessageToConversation(
       return sendMediaMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
-        to: phone,
+        to,
         kind: messageType as MediaKind,
         link: mediaUrl!,
         caption: contentText || undefined,
@@ -373,7 +364,7 @@ export async function sendMessageToConversation(
         return sendInteractiveButtons({
           phoneNumberId: config.phone_number_id,
           accessToken,
-          to: phone,
+          to,
           bodyText: p.body,
           headerText: p.header || undefined,
           footerText: p.footer || undefined,
@@ -384,7 +375,7 @@ export async function sendMessageToConversation(
       return sendInteractiveList({
         phoneNumberId: config.phone_number_id,
         accessToken,
-        to: phone,
+        to,
         bodyText: p.body,
         buttonLabel: p.button_label,
         headerText: p.header || undefined,
@@ -396,7 +387,7 @@ export async function sendMessageToConversation(
     return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,
-      to: phone,
+      to,
       text: contentText!,
       contextMessageId,
     });
@@ -423,7 +414,7 @@ export async function sendMessageToConversation(
 
   let waMessageId: string;
   try {
-    waMessageId = await sendWithPhoneVariants(sanitizedPhone, attempt, {
+    waMessageId = await sendWithPhoneVariants(target, attempt, {
       db,
       id: contact.id,
       accountId,

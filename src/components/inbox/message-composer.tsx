@@ -8,6 +8,7 @@ import {
   KeyboardEvent,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import {
   Send,
   LayoutTemplate,
@@ -54,6 +55,7 @@ import {
   deleteAccountMedia,
   MEDIA_MAX_BYTES_BY_KIND,
 } from "@/lib/storage/upload-media";
+import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/media/shrink-image";
 import { ReplyQuote } from "./reply-quote";
 import { useTranslations } from "next-intl";
@@ -134,8 +136,10 @@ interface MessageComposerProps {
   sessionExpired: boolean;
   /** What is left of the 24-hour window, always in sight of who writes. */
   sessionTimer?: ReactNode;
-  /** The contact has no number yet, so a reply cannot be delivered. */
-  noPhone?: boolean;
+  /** WhatsApp gave neither the number nor the id of who writes: there is no way to answer yet. */
+  unreachable?: boolean;
+  /** This person's new messages go to the chat of this other contact. */
+  continuesIn?: string | null;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (
@@ -145,6 +149,28 @@ interface MessageComposerProps {
   onOpenTemplates: () => void;
   replyTo?: ReplyDraft | null;
   onClearReply?: () => void;
+}
+
+const REACH_HINT = "composer-reach-hint";
+const REACH_HINT_STYLE = "text-warning bg-warning/10 mb-1.5 rounded-lg px-3 py-1.5 text-xs";
+
+/** The person has another chat, where their new messages go. */
+function ContinuesInHint({ contactId }: { contactId: string }) {
+  const t = useTranslations("Inbox.composer");
+  const [chatId, setChatId] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void createClient().from("conversations").select("id").eq("contact_id", contactId)
+      .order("created_at").limit(1).abortSignal(controller.signal).maybeSingle()
+      .then(({ data }) => { if (!controller.signal.aborted) setChatId(data?.id ?? null); });
+    return () => controller.abort();
+  }, [contactId]);
+  return (
+    <p id={REACH_HINT} className={REACH_HINT_STYLE}>
+      {t("continuesInHint")}{" "}
+      {chatId && <Link href={`/inbox/${chatId}`} className="font-medium underline underline-offset-2">{t("continuesInOpen")}</Link>}
+    </p>
+  );
 }
 
 function formatDuration(seconds: number): string {
@@ -188,7 +214,8 @@ export function MessageComposer({
   onDraftChange,
   sessionExpired,
   sessionTimer,
-  noPhone = false,
+  unreachable = false,
+  continuesIn = null,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -714,8 +741,10 @@ export function MessageComposer({
           />
         </div>
       )}
-      {noPhone && !loading && !noteMode && (
-        <p id="composer-no-phone" className="text-warning bg-warning/10 mb-1.5 rounded-lg px-3 py-1.5 text-xs">{t("noPhoneHint")}</p>
+      {continuesIn && !loading && !noteMode ? (
+        <ContinuesInHint contactId={continuesIn} />
+      ) : unreachable && !loading && !noteMode && (
+        <p id={REACH_HINT} className={REACH_HINT_STYLE}>{t("unreachableHint")}</p>
       )}
       {sessionExpired && !noteMode && (
         <div className="bg-warning/10 mb-2 flex items-center justify-between gap-2 rounded-lg px-3 py-2">
@@ -980,7 +1009,7 @@ export function MessageComposer({
               // wrapping pattern doesn't apply to non-button inputs.
               // The placeholder text also surfaces the read-only state.
               title={readOnly && !noteMode ? t("readOnlyTitle") : undefined}
-              aria-describedby={noPhone && !noteMode ? "composer-no-phone" : undefined}
+              aria-describedby={(unreachable || continuesIn) && !noteMode ? REACH_HINT : undefined}
               aria-label={mobile(noteMode ? "internalNote" : "message")}
               className={cn(
                 // 16 px wherever there is a touch keyboard: iPhone zooms into less.

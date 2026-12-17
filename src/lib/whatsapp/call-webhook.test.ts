@@ -75,6 +75,24 @@ describe('calls webhook', () => {
     expect(scheduleEscalation).not.toHaveBeenCalled()
   })
 
+  it('knows who calls without showing their number', async () => {
+    const hidden = { ...offer(), from: undefined, from_user_id: 'PE.1349' }
+    const call = (contacts: Array<{ profile?: { name?: string }; wa_id?: string; user_id?: string }>) =>
+      handleCallsWebhookChange('acc', {
+        field: 'calls',
+        value: { messaging_product: 'whatsapp', metadata: { phone_number_id: 'line' }, calls: [hidden], contacts },
+      })
+    const db = setup()
+    await call([{ profile: { name: 'Rosa' }, user_id: 'PE.1349' }])
+    expect(resolveConversationByPhone).toHaveBeenLastCalledWith(expect.anything(), 'acc', 'PE.1349', 'Rosa')
+    expect(upserted(db)).toMatchObject({ contact_id: 'contact', ring_user_ids: ['online'] })
+
+    // Someone else's entry lends neither its number nor its name.
+    setup()
+    await call([{ profile: { name: 'Bruno' }, wa_id: '51900000002' }])
+    expect(resolveConversationByPhone).toHaveBeenLastCalledWith(expect.anything(), 'acc', 'PE.1349', undefined)
+  })
+
   it('gives the assigned agent the priority window, then schedules the team', async () => {
     const db = setup({ settings: { distribution_enabled: true, priority_seconds: 15 }, assigned: 'a1', available: ['a1', 'a2'] })
     await deliver([offer()])

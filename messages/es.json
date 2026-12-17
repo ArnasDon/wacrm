@@ -679,7 +679,9 @@
       "fileTooLarge": "El archivo pesa {size} MB. El límite es {max} MB.",
       "recordingTooLarge": "La grabación es demasiado larga (más de 16 MB).",
       "uploadFailed": "No se pudo subir el archivo.",
-      "noPhoneHint": "Este contacto aún no tiene teléfono: todavía no se le puede responder."
+      "unreachableHint": "WhatsApp no compartió el número de este contacto y todavía no se le puede responder. Podrás hacerlo cuando vuelva a escribir o si agregas su teléfono.",
+      "continuesInHint": "Esta persona ahora escribe desde otro chat.",
+      "continuesInOpen": "Abrir ese chat"
     },
     "bubble": {
       "photo": "Foto",

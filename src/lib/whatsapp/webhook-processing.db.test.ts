@@ -351,9 +351,8 @@ describe('remitente sin teléfono', () => {
     expect(provider.sentTo(number)).toHaveLength(1) // control: la IA contesta
 
     provider.reset()
-    const user = userId()
     const id = wamid()
-    await deliver([profile(user, 'Rosa')], [anonymous(id, 'hola', user)])
+    await deliver([], [anonymous(id, 'hola')])
 
     expect(provider.calls).toEqual([])
     const { conversation_id } = await stored(id)

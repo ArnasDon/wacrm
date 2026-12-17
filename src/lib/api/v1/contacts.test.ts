@@ -12,6 +12,7 @@ describe('serializeContact', () => {
     const row = {
       id: 'c1',
       phone: '+14155550123',
+      wa_user_id: 'US.1349',
       name: 'Jane',
       email: null,
       company: 'Acme',
@@ -26,6 +27,7 @@ describe('serializeContact', () => {
     expect(serializeContact(row)).toEqual({
       id: 'c1',
       phone: '+14155550123',
+      whatsapp_user_id: 'US.1349',
       name: 'Jane',
       email: null,
       company: 'Acme',

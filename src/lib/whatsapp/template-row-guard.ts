@@ -10,7 +10,8 @@
  *
  * Catch it at the boundary: assert the few fields the send path
  * actually requires (name + language + body_text — strings) and
- * fail fast with a specific message naming the row id.
+ * fail fast with a specific message naming the row id. Who created it is
+ * not among them: their account may no longer exist.
  *
  * Per-property validators (buttons shape, sample_values shape) live
  * in template-validators.ts; this is just the "is it the right kind
@@ -24,7 +25,6 @@ export function isMessageTemplate(row: unknown): row is MessageTemplate {
   const r = row as Record<string, unknown>;
   return (
     typeof r.id === 'string' &&
-    typeof r.user_id === 'string' &&
     typeof r.name === 'string' &&
     typeof r.body_text === 'string'
   );

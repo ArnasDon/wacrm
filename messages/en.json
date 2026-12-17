@@ -679,7 +679,9 @@
       "fileTooLarge": "The file is {size} MB. The limit is {max} MB.",
       "recordingTooLarge": "The recording is too long (over 16 MB).",
       "uploadFailed": "The file could not be uploaded.",
-      "noPhoneHint": "This contact has no phone number yet, so you can't reply for now."
+      "unreachableHint": "WhatsApp did not share this contact's number, so you can't reply yet. You will be able to when they write again or if you add their phone.",
+      "continuesInHint": "This person now writes from another chat.",
+      "continuesInOpen": "Open that chat"
     },
     "bubble": {
       "photo": "Photo",

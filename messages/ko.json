@@ -401,7 +401,9 @@
       "fileTooLarge": "파일 크기는 {size}MB이며 제한은 {max}MB입니다.",
       "recordingTooLarge": "녹음이 너무 깁니다(16MB 초과).",
       "uploadFailed": "파일을 업로드하지 못했습니다.",
-      "noPhoneHint": "이 연락처에는 아직 전화번호가 없어 답장할 수 없습니다."
+      "unreachableHint": "WhatsApp에서 이 연락처의 번호를 공유하지 않아 아직 답장할 수 없습니다. 고객이 다시 메시지를 보내거나 전화번호를 추가하면 답장할 수 있습니다.",
+      "continuesInHint": "이 고객은 이제 다른 채팅에서 메시지를 보냅니다.",
+      "continuesInOpen": "해당 채팅 열기"
     },
     "bubble": {
       "photo": "사진",

@@ -19,20 +19,27 @@ SET LOCAL lock_timeout = '3s';
 -- 1. Plantillas
 -- ------------------------------------------------------------
 
-UPDATE public.message_templates SET language = 'en_US' WHERE language IS NULL;
-
 -- De cada grupo queda la que Meta conoce y tiene aprobada; si hay varias, la
--- más reciente.
+-- más reciente. Sin idioma cuenta como en_US.
 DELETE FROM public.message_templates t
 USING (
   SELECT id, row_number() OVER (
-    PARTITION BY account_id, name, language
+    PARTITION BY account_id, name, coalesce(language, 'en_US')
     ORDER BY (meta_template_id IS NOT NULL AND meta_template_id NOT LIKE 'dry-run-%') DESC,
       (status = 'APPROVED') DESC, updated_at DESC NULLS LAST, id
   ) AS position
   FROM public.message_templates
 ) ranked
 WHERE ranked.id = t.id AND ranked.position > 1;
+
+-- El índice por autor abarca todas sus empresas: si ya tiene la misma en_US en
+-- otra, esta se queda como estaba.
+UPDATE public.message_templates t SET language = 'en_US'
+WHERE t.language IS NULL AND NOT EXISTS (
+  SELECT FROM public.message_templates o
+  WHERE o.user_id = t.user_id AND o.name = t.name AND o.id <> t.id
+    AND (o.language = 'en_US' OR (o.language IS NULL AND o.id < t.id))
+);
 
 -- El índice por autor se conserva: la aplicación anterior guarda con él.
 CREATE UNIQUE INDEX IF NOT EXISTS message_templates_account_name_language_key

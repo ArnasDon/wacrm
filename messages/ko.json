@@ -2260,6 +2260,23 @@
         "name": "로즈",
         "tagline": "대담하고 현대적이며 소비자 브랜드에 어울립니다."
       }
+    },
+    "problem": {
+      "screenTitle": "이 화면을 표시할 수 없습니다",
+      "screenText": "데이터는 안전합니다. 다시 시도하고, 계속되면 페이지를 새로고침하세요.",
+      "appTitle": "앱을 표시할 수 없습니다",
+      "retry": "다시 시도",
+      "reload": "페이지 새로고침",
+      "notFoundTitle": "페이지를 찾을 수 없습니다",
+      "notFoundText": "주소가 존재하지 않거나 더 이상 사용할 수 없습니다.",
+      "goHome": "홈으로 이동",
+      "reference": "참조: {digest}"
+    },
+    "operations": {
+      "compat_bridge_open": "이전 버전에 필요한 접근이 아직 열려 있어 모든 구성원이 암호화된 자격 증명을 읽을 수 있습니다. 해당 설치를 종료한 뒤 docs/deploy/wacrm-next-4-compat-close.sql을 적용하세요.",
+      "operations_alert": "설치에 확인이 필요합니다: {detail}",
+      "ads_sync_stale": "광고가 48시간 넘게 동기화되지 않았습니다. 지출과 ROI가 불완전할 수 있습니다.",
+      "dismiss": "알림 숨기기"
     }
   },
   "Notifications": {

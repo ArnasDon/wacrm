@@ -39,6 +39,23 @@
         "name": "Rosa",
         "tagline": "Atrevido y moderno, para marcas de consumo."
       }
+    },
+    "problem": {
+      "screenTitle": "Esta pantalla no se pudo mostrar",
+      "screenText": "Tus datos están a salvo. Vuelve a intentarlo; si sigue igual, recarga la página.",
+      "appTitle": "La aplicación no se pudo mostrar",
+      "retry": "Reintentar",
+      "reload": "Recargar la página",
+      "notFoundTitle": "No encontramos esta página",
+      "notFoundText": "La dirección no existe o ya no está disponible.",
+      "goHome": "Ir al inicio",
+      "reference": "Referencia: {digest}"
+    },
+    "operations": {
+      "compat_bridge_open": "Sigue abierto el acceso que necesita la versión anterior: cualquier miembro puede leer credenciales cifradas. Cuando esa instalación esté apagada, aplica docs/deploy/wacrm-next-4-compat-close.sql.",
+      "operations_alert": "La instalación necesita atención: {detail}",
+      "ads_sync_stale": "Los anuncios llevan más de 48 horas sin sincronizar. El gasto y el ROI pueden estar incompletos.",
+      "dismiss": "Ocultar aviso"
     }
   },
   "Mobile": {

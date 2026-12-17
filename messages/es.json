@@ -1505,7 +1505,7 @@
       "toasts": {
         "saved": "Automatización guardada",
         "created": "Automatización creada",
-        "saveFailed": "No se pudo guardar",
+        "saveFailed": "No se pudo guardar. Sigue vigente la versión anterior y tus cambios siguen aquí: inténtalo de nuevo.",
         "unauthorized": "Tu sesión terminó. Vuelve a iniciar sesión.",
         "forbidden": "Tu rol no permite guardar automatizaciones.",
         "notFound": "Esta automatización ya no existe."
@@ -1951,7 +1951,7 @@
       "statusArchived": "Archivado.",
       "statusDraft": "Guardado como borrador.",
       "errors": {
-        "saveFailed": "No se pudo guardar el flujo. Tus cambios siguen aquí: inténtalo de nuevo.",
+        "saveFailed": "No se pudo guardar el flujo. Sigue vigente la versión anterior y tus cambios siguen aquí: inténtalo de nuevo.",
         "statusFailed": "No se pudo cambiar el estado del flujo.",
         "deleteFailed": "No se pudo eliminar el flujo.",
         "unauthorized": "Tu sesión terminó. Vuelve a iniciar sesión.",

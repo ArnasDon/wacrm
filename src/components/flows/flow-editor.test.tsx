@@ -82,7 +82,7 @@ describe('activar tras un guardado fallido', () => {
 
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['PUT /api/flows/f1']);
     expect(toasts.success).not.toHaveBeenCalled();
-    expect(toasts.error).toHaveBeenCalledWith('No se pudo guardar el flujo. Tus cambios siguen aquí: inténtalo de nuevo.');
+    expect(toasts.error).toHaveBeenCalledWith('No se pudo guardar el flujo. Sigue vigente la versión anterior y tus cambios siguen aquí: inténtalo de nuevo.');
     expect(seen.editor.state.status).toBe('draft');
   });
 

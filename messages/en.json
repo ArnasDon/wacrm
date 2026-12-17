@@ -1505,7 +1505,7 @@
       "toasts": {
         "saved": "Automation saved",
         "created": "Automation created",
-        "saveFailed": "Save failed",
+        "saveFailed": "It could not be saved. The previous version stays in effect and your changes are still here: try again.",
         "unauthorized": "Your session ended. Sign in again.",
         "forbidden": "Your role cannot save automations.",
         "notFound": "This automation no longer exists."
@@ -1951,7 +1951,7 @@
       "statusArchived": "Archived.",
       "statusDraft": "Saved as draft.",
       "errors": {
-        "saveFailed": "The flow could not be saved. Your changes are still here: try again.",
+        "saveFailed": "The flow could not be saved. The previous version stays in effect and your changes are still here: try again.",
         "statusFailed": "The flow status could not be changed.",
         "deleteFailed": "The flow could not be deleted.",
         "unauthorized": "Your session ended. Sign in again.",

@@ -108,11 +108,11 @@ describe('lienzo con teclado', () => {
     expect(document.body.textContent).not.toMatch(/Zoom In|Fit View|Press enter/);
   });
 
-  it('el contorno de foco de un nodo está definido y no es «ninguno»', () => {
+  it('devuelve el contorno de foco que React Flow quita a los nodos', () => {
     const { container } = open();
-    const host = container.querySelector('.react-flow')!.parentElement!;
-    expect(host.className).toContain('[&_.react-flow__node.selectable:focus-visible]:outline-2');
-    expect(host.className).toContain('outline-ring');
+    const rule = container.querySelector('style')?.textContent ?? '';
+    expect(container.querySelector('.react-flow')?.closest('.flow-canvas')).not.toBeNull();
+    expect(rule).toMatch(/\.flow-canvas \.react-flow__node\.selectable:focus-visible\s*\{[^}]*outline: 2px solid var\(--ring\)/);
   });
 });
 

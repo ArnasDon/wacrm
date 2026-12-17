@@ -107,6 +107,12 @@ interface NodeData extends Record<string, unknown> {
   isFlashed: boolean;
 }
 
+const FOCUS_RING = `.flow-canvas .react-flow__node.selectable:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 14px;
+}`;
+
 const NODE_WIDTH = 240;
 // Best-effort default; actual height varies by summary length but
 // dagre needs SOMETHING to compute rank spacing.
@@ -563,10 +569,10 @@ function FlowCanvasInner() {
 
   return (
     <>
-      <div
-        className="h-full w-full overflow-hidden [&_.react-flow__node.selectable:focus-visible]:outline-2 [&_.react-flow__node.selectable:focus-visible]:outline-offset-2 [&_.react-flow__node.selectable:focus-visible]:outline-ring [&_.react-flow__node.selectable:focus-visible]:rounded-xl"
-        onKeyDown={handleCanvasKeyDown}
-      >
+      <div className="flow-canvas h-full w-full overflow-hidden" onKeyDown={handleCanvasKeyDown}>
+        {/* React Flow takes the outline off a focused node; give it back so
+            the person using the keyboard can see which one it is. */}
+        <style>{FOCUS_RING}</style>
         <ReactFlow
           ariaLabelConfig={ariaLabelConfig}
           nodes={rfNodes}

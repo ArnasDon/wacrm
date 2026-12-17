@@ -167,7 +167,7 @@ describe('errores al activar', () => {
     expect(document.body.textContent).not.toMatch(/webhook URL is not|steps\[0\]/);
   });
 
-  it.each([[500, 'No se pudo guardar'], [403, 'Tu rol no permite guardar automatizaciones.'], [404, 'Esta automatización ya no existe.']])(
+  it.each([[500, 'No se pudo guardar. Sigue vigente la versión anterior y tus cambios siguen aquí: inténtalo de nuevo.'], [403, 'Tu rol no permite guardar automatizaciones.'], [404, 'Esta automatización ya no existe.']])(
     'con un %i dice su propia frase, nunca la del servidor',
     async (status, text) => {
       serve({

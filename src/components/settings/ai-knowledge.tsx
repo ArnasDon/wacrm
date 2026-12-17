@@ -43,6 +43,7 @@ export function AiKnowledgeCard({
   const [reindexing, setReindexing] = useState(false);
   const loadedAccountIdRef = useRef<string | null>(null);
   const t = useTranslations('Settings.aiKnowledge');
+  const commercial = useTranslations('AiCommercial');
 
   const fetchDocs = useCallback(async () => {
     setLoading(true);
@@ -199,7 +200,8 @@ export function AiKnowledgeCard({
                           size="sm"
                           className="h-8 w-8 p-0"
                           onClick={() => void openEdit(doc.id)}
-                          title="Edit"
+                          title={commercial('editDocument', { title: doc.title })}
+                          aria-label={commercial('editDocument', { title: doc.title })}
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
@@ -208,7 +210,8 @@ export function AiKnowledgeCard({
                           size="sm"
                           className="h-8 w-8 p-0 text-destructive hover:text-destructive"
                           onClick={() => void remove(doc.id)}
-                          title="Delete"
+                          title={commercial('deleteDocument', { title: doc.title })}
+                          aria-label={commercial('deleteDocument', { title: doc.title })}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

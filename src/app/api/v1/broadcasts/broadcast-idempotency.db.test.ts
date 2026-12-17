@@ -81,3 +81,117 @@ test("si la campaña arrancó y se perdió la respuesta de la base, no se crea o
   expect((await post(id)).status).toBe(202);
   expect(await campaigns()).toHaveLength(before + 1);
 });
+
+// Una petición lenta: crear los contactos tarda más que el plazo de abandono.
+const requestRow = (id: string) =>
+  must(admin.from("send_requests").select("id, status, created_at").eq("account_id", a.accountId).eq("idempotency_key", id).maybeSingle());
+const longAgo = new Date(Date.now() - 600_000).toISOString();
+const age = (id: string) =>
+  must(admin.from("send_requests").update({ created_at: longAgo }).eq("idempotency_key", id).select("id"));
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+};
+/** Retiene la primera petición que coincida hasta que se abra. */
+function hold(matches: (url: string, init?: RequestInit) => boolean) {
+  const realFetch = globalThis.fetch;
+  const { open, opened } = gate();
+  const reached = gate();
+  let used = false;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!used && matches(String(input), init)) {
+      used = true;
+      reached.open();
+      await opened;
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
+  return { release: open, reached: reached.opened, restore: () => void (globalThis.fetch = realFetch) };
+}
+const creatingContact = (url: string, init?: RequestInit) => url.includes("/contacts") && init?.method === "POST";
+const fresh = () => ({
+  template_name: "promo", recipients: [{ to: `+5198${String(Math.random()).slice(2, 9)}` }],
+});
+
+test("una petición lenta dada por abandonada no crea otra campaña ni libera la clave ajena", async () => {
+  const before = (await campaigns()).length;
+  const id = crypto.randomUUID();
+  const body = fresh();
+  const slow = hold(creatingContact);
+  try {
+    const first = post(id, body);
+    await slow.reached;
+    await age(id);
+    const second = await post(id, body);
+    expect(second.status).toBe(202);
+    slow.release();
+    // Llega tarde: ni crea otra ni deja la clave libre para una tercera.
+    expect((await first).status).toBe(409);
+    expect(await post(id, body)).toEqual(second);
+  } finally {
+    slow.restore();
+  }
+  expect(await campaigns()).toHaveLength(before + 1);
+  await runBackground();
+  expect(provider.sentTo(body.recipients[0].to.slice(1))).toHaveLength(1);
+});
+
+test("mientras crea los contactos da señales de vida", async () => {
+  const id = crypto.randomUUID();
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const slow = hold(creatingContact);
+  try {
+    const running = post(id, fresh());
+    await slow.reached;
+    const started = (await requestRow(id))!.created_at;
+    vi.advanceTimersByTime(60_000);
+    await vi.waitFor(async () => expect((await requestRow(id))!.created_at).not.toBe(started), { timeout: 5_000 });
+    slow.release();
+    expect((await running).status).toBe(202);
+  } finally {
+    vi.useRealTimers();
+    slow.restore();
+  }
+});
+
+test.each([
+  ["antes de crear la campaña", false],
+  ["con la campaña ya en marcha", true],
+])("si el proceso muere %s, repetir deja una sola", async (_when, launched) => {
+  const before = (await campaigns()).length;
+  const id = crypto.randomUUID();
+  const body = fresh();
+  if (launched) await post(id, body);
+  else {
+    const dead = hold(creatingContact);
+    void post(id, body);
+    await dead.reached;
+    dead.restore();
+  }
+  // Nadie llegó a anotar el final.
+  await must(
+    admin.from("send_requests").update({ status: "sending", response: null, response_status: null, created_at: longAgo })
+      .eq("idempotency_key", id).select("id"),
+  );
+  const answers = await Promise.all([post(id, body), post(id, body), post(id, body)]);
+  for (const { status } of answers) expect([202, 409]).toContain(status);
+  expect(answers.some(({ status }) => status === 202)).toBe(true);
+  expect((await post(id, body)).status).toBe(202);
+  expect(await campaigns()).toHaveLength(before + 1);
+});
+
+test("una lista a medias de un proceso muerto se rehace entera", async () => {
+  const before = (await campaigns()).length;
+  const id = crypto.randomUUID();
+  const body = fresh();
+  const dead = hold((url) => url.includes("/rpc/start_broadcast"));
+  void post(id, body);
+  await dead.reached;
+  dead.restore();
+  await age(id);
+  expect((await post(id, body)).status).toBe(202);
+  expect(await campaigns()).toHaveLength(before + 1);
+  await runBackground();
+  expect(provider.sentTo(body.recipients[0].to.slice(1))).toHaveLength(1);
+});

@@ -26,7 +26,9 @@ import { POST as control } from "@/app/api/whatsapp/broadcast/campaigns/[id]/rou
 import { PATCH } from "@/app/api/whatsapp/broadcast/campaigns/[id]/route";
 import { POST } from "@/app/api/whatsapp/broadcast/campaigns/route";
 import { Step4ScheduleSend } from "@/components/broadcasts/step4-schedule-send";
-import { useBroadcastSending } from "@/hooks/use-broadcast-sending";
+import {
+  CampaignAlreadyLaunchedError, CampaignUnconfirmedError, useBroadcastSending,
+} from "@/hooks/use-broadcast-sending";
 import { campaignPace, driveCampaign } from "@/lib/whatsapp/broadcast-core";
 import { MetaTimeoutError } from "@/lib/whatsapp/meta-api-request";
 
@@ -319,6 +321,106 @@ describe("120 contactos", () => {
       admin.from("broadcast_recipients").select("id").eq("broadcast_id", broadcast.id).eq("status", "pending"),
     );
     expect(pending).toEqual([]);
+  });
+});
+
+describe("pulsar «Enviar» otra vez (API-005)", () => {
+  let company: Company;
+  beforeAll(async () => {
+    company = await createCompany("again");
+    await addContacts(company, 3, "964");
+  });
+  afterAll(() => dropCompany(company));
+
+  /** El asistente abierto: cada llamada es una pulsación. */
+  const wizard = () => {
+    session.client = company.members.admin.client;
+    const { result } = renderHook(() => useBroadcastSending());
+    return async (payload: Partial<SendPayload> = {}) => {
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current
+          .createAndSendBroadcast({ name: "Campaña", template, audience: { type: "all" }, variables: {}, ...payload })
+          .catch((error: unknown) => error);
+      });
+      return outcome;
+    };
+  };
+  /** El servidor trabaja, pero su respuesta no llega. */
+  const loseAnswers = (how: () => Promise<Response>) => {
+    const connected = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await connected(input, init);
+      return input === "/api/whatsapp/broadcast/campaigns" ? how() : response;
+    }) as typeof fetch;
+    return () => void (globalThis.fetch = connected);
+  };
+
+  test.each([
+    ["se corta la red", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["responde el proxy", async () => new Response("<html>502</html>", { status: 502 })],
+  ])("si %s tras crearla, repetir lleva a la misma y cada persona recibe un mensaje", async (_how, how) => {
+    const before = await countBroadcasts(company);
+    const press = wizard();
+    const reconnect = loseAnswers(how);
+    expect(await press()).toBeInstanceOf(CampaignUnconfirmedError);
+    expect(await press()).toBeInstanceOf(CampaignUnconfirmedError);
+    reconnect();
+    const id = await press();
+    expect(await read(id as string)).toMatchObject({ total_recipients: 3 });
+    expect(await countBroadcasts(company)).toBe(before + 1);
+    await runBackground();
+    expect(messagedPhones()).toHaveLength(3);
+  });
+
+  test("con el formulario cambiado tampoco sale otra, y se dice cuál salió", async () => {
+    const before = await countBroadcasts(company);
+    const press = wizard();
+    const reconnect = loseAnswers(() => Promise.reject(new TypeError("Failed to fetch")));
+    await press();
+    reconnect();
+    const outcome = await press({ name: "Otro nombre" });
+    expect(outcome).toBeInstanceOf(CampaignAlreadyLaunchedError);
+    const { broadcastId } = outcome as CampaignAlreadyLaunchedError;
+    const { name } = await must(admin.from("broadcasts").select("name").eq("id", broadcastId).single());
+    expect(name).toBe("Campaña");
+    expect(await countBroadcasts(company)).toBe(before + 1);
+  });
+
+  test("una campaña nueva con los mismos datos sí se lanza, en el mismo asistente o en otro", async () => {
+    const before = await countBroadcasts(company);
+    const press = wizard();
+    const ids = [await press(), await press(), await wizard()()];
+    expect(new Set(ids).size).toBe(3);
+    expect(await countBroadcasts(company)).toBe(before + 3);
+  });
+
+  test("si no se llegó a crear, se puede corregir y enviar", async () => {
+    const before = await countBroadcasts(company);
+    const press = wizard();
+    expect(await press({ confirmedRecipients: 99 })).toBeInstanceOf(Error);
+    expect(await press({ confirmedRecipients: 3 })).toEqual(expect.any(String));
+    expect(await countBroadcasts(company)).toBe(before + 1);
+  });
+
+  test("dos pulsaciones a la vez, o un borrador en dos pestañas, dejan una campaña", async () => {
+    const before = await countBroadcasts(company);
+    const draft = await must(
+      admin.from("broadcasts").insert({
+        account_id: company.accountId, user_id: company.ownerId, name: "B", template_name: "promo",
+        template_language: "es", status: "draft",
+      }).select("id").single(),
+    );
+    const [one, two] = [wizard(), wizard()];
+    const ids = [await one({ draftId: draft.id }), await two({ draftId: draft.id })];
+    expect(ids[1]).toBe(ids[0]);
+    // El borrador desaparece al lanzarse.
+    expect(await countBroadcasts(company)).toBe(before + 1);
+
+    const press = wizard();
+    const both = await Promise.all([press(), press()]);
+    expect(both[1]).toBe(both[0]);
+    expect(await countBroadcasts(company)).toBe(before + 2);
   });
 });
 

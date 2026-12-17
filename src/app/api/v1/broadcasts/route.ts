@@ -30,57 +30,10 @@ import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { readJsonObject } from '@/lib/api/v1/request';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
-import { supabaseAdmin } from '@/lib/supabase/admin';
 import { BroadcastError, createBroadcast, driveCampaign } from '@/lib/whatsapp/broadcast-core';
+import { launchOnce } from '@/lib/whatsapp/campaign-request';
 import { SendMessageError } from '@/lib/whatsapp/send-message-error';
-import {
-  claimSend,
-  findReplay,
-  finishSend,
-  hashRequest,
-  readIdempotencyKey,
-  releaseSend,
-  type StoredResponse,
-} from '@/lib/whatsapp/send-message-request';
-
-/** The answer given the first time, marked as a repeat. */
-function replayed({ status, body }: StoredResponse) {
-  const response = ok(body, status);
-  response.headers.set('Idempotent-Replayed', 'true');
-  return response;
-}
-
-const accepted = (created: { broadcastId: string; accepted: number; rejected: number }) => ({
-  status: 202,
-  body: {
-    broadcast_id: created.broadcastId,
-    status: 'sending',
-    total_recipients: created.accepted,
-    accepted: created.accepted,
-    rejected: created.rejected,
-  },
-});
-
-/** The campaign an interrupted request got to launch, if it did. */
-async function launchedBefore(accountId: string, id: string): Promise<StoredResponse | null> {
-  const { data, error } = await supabaseAdmin()
-    .from('broadcasts')
-    .select('total_recipients, pause_reason, audience_filter')
-    .eq('id', id)
-    .eq('account_id', accountId)
-    .maybeSingle();
-  if (error) throw error;
-  if (data && data.pause_reason !== 'creating') {
-    return accepted({
-      broadcastId: id,
-      accepted: data.total_recipients,
-      rejected: data.audience_filter?.rejected ?? 0,
-    });
-  }
-  // Its list was left halfway and nobody has been messaged: start over.
-  if (data) await supabaseAdmin().from('broadcasts').delete().eq('id', id).eq('pause_reason', 'creating');
-  return null;
-}
+import { hashRequest, readIdempotencyKey } from '@/lib/whatsapp/send-message-request';
 
 export async function POST(request: Request) {
   try {
@@ -93,46 +46,28 @@ export async function POST(request: Request) {
     const recipients = Array.isArray(body.recipients) ? body.recipients : [];
 
     const key = readIdempotencyKey(request);
-    const identity = { scope: 'api.broadcast', key, hash: key && hashRequest(body) };
-    const claim = key ? await claimSend(ctx.accountId, identity) : null;
-    if (claim?.state === 'ended') {
-      const earlier = await findReplay(ctx.accountId, identity);
-      if (earlier) return replayed(earlier);
-    }
-    const requestId = claim ? (claim.state === 'new' ? claim.id : claim.row.id) : undefined;
-    if (requestId && claim?.state === 'abandoned') {
-      const earlier = await launchedBefore(ctx.accountId, requestId);
-      if (earlier) {
-        await finishSend(requestId, { status: 'done', response: earlier });
-        return replayed(earlier);
+    const { answer, repeated } = await launchOnce(
+      ctx.accountId,
+      { scope: 'api.broadcast', key, hash: key && hashRequest(body) },
+      async (claim) => {
+        const auditUserId = await resolveAuditUserId(ctx.supabase, ctx.accountId);
+        return createBroadcast(ctx.supabase, ctx.accountId, auditUserId, {
+          ...claim,
+          name: typeof body.name === 'string' ? body.name : null,
+          templateName,
+          templateLanguage:
+            typeof body.template_language === 'string' ? body.template_language : null,
+          recipients: recipients.map((r) => ({
+            to: typeof r?.to === 'string' ? r.to : '',
+            params: Array.isArray(r?.params) ? r.params : undefined,
+          })),
+        });
       }
-    }
-
-    let answer: StoredResponse;
-    let broadcastId: string;
-    try {
-      const auditUserId = await resolveAuditUserId(ctx.supabase, ctx.accountId);
-      const created = await createBroadcast(ctx.supabase, ctx.accountId, auditUserId, {
-        id: requestId,
-        name: typeof body.name === 'string' ? body.name : null,
-        templateName,
-        templateLanguage:
-          typeof body.template_language === 'string' ? body.template_language : null,
-        recipients: recipients.map((r) => ({
-          to: typeof r?.to === 'string' ? r.to : '',
-          params: Array.isArray(r?.params) ? r.params : undefined,
-        })),
-      });
-      broadcastId = created.broadcastId;
-      answer = accepted(created);
-    } catch (error) {
-      // Nothing was launched: the same key can be used to try again.
-      if (requestId) await releaseSend(requestId);
-      throw error;
-    }
-    if (requestId) await finishSend(requestId, { status: 'done', response: answer });
-    after(() => driveCampaign(ctx.accountId, broadcastId));
-    return ok(answer.body, answer.status);
+    );
+    const response = ok(answer, 202);
+    if (repeated) response.headers.set('Idempotent-Replayed', 'true');
+    else after(() => driveCampaign(ctx.accountId, answer.broadcast_id));
+    return response;
   } catch (err) {
     if (err instanceof BroadcastError || err instanceof SendMessageError) {
       return fail(err.code, err.message, err.status);

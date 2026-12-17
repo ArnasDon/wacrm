@@ -39,17 +39,12 @@ import {
 // resolveRequestOrigin in @/lib/http/base-url for the resolution order
 // and the ALLOWED_INVITE_HOSTS defense-in-depth it applies.
 //
-// The marketing-site fallback is invite-specific: it's only ever hit
-// when the request looked unreliable (no Host header, or a
-// non-allow-listed one), and "somewhere real" beats a dead link.
-// Previous implementation hard-defaulted to this same URL
-// unconditionally; forks that didn't set NEXT_PUBLIC_SITE_URL got
-// invite links pointing at the marketing site, which 404s on
-// `/join/<token>` — this resolution chain removes that foot-gun by
-// only falling back here, not defaulting to it.
+// The link carries the invitation token, so it only ever points at this
+// deployment. Empty when its address cannot be trusted (no Host header, or
+// one outside the allow-list): the caller then refuses to create the invite.
 function getBaseUrl(request: Request): string {
   return resolveRequestOrigin(request, {
-    fallback: "https://wacrm.tech",
+    fallback: "",
     logContext: "POST /api/account/invitations",
   });
 }
@@ -138,6 +133,14 @@ export async function POST(request: Request) {
       label = trimmed === "" ? null : trimmed;
     }
 
+    const baseUrl = getBaseUrl(request);
+    if (!baseUrl) {
+      return NextResponse.json(
+        { error: "Could not determine this site's address. Set NEXT_PUBLIC_SITE_URL on the server." },
+        { status: 500 },
+      );
+    }
+
     const { token, hash } = generateInviteToken();
 
     const { data, error } = await ctx.supabase
@@ -166,7 +169,7 @@ export async function POST(request: Request) {
         invitation: data,
         // Plaintext payload — visible to the admin exactly once.
         token,
-        url: inviteUrl(token, getBaseUrl(request)),
+        url: inviteUrl(token, baseUrl),
         expiresInDays: expiryDays,
       },
       { status: 201 },

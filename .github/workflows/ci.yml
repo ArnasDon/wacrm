@@ -182,3 +182,12 @@ jobs:
 
       - name: Auditar dependencias
         run: pnpm run audit:ci
+
+      # El MCP es un paquete npm aparte, fuera del lockfile de la raíz.
+      - name: Servidor MCP
+        working-directory: mcp-server
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm audit --audit-level=high

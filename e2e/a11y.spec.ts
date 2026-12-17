@@ -54,8 +54,7 @@ async function violations(page: Page, known: string[] = []) {
 
 /** Espera a que la pantalla tenga datos y a que acaben las transiciones. */
 async function settle(page: Page, testId: string | null = null) {
-  await expect(page.locator('h1:visible')).toHaveCount(1, { timeout: 30_000 });
-  if (testId) await expect(page.getByTestId(testId)).toBeVisible({ timeout: 30_000 });
+  await expect(testId ? page.getByTestId(testId) : page.locator('h1:visible').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('main .animate-spin:visible')).toHaveCount(0);
   await page.evaluate(() => Promise.allSettled(
     document.getAnimations()
@@ -123,6 +122,7 @@ test('cada ruta tiene su título, un h1 y un main, y ningún texto sin traducir'
   ]) {
     await page.goto(path);
     await settle(page);
+    await expect(page.locator('h1:visible'), path).toHaveCount(1);
     await expect(page.locator('main:visible'), path).toHaveCount(1);
     // El título lo pone el layout de cada sección.
     if (SECTIONS_WITHOUT_LAYOUT.length) continue;

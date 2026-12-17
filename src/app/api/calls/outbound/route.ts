@@ -1,7 +1,8 @@
 import { toErrorResponse } from '@/lib/auth/account'
 import { assertAccountPermission, requirePermission } from '@/lib/auth/permissions-server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
-import { isValidE164, sanitizePhoneForMeta } from '@/lib/whatsapp/phone-utils'
+import { sanitizePhoneForMeta } from '@/lib/whatsapp/phone-utils'
+import { sendTarget } from '@/lib/whatsapp/recipient'
 import { connectOutboundCall, resolveCallCredentials, sendCallPermissionRequest, terminateCall, verifyOutboundPermission } from '@/lib/whatsapp/calls-api'
 import { verifyPhoneNumber } from '@/lib/whatsapp/meta-api'
 import { callingSettings, connectedCallingLine, isUuid } from '@/lib/calls/account'
@@ -26,11 +27,11 @@ export async function POST(request: Request) {
       .eq('id', body.conversationId).eq('account_id', ctx.accountId).maybeSingle()
     if (error) throw error
     if (!conversation?.contact_id) return Response.json({ error: 'Conversation unavailable' }, { status: 404 })
-    const { data: contact, error: contactError } = await db.from('contacts').select('phone')
+    const { data: contact, error: contactError } = await db.from('contacts').select('phone, wa_user_id')
       .eq('id', conversation.contact_id).eq('account_id', ctx.accountId).maybeSingle()
     if (contactError) throw contactError
-    const recipient = sanitizePhoneForMeta(contact?.phone ?? '')
-    if (!isValidE164(recipient)) return Response.json({ error: 'Contact has no callable phone number' }, { status: 409 })
+    const recipient = sendTarget(contact)
+    if (!recipient) return Response.json({ error: 'Contact cannot be called' }, { status: 409 })
 
     const meta = { accountId: ctx.accountId, phoneNumberId: line, recipient }
     if (requestingPermission) {

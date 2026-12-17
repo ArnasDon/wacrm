@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Clock, Loader2 } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ import { DEFAULT_TIME_ZONE } from '@/lib/i18n/time-zone';
 export function TimezoneCard() {
   const t = useTranslations('Settings.timezone');
   const tErrors = useTranslations('Ui.errors');
-  const format = useFormatter();
+  const locale = useLocale();
   const { account, canEditSettings, refreshProfile } = useAuth();
   const saved = account?.timezone ?? DEFAULT_TIME_ZONE;
   const [chosen, setChosen] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export function TimezoneCard() {
       <CardContent className="space-y-4">
         <Field
           label={t('label')}
-          hint={t('now', { time: format.dateTime(now, { ...CLOCK, timeZone: selected }) })}
+          hint={t('now', { time: new Intl.DateTimeFormat(locale, { ...CLOCK, timeZone: selected }).format(now) })}
           className="sm:max-w-xs"
         >
           {(control) => (

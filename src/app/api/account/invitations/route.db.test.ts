@@ -12,7 +12,10 @@ beforeAll(async () => {
   a = await createCompany("invite");
 });
 afterAll(() => dropCompany(a));
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 const invite = async (role: Role, headers: Record<string, string> = { host: "crm.example.test" }) => {
   session.client = a.members[role].client;
@@ -33,15 +36,13 @@ test("el enlace apunta a esta instalación (LIC-002)", async () => {
   expect(new URL(body.url).origin).toBe("https://crm.example.test");
 });
 
-test("sin una dirección fiable no se crea la invitación (LIC-002)", async () => {
+test("con un host no admitido, el enlace sigue apuntando a esta instalación (LIC-002)", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
   vi.stubEnv("ALLOWED_INVITE_HOSTS", "crm.example.test");
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  const before = await pending();
   const { status, body } = await invite("owner", { host: "otro.example.test" });
-  expect(status).toBe(500);
-  expect(body).not.toHaveProperty("url");
-  expect(await pending()).toBe(before);
+  expect(status).toBe(201);
+  expect(new URL(body.url).origin).toBe("https://crm.example.test");
 });
 
 test("un agente no invita (TEST-003)", async () => {

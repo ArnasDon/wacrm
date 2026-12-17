@@ -40,11 +40,10 @@ import {
 // and the ALLOWED_INVITE_HOSTS defense-in-depth it applies.
 //
 // The link carries the invitation token, so it only ever points at this
-// deployment. Empty when its address cannot be trusted (no Host header, or
-// one outside the allow-list): the caller then refuses to create the invite.
+// deployment, also when the request's host header cannot be trusted.
 function getBaseUrl(request: Request): string {
   return resolveRequestOrigin(request, {
-    fallback: "",
+    fallback: new URL(request.url).origin,
     logContext: "POST /api/account/invitations",
   });
 }
@@ -133,14 +132,6 @@ export async function POST(request: Request) {
       label = trimmed === "" ? null : trimmed;
     }
 
-    const baseUrl = getBaseUrl(request);
-    if (!baseUrl) {
-      return NextResponse.json(
-        { error: "Could not determine this site's address. Set NEXT_PUBLIC_SITE_URL on the server." },
-        { status: 500 },
-      );
-    }
-
     const { token, hash } = generateInviteToken();
 
     const { data, error } = await ctx.supabase
@@ -169,7 +160,7 @@ export async function POST(request: Request) {
         invitation: data,
         // Plaintext payload — visible to the admin exactly once.
         token,
-        url: inviteUrl(token, baseUrl),
+        url: inviteUrl(token, getBaseUrl(request)),
         expiresInDays: expiryDays,
       },
       { status: 201 },

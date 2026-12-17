@@ -242,10 +242,10 @@ describe('sending (UX-001)', () => {
   });
 
   it.each([
-    ['may have been delivered', () => Response.json({ error: 'not confirmed' }, { status: 504 }), false],
-    ['got no answer', () => Promise.reject(new TypeError('Failed to fetch')), false],
-    ['was refused for certain', () => Response.json({ error: 'no' }, { status: 400 }), true],
-  ])('the file of a message that %s: deleted on discarding it? %s', async (_name, answer, deleted) => {
+    ['stays if it may have been delivered', false, () => Response.json({ error: 'not confirmed' }, { status: 504 })],
+    ['stays if nobody answered', false, () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['goes if it was refused for certain', true, () => Response.json({ error: 'no' }, { status: 400 })],
+  ])('discarding a message with a file: the file %s', async (_name, deleted, answer) => {
     await open([row(1)]);
     db.send.mockImplementationOnce(answer);
     const picker = document.querySelector('input[type="file"][accept*="pdf"]')!;

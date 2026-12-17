@@ -296,7 +296,7 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
       count(*) FILTER (WHERE c.assigned_agent_id IS NULL AND NOT c.ai_autoreply_disabled AND c.status = 'open') AS ai
     FROM public.conversations c WHERE c.account_id = (SELECT account_id FROM me)
   ), changed AS (
-    SELECT c.id, c.unread_count, c.unread_revision, c.last_message_at, c.updated_at
+    SELECT c.id, c.unread_count, c.unread_revision, c.updated_at, c.last_inbox_message_id
     FROM public.conversations c
     WHERE c.account_id = (SELECT account_id FROM me)
       AND CASE WHEN p_since IS NULL THEN c.unread_count > 0 ELSE c.updated_at >= p_since END

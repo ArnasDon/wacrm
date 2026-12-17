@@ -1,13 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Conversation } from '@/types';
 import { CONVERSATION_SELECT, normalizeConversations } from './conversations';
+import { FIRST_PAGE } from './view-pages';
 
-/** Small first page, so the list paints early; PostgREST caps any page at 1000. */
-const FIRST_PAGE = 100;
-const PAGE = 500;
+const PAGE = 400;
+/** `inbox_changed` never returns more. */
+const CHANGED_LIMIT = 500;
 
 /**
- * Every conversation the caller may read, newest first, page by page.
+ * Every conversation the caller may read, newest first, page by page: whoever
+ * reads them decides when to stop.
  *
  * Keyset instead of offset: a chat that gets a message mid-load moves to the
  * top, and an offset would then skip one row at each page boundary.
@@ -40,8 +42,8 @@ export async function* conversationPages(
 }
 
 /**
- * Conversations written since `since`. Null when there are too many to fetch
- * this way and the caller should load everything instead.
+ * Conversations written since `since`, or whose contact was. Null when there
+ * are too many to fetch this way and the caller should read the list instead.
  */
 export async function changedConversations(
   client: SupabaseClient,
@@ -49,12 +51,10 @@ export async function changedConversations(
   signal: AbortSignal
 ): Promise<Conversation[] | null> {
   const { data, error } = await client
-    .from('conversations')
+    .rpc('inbox_changed', { p_since: since })
     .select(CONVERSATION_SELECT)
-    .gte('updated_at', since)
-    .order('id')
-    .limit(PAGE)
     .abortSignal(signal);
   if (error) throw error;
-  return data && data.length < PAGE ? normalizeConversations(data) : null;
+  const rows = (data ?? []) as never[];
+  return rows.length < CHANGED_LIMIT ? normalizeConversations(rows) : null;
 }

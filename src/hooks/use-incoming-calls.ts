@@ -4,6 +4,8 @@ import { useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
+import { subscribeAccountChannel } from '@/lib/inbox/account-channel'
+import { latestPulse, subscribePulse } from '@/lib/inbox/pulse'
 import { CallPeerSession, type CallPeerState } from '@/lib/calls/peer'
 import { startRingtone, stopRingtone, registerAudioUnlockListener } from '@/lib/calls/ringtone'
 
@@ -50,9 +52,10 @@ async function callContext<T extends Pick<CallSessionData, 'accountId' | 'contac
 }
 
 export function useIncomingCalls() {
-  const { user, account } = useAuth()
+  const { user, account, workspacePermissions } = useAuth()
   const accountId = account?.id
   const userId = user?.id
+  const canAnswer = workspacePermissions?.has('calls.control') ?? false
   const pathname = usePathname()
   const t = useTranslations('Calls')
   const [incomingSession, setIncomingSession] = useState<CallSessionData | null>(null)
@@ -105,8 +108,22 @@ export function useIncomingCalls() {
     void audio.current.play().then(() => setAudioBlocked(false), () => setAudioBlocked(true))
   }, [])
 
+  // Whether calls are handed out to the team. Null until it is known.
+  const distributed = useRef<boolean | null>(null)
+  useEffect(() => {
+    distributed.current = null
+    if (!accountId || !canAnswer) return
+    const controller = new AbortController()
+    void fetch('/api/calls/settings', { cache: 'no-store', signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { distributed.current = data?.settings?.distribution_enabled === true })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [accountId, canAnswer])
+
   useEffect(() => {
     if (!userId || !accountId) return
+    const scope = `${userId}:${accountId}`
     const db = createClient()
     const controller = new AbortController()
     async function reveal(id: string, linked = false) {
@@ -147,28 +164,41 @@ export function useIncomingCalls() {
     refresh()
     // A phone rings for under a minute. Realtime drops events above its rate
     // limit, for example during a broadcast, and while reconnecting. This still
-    // finds the call in time to answer it.
-    const safety = setInterval(() => { if (!incoming.current && !activeId.current) refresh() }, 5000)
+    // finds the call in time to answer it. Only for whoever gets calls: the
+    // first one ever, if its event is lost, is found by the tab's pulse.
+    const safety = setInterval(() => {
+      if (incoming.current || activeId.current) return
+      if (distributed.current || latestPulse(scope)?.calls) refresh()
+    }, 5000)
     document.addEventListener('visibilitychange', refresh)
-    const channel = db.channel(`call_sessions:${accountId}`).on('postgres_changes', {
-      event: '*', schema: 'public', table: 'call_sessions', filter: `account_id=eq.${accountId}`,
-    }, ({ new: row }) => {
-      if (!('id' in row) || typeof row.id !== 'string') return
-      if (row.status === 'ringing' && row.ring_user_ids?.includes(userId)) {
-        void reveal(row.id).catch(() => {})
-      } else if (['claimed', 'connected', 'ended', 'rejected', 'failed'].includes(row.status)) {
-        // An event may overtake the contact lookup for an earlier ringing event.
-        if (row.ring_user_ids?.includes(userId)) ++ringGeneration.current
-        clearIncoming(row.id)
-        if (activeId.current === row.id && ['ended', 'rejected', 'failed'].includes(row.status)) clearActive()
-      }
-    }).subscribe((status) => { if (status === 'SUBSCRIBED') refresh() })
+    const stopPulse = subscribePulse(({ ringing }) => {
+      if (ringing && !incoming.current && !activeId.current) void reveal(ringing).catch(() => {})
+    })
+    // Already connected on changing screens: that is not a recovery.
+    let listening = false
+    const stopChannel = subscribeAccountChannel(db, { userId, accountId }, {
+      connected: (ready) => { if (ready && listening) refresh() },
+      call: ({ new: payload }) => {
+        const row = payload as { id?: unknown; status?: string; ring_user_ids?: string[] }
+        if (typeof row.id !== 'string' || !row.status) return
+        if (row.status === 'ringing' && row.ring_user_ids?.includes(userId)) {
+          void reveal(row.id).catch(() => {})
+        } else if (['claimed', 'connected', 'ended', 'rejected', 'failed'].includes(row.status)) {
+          // An event may overtake the contact lookup for an earlier ringing event.
+          if (row.ring_user_ids?.includes(userId)) ++ringGeneration.current
+          clearIncoming(row.id)
+          if (activeId.current === row.id && ['ended', 'rejected', 'failed'].includes(row.status)) clearActive()
+        }
+      },
+    })
+    listening = true
 
     return () => {
       controller.abort()
       clearInterval(safety)
       document.removeEventListener('visibilitychange', refresh)
-      void db.removeChannel(channel)
+      stopPulse()
+      stopChannel()
     }
   }, [accountId, userId, pathname, t, clearActive, clearIncoming])
 

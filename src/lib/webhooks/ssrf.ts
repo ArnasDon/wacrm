@@ -19,32 +19,58 @@
 // ============================================================
 
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 
-/** True for loopback / private / link-local / reserved IPv4 or IPv6. */
+// Compared as numbers, never as text: one address has many spellings.
+// One list per family: a BlockList also applies its IPv6 rules to IPv4.
+const RESERVED_V4 = new BlockList();
+const RESERVED_V6 = new BlockList();
+
+// IPv4 special-purpose space (RFC 6890).
+for (const [net, prefix] of [
+  ['0.0.0.0', 8], // "this" network
+  ['10.0.0.0', 8], // private
+  ['100.64.0.0', 10], // CGNAT
+  ['127.0.0.0', 8], // loopback
+  ['169.254.0.0', 16], // link-local + cloud metadata
+  ['172.16.0.0', 12], // private
+  ['192.0.0.0', 24], // IETF protocol assignments
+  ['192.0.2.0', 24], // TEST-NET-1
+  ['192.88.99.0', 24], // 6to4 relay anycast
+  ['192.168.0.0', 16], // private
+  ['198.18.0.0', 15], // benchmarking
+  ['198.51.100.0', 24], // TEST-NET-2
+  ['203.0.113.0', 24], // TEST-NET-3
+  ['224.0.0.0', 3], // multicast, reserved and broadcast
+] as const) {
+  RESERVED_V4.addSubnet(net, prefix, 'ipv4');
+}
+
+// IPv6: only global unicast (2000::/3) is a destination. The first three
+// entries are everything outside it — loopback, link-local, ULA,
+// multicast, IPv4-mapped and NAT64 included.
+for (const [net, prefix] of [
+  ['::', 3],
+  ['4000::', 2],
+  ['8000::', 1],
+  ['2001::', 23], // IETF protocol assignments (Teredo, ORCHID…)
+  ['2001:db8::', 32], // documentation
+  ['2002::', 16], // 6to4
+  ['3fff::', 20], // documentation
+] as const) {
+  RESERVED_V6.addSubnet(net, prefix, 'ipv6');
+}
+
+/**
+ * True for any IPv4 or IPv6 address that is not publicly routable.
+ * Fails closed: what does not parse as an address counts as reserved.
+ */
 export function isPrivateOrReservedIp(ip: string): boolean {
-  const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (v4) {
-    const a = Number(v4[1]);
-    const b = Number(v4[2]);
-    if (a === 0) return true; // "this" network
-    if (a === 10) return true; // private
-    if (a === 127) return true; // loopback
-    if (a === 169 && b === 254) return true; // link-local + cloud metadata
-    if (a === 172 && b >= 16 && b <= 31) return true; // private
-    if (a === 192 && b === 168) return true; // private
-    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-    return false;
-  }
-
-  const v6 = ip.toLowerCase().replace(/^\[|\]$/g, '');
-  if (v6 === '::1' || v6 === '::') return true; // loopback / unspecified
-  if (v6.startsWith('fe8') || v6.startsWith('fe9') || v6.startsWith('fea') || v6.startsWith('feb'))
-    return true; // fe80::/10 link-local
-  if (v6.startsWith('fc') || v6.startsWith('fd')) return true; // fc00::/7 ULA
-  const mapped = v6.match(/::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
-  if (mapped) return isPrivateOrReservedIp(mapped[1]); // IPv4-mapped
-  return false;
+  const bare = ip.replace(/^\[|\]$/g, '').split('%')[0]; // brackets, zone id
+  const family = isIP(bare);
+  if (family === 4) return RESERVED_V4.check(bare, 'ipv4');
+  if (family === 6) return RESERVED_V6.check(bare, 'ipv6');
+  return true;
 }
 
 /**
@@ -63,7 +89,7 @@ export async function isDeliverableUrl(rawUrl: string): Promise<boolean> {
 
   if (isIP(host)) return !isPrivateOrReservedIp(host);
 
-  const lower = host.toLowerCase();
+  const lower = host.toLowerCase().replace(/\.$/, '');
   if (
     lower === 'localhost' ||
     lower.endsWith('.localhost') ||

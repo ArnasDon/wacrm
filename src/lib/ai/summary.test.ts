@@ -14,7 +14,7 @@ vi.mock('./generate', () => ({ generateReply: mocks.generate }))
 vi.mock('./attachments', () => ({ resolveAiAttachment: mocks.attachment }))
 vi.mock('./usage', () => ({ logAiUsage: mocks.logUsage }))
 
-const job = { conversation_id: 'conversation', request_version: 3, lease_token: 'lease', attempts: 1 }
+const job = { conversation_id: 'conversation', account_id: 'account', request_version: 3, lease_token: 'lease', attempts: 1 }
 const pdf = { type: 'document', mediaType: 'application/pdf', base64: 'PDF', filename: 'quote.pdf' }
 const image = { type: 'image', mediaType: 'image/png', base64: 'PNG' }
 
@@ -34,7 +34,7 @@ function message(id: number, content_text: string, fields: Record<string, unknow
 
 function database(options: {
   pages?: ReturnType<typeof message>[][]
-  note?: { source_version: number; source_fingerprint: string }
+  note?: Record<string, unknown> & { source_version: number; source_fingerprint: string }
   revisions?: number[]
 } = {}) {
   let revisionIndex = 0
@@ -42,10 +42,11 @@ function database(options: {
   const revisions = options.revisions ?? [2]
   const finish = vi.fn()
   const retry = vi.fn()
+  const coverage = vi.fn()
   const cursors: string[] = []
   const rpc = vi.fn(async (name: string, fields: Record<string, unknown>) => {
     switch (name) {
-      case 'claim_ai_summary_job':
+      case 'claim_next_ai_summary_job':
         return { data: [job], error: null }
       case 'finish_ai_summary_job':
         finish(fields)
@@ -61,6 +62,10 @@ function database(options: {
     from(table: string) {
       const query = {
         select: () => query,
+        update: (fields: unknown) => {
+          coverage(fields)
+          return query
+        },
         eq: () => query,
         order: () => query,
         limit: () => query,
@@ -82,7 +87,7 @@ function database(options: {
     },
     rpc,
   } as unknown as SupabaseClient
-  return { db, finish, retry, cursors }
+  return { db, finish, retry, cursors, coverage }
 }
 
 beforeEach(() => {
@@ -190,6 +195,53 @@ describe('conversation summary worker', () => {
       systemPrompt: expect.stringContaining('one fact or next action per bullet'),
     }))
     expect(finish).toHaveBeenCalledWith(expect.objectContaining({ skipped_attachments: [] }))
+  })
+
+  describe('extends the previous note (SCALE-004)', () => {
+    const history = Array.from({ length: 200 }, (_, index) =>
+      message(index, `Old message ${index} ${'x'.repeat(1_000)}`, { created_at: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString() }))
+    const newest = message(200, 'Make it seven units', { created_at: '2026-01-02T00:00:00.000Z' })
+
+    /** Runs a full summary and returns the note the database would keep. */
+    async function firstNote() {
+      const { db, finish, coverage } = database({ pages: [history] })
+      await runAiSummaryJobs(db)
+      const calls = mocks.generate.mock.calls.length
+      mocks.generate.mockClear()
+      return { calls, note: {
+        source_version: 1, source_fingerprint: finish.mock.calls[0][0].fingerprint as string,
+        note_text: '- Wants five units', unreadable_attachments: ['old.pdf'], ...coverage.mock.calls[0][0],
+      } }
+    }
+
+    it('one new message in a long thread costs one call with only that message', async () => {
+      const { calls, note } = await firstNote()
+      expect(calls).toBeGreaterThan(10)
+      const { db, finish, coverage } = database({ note, pages: [[...history, newest]] })
+      expect((await runAiSummaryJobs(db)).generated).toBe(1)
+
+      expect(mocks.generate).toHaveBeenCalledOnce()
+      const input = mocks.generate.mock.calls[0][0].messages[0].content as string
+      expect(input).toContain('- Wants five units')
+      expect(input).toContain('Make it seven units')
+      expect(input).not.toContain('Old message')
+      expect(input.length).toBeLessThan(500)
+      expect(finish).toHaveBeenCalledWith(expect.objectContaining({ skipped_attachments: ['old.pdf'] }))
+      expect(coverage).toHaveBeenCalledWith({ covered_messages: 201, extensions_since_rebuild: 1 })
+    })
+
+    it('reads everything again when a covered message changed, and after twenty extensions', async () => {
+      const { calls, note } = await firstNote()
+      const edited = [message(0, 'Edited'), ...history.slice(1), newest]
+      await runAiSummaryJobs(database({ note, pages: [edited] }).db)
+      expect(mocks.generate.mock.calls.length).toBeGreaterThanOrEqual(calls - 1)
+
+      mocks.generate.mockClear()
+      const { db, coverage } = database({ note: { ...note, extensions_since_rebuild: 20 }, pages: [[...history, newest]] })
+      await runAiSummaryJobs(db)
+      expect(mocks.generate.mock.calls.length).toBeGreaterThanOrEqual(calls)
+      expect(coverage).toHaveBeenCalledWith({ covered_messages: 201, extensions_since_rebuild: 0 })
+    })
   })
 
   it('leaves an existing note alone when the provider fails', async () => {

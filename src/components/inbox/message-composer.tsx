@@ -325,8 +325,10 @@ export function MessageComposer({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    // Max 4 lines (~96px)
-    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+    // Max 4 lines (~96px). `scrollHeight` leaves the border out: without it the
+    // text never fits and an empty box shows a scrollbar.
+    const border = el.offsetHeight - el.clientHeight;
+    el.style.height = `${Math.min(el.scrollHeight + border, 96)}px`;
   }, []);
 
   // The text also changes from outside: a suggestion, a quick reply, a

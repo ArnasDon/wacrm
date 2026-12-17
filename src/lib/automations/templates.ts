@@ -9,7 +9,6 @@ export type TemplateSlug =
   | 'welcome_message'
   | 'out_of_office'
   | 'lead_qualifier'
-  | 'follow_up_reminder'
 
 export interface TemplateStepSeed {
   step_type: AutomationStepType
@@ -102,26 +101,6 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
       {
         step_type: 'assign_conversation',
         step_config: { mode: 'round_robin' },
-      },
-    ],
-  },
-  follow_up_reminder: {
-    slug: 'follow_up_reminder',
-    name: 'Follow-up Reminder',
-    description: 'Send a nudge if a contact has not replied within 24 hours.',
-    trigger_type: 'new_message_received',
-    trigger_config: {},
-    steps: [
-      {
-        step_type: 'wait',
-        step_config: { amount: 1, unit: 'days' },
-      },
-      {
-        step_type: 'send_message',
-        step_config: {
-          text:
-            "Just circling back — did you have any other questions for us? Happy to help!",
-        },
       },
     ],
   },

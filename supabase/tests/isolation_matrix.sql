@@ -101,14 +101,14 @@ INSERT INTO casos VALUES
   ('pipeline_stages', 'viewer', 'admin', 'admin', 'admin', '{"name": "$n"}'),
   ('deals', 'viewer', 'agent', 'agent', 'agent', '{"title": "$n"}'),
   -- Campañas, automatizaciones y flujos.
-  ('broadcasts', 'viewer', 'agent', 'agent', 'agent', '{"name": "$n", "template_name": "x"}'),
-  ('broadcast_recipients', 'viewer', 'agent', 'agent', 'agent', '{}'),
+  ('broadcasts', 'viewer', 'admin', 'admin', 'admin', '{"name": "$n", "template_name": "x"}'),
+  ('broadcast_recipients', 'viewer', 'admin', 'admin', 'admin', '{}'),
   ('automations', 'viewer', NULL, NULL, NULL, '{"name": "$n", "trigger_type": "tag_added"}'),
   ('automation_steps', 'viewer', NULL, NULL, NULL, '{"step_type": "wait", "position": 1}'),
   ('automation_logs', 'viewer', NULL, NULL, NULL, '{"trigger_event": "x", "status": "success"}'),
   ('automation_pending_executions', NULL, NULL, NULL, NULL, '{"next_step_position": 1, "run_at": "2099-01-01"}'),
-  ('flows', 'viewer', 'agent', 'agent', 'agent', '{"name": "$n", "trigger_type": "keyword"}'),
-  ('flow_nodes', 'viewer', 'agent', 'agent', 'agent', '{"node_key": "$n", "node_type": "start"}'),
+  ('flows', 'viewer', NULL, NULL, NULL, '{"name": "$n", "trigger_type": "keyword"}'),
+  ('flow_nodes', 'viewer', NULL, NULL, NULL, '{"node_key": "$n", "node_type": "start"}'),
   ('flow_runs', 'viewer', NULL, NULL, NULL, '{}'),
   ('flow_run_events', 'viewer', NULL, NULL, NULL, '{"event_type": "started"}'),
   -- Anuncios y atribución.

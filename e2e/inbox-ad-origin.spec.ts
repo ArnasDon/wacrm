@@ -43,7 +43,8 @@ test('each message shows the ad it came from, without a reload', async ({ page }
     await fixture.message({ content_text: 'Segundo anuncio', message_id: wamids[1] });
     await expect(row('Segundo anuncio')).toBeVisible();
     await touch(fixture, wamids[1], referral('Macetas', { media_type: 'video' }));
-    await expect(row('Segundo anuncio').getByTestId('message-ad')).toContainText('Macetas');
+    // A channel that is slow to join is retried after 10 s, and reads the cards again.
+    await expect(row('Segundo anuncio').getByTestId('message-ad')).toContainText('Macetas', { timeout: 25_000 });
     await expect(row('Primer anuncio').getByTestId('message-ad')).toContainText('Suculentas de verano');
 
     const card = (await row('Segundo anuncio').getByTestId('message-ad').boundingBox())!;

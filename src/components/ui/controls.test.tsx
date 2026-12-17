@@ -56,11 +56,11 @@ describe('nombres', () => {
   });
 
   it('un GatedButton de icono toma el nombre de su título, también desactivado', () => {
-    const { rerender } = show(<GatedButton size="icon" title="Plantillas"><svg /></GatedButton>);
+    const { rerender } = show(<GatedButton title="Plantillas"><svg /></GatedButton>);
     expect(screen.getByRole('button', { name: 'Plantillas' })).toBeEnabled();
     rerender(
       <NextIntlClientProvider locale="es" timeZone="UTC" messages={es}>
-        <GatedButton size="icon" title="Plantillas" canAct={false} gateReason="send messages"><svg /></GatedButton>
+        <GatedButton title="Plantillas" canAct={false} gateReason="send messages"><svg /></GatedButton>
       </NextIntlClientProvider>,
     );
     expect(screen.getByRole('button', { name: 'Plantillas' })).toBeDisabled();
@@ -68,7 +68,7 @@ describe('nombres', () => {
   });
 
   it('el texto visible de un GatedButton sigue siendo su nombre', () => {
-    show(<GatedButton title="Ayuda">Crear embudo</GatedButton>);
+    show(<GatedButton title="Ayuda"><svg /><span>Crear embudo</span></GatedButton>);
     expect(screen.getByRole('button', { name: 'Crear embudo' })).toBeInTheDocument();
   });
 

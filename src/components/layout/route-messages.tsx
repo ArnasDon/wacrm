@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { getMessages, getTranslations } from 'next-intl/server';
+import { buildBrandMetadata } from '@/lib/branding/brand';
+import { getBrand } from '@/lib/branding/server';
 import { AddMessages } from './messages-provider';
 import { pickMessages, type Messages } from './pick-messages';
 import { SECTIONS, type SectionId } from './sections';
@@ -36,4 +38,11 @@ export function pageTitle(key: string) {
 }
 
 /** `export const generateMetadata = sectionTitle('contacts')`. */
-export const sectionTitle = (id: SectionId) => pageTitle(`Sidebar.${SECTIONS[id].label}`);
+export function sectionTitle(id: SectionId) {
+  return async (): Promise<Metadata> => {
+    const [t, brand] = await Promise.all([getTranslations('Sidebar'), getBrand()]);
+    // Next drops the template of the layout above once a title is set here:
+    // repeat it so the screens inside the section keep the brand.
+    return { title: { default: t(SECTIONS[id].label), template: buildBrandMetadata(brand).title.template } };
+  };
+}

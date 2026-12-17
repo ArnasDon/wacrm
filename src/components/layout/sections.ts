@@ -23,7 +23,7 @@ export const SECTIONS = {
   automations: { label: 'automations', messages: ['Automations'] },
   flows: { label: 'flows', messages: ['Flows'] },
   agents: { label: 'aiAgents', messages: ['Settings.aiConfig', 'Settings.aiKnowledge'] },
-  settings: { label: 'settings', messages: ['Settings'] },
+  settings: { label: 'settings', messages: ['Settings', 'Contacts.customFields'] },
   more: { label: 'more', messages: [] },
 } as const satisfies Record<string, Section>;
 

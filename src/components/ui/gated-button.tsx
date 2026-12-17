@@ -43,7 +43,7 @@
 // wrapping span gets a `title` with the translated reason.
 // ============================================================
 
-import type { ComponentProps, ReactNode } from "react";
+import { Children, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,13 @@ interface GatedButtonProps extends Omit<ComponentProps<typeof Button>, "title"> 
   children?: ReactNode;
 }
 
+function hasText(node: ReactNode): boolean {
+  return Children.toArray(node).some((child) =>
+    typeof child === "string" || typeof child === "number"
+      ? String(child).trim() !== ""
+      : isValidElement<{ children?: ReactNode }>(child) && hasText(child.props.children));
+}
+
 export function GatedButton({
   canAct = true,
   gateReason,
@@ -86,7 +93,7 @@ export function GatedButton({
   const t = useTranslations("Ui");
   // A title on the span does not name the button. When the button is only an
   // icon, that title is its name.
-  const name = rest["aria-label"] ?? (rest.size?.startsWith("icon") ? title : undefined);
+  const name = rest["aria-label"] ?? (hasText(children) ? undefined : title);
   const effectivelyDisabled = disabled || !canAct;
   const tooltip = !canAct && gateReason
     ? t(`readOnly.${GATE_REASONS[gateReason]}`)

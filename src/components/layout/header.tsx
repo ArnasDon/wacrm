@@ -65,10 +65,8 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         <DropdownMenu>
         <DropdownMenuTrigger
           className="flex items-center gap-2 rounded-md px-1 py-1 transition-colors outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted/70 sm:gap-3 sm:pl-1 sm:pr-3"
-          // The visible name first, so voice control finds it.
-          aria-label={`${userName} · ${t("openAccountMenu")}`}
         >
-          <Avatar className="size-8">
+          <Avatar className="size-8" aria-hidden>
             {profile?.avatar_url ? (
               <AvatarImage
                 src={profile.avatar_url}
@@ -79,9 +77,12 @@ export function Header({ onOpenSidebar }: HeaderProps) {
               {initial}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden text-sm font-medium text-foreground sm:inline">
+          <span className="text-sm font-medium text-foreground">
             {userName}
           </span>
+          {/* Added to the visible name, not instead of it: voice control
+              looks for what is on screen. */}
+          <span className="sr-only">{t("openAccountMenu")}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"

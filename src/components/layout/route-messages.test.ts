@@ -84,8 +84,9 @@ function sent(file: string): string[] {
   return [
     ...ROOT_MESSAGES,
     ...SHELL_MESSAGES,
-    ...SECTIONS_WITHOUT_LAYOUT.flatMap((id) => [...SECTIONS[id].messages]),
-    ...(hasLayout(section) ? SECTIONS[section].messages : []),
+    // Los de otra sección no cuentan aunque hoy viajen con la aplicación:
+    // dejarán de llegar cuando esa sección tenga su layout.
+    ...(hasLayout(section) || SECTIONS_WITHOUT_LAYOUT.includes(section) ? SECTIONS[section].messages : []),
   ];
 }
 
@@ -117,8 +118,8 @@ describe('textos por ruta', () => {
 
   it('una pantalla sencilla recibe una fracción del catálogo', () => {
     const size = (value: unknown) => JSON.stringify(value).length;
-    const home = pickMessages(es as unknown as Messages, sent(join(APP, '(dashboard)/inbox/layout.tsx')));
-    expect(size(home) / size(es)).toBeLessThan(SECTIONS_WITHOUT_LAYOUT.length ? 0.7 : 0.35);
+    const inbox = pickMessages(es as unknown as Messages, sent(join(APP, '(dashboard)/inbox/layout.tsx')));
+    expect(size(inbox) / size(es)).toBeLessThan(0.35);
   });
 });
 

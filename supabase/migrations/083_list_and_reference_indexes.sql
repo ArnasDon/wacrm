@@ -5,7 +5,7 @@
 --      (DB-002). Sin ellos cada página lee y ordena la tabla entera.
 --   2. Índices de las columnas que apuntan a un contacto, una conversación o
 --      un mensaje, que se recorren al entrar un mensaje y al borrar (DB-003).
---   3. Fuera cinco índices que son el principio de otro (DB-007).
+--   3. Fuera seis índices que son el principio de otro (DB-007).
 --   4. Una reacción la escribe solo su autor (REACTIONS-OWNER).
 --
 -- CUÁNDO: ANTES de desplegar, y antes de la 082. Las versiones anteriores de
@@ -45,6 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation_recent ON public.messages (
 CREATE INDEX IF NOT EXISTS idx_messages_created ON public.messages (created_at);
 CREATE INDEX IF NOT EXISTS idx_contacts_account_recent ON public.contacts (account_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_account_recent ON public.conversations (account_id, last_message_at DESC NULLS LAST, id DESC);
+CREATE INDEX IF NOT EXISTS idx_automation_logs_account_recent ON public.automation_logs (account_id, created_at DESC);
 
 -- ------------------------------------------------------------
 -- 2. Referencias
@@ -73,6 +74,8 @@ DROP INDEX IF EXISTS public.idx_conversations_account;
 DROP INDEX IF EXISTS public.idx_contact_tags_contact;
 -- (idx_broadcast_recipients_broadcast_status)
 DROP INDEX IF EXISTS public.idx_broadcast_recipients_broadcast;
+-- (idx_automation_logs_account_recent)
+DROP INDEX IF EXISTS public.idx_automation_logs_account;
 
 -- ------------------------------------------------------------
 -- 4. Reacciones: cada persona, las suyas. Las del cliente las guarda el

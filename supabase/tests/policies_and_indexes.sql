@@ -52,6 +52,7 @@ BEGIN
     ('messages', 'created_at'),
     ('contacts', 'account_id, created_at DESC, id DESC'),
     ('conversations', 'account_id, last_message_at DESC NULLS LAST, id DESC'),
+    ('automation_logs', 'account_id, created_at DESC'),
     ('broadcast_recipients', 'contact_id'),
     ('deals', 'contact_id'),
     ('notifications', 'contact_id'),
@@ -68,7 +69,7 @@ BEGIN
   -- En las tablas que más crecen, ninguno que sea el principio de otro.
   SELECT string_agg(format('%s (lo cubre %s)', a.indexrelid::regclass, b.indexrelid::regclass), ', ') INTO v_bad
   FROM pg_index a JOIN pg_index b ON b.indrelid = a.indrelid AND b.indexrelid <> a.indexrelid
-  WHERE a.indrelid = ANY (ARRAY['public.messages', 'public.contacts', 'public.conversations', 'public.contact_tags', 'public.broadcast_recipients']::regclass[])
+  WHERE a.indrelid = ANY (ARRAY['public.messages', 'public.contacts', 'public.conversations', 'public.contact_tags', 'public.broadcast_recipients', 'public.automation_logs']::regclass[])
     AND NOT a.indisunique AND a.indpred IS NULL AND b.indpred IS NULL AND a.indexprs IS NULL AND b.indexprs IS NULL
     AND a.indnkeyatts < b.indnkeyatts
     AND (a.indkey::int2[])[0:a.indnkeyatts - 1] = (b.indkey::int2[])[0:a.indnkeyatts - 1]

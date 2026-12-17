@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { withRoute } from '@/lib/auth/guard';
-import { isUniqueViolation } from '@/lib/contacts/dedupe';
+import { findOrCreateConversation } from '@/lib/whatsapp/resolve-conversation';
 import {
   sendMessageToConversation,
   validateSendMessageParams,
@@ -125,19 +124,14 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
         );
       }
 
-      const resolved = await findOrCreateConversation(
-        supabase,
+      // Same thread whoever opens it first: an inbound message, this route
+      // or the public API. Runs under the caller's RLS.
+      const { conversation } = await findOrCreateConversation(supabase, {
         accountId,
+        contactId: contactRow.id,
         userId,
-        contact_id
-      );
-      if (!resolved) {
-        return NextResponse.json(
-          { error: 'Failed to open a conversation for this contact' },
-          { status: 500 }
-        );
-      }
-      conversationId = resolved;
+      });
+      conversationId = conversation.id;
     }
 
     if (!conversationId) {
@@ -189,58 +183,3 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
     );
   }
 });
-
-type SendSupabase = Awaited<ReturnType<typeof createClient>>;
-
-/**
- * Return the contact's conversation id in this account, creating one if
- * it doesn't exist yet. Mirrors the webhook's find-or-create so an
- * inbound-then-outbound (or outbound-first) sequence converges on a single
- * thread per contact. Runs under the caller's RLS — the conversations_insert
- * policy requires account agent membership, which the caller already is.
- */
-async function findOrCreateConversation(
-  supabase: SendSupabase,
-  accountId: string,
-  userId: string,
-  contactId: string
-): Promise<string | null> {
-  // Oldest first, like the webhook: every path converges on the same thread.
-  const find = () =>
-    supabase
-      .from('conversations')
-      .select('id')
-      .eq('account_id', accountId)
-      .eq('contact_id', contactId)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-  const { data: existing } = await find();
-  if (existing) return existing.id;
-
-  const { data: created, error } = await supabase
-    .from('conversations')
-    .insert({
-      account_id: accountId,
-      user_id: userId,
-      contact_id: contactId,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    // Someone else opened it between our lookup and the insert.
-    if (isUniqueViolation(error)) {
-      const { data: raced } = await find();
-      if (raced) return raced.id;
-    }
-    console.error(
-      'Error creating conversation for contact send:',
-      describeError(error)
-    );
-    return null;
-  }
-
-  return created.id;
-}

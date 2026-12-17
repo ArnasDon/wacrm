@@ -7,6 +7,8 @@ export interface JobContext {
   attempt: number
   /** When it was enqueued, by the database clock. */
   createdAt: string
+  /** When the first attempt began, by the same clock. */
+  startedAt: string
   /** Aborted when the job runs past its time limit or loses its lease. */
   signal: AbortSignal
 }

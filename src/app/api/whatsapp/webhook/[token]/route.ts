@@ -1,8 +1,10 @@
 import { NextResponse, after } from 'next/server'
 import { decrypt, encrypt, isLegacyFormat, secretsMatch } from '@/lib/whatsapp/encryption'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
-import { processWebhook, type WhatsAppWebhookEntry } from '@/lib/whatsapp/webhook-processing'
+import type { WhatsAppWebhookEntry } from '@/lib/whatsapp/webhook-processing'
+import { receiveDelivery } from '@/lib/whatsapp/webhook-processing-intake'
 import { describeError } from '@/lib/whatsapp/webhook-processing-log'
+import { log } from '@/lib/observability/log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 /**
@@ -170,43 +172,36 @@ export async function POST(
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
-  // Same ack-then-process pattern as the legacy route — see its
-  // comment for why this must use `after()` rather than a detached
-  // promise (issue #301).
+  // Meta allows several WABAs to share one app's webhook callback, so a
+  // single delivery to THIS account's URL can legitimately carry entries for
+  // phone numbers connected under a different wacrm account. Only accept an
+  // entry if its own destination config's effective secret ALSO validates
+  // this exact signature — i.e. it was genuinely signed by the same app. An
+  // unknown phone_number_id (no config at all) is allowed through so the
+  // normal lookup reports it; only a KNOWN config with a DIFFERENT secret is
+  // rejected here. Decided before saving: later only the entries remain.
+  const isEntryAuthorized = async (phoneNumberId: string) => {
+    if (phoneNumberId === config.phone_number_id) return true
+    const { data: entryConfig, error } = await supabaseAdmin()
+      .from('whatsapp_config')
+      .select('meta_app_secret_encrypted')
+      .eq('phone_number_id', phoneNumberId)
+      .maybeSingle()
+    if (error) throw error
+    if (!entryConfig) return true // unknown number — let the normal flow report it
+    return verifyMetaWebhookSignature(rawBody, signature, effectiveSecret(entryConfig))
+  }
+
+  // Same save-ack-process pattern as the legacy route — see its comments.
+  const { accepted, work } = await receiveDelivery(body, { isEntryAuthorized })
+  if (!accepted) {
+    return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 })
+  }
   after(async () => {
     try {
-      await processWebhook(body, {
-        // Meta allows several WABAs to share one app's webhook
-        // callback, so a single delivery to THIS account's URL can
-        // legitimately carry entries for phone numbers connected
-        // under a different wacrm account. Only process an entry if
-        // its own destination config's effective secret ALSO
-        // validates this exact signature — i.e. it was genuinely
-        // signed by the same app. An unknown phone_number_id (no
-        // config at all) is allowed through so processWebhook's own
-        // lookup logs the normal "no config found" message; only a
-        // KNOWN config with a DIFFERENT secret is rejected here.
-        isEntryAuthorized: async (phoneNumberId) => {
-          if (phoneNumberId === config.phone_number_id) return true
-          const { data: entryConfig, error } = await supabaseAdmin()
-            .from('whatsapp_config')
-            .select('meta_app_secret_encrypted')
-            .eq('phone_number_id', phoneNumberId)
-            .maybeSingle()
-          if (error) {
-            console.error(
-              '[webhook/token] Error resolving entry config for authorization check:',
-              describeError(error),
-            )
-            return false
-          }
-          if (!entryConfig) return true // unknown number — let the normal flow report it
-          const entrySecret = effectiveSecret(entryConfig)
-          return verifyMetaWebhookSignature(rawBody, signature, entrySecret)
-        },
-      })
+      await work()
     } catch (error) {
-      console.error('Error processing webhook:', describeError(error))
+      log.error('webhook.failed', { error })
     }
   })
 

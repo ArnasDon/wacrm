@@ -1,18 +1,9 @@
 import { log, withLogContext } from '@/lib/observability/log'
 import { describeError } from '@/lib/observability/redact'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { DEFAULT_LEASE_MS, type ClaimedJob } from './queue'
 import { registeredHandlers, type RegisteredHandler } from './registry'
 import { PermanentJobError, type DrainResult } from './types'
-
-export interface ClaimedJob {
-  id: number
-  account_id: string
-  kind: string
-  payload: unknown
-  attempts: number
-  lease_token: string
-  created_at: string
-}
 
 export interface DrainOptions {
   /** Stop taking jobs after this long. The ones in progress are awaited. */
@@ -24,7 +15,6 @@ export interface DrainOptions {
 }
 
 const DEFAULT_BUDGET_MS = 45_000
-export const DEFAULT_LEASE_MS = 90_000
 
 // On shutdown the server waits for what `after()` started. Taking more jobs
 // then would only get them cut short: the next process picks them up.
@@ -110,8 +100,14 @@ async function oldestPendingAt(): Promise<string | null> {
   return (data?.run_at as string | undefined) ?? null
 }
 
+/** Runs a job its caller enqueued with a lease. */
+export async function runReserved(job: ClaimedJob): Promise<void> {
+  await import('./handlers')
+  await runJob(job, registeredHandlers().get(job.kind)!)
+}
+
 /** Runs a job already reserved and records how it ended. Never throws. */
-export async function runJob(
+async function runJob(
   job: ClaimedJob,
   handler: RegisteredHandler,
   leaseMs = DEFAULT_LEASE_MS,
@@ -143,6 +139,7 @@ export async function runJob(
           kind: job.kind,
           attempt: job.attempts,
           createdAt: job.created_at,
+          startedAt: job.started_at,
           signal: stop.signal,
         }),
         new Promise((_, reject) => {

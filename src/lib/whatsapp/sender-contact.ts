@@ -52,10 +52,10 @@ export function resolveSender(
   // same number and covers a payload that omits `from`.
   const phone =
     normalizePhone(message.from ?? '') || normalizePhone(contact?.wa_id ?? '')
-  // With a number, `contact` may be a positional guess, so its id is only
-  // trusted for a sender who has nothing else.
+  // With another number, `contact` is a positional guess: its id is someone else's.
+  const sameContact = normalizePhone(contact?.wa_id ?? '') === phone
   const userId =
-    message.from_user_id?.trim() || (!phone && contact?.user_id?.trim()) || null
+    message.from_user_id?.trim() || (sameContact && contact?.user_id?.trim()) || null
   const username = contact?.profile?.username?.trim().replace(/^@/, '')
   // The message's own id as a last resort: one chat per message, never two
   // strangers in the same one.

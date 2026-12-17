@@ -113,6 +113,17 @@ describe('a quién corresponde un mensaje (UPS-006)', () => {
     expect(await write(a, { user })).toEqual(known)
   })
 
+  test('el id se aprende también de la ficha que acompaña al mensaje, si es la de ese número', async () => {
+    const user = newUserId()
+    const chat = await createChat(a, newPhone())
+    const row = message({ phone: chat.phone }, 'hola')
+    await deliver(a, { user, phone: newPhone() }, row)
+    expect((await contact(chat.contactId)).wa_user_id).toBeNull()
+
+    await deliver(a, { user, phone: chat.phone }, { ...row, id: `wamid.P${unique()}` })
+    expect((await contact(chat.contactId)).wa_user_id).toBe(user)
+  })
+
   test('un contacto anterior a la columna se reconoce y la completa', async () => {
     const user = newUserId()
     const chat = await earlierChat(a, user)
@@ -275,6 +286,17 @@ describe('responder a quien oculta su número (UPS-006)', () => {
       engineSendText({ accountId: a.accountId, userId: a.ownerId, ...chat, text: 'uno' }),
     ).rejects.toThrow()
     expect(outgoing()).toEqual([])
+  })
+
+  test('su permiso para recibir llamadas queda a nombre de su id', async () => {
+    await deliver(a, { user }, {
+      ...message({ user }, ''), text: undefined, type: 'interactive',
+      interactive: { type: 'call_permission_reply', call_permission_reply: { response: 'accept', is_permanent: true } },
+    })
+    const grants = await must(
+      admin.from('whatsapp_call_grants').select('granted').eq('account_id', a.accountId).eq('recipient', user),
+    )
+    expect(grants).toEqual([{ granted: true }])
   })
 
   test('las campañas no lo incluyen', async () => {

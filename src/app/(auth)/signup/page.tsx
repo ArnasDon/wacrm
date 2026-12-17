@@ -154,7 +154,7 @@ function SignupPageInner() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <ShieldCheck className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-foreground">
+          <CardTitle level={1} className="text-xl text-foreground">
             {t("inviteOnlyTitle")}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
@@ -193,7 +193,7 @@ function SignupPageInner() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <ShieldCheck className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-foreground">
+          <CardTitle level={1} className="text-xl text-foreground">
             {t("inviteOnlyTitle")}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
@@ -222,7 +222,7 @@ function SignupPageInner() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <CheckCircle className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-foreground">
+          <CardTitle level={1} className="text-xl text-foreground">
             {t("createdTitle")}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
@@ -250,7 +250,7 @@ function SignupPageInner() {
         <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
           <UsersRound className="h-6 w-6 text-primary" />
         </div>
-        <CardTitle className="text-xl text-foreground">{t("titleJoin")}</CardTitle>
+        <CardTitle level={1} className="text-xl text-foreground">{t("titleJoin")}</CardTitle>
         <CardDescription className="text-muted-foreground">
           {t("descriptionJoin")}
         </CardDescription>

@@ -73,7 +73,7 @@ function ForgotPasswordPageInner() {
             <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
               <CheckCircle className="h-6 w-6 text-primary" />
             </div>
-            <CardTitle className="text-xl text-foreground">
+            <CardTitle level={1} className="text-xl text-foreground">
               {t("sentTitle")}
             </CardTitle>
             <CardDescription className="text-muted-foreground">
@@ -107,7 +107,7 @@ function ForgotPasswordPageInner() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <MessageSquare className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-foreground">{t("title")}</CardTitle>
+          <CardTitle level={1} className="text-xl text-foreground">{t("title")}</CardTitle>
           <CardDescription className="text-muted-foreground">
             {t("description")}
           </CardDescription>

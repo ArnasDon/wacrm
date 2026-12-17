@@ -103,7 +103,7 @@ export default function ResetPasswordPage() {
             <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10">
               <MailX className="h-6 w-6 text-red-400" />
             </div>
-            <CardTitle className="text-xl text-foreground">
+            <CardTitle level={1} className="text-xl text-foreground">
               Link not valid
             </CardTitle>
             <CardDescription className="text-muted-foreground">
@@ -130,7 +130,7 @@ export default function ResetPasswordPage() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <KeyRound className="h-6 w-6 text-primary" />
           </div>
-          <CardTitle className="text-xl text-foreground">
+          <CardTitle level={1} className="text-xl text-foreground">
             Choose a new password
           </CardTitle>
           <CardDescription className="text-muted-foreground">

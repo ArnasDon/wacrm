@@ -58,17 +58,7 @@ export const SHELL_MESSAGES = [
  * texts meanwhile. To take one out: create its layout with `sectionLayout` and
  * remove it from here; route-messages.test.ts checks both things match.
  */
-export const SECTIONS_WITHOUT_LAYOUT: readonly SectionId[] = [
-  'dashboard',
-  'contacts',
-  'pipelines',
-  'campaigns',
-  'broadcasts',
-  'automations',
-  'flows',
-  'agents',
-  'more',
-];
+export const SECTIONS_WITHOUT_LAYOUT: readonly SectionId[] = [];
 
 export function sectionOf(pathname: string): SectionId | null {
   const id = pathname.split('/')[1] ?? '';

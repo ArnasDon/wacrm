@@ -189,7 +189,7 @@ function MfaPageInner() {
             <ShieldCheck className="h-6 w-6 text-primary" />
           )}
         </div>
-        <CardTitle className="text-xl text-foreground">
+        <CardTitle level={1} className="text-xl text-foreground">
           {enrolling ? "Activar verificación en dos pasos" : "Introduce tu código"}
         </CardTitle>
         <CardDescription className="text-muted-foreground">

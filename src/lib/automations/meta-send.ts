@@ -12,6 +12,7 @@ import {
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { assertConversationInScope } from './conversation-scope'
 
 // ------------------------------------------------------------
 // Automation-side Meta sender.
@@ -125,6 +126,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
   if (contactErr || !contact?.phone) {
     throw new Error('contact not found for this account')
   }
+  await assertConversationInScope(db, input)
 
   const sanitized = sanitizePhoneForMeta(contact.phone)
   if (!isValidE164(sanitized)) {
@@ -219,6 +221,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       updated_at: new Date().toISOString(),
     })
     .eq('id', input.conversationId)
+    .eq('account_id', input.accountId)
 
   return { whatsapp_message_id: waMessageId }
 }

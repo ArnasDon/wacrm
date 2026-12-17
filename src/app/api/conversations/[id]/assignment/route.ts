@@ -1,7 +1,9 @@
 import { after } from "next/server";
 import { toErrorResponse } from "@/lib/auth/account";
 import { requirePermission } from "@/lib/auth/permissions-server";
+import { canReply } from "@/lib/automations/can-reply";
 import { sendAccountPush } from "@/lib/push/deliver";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -18,6 +20,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       const { data, error } = await supabase.from("profiles").select("user_id")
         .eq("account_id", accountId).eq("user_id", assignedAgentId).maybeSingle();
       if (error || !data) return Response.json({ error: "Assignee not found" }, { status: 404 });
+      if (!(await canReply(supabaseAdmin(), accountId, assignedAgentId))) {
+        return Response.json({ error: "Assignee cannot reply to conversations" }, { status: 422 });
+      }
     }
 
     const update = supabase.from("conversations").update({ assigned_agent_id: assignedAgentId })

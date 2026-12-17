@@ -108,6 +108,18 @@ describe("una persona responde mientras la IA prepara su respuesta (BIZ-004)", (
   });
 });
 
+test("si Meta no confirma a tiempo, pide comprobar el chat y no reintenta", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  provider.meta = () => {
+    throw Object.assign(new Error("Meta did not answer within 15 seconds."), { outcomeUnknown: true });
+  };
+  await expect(sendAs("agent")).rejects.toMatchObject({
+    code: "send_unconfirmed", status: 504, message: expect.stringMatching(/may have been delivered.*Check the chat/),
+  });
+  expect(provider.calls).toHaveLength(1);
+  expect(await saved()).toEqual([]);
+});
+
 describe("los registros no llevan teléfono ni texto (PRIV-005)", () => {
   const logged = () => {
     const spies = (["log", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));

@@ -448,6 +448,15 @@ export async function sendMessageToConversation(
 
     if (lastError) throw lastError;
   } catch (err) {
+    // Meta did not answer in time, so the message may have been delivered.
+    if ((err as { outcomeUnknown?: boolean } | null)?.outcomeUnknown === true) {
+      console.error('[send-message] Meta did not confirm the send in time');
+      throw new SendMessageError(
+        'send_unconfirmed',
+        'WhatsApp did not confirm this message in time, and it may have been delivered. Check the chat before sending it again.',
+        504
+      );
+    }
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);

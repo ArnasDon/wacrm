@@ -4,16 +4,15 @@
 //   POST — "Sync now" button in Settings. Admin+, syncs only the
 //          caller's own account.
 //   GET  — scheduled sync across every connected account. Meant to be
-//          hit on a schedule (n8n, on the same VPS Coolify runs) and
-//          gated by a shared secret, exactly like
-//          /api/automations/cron — same header, same env var, so
-//          operators only have one cron secret to manage.
+//          hit on a schedule (docs/operations/tareas-programadas.md)
+//          and gated by the secret every scheduled route shares.
+//          Answers 500 if any ad account failed.
 // ============================================================
 
-import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
+import { withCron } from '@/lib/observability/cron'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { syncAllAdAccounts } from '@/lib/ads/sync'
 
@@ -31,27 +30,8 @@ export async function POST() {
   }
 }
 
-export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET
-  if (!expected) {
-    return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
-  }
-  const supplied = request.headers.get('x-cron-secret') ?? ''
-  const suppliedBuf = Buffer.from(supplied)
-  const expectedBuf = Buffer.from(expected)
-  if (
-    suppliedBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(suppliedBuf, expectedBuf)
-  ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  try {
-    const results = await syncAllAdAccounts(supabaseAdmin())
-    return NextResponse.json({ results })
-  } catch (err) {
-    console.error('[GET /api/ads/sync] cron sync failed:', err)
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
-  }
-}
+export const GET = withCron('ads-sync', async () => {
+  const results = await syncAllAdAccounts(supabaseAdmin())
+  const failed = results.filter((result) => result.error).length
+  return { processed: results.length - failed, failed, results }
+})

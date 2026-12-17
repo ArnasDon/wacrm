@@ -1320,6 +1320,7 @@ export type Database = {
           created_at: string
           account_id: string
           resume_after_step_id: string | null
+          stop_at_step_id: string | null
           running_step_id: string | null
           claim_token: string | null
           claimed_at: string | null
@@ -1340,6 +1341,7 @@ export type Database = {
           created_at?: string
           account_id: string
           resume_after_step_id?: string | null
+          stop_at_step_id?: string | null
           running_step_id?: string | null
           claim_token?: string | null
           claimed_at?: string | null
@@ -1360,6 +1362,7 @@ export type Database = {
           created_at?: string
           account_id?: string
           resume_after_step_id?: string | null
+          stop_at_step_id?: string | null
           running_step_id?: string | null
           claim_token?: string | null
           claimed_at?: string | null
@@ -4495,7 +4498,7 @@ export type Database = {
         Returns: string
       }
       schedule_automation_wait: {
-        Args: { p_automation: string; p_step: string; p_contact: string; p_log: string; p_context: Json; p_delay_seconds: number }
+        Args: { p_automation: string; p_step: string; p_contact: string; p_log: string; p_context: Json; p_delay_seconds: number; p_stop_at?: string }
         Returns: string
       }
       set_broadcast_opt_out: {

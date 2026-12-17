@@ -49,12 +49,12 @@ fi
 
 has() { printf '%s\n' "${MIGRATIONS[@]}" | grep -qx "$1"; }
 
-# 061 onward is the WACRM Next release: it needs its own header (it is
+# 061 a 088 is the WACRM Next release: it needs its own header (it is
 # neither purely additive nor re-runnable) and a guard in front. The full
 # install also needs the default API grants that 001-058 take for granted.
 NEXT_RELEASE=false
 for m in "${MIGRATIONS[@]}"; do
-  if [ "$((10#$m))" -ge 61 ]; then NEXT_RELEASE=true; fi
+  if [ "$((10#$m))" -ge 61 ] && [ "$m" != 089 ]; then NEXT_RELEASE=true; fi
 done
 PARTS="$(dirname "$0")/parts"
 
@@ -203,6 +203,21 @@ LEDGER
     echo "  ('${MIGRATIONS[$i]}', '$OUT')$sep"
   done
   echo "ON CONFLICT (version) DO NOTHING;"
+  if has 089; then
+    cat <<'VERIFY'
+SELECT
+  EXISTS (SELECT 1 FROM public.schema_release WHERE version = '089') AS registrada,
+  (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.call_transcript_archive'::regclass) AS aislamiento,
+  NOT has_table_privilege('authenticated','public.call_transcript_archive','SELECT') AND
+  NOT has_table_privilege('anon','public.call_transcript_archive','SELECT') AS archivo_privado,
+  NOT has_function_privilege('authenticated','public.erase_call_document(uuid,uuid)','EXECUTE') AND
+  NOT has_function_privilege('anon','public.erase_call_document(uuid,uuid)','EXECUTE') AS borrado_privado,
+  EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.call_transcripts'::regclass
+    AND tgname = 'archive_call_document' AND tgenabled = 'O') AS captura,
+  position('USER_INITIATED' IN pg_get_functiondef('public.opt_in_call_transcription(uuid,uuid,uuid)'::regprocedure)) > 0 AS solo_entrantes,
+  NOT EXISTS (SELECT FROM public.call_transcripts WHERE summary_state = 'pending') AS sin_resumenes_pendientes;
+VERIFY
+  fi
 
 # Apostrophes in `--` comments are legal SQL but break the Supabase SQL
 # Editor's client-side statement splitter — see sanitize-comments.py.

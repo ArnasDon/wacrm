@@ -17,7 +17,15 @@
 | Registro de auditoría | 2 años | Se borra |
 | Memoria comercial de la IA | La que fije cada empresa | La borra la tarea de resúmenes |
 
-Las transcripciones y los resúmenes no tienen plazo todavía.
+## Transcripciones privadas
+
+Aplicar `docs/deploy/private-call-archive.sql` antes del código. Comprobar que todas las columnas finales sean verdaderas. En Configuración → Llamadas, el propietario habilita la línea conectada. Desactivar ahí mismo para detener nuevas solicitudes. Mantener el archivo y el control de acceso al revertir.
+
+Solo se solicitan en llamadas entrantes con autorización vigente, finalidad registrada y sin omisión. Meta reproduce el aviso. El trabajo de llamadas recupera el documento por su identificador y comprueba su huella. Revisar los avisos `calls.transcript` de demora, reintento, texto parcial o vencimiento. El original y el texto quedan en Postgres, sin audio ni resumen por IA.
+
+El archivo no caduca al borrar la ficha o la llamada. Se elimina con la empresa o mediante supresión autorizada. Incluirlo en respaldos cifrados y verificar la restauración en una base aislada. Revisar periódicamente si la finalidad justifica conservarlo. Al retirar la autorización cesan las capturas pendientes y futuras. Para una supresión individual verificada, el propietario llama a `DELETE /api/calls/transcript?id=<id de sesión>`. La solicitud se audita. No usar el identificador externo de Meta.
+
+Solo el propietario de la empresa descarga desde Configuración → Exportar. El JSONL completo enlaza cada llamada con su conversación y conserva aparte los documentos sin sesión. La descarga exclusiva permite filtrar por fecha UTC e identificador de conversación. No publicar ni incluir estos archivos en registros.
 
 **Cambiar un plazo:** en una migración nueva, redefinir `purge_technical_records`. Lo borrado solo se recupera de un respaldo.
 

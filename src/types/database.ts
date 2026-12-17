@@ -2073,6 +2073,66 @@ export type Database = {
           }
         ]
       }
+      call_transcript_archive: {
+        Row: {
+          account_id: string
+          call_session_id: string
+          live_session_id: string | null
+          contact_id: string | null
+          conversation_id: string | null
+          started_at: string
+          duration_seconds: number | null
+          received_at: string | null
+          state: string
+          transcript_text: string | null
+          original_json: string | null
+          document_digest: string | null
+        }
+        Insert: {
+          account_id: string
+          call_session_id: string
+          live_session_id?: string | null
+          contact_id?: string | null
+          conversation_id?: string | null
+          started_at: string
+          duration_seconds?: number | null
+          received_at?: string | null
+          state: string
+          transcript_text?: string | null
+          original_json?: string | null
+          document_digest?: string | null
+        }
+        Update: {
+          account_id?: string
+          call_session_id?: string
+          live_session_id?: string | null
+          contact_id?: string | null
+          conversation_id?: string | null
+          started_at?: string
+          duration_seconds?: number | null
+          received_at?: string | null
+          state?: string
+          transcript_text?: string | null
+          original_json?: string | null
+          document_digest?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_transcript_archive_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "call_transcript_archive_live_session_id_fkey"
+            columns: ["live_session_id"]
+            isOneToOne: false
+            referencedRelation: "call_sessions"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       call_transcription_consents: {
         Row: {
           id: string
@@ -2150,6 +2210,7 @@ export type Database = {
           attempts: number
           created_at: string
           deleted_at: string | null
+          original_json: string | null
         }
         Insert: {
           call_session_id: string
@@ -2166,6 +2227,7 @@ export type Database = {
           attempts?: number
           created_at?: string
           deleted_at?: string | null
+          original_json?: string | null
         }
         Update: {
           call_session_id?: string
@@ -2182,6 +2244,7 @@ export type Database = {
           attempts?: number
           created_at?: string
           deleted_at?: string | null
+          original_json?: string | null
         }
         Relationships: [
           {
@@ -4360,6 +4423,10 @@ export type Database = {
       }
       enter_flow_node: {
         Args: { p_run: string; p_token: string; p_node: string; p_lease_seconds?: number }
+        Returns: boolean
+      }
+      erase_call_document: {
+        Args: { p_account: string; p_session: string }
         Returns: boolean
       }
       escalate_whatsapp_call: {

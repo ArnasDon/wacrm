@@ -215,6 +215,8 @@ async function* contactLines(
       contact: {
         id,
         phone: contact.phone,
+        wa_user_id: contact.wa_user_id,
+        continues_in_contact_id: contact.continues_in_contact_id,
         name: contact.name,
         email: contact.email,
         company: contact.company,

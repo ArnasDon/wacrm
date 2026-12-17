@@ -109,6 +109,9 @@ export interface Contact {
   /** WhatsApp's id for this person in this account (migration 086). It is how
    *  they are recognised and answered when `phone` is empty. */
   wa_user_id?: string | null;
+  /** The number Meta sent with `wa_user_id`, digits only. Any other `phone`
+   *  was noted down by the team, and is not used to answer them. */
+  wa_phone?: string | null;
   /** Same person as this other contact, whose chat gets their new messages. */
   continues_in_contact_id?: string | null;
   name?: string;

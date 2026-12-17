@@ -2438,6 +2438,7 @@ export type Database = {
           source_meta: Json | null
           source_captured_at: string | null
           wa_user_id: string | null
+          wa_phone: string | null
           continues_in_contact_id: string | null
         }
         Insert: {
@@ -2458,6 +2459,7 @@ export type Database = {
           source_meta?: Json | null
           source_captured_at?: string | null
           wa_user_id?: string | null
+          wa_phone?: string | null
           continues_in_contact_id?: string | null
         }
         Update: {
@@ -2478,6 +2480,7 @@ export type Database = {
           source_meta?: Json | null
           source_captured_at?: string | null
           wa_user_id?: string | null
+          wa_phone?: string | null
           continues_in_contact_id?: string | null
         }
         Relationships: [
@@ -4314,7 +4317,7 @@ export type Database = {
         Returns: string
       }
       link_whatsapp_user: {
-        Args: { p_account: string; p_contact: string; p_wa_user_id: string; p_alias?: string }
+        Args: { p_account: string; p_contact: string; p_wa_user_id: string; p_alias?: string; p_phone?: string; p_previous?: string }
         Returns: string[]
       }
       lock_message_status: {
@@ -4448,6 +4451,10 @@ export type Database = {
       register_web_push: {
         Args: { p_account_id: string; p_user_id: string; p_endpoint: string; p_p256dh: string; p_auth: string }
         Returns: boolean
+      }
+      release_contact_phone: {
+        Args: { p_account: string; p_contact: string; p_note: string }
+        Returns: undefined
       }
       remember_ai_contact: {
         Args: { p_account: string; p_contact: string; p_message: string; p_values: Json; p_activity: string }

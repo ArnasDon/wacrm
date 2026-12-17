@@ -587,3 +587,11 @@ test("los permisos que cuentan son los de quien guardó los pasos", async () => 
   await write(contactId);
   expect(texts(phone)).toEqual(["Hola"]);
 });
+
+test("sin autor, porque se borró su cuenta, la automatización sigue enviando", async () => {
+  const { id } = await automation([say("Hola")]);
+  await must(admin.from("automations").update({ user_id: null, updated_by: null }).eq("id", id).select("id"));
+  const { contactId, phone } = await createChat(a);
+  await write(contactId);
+  expect(texts(phone)).toEqual(["Hola"]);
+});

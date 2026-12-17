@@ -77,7 +77,7 @@ async function write(company: Company, from: From, text = 'hola') {
   }
 }
 const contact = (id: string) =>
-  must(admin.from('contacts').select('phone, wa_user_id, continues_in_contact_id').eq('id', id).single())
+  must(admin.from('contacts').select('phone, wa_user_id, wa_phone, continues_in_contact_id').eq('id', id).single())
 const outgoing = () =>
   provider.calls.filter((call) => call.url.endsWith('/messages')).map((call) => call.body)
 /** Contacto creado antes de la columna: solo lo dice su id. */
@@ -143,11 +143,11 @@ describe('a quién corresponde un mensaje (UPS-006)', () => {
 
     expect(await write(a, { user, phone: chat.phone })).toEqual(known)
     expect(await write(a, { user })).toEqual(known)
-    expect(await contact(hidden.contactId)).toEqual({
+    expect(await contact(hidden.contactId)).toMatchObject({
       phone: '', wa_user_id: null, continues_in_contact_id: known.contactId,
     })
     expect(await contact(known.contactId)).toEqual({
-      phone: chat.phone, wa_user_id: user, continues_in_contact_id: null,
+      phone: chat.phone, wa_user_id: user, wa_phone: chat.phone, continues_in_contact_id: null,
     })
   })
 
@@ -190,6 +190,123 @@ describe('a quién corresponde un mensaje (UPS-006)', () => {
 
     expect(await write(a, { user: after })).toEqual(chat)
     expect(await must(admin.from('messages').select('id').eq('message_id', notice.id))).toEqual([])
+  })
+
+  // Meta cambia el id de alguien cuando cambia de número.
+  describe('si cambia de número', () => {
+    const changed = (before: string, after: string, number?: string) => ({
+      id: `wamid.P${unique()}`, timestamp: String(nowSeconds()), type: 'system',
+      system: {
+        type: 'user_changed_number', body: '…', user_id: after, previous_user_id: before,
+        ...(number && { wa_id: number }),
+      },
+    })
+    const answer = async (conversationId: string) => {
+      session.client = a.members.owner.client
+      provider.reset()
+      const response = await inboxSend(new Request('http://x/send', {
+        method: 'POST',
+        body: JSON.stringify({ conversation_id: conversationId, message_type: 'text', content_text: 'hola' }),
+      }))
+      expect(response.status).toBe(200)
+      return outgoing().map(({ to, recipient }) => to ?? recipient)
+    }
+    const notes = async (contactId: string) =>
+      (await must(admin.from('contact_notes').select('note_text').eq('contact_id', contactId))).map((row) => row.note_text)
+
+    test('no se le contesta al anterior, que queda en una nota', async () => {
+      const [before, after, old] = [newUserId(), newUserId(), newPhone()]
+      const chat = await write(a, { user: before, phone: old })
+      expect(await answer(chat.conversationId)).toEqual([old])
+
+      await deliver(a, {}, changed(before, after))
+      expect(await write(a, { user: after })).toEqual(chat)
+      expect(await answer(chat.conversationId)).toEqual([after])
+      expect(await contact(chat.contactId)).toMatchObject({ phone: '', wa_user_id: after, wa_phone: null })
+      expect(await notes(chat.contactId)).toEqual([expect.stringContaining(old)])
+
+      // El número anterior lo estrena otra persona.
+      const stranger = await write(a, { user: newUserId(), phone: old })
+      expect(stranger.contactId).not.toBe(chat.contactId)
+      expect(await answer(chat.conversationId)).toEqual([after])
+    })
+
+    test('el nuevo se guarda si viene en el aviso', async () => {
+      const [before, after, old, number] = [newUserId(), newUserId(), newPhone(), newPhone()]
+      const chat = await write(a, { user: before, phone: old })
+      await deliver(a, {}, changed(before, after, number))
+      expect(await contact(chat.contactId)).toMatchObject({ phone: number, wa_user_id: after, wa_phone: number })
+      expect(await write(a, { user: after, phone: number })).toEqual(chat)
+      expect(await answer(chat.conversationId)).toEqual([number])
+    })
+
+    test.each([['con el número', true], ['sin él', false]])(
+      'si el aviso llega después de escribir, %s, vale el chat nuevo', async (_how, withNumber) => {
+        const [before, after, old, number] = [newUserId(), newUserId(), newPhone(), newPhone()]
+        const earlier = await write(a, { user: before, phone: old })
+        const current = await write(a, { user: after, phone: number })
+        const notice = changed(before, after, withNumber ? number : undefined)
+        await deliver(a, {}, notice)
+        await deliver(a, {}, notice)
+
+        expect(await contact(current.contactId)).toMatchObject({
+          phone: number, wa_user_id: after, wa_phone: number, continues_in_contact_id: null,
+        })
+        expect(await contact(earlier.contactId)).toMatchObject({
+          phone: '', wa_user_id: null, continues_in_contact_id: current.contactId,
+        })
+        expect(await write(a, { user: after })).toEqual(current)
+        expect(await answer(current.conversationId)).toEqual([number])
+      })
+
+    test('un aviso repetido o atrasado no deshace el último', async () => {
+      const [first, second, third] = [newUserId(), newUserId(), newUserId()]
+      const chat = await write(a, { user: first })
+      await deliver(a, {}, changed(first, second))
+      await deliver(a, {}, changed(second, third))
+      await deliver(a, {}, changed(first, second))
+      expect(await contact(chat.contactId)).toMatchObject({ wa_user_id: third })
+    })
+  })
+
+  describe('un número anotado por el equipo en la ficha de quien lo oculta', () => {
+    const noteDown = (contactId: string, phone: string) =>
+      must(admin.from('contacts').update({ phone }).eq('id', contactId).select('id'))
+
+    test('no desvía sus respuestas, y su dueño tiene su propio chat', async () => {
+      const [user, noted] = [newUserId(), newPhone()]
+      const chat = await write(a, { user })
+      await noteDown(chat.contactId, noted)
+      provider.reset()
+      await engineSendText({ accountId: a.accountId, userId: a.ownerId, ...chat, text: 'hola' })
+      expect(outgoing().map(({ to, recipient }) => [to, recipient])).toEqual([[undefined, user]])
+
+      const owner = await write(a, { user: newUserId(), phone: noted })
+      expect(owner.contactId).not.toBe(chat.contactId)
+      expect(await contact(chat.contactId)).toMatchObject({ phone: '', wa_user_id: user })
+      expect(await write(a, { user })).toEqual(chat)
+    })
+
+    test('si era el suyo, se confirma cuando Meta lo manda; si era otro, vale el de Meta', async () => {
+      for (const right of [true, false]) {
+        const [user, real] = [newUserId(), newPhone()]
+        const chat = await write(a, { user })
+        await noteDown(chat.contactId, right ? `+${real}` : newPhone())
+        expect(await write(a, { user, phone: real })).toEqual(chat)
+        const saved = await contact(chat.contactId)
+        expect(saved).toMatchObject({ wa_user_id: user, wa_phone: real })
+        expect(saved.phone.replace('+', '')).toBe(real)
+      }
+    })
+  })
+
+  test('dos personas con los mismos ocho últimos dígitos e ids distintos no comparten chat', async () => {
+    const ending = unique().slice(-8)
+    const [one, two] = [{ user: newUserId(), phone: `519${ending}` }, { user: `MX.${unique()}`, phone: `521${ending}` }]
+    const [first, second] = [await write(a, one), await write(a, two)]
+    expect(second.contactId).not.toBe(first.contactId)
+    expect(await write(a, one)).toEqual(first)
+    expect(await write(a, two)).toEqual(second)
   })
 
   test('el mismo id en dos empresas son dos contactos, y ninguno apunta al de la otra', async () => {

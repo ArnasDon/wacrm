@@ -100,6 +100,8 @@ describe("exportación completa", () => {
   test("un contacto sale con todo lo suyo y nada de otra empresa", async () => {
     const mine = await fullContact(a);
     const theirs = await fullContact(b);
+    const userId = `PE.${Date.now()}`;
+    await must(admin.from("contacts").update({ wa_user_id: userId }).eq("id", mine.contactId).select("id"));
     const response = await download(a);
     expect(response.status).toBe(200);
     const text = await response.text();
@@ -108,7 +110,7 @@ describe("exportación completa", () => {
 
     const line = text.trim().split("\n").map((l) => JSON.parse(l) as Line).find((l) => l.contact?.id === mine.contactId);
     expect(line).toMatchObject({
-      contact: { phone: mine.phone, name: "Cliente sintético" },
+      contact: { phone: mine.phone, wa_user_id: userId, name: "Cliente sintético" },
       tags: [{ name: mine.marks.contact_tags, color: "#5E6AD2" }],
       custom_fields: [{ field_name: `dni-${mine.contactId}`, field_type: "text", value: mine.marks.contact_custom_values }],
       deals: [{ title: "venta", value: 350, pipeline_name: "ventas", stage_name: "nuevo" }],

@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       .eq('id', body.conversationId).eq('account_id', ctx.accountId).maybeSingle()
     if (error) throw error
     if (!conversation?.contact_id) return Response.json({ error: 'Conversation unavailable' }, { status: 404 })
-    const { data: contact, error: contactError } = await db.from('contacts').select('phone, wa_user_id')
+    const { data: contact, error: contactError } = await db.from('contacts').select('phone, wa_user_id, wa_phone')
       .eq('id', conversation.contact_id).eq('account_id', ctx.accountId).maybeSingle()
     if (contactError) throw contactError
     const recipient = sendTarget(contact)

@@ -153,7 +153,7 @@ BEGIN
   WHEN 'object' THEN
     v_result := '{}'::jsonb;
     FOR v_key, v_item IN SELECT key, value FROM jsonb_each(p_value) LOOP
-      IF v_key IN ('from', 'to', 'wa_id', 'recipient_id', 'from_user_id', 'user_id') AND v_item #>> '{}' = ANY (p_ids) THEN
+      IF v_key IN ('from', 'to', 'wa_id', 'recipient_id', 'from_user_id', 'user_id', 'recipient_user_id', 'previous_user_id') AND v_item #>> '{}' = ANY (p_ids) THEN
         RETURN NULL;
       END IF;
       v_rest := public.without_person(v_item, p_ids);

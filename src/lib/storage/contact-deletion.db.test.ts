@@ -247,6 +247,17 @@ describe("borrar un contacto", () => {
     expect(rest).toEqual({ own: null, other: unit("PE.778") });
   });
 
+  test("los estados y los cambios de id también lo nombran", async () => {
+    for (const unit of [
+      { type: "status", status: { id: "w1", recipient_user_id: "PE.77" } },
+      { type: "message", message: { type: "system", system: { user_id: "PE.78", previous_user_id: "PE.77" } } },
+    ]) {
+      const rest = await inRollback(async (db) =>
+        (await db.query("SELECT public.without_person($1::jsonb, ARRAY['PE.77']) AS own", [JSON.stringify(unit)])).rows[0]);
+      expect(JSON.stringify(rest)).not.toContain("PE.77");
+    }
+  });
+
   test("una baja ya retirada no guarda el número", async () => {
     const { contactId, phone } = await createChat(a);
     for (const p_opted_out of [true, false]) {

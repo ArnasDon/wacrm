@@ -45,7 +45,7 @@ export async function resolveEngineRecipient(
 ): Promise<EngineRecipient> {
   const { data: contact, error: contactErr } = await db
     .from('contacts')
-    .select('id, phone, wa_user_id')
+    .select('id, phone, wa_user_id, wa_phone')
     .eq('id', target.contactId)
     .eq('account_id', target.accountId)
     .maybeSingle();

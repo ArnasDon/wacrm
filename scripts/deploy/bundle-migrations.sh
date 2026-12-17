@@ -130,7 +130,16 @@ CAVEAT
     echo "-- ##  $(basename "$file")"
     echo "-- ############################################################"
     echo ""
-    cat "$file"
+    # LOCK TABLE and SET LOCAL need a transaction. The editor opens one for the
+    # whole paste; psql -f does not, so these migrations bring their own.
+    if grep -qE '^(LOCK TABLE|SET LOCAL) ' "$file" && ! grep -q '^BEGIN;' "$file"; then
+      echo "BEGIN;"
+      cat "$file"
+      echo ""
+      echo "COMMIT;"
+    else
+      cat "$file"
+    fi
     # The editor sends the whole paste as one transaction, and Postgres
     # refuses to USE an enum value before the transaction that added it
     # has committed (55P04). End it here when more migrations follow.

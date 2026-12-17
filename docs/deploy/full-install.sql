@@ -13,9 +13,9 @@
 -- Not re-runnable: it stops at the first check if the CRM is already
 -- there. On a database with data use the per-release bundles instead.
 --
--- It runs as several transactions: 054 carries its own BEGIN/COMMIT, and
--- there is one more COMMIT after 060, because Postgres will not use a new
--- enum value in the transaction that adds it. Warnings about COMMIT are
+-- It runs as several transactions: 054 and most migrations from 070 on carry
+-- their own BEGIN/COMMIT, and there is one more COMMIT after 060, because
+-- Postgres will not use a new enum value in the transaction that adds it. Warnings about COMMIT are
 -- expected and harmless. If it fails halfway, start again from an empty
 -- project.
 --
@@ -9972,6 +9972,7 @@ REVOKE ALL ON FUNCTION public.clear_inactive_conversation_snooze() FROM PUBLIC, 
 -- ##  070_tenant_isolation.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 070_tenant_isolation
 --
@@ -10226,6 +10227,8 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('070', 'supabase/migrations/070_tenant_isolation.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  071_member_offboarding.sql
 -- ############################################################
@@ -10338,6 +10341,7 @@ ON CONFLICT (version) DO NOTHING;
 -- ##  072_broadcast_flow_roles.sql
 -- ############################################################
 
+BEGIN;
 -- 072_broadcast_flow_roles
 --
 -- La base pide el mismo rol que la API y la interfaz:
@@ -10390,10 +10394,13 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('072', 'supabase/migrations/072_broadcast_flow_roles.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  073_tenant_references.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 073_tenant_references
 --
@@ -10729,10 +10736,13 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('073', 'supabase/migrations/073_tenant_references.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  074_server_only_writes.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 074_server_only_writes
 --
@@ -10784,10 +10794,13 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('074', 'supabase/migrations/074_server_only_writes.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  075_inbound_integrity.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 075_inbound_integrity
 --
@@ -11139,10 +11152,13 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('075', 'supabase/migrations/075_inbound_integrity.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  076_predictable_ai.sql
 -- ############################################################
 
+BEGIN;
 -- 076_predictable_ai
 --
 -- La IA dice por qué contesta o calla, y calla cuando debe:
@@ -11612,10 +11628,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  077_notification_texts.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 077_notification_texts
 --
@@ -11805,10 +11824,13 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('077', 'supabase/migrations/077_notification_texts.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  078_background_jobs.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 078_background_jobs
 --
@@ -12184,10 +12206,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  079_server_campaigns.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 079_server_campaigns
 --
@@ -12525,10 +12550,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  080_engine_integrity.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 080_engine_integrity
 --
@@ -12920,10 +12948,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  081_operations.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 081_operations
 --
@@ -13281,10 +13312,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  082_policies_once_per_query.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 082_policies_once_per_query
 --
@@ -13875,10 +13909,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  083_list_and_reference_indexes.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 083_list_and_reference_indexes
 --
@@ -13978,10 +14015,13 @@ INSERT INTO public.schema_release (version, bundle)
 VALUES ('083', 'supabase/migrations/083_list_and_reference_indexes.sql')
 ON CONFLICT (version) DO NOTHING;
 
+COMMIT;
+
 -- ############################################################
 -- ##  084_reports_and_inbox.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 084_reports_and_inbox
 --
@@ -14435,10 +14475,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  085_data_lifecycle.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 085_data_lifecycle
 --
@@ -14725,10 +14768,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  086_whatsapp_user_id.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 086_whatsapp_user_id
 --
@@ -14865,10 +14911,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  087_conversation_ads.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 087_conversation_ads
 --
@@ -15063,10 +15112,13 @@ ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
 
+COMMIT;
+
 -- ############################################################
 -- ##  088_ai_notes_on_request.sql
 -- ############################################################
 
+BEGIN;
 -- ============================================================
 -- 088_ai_notes_on_request
 --
@@ -15548,6 +15600,8 @@ VALUES ('088', 'supabase/migrations/088_ai_notes_on_request.sql')
 ON CONFLICT (version) DO NOTHING;
 
 NOTIFY pgrst, 'reload schema';
+
+COMMIT;
 
 -- ############################################################
 -- ##  PERMISOS POR DEFECTO: DEJARLOS COMO ESTABAN

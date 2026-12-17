@@ -5,10 +5,13 @@ const PUSH_HOSTS = new Set([
   "web.push.apple.com",
 ]);
 
+/** Edge on Windows: each device gets its own subdomain, and it changes. */
+const isPushHost = (host: string) => PUSH_HOSTS.has(host) || host.endsWith(".notify.windows.com");
+
 export function isSupportedPushEndpoint(endpoint: string): boolean {
   try {
     const url = new URL(endpoint);
-    return url.href === endpoint && url.protocol === "https:" && PUSH_HOSTS.has(url.hostname) &&
+    return url.href === endpoint && url.protocol === "https:" && isPushHost(url.hostname) &&
       !url.port && !url.username && !url.password && !url.hash && url.pathname.length > 1;
   } catch {
     return false;

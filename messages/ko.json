@@ -761,7 +761,8 @@
         "date": "날짜"
       },
       "errorLoad": "브로드캐스트를 불러오지 못했습니다",
-      "retry": "다시 시도"
+      "retry": "다시 시도",
+      "inProgress": "브로드캐스트 진행 중"
     },
     "status": {
       "draft": "초안",
@@ -811,8 +812,10 @@
         "replied": "응답함",
         "failed": "실패"
       },
-      "toastFailedDelete": "삭제하지 못했습니다: {error}",
-      "toastDeleted": "브로드캐스트가 삭제되었습니다"
+      "toastFailedDelete": "브로드캐스트를 삭제하지 못했습니다. 다시 시도하세요.",
+      "toastDeleted": "브로드캐스트가 삭제되었습니다",
+      "loadError": "브로드캐스트를 불러오지 못했습니다.",
+      "unknownContact": "알 수 없는 연락처"
     },
     "new": {
       "title": "새 브로드캐스트",
@@ -826,9 +829,10 @@
       "toastGiveName": "초안을 저장하기 전에 브로드캐스트 이름을 입력하세요.",
       "toastNotSignedIn": "로그인되어 있지 않습니다.",
       "toastNotLinked": "프로필이 계정에 연결되어 있지 않습니다.",
-      "toastFailedDraft": "초안 저장 실패: {error}",
+      "toastFailedDraft": "초안을 저장하지 못했습니다. 다시 시도하세요.",
       "toastDraftSaved": "초안이 저장되었습니다",
-      "toastAudienceChanged": "확인한 이후 대상이 변경되었습니다. 인원수를 확인하고 다시 전송하세요."
+      "toastAudienceChanged": "확인한 이후 대상이 변경되었습니다. 인원수를 확인하고 다시 전송하세요.",
+      "toastSendFailed": "브로드캐스트를 보내지 못했습니다. WhatsApp 연결을 확인하고 다시 시도하세요."
     },
     "wizard": {
       "next": "다음",
@@ -903,7 +907,14 @@
           "name": "이름",
           "phone": "전화번호",
           "email": "이메일"
-        }
+        },
+        "mediaUrlRequired": "이 템플릿을 보내려면 미디어 URL이 필요합니다.",
+        "mediaUrlInvalid": "올바른 http(s) URL을 입력하세요.",
+        "headerPreviewAlt": "헤더 미리보기",
+        "enterValue": "값을 입력하세요…",
+        "loading": "불러오는 중…",
+        "noCustomFields": "커스텀 필드가 없습니다",
+        "mapMissing": "계속하기 전에 모든 변수를 지정하세요. 아직 없음: <code>{keys}</code>. 그렇지 않으면 빈 값으로 Meta에 전달됩니다."
       },
       "scheduleSend": {
         "title": "검토 및 전송",
@@ -968,7 +979,14 @@
         "updateError": "업데이트하지 못했습니다",
         "duplicateError": "복제하지 못했습니다",
         "deleteError": "삭제하지 못했습니다"
-      }
+      },
+      "loadError": "자동화를 불러오지 못했습니다.",
+      "activeBadge": "활성",
+      "unavailable": "사용 불가",
+      "neverRun": "아직 실행되지 않음",
+      "activateNamed": "{name} 활성화",
+      "deactivateNamed": "{name} 비활성화",
+      "menuNamed": "{name} 추가 작업"
     },
     "edit": {
       "loading": "불러오는 중...",
@@ -1059,7 +1077,10 @@
       "toasts": {
         "saved": "자동화가 저장되었습니다",
         "created": "자동화가 생성되었습니다",
-        "saveFailed": "저장 실패"
+        "saveFailed": "저장 실패",
+        "unauthorized": "세션이 종료되었습니다. 다시 로그인하세요.",
+        "forbidden": "현재 역할로는 자동화를 저장할 수 없습니다.",
+        "notFound": "이 자동화는 더 이상 존재하지 않습니다."
       },
       "tags": {
         "select": "태그 선택…",
@@ -1143,6 +1164,92 @@
         "matchContains": "포함",
         "matchExact": "정확히 일치",
         "closeConversationHint": "대화 상태를 \"닫힘\"으로 설정합니다. 추가 설정이 필요 없습니다."
+      },
+      "nameLabel": "자동화 이름",
+      "unsaved": "저장하지 않은 변경 사항",
+      "saveAndActivate": "저장하고 활성화",
+      "defaultListButton": "메뉴",
+      "kind": {
+        "condition": "조건",
+        "wait": "대기",
+        "action": "동작"
+      },
+      "moveUp": "{n}단계 위로 이동: {name}",
+      "moveDown": "{n}단계 아래로 이동: {name}",
+      "delete": "단계 삭제",
+      "addStepFirst": "처음에 단계 추가",
+      "addStepAfter": "{n}단계 뒤에 단계 추가",
+      "leave": {
+        "title": "저장하지 않고 나갈까요?",
+        "description": "저장하지 않은 변경 사항이 있습니다. 지금 나가면 사라집니다.",
+        "stay": "계속 편집",
+        "leave": "저장하지 않고 나가기"
+      },
+      "issues": {
+        "summary": "{count}개 항목을 수정해야 합니다",
+        "badge": "확인 필요",
+        "step": "{n}단계",
+        "stepInBranch": "{n}단계, {branch} 분기",
+        "trigger": "트리거",
+        "codes": {
+          "noSteps": "자동화를 활성화하려면 단계를 하나 이상 추가하세요.",
+          "messageText": "메시지 내용을 입력하세요.",
+          "template": "템플릿을 선택하세요.",
+          "tag": "태그를 선택하세요.",
+          "agent": "담당자를 선택하세요.",
+          "contactField": "연락처 필드를 선택하세요.",
+          "fieldValue": "필드 값을 입력하세요.",
+          "pipeline": "파이프라인을 선택하세요.",
+          "stage": "단계를 선택하세요.",
+          "dealTitle": "거래 제목을 입력하세요.",
+          "waitAmount": "대기 시간은 0보다 커야 합니다.",
+          "waitUnit": "대기 단위를 선택하세요.",
+          "conditionSubject": "조건이 확인할 대상을 선택하세요.",
+          "conditionOperand": "비교할 값을 입력하세요.",
+          "webhookUrl": "웹훅 URL을 입력하세요.",
+          "webhookUrlScheme": "URL은 http 또는 https로 시작해야 합니다.",
+          "webhookUrlInvalid": "URL이 올바르지 않습니다.",
+          "interactive": "버튼 또는 목록 메시지를 확인하세요.",
+          "unknownStep": "알 수 없는 단계 유형입니다.",
+          "keywords": "키워드를 하나 이상 입력하세요.",
+          "keywordsBlank": "비어 있는 키워드가 있습니다. 삭제하세요.",
+          "matchType": "일치 방식을 선택하세요: 포함 또는 정확히 일치.",
+          "triggerUnavailable": "이 트리거는 사용할 수 없습니다. 다른 것을 선택하세요.",
+          "replyIds": "답장 ID를 하나 이상 입력하세요.",
+          "replyIdsBlank": "비어 있는 답장 ID가 있습니다. 삭제하세요.",
+          "generic": "이 항목을 확인하세요."
+        }
+      },
+      "preview": {
+        "noText": "아직 내용 없음",
+        "noBody": "아직 내용 없음",
+        "pickTemplate": "템플릿을 선택하세요",
+        "noUrl": "URL 없음",
+        "when": "조건: {subject}"
+      }
+    },
+    "aiSilence": {
+      "title": "이 설정은 모든 채팅에서 AI를 멈춥니다",
+      "description": "이 자동화가 활성화된 동안에는 고객이 답변을 두 번 받지 않도록 회사의 어떤 채팅에서도 AI 어시스턴트가 답하지 않습니다. AI가 다시 답하게 하려면 자동화를 비활성화하세요.",
+      "cancel": "취소",
+      "confirm": "그래도 활성화"
+    },
+    "templates": {
+      "welcome_message": {
+        "name": "환영 메시지",
+        "description": "처음 연락한 고객에게 인사로 답합니다.",
+        "greeting": "안녕하세요! 👋 연락해 주셔서 감사합니다. 곧 답변드리겠습니다."
+      },
+      "out_of_office": {
+        "name": "업무 시간 외",
+        "description": "업무 시간 외에 답장하여 아무도 기다리게 하지 않습니다.",
+        "offline": "메시지 감사합니다! 지금은 팀이 오프라인입니다(오전 9시–오후 6시). 내일 아침 가장 먼저 답변드리겠습니다."
+      },
+      "lead_qualifier": {
+        "name": "잠재 고객 선별",
+        "description": "선별 질문으로 문의 고객을 걸러냅니다.",
+        "qualify": "좋아요, 가격 안내를 도와드리겠습니다! 간단한 질문 하나만요: 대략 몇 개의 좌석이 필요하신가요?",
+        "keywords": "가격, 견적, 구매"
       }
     }
   },
@@ -2113,5 +2220,66 @@
     "toastMarkReadFailed": "알림을 읽음으로 표시하지 못했습니다",
     "toastMarkAllFailed": "모두 읽음으로 표시하지 못했습니다",
     "loadFailed": "알림을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+  },
+  "Interactive": {
+    "kind": "메시지 유형",
+    "replyButtons": "답장 버튼",
+    "list": "목록",
+    "body": "본문",
+    "bodyPlaceholder": "고객이 옵션 위에서 읽는 내용",
+    "header": "헤더 (선택)",
+    "footer": "푸터 (선택)",
+    "buttons": "버튼 ({count}/{max})",
+    "buttonId": "버튼 {n} ID",
+    "buttonLabel": "버튼 {n} 이름",
+    "buttonPlaceholder": "버튼 이름",
+    "idPlaceholder": "id",
+    "removeButton": "버튼 {n} 삭제",
+    "addButton": "버튼 추가",
+    "listButtonLabel": "목록 버튼 이름",
+    "rows": "항목 ({count}/{max})",
+    "sectionTitle": "섹션 {n} 제목",
+    "sectionPlaceholder": "섹션 제목 (선택)",
+    "removeSection": "섹션 {n} 삭제",
+    "addSection": "섹션 추가",
+    "rowId": "항목 {n} ID",
+    "rowTitle": "항목 {n} 제목",
+    "rowPlaceholder": "항목 제목",
+    "rowDescription": "항목 {n} 설명",
+    "descriptionPlaceholder": "설명 (선택)",
+    "removeRow": "항목 {n} 삭제",
+    "addRow": "항목 추가",
+    "showIds": "답장 ID 표시 (고급)",
+    "preview": "미리보기",
+    "previewBody": "메시지 본문…",
+    "previewButton": "버튼",
+    "defaultListButton": "메뉴",
+    "errors": {
+      "payloadRequired": "메시지 내용이 없습니다.",
+      "bodyRequired": "메시지 본문을 입력하세요.",
+      "bodyTooLong": "본문이 {limit}자 제한을 넘었습니다.",
+      "headerTooLong": "헤더가 {limit}자 제한을 넘었습니다.",
+      "footerTooLong": "푸터가 {limit}자 제한을 넘었습니다.",
+      "noButtons": "버튼을 하나 이상 추가하세요.",
+      "tooManyButtons": "WhatsApp은 버튼을 최대 {limit}개까지 허용합니다.",
+      "buttonNoId": "모든 버튼에 ID가 필요합니다.",
+      "buttonDuplicateId": "두 버튼의 ID가 같습니다.",
+      "buttonNoLabel": "모든 버튼에 이름이 필요합니다.",
+      "buttonLabelTooLong": "버튼 이름이 {limit}자 제한을 넘었습니다.",
+      "listNoButtonLabel": "목록에 버튼 이름이 필요합니다.",
+      "listButtonLabelTooLong": "목록 버튼 이름이 {limit}자 제한을 넘었습니다.",
+      "noSections": "섹션을 하나 이상 추가하세요.",
+      "tooManySections": "목록은 섹션을 최대 {limit}개까지 허용합니다.",
+      "sectionNoRows": "모든 섹션에 항목이 필요합니다.",
+      "rowNoId": "모든 항목에 ID가 필요합니다.",
+      "rowDuplicateId": "두 항목의 ID가 같습니다.",
+      "rowNoTitle": "모든 항목에 제목이 필요합니다.",
+      "rowTitleTooLong": "항목 제목이 {limit}자 제한을 넘었습니다.",
+      "rowDescriptionTooLong": "항목 설명이 {limit}자 제한을 넘었습니다.",
+      "noRows": "항목을 하나 이상 추가하세요.",
+      "tooManyRows": "목록은 항목을 모두 합쳐 최대 {limit}개까지 허용합니다.",
+      "wrongKind": "메시지는 답장 버튼 또는 목록이어야 합니다.",
+      "generic": "메시지가 WhatsApp 제한을 충족하지 않습니다. 본문, 버튼, 항목을 확인하세요."
+    }
   }
 }

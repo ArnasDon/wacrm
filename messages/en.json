@@ -1714,7 +1714,8 @@
       "status": {
         "success": "success",
         "partial": "partial",
-        "failed": "failed"
+        "failed": "failed",
+        "running": "running"
       },
       "back": "Back",
       "backAria": "Back"
@@ -1877,7 +1878,8 @@
         "matchType": "Match type",
         "matchContains": "Contains",
         "matchExact": "Exact",
-        "closeConversationHint": "Sets the conversation status to \"closed\". No configuration needed."
+        "closeConversationHint": "Sets the conversation status to \"closed\". No configuration needed.",
+        "timeZoneHint": "{zone} time, your company’s time zone. For example, 18:00-09:00."
       },
       "nameLabel": "Automation name",
       "unsaved": "Unsaved changes",
@@ -1931,7 +1933,8 @@
           "triggerUnavailable": "This trigger is not available. Choose another.",
           "replyIds": "Enter at least one reply id.",
           "replyIdsBlank": "Some reply ids are blank: remove them.",
-          "generic": "Check this."
+          "generic": "Check this.",
+          "messageTooLong": "The text is over 4096 characters (WhatsApp limit)."
         }
       },
       "preview": {
@@ -2238,7 +2241,9 @@
         "deleteFailed": "The flow could not be deleted.",
         "unauthorized": "Your session ended. Sign in again.",
         "forbidden": "Your role cannot do this.",
-        "notFound": "This flow no longer exists."
+        "notFound": "This flow no longer exists.",
+        "changed": "The flow changed status while you were editing it. Reload the page and try again.",
+        "invalid": "This flow is active and has problems to fix. It was not saved: the previous version is still running."
       }
     },
     "summary": {
@@ -2326,7 +2331,12 @@
       "tagMissing": "Choose the tag.",
       "unknownType": "This node type is not recognised.",
       "cycle": "These nodes form a loop that never waits for the customer and would keep messaging them: {nodes}. Route it through a menu, a list or a question.",
-      "generic": "Check this node."
+      "generic": "Check this node.",
+      "textTooLong": "The text is over {max} characters (WhatsApp limit).",
+      "headerTooLong": "The header is over {max} characters.",
+      "footerTooLong": "The footer is over {max} characters.",
+      "listButtonTooLong": "The list button text is over {max} characters.",
+      "tooManySections": "A list allows at most {max} sections."
     },
     "templates": {
       "welcome_menu": {

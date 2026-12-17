@@ -67,26 +67,33 @@ export async function PATCH(
 
   // Tenancy check before we touch anything: `user_id` is only the author.
   // Load the fields we need to compute the post-patch "effective" state.
-  const { data: existing } = await admin
+  const { data: existing, error: existingErr } = await admin
     .from('automations')
     .select('id, is_active, trigger_type, trigger_config')
     .eq('id', id)
     .eq('account_id', ctx.accountId)
     .maybeSingle()
+  if (existingErr) return NextResponse.json({ error: existingErr.message }, { status: 500 })
   if (!existing) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  const update: Record<string, unknown> = {}
+
   // Saving new steps, or leaving the saved ones active, needs the permissions
-  // behind each step.
+  // behind each step. Whoever passes answers for them from now on.
   try {
-    if (Array.isArray(body.steps)) await assertStepPermissions(ctx, body.steps)
-    else if (body.is_active ?? existing.is_active) await assertStepPermissions(ctx, await loadStepsTree(id))
+    const steps = Array.isArray(body.steps)
+      ? body.steps
+      : (body.is_active ?? existing.is_active) ? await loadStepsTree(id) : null
+    if (steps) {
+      await assertStepPermissions(ctx, steps)
+      update.updated_by = ctx.userId
+    }
   } catch (err) {
     return toErrorResponse(err)
   }
 
-  const update: Record<string, unknown> = {}
   for (const k of [
     'name',
     'description',
@@ -134,11 +141,38 @@ export async function PATCH(
   }
 
   if (Array.isArray(body.steps)) {
-    const err = await replaceSteps(id, body.steps as BuilderStepInput[])
+    const err = await replaceSteps(id, await withOwnStepIds(id, body.steps as BuilderStepInput[]))
     if (err) return NextResponse.json({ error: err }, { status: 500 })
   }
 
   return NextResponse.json({ ok: true })
+}
+
+/**
+ * A step keeps its id across saves, so a contact waiting on it goes on from
+ * there. Only ids this automation already has count; the rest are new steps.
+ */
+async function withOwnStepIds(
+  automationId: string,
+  steps: BuilderStepInput[],
+): Promise<BuilderStepInput[]> {
+  const { data, error } = await supabaseAdmin()
+    .from('automation_steps')
+    .select('id')
+    .eq('automation_id', automationId)
+  if (error) throw new Error(error.message)
+  const own = new Set(data.map((row) => row.id as string))
+  const keep = (list: BuilderStepInput[]): BuilderStepInput[] =>
+    list.map((step) => {
+      const id = step.id && own.delete(step.id) ? step.id : undefined
+      const { yes, no } = step.branches ?? {}
+      return {
+        ...step,
+        id,
+        ...(step.branches ? { branches: { yes: keep(yes ?? []), no: keep(no ?? []) } } : {}),
+      }
+    })
+  return keep(steps)
 }
 
 export async function DELETE(

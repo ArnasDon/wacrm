@@ -474,7 +474,8 @@
       "openDeals": "{count} {count, plural, =1 {negocio abierto} other {negocios abiertos}}",
       "noChange": "Sin cambios {suffix}",
       "loadFailed": "No se pudieron cargar todos los datos del panel.",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "otherCurrencies": "además {amounts}"
     },
     "quickActions": {
       "newContact": "Nuevo contacto",
@@ -524,7 +525,8 @@
       "noOpenDealsHint": "Crea negocios en Embudos para ver el desglose por etapa aquí.",
       "dealCount": "{count} {count, plural, =1 {negocio} other {negocios}}",
       "total": "Total",
-      "ariaLabel": "Valor del embudo por etapa"
+      "ariaLabel": "Valor del embudo por etapa",
+      "currency": "Moneda"
     },
     "responseTimeChart": {
       "title": "Tiempo promedio de primera respuesta",

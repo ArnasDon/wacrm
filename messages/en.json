@@ -474,7 +474,8 @@
       "openDeals": "{count} open {count, plural, =1 {deal} other {deals}}",
       "noChange": "No change {suffix}",
       "loadFailed": "Some dashboard data could not be loaded.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "otherCurrencies": "plus {amounts}"
     },
     "quickActions": {
       "newContact": "New Contact",
@@ -524,7 +525,8 @@
       "noOpenDealsHint": "Create deals in Pipelines to see stage breakdowns here.",
       "dealCount": "{count} {count, plural, =1 {deal} other {deals}}",
       "total": "Total",
-      "ariaLabel": "Pipeline value by stage"
+      "ariaLabel": "Pipeline value by stage",
+      "currency": "Currency"
     },
     "responseTimeChart": {
       "title": "Average First Response Time",

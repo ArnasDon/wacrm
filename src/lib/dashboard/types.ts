@@ -7,10 +7,17 @@ export interface MetricDelta {
   previous: number
 }
 
+/** What is open in one currency. They are never added to each other. */
+export interface OpenDealsTotal {
+  currency: string
+  value: number
+  deals: number
+}
+
 export interface MetricsBundle {
   activeConversations: MetricDelta
   newContactsToday: MetricDelta
-  openDealsValue: number
+  openDeals: OpenDealsTotal[]
   openDealsCount: number
   messagesSentToday: MetricDelta
 }
@@ -30,8 +37,7 @@ export interface PipelineStageSlice {
 }
 
 export interface PipelineDonutData {
-  stages: PipelineStageSlice[]
-  totalValue: number
+  rings: { currency: string; totalValue: number; stages: PipelineStageSlice[] }[]
 }
 
 export interface ResponseTimeBucket {

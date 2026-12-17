@@ -38,10 +38,9 @@ export function formatRefTag(code: string): string {
   return `[#${code}]`;
 }
 
-// Matches the LAST `[#code]` in the text — a customer could type
-// their own message before sending, but the tag we appended survives
-// at the end unless they specifically delete it.
-const REF_TAG_PATTERN = /\[#([a-z0-9]{4,12})\]\s*$/i;
+// Anywhere in the text: the customer can write before and after the tag we
+// appended. With several, the last one is ours.
+const REF_TAG_PATTERN = /\[#([a-z0-9]{4,12})\]/gi;
 
 /**
  * Pull a ref code back out of an inbound message's text, if present.
@@ -50,7 +49,7 @@ const REF_TAG_PATTERN = /\[#([a-z0-9]{4,12})\]\s*$/i;
  */
 export function extractRefCode(text: string | null | undefined): string | null {
   if (!text) return null;
-  const match = text.match(REF_TAG_PATTERN);
+  const match = [...text.matchAll(REF_TAG_PATTERN)].at(-1);
   return match ? match[1].toLowerCase() : null;
 }
 

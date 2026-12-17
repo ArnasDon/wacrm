@@ -218,7 +218,8 @@
       "openDeals": "진행 중인 딜 {count}건",
       "noChange": "변동 없음 {suffix}",
       "loadFailed": "대시보드 데이터를 모두 불러오지 못했습니다.",
-      "retry": "다시 시도"
+      "retry": "다시 시도",
+      "otherCurrencies": "추가 {amounts}"
     },
     "quickActions": {
       "newContact": "새 연락처",
@@ -268,7 +269,8 @@
       "noOpenDealsHint": "파이프라인에서 딜을 만들면 단계별 분포를 여기서 확인할 수 있습니다.",
       "dealCount": "딜 {count}건",
       "total": "합계",
-      "ariaLabel": "단계별 파이프라인 금액"
+      "ariaLabel": "단계별 파이프라인 금액",
+      "currency": "통화"
     },
     "responseTimeChart": {
       "title": "평균 첫 응답 시간",
@@ -838,7 +840,8 @@
       "dragPicked": "{title}, 현재 단계 {stage}. 화살표로 단계를 선택하세요.",
       "dragOver": "단계 {stage}.",
       "dragDropped": "{title}이(가) {stage} 단계에 있습니다.",
-      "dragCancelled": "{title}이(가) 원래 위치에 있습니다."
+      "dragCancelled": "{title}이(가) 원래 위치에 있습니다.",
+      "showMore": "더 보기 ({total}개 중 {shown}개)"
     },
     "card": {
       "noContact": "연락처 없음",
@@ -897,7 +900,11 @@
       "contactsFailed": "연락처를 불러오지 못했습니다.",
       "pipelineFailed": "파이프라인을 불러오지 못했습니다.",
       "noPipeline": "아직 파이프라인이 없습니다. 파이프라인에서 먼저 만드세요.",
-      "retry": "다시 시도"
+      "retry": "다시 시도",
+      "searchContact": "연락처 검색",
+      "searchContactPlaceholder": "이름, 전화번호 또는 이메일",
+      "moreContacts": "연락처 {count}개를 표시 중입니다. 검색하여 다른 연락처를 찾으세요.",
+      "noContactFound": "검색과 일치하는 연락처가 없습니다."
     },
     "settings": {
       "managePipeline": "파이프라인 관리",
@@ -2829,6 +2836,15 @@
       "created": "빠른 답장을 만들었습니다.",
       "updated": "빠른 답장을 업데이트했습니다.",
       "deleteConfirm": "이 빠른 답장을 삭제할까요?"
+    },
+    "timezone": {
+      "title": "회사 시간대",
+      "description": "팀 전체가 보는 시각, 보고서에서 하루가 시작되는 시점, 자동화의 시간 조건을 정합니다.",
+      "label": "시간대",
+      "now": "해당 시간대의 현재 시각은 {time}입니다.",
+      "save": "시간대 저장",
+      "saved": "시간대를 저장했습니다",
+      "adminOnly": "소유자 또는 관리자만 변경할 수 있습니다."
     }
   },
   "Calls": {
@@ -3271,7 +3287,7 @@
       "manualEntry": "수동 입력",
       "notAvailable": "해당 없음",
       "notComparable": "통화가 다름",
-      "roiCurrencyMismatch": "이 캠페인의 통화가 계정 기본 통화와 달라 환산이 없으므로 ROI를 표시하지 않습니다.",
+      "roiCurrencyMismatch": "지출: {spend}. 매출: {revenue}. 통화가 서로 다르고 환산이 없으므로 ROI를 계산하지 않습니다.",
       "doubleCountNotice": "“리드”는 CRM이 이 캠페인으로 귀속한 연락처 수이고, “시작된 대화”는 Meta가 자체 귀속 기간으로 센 수치입니다. 두 값이 항상 일치하지는 않습니다.",
       "manageAdAccounts": "광고 계정 관리",
       "loadErrorHint": "연결을 확인하고 다시 시도하세요.",

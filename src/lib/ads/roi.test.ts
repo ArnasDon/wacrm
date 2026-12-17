@@ -43,11 +43,18 @@ describe('computeRoi', () => {
 });
 
 describe('roiIsComparable', () => {
-  it('is comparable when currencies match', () => {
-    expect(roiIsComparable('PEN', 'PEN')).toBe(true);
+  const pen = { currency: 'PEN', value: 10 };
+  const usd = { currency: 'USD', value: 10 };
+
+  it('is comparable when spend and sales share one currency, whichever it is', () => {
+    expect(roiIsComparable([usd], [{ currency: 'usd', value: 5 }])).toBe(true);
+    expect(roiIsComparable([usd], [])).toBe(true);
+    expect(roiIsComparable([], [])).toBe(true);
   });
 
-  it('is not comparable across different currencies (no FX conversion)', () => {
-    expect(roiIsComparable('USD', 'PEN')).toBe(false);
+  it('is not comparable across different currencies (COV-010: no FX conversion)', () => {
+    expect(roiIsComparable([usd], [{ currency: 'COP', value: 400_000 }])).toBe(false);
+    expect(roiIsComparable([pen, usd], [pen])).toBe(false);
+    expect(roiIsComparable([pen], [pen, usd])).toBe(false);
   });
 });

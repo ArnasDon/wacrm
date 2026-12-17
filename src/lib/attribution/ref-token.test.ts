@@ -59,12 +59,18 @@ describe('extractRefCode', () => {
     expect(extractRefCode(undefined)).toBeNull();
   });
 
-  it('only matches a tag at the end, not one typed in the middle by the customer', () => {
-    // A customer who edits the pre-filled text and adds their own words
-    // after it shifts the tag away from the end; we intentionally do
-    // not chase it into the middle of arbitrary text to avoid matching
-    // something a customer typed that merely looks like our tag.
-    expect(extractRefCode('[#a1b2c3] but then I added more text')).toBeNull();
+  it.each([
+    'Hola, quiero información [#a1b2c3] sobre el plan anual',
+    'Hola, quiero información [#a1b2c3]\nSoy Ana',
+    'Soy Ana. Hola, quiero información [#a1b2c3]',
+    'Hola, quiero información [#a1b2c3].',
+    'Hola, quiero información [#a1b2c3] 🙂',
+  ])('finds it wherever the customer writes: %j (COV-009)', (text) => {
+    expect(extractRefCode(text)).toBe('a1b2c3');
+  });
+
+  it('with several tags, the last one is the one the link added', () => {
+    expect(extractRefCode('[#aaaaaa] y luego [#a1b2c3] gracias')).toBe('a1b2c3');
   });
 
   it('ignores a malformed or too-short bracket sequence', () => {

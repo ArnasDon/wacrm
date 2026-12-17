@@ -52,7 +52,7 @@ export function PresenceHeartbeat() {
       if (cancelled) return;
       // Coalesce bursts: a tab refocus fires visibilitychange AND focus
       // together, so skip a beat within 1s of the last to avoid two RPCs
-      // in the same frame. The 30s interval is never affected.
+      // in the same frame. The interval itself is never affected.
       const t = Date.now();
       if (t - lastBeatAt < 1_000) return;
       lastBeatAt = t;
@@ -78,7 +78,7 @@ export function PresenceHeartbeat() {
     );
 
     // Returning to the tab should beat immediately so a member flips
-    // back to online without a 30s wait. The debounce in beat() absorbs
+    // back to online without waiting for the next one. The debounce in beat() absorbs
     // the visibilitychange + focus double-fire.
     const onReturn = () => {
       if (!document.hidden) markActive();

@@ -1,5 +1,5 @@
 import { getRequestConfig } from 'next-intl/server';
-import { TIME_ZONE } from '@/lib/i18n/time-zone';
+import { DEFAULT_TIME_ZONE } from '@/lib/i18n/time-zone';
 import { overlay, type Dictionary } from './merge';
 
 export default getRequestConfig(async () => {
@@ -22,7 +22,8 @@ export default getRequestConfig(async () => {
   return {
     locale,
     messages,
-    // Without it, hours come out on the server's clock.
-    timeZone: TIME_ZONE
+    // Without it, hours come out on the server's clock. Once the account is
+    // known, AuthProvider replaces it with the account's own.
+    timeZone: DEFAULT_TIME_ZONE
   };
 });

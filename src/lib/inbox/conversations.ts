@@ -3,11 +3,12 @@ import type { Conversation, Contact, Tag } from "@/types";
 /**
  * Conversation select that embeds the contact plus its tags, so the Inbox
  * can filter conversations by contact tag without a second round-trip.
- * `contact_tags(tags(*))` returns the join rows; {@link normalizeConversation}
- * flattens them onto `contact.tags`.
+ * `contact_tags(tags(…))` returns the join rows; {@link normalizeConversation}
+ * flattens them onto `contact.tags`. Of the contact, everything but the raw
+ * payload of the ad it came from; of a tag, what is drawn.
  */
 export const CONVERSATION_SELECT =
-  "*, contact:contacts(*, contact_tags(tags(*)))";
+  "*, contact:contacts(id, user_id, account_id, phone, name, email, company, avatar_url, source, source_ad_id, source_campaign_id, created_at, updated_at, contact_tags(tags(id, name, color)))";
 
 /** Raw shape returned by {@link CONVERSATION_SELECT} before flattening. */
 type RawContact = Contact & { contact_tags?: { tags: Tag | null }[] };

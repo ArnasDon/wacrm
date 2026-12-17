@@ -10,6 +10,7 @@ import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
 import { DealForm } from "@/components/pipelines/deal-form";
 import { PipelineAnalytics } from "@/components/pipelines/pipeline-analytics";
 import { isFinalStage, isOpenDeal } from "@/components/pipelines/stages";
+import { moveInSummary, type DealGroup } from "@/components/pipelines/summary";
 import { WonPrompt } from "@/components/pipelines/won-prompt";
 import { LoadError } from "@/components/dashboard/load-error";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,15 @@ const SPEC_DEFAULT_STAGES = [
   { name: "won", color: "#22c55e", position: 4 }, // green
 ] as const;
 
+/** Cards per column on opening, and each time more are asked for. */
+const PAGE = 50;
+/** The API never hands out more rows at once. */
+const MAX_ROWS = 1000;
+const DEAL_SELECT = "*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)";
+
+const newestFirst = (a: Deal, b: Deal) =>
+  Date.parse(b.created_at) - Date.parse(a.created_at) || (a.id < b.id ? 1 : -1);
+
 export default function PipelinesPage() {
   return (
     <RequireWorkspacePermission permission="pipeline.read">
@@ -74,6 +84,9 @@ function PipelinesContent() {
   const [selectedPipelineId, setSelectedPipelineId] = useRememberedState<string>("pipelines.selected", "");
   const [stages, setStages] = useRememberedState<PipelineStage[]>("pipelines.stages", []);
   const [deals, setDeals] = useRememberedState<Deal[]>("pipelines.deals", []);
+  // The figures are of every deal; the cards, only of the ones on screen.
+  const [summary, setSummary] = useRememberedState<DealGroup[]>("pipelines.summary", []);
+  const [loadingStage, setLoadingStage] = useState<string | null>(null);
   const [loading, setLoading] = useState(!known);
   // A failed read is told apart from an empty one: first the list, then the
   // board of one pipeline. `attempt` goes up to try both again.
@@ -126,16 +139,24 @@ function PipelinesContent() {
     [supabase],
   );
 
-  const loadDeals = useCallback(
+  const assignee = assigneeFilter === "all" ? null : assigneeFilter === "mine" ? profile?.id ?? null : assigneeFilter;
+
+  const loadSummary = useCallback(
     async (pipelineId: string) => {
-      const { data, error } = await supabase
-        .from("deals")
-        .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)")
-        .eq("pipeline_id", pipelineId)
-        .order("created_at", { ascending: false });
-      return error ? null : (data as Deal[]);
+      const { data, error } = await supabase.rpc("pipeline_summary", { p_pipeline_id: pipelineId });
+      return error ? null : (data as DealGroup[]);
     },
     [supabase],
+  );
+
+  const loadDeals = useCallback(
+    async (pipelineId: string, perStage = PAGE) => {
+      const { data, error } = await supabase
+        .rpc("pipeline_board", { p_pipeline_id: pipelineId, p_assigned_to: assignee, p_per_stage: perStage })
+        .select(DEAL_SELECT);
+      return error ? null : (data as unknown as Deal[]).sort(newestFirst);
+    },
+    [supabase, assignee],
   );
 
   const seedDefaultPipeline = useCallback(async (): Promise<Pipeline | null> => {
@@ -203,6 +224,12 @@ function PipelinesContent() {
     };
   }, [loadPipelines, seedDefaultPipeline, setPipelines, setSelectedPipelineId, attempt]);
 
+  // Which pipeline the figures on screen are of.
+  const summaryOf = useRef(selectedPipelineId);
+  // A card dropped in a column may be older than the ones not loaded yet: it
+  // does not say how far down that column has been read.
+  const moved = useRef(new Set<string>());
+
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
   // state; the load completion uses async setters inside promise
@@ -211,24 +238,33 @@ function PipelinesContent() {
     if (!selectedPipelineId) {
       setStages([]);
       setDeals([]);
+      setSummary([]);
       return;
     }
     let cancelled = false;
     (async () => {
-      const [s, d] = await Promise.all([
+      const [s, d, g] = await Promise.all([
         loadStages(selectedPipelineId),
         loadDeals(selectedPipelineId),
+        loadSummary(selectedPipelineId),
       ]);
       if (cancelled) return;
       // On failure keep what belongs to this pipeline, never another's.
-      setStages((prev) => s ?? prev.filter((x) => x.pipeline_id === selectedPipelineId));
+      // Without its figures a board would show zeros: that counts as failed.
+      const figures = g ?? (summaryOf.current === selectedPipelineId ? "kept" : null);
+      setStages((prev) => (figures && s) || prev.filter((x) => x.pipeline_id === selectedPipelineId && figures));
+      if (d) moved.current.clear();
       setDeals((prev) => d ?? prev.filter((x) => x.pipeline_id === selectedPipelineId));
-      setBoard({ pipelineId: selectedPipelineId, ok: Boolean(s && d) });
+      if (g) {
+        setSummary(g);
+        summaryOf.current = selectedPipelineId;
+      }
+      setBoard({ pipelineId: selectedPipelineId, ok: Boolean(s && d && g) });
     })();
     return () => {
       cancelled = true;
     };
-  }, [selectedPipelineId, loadStages, loadDeals, setDeals, setStages, attempt]);
+  }, [selectedPipelineId, loadStages, loadDeals, loadSummary, setDeals, setStages, setSummary, attempt]);
 
   // Team roster for the vendor filter — loaded once, independent of
   // the selected pipeline. Same bare `profiles` query deal-form.tsx
@@ -244,13 +280,19 @@ function PipelinesContent() {
     };
   }, [supabase, setTeamProfiles]);
 
-  const filteredDeals = useMemo(() => {
-    if (assigneeFilter === "all") return deals;
-    if (assigneeFilter === "mine") {
-      return deals.filter((d) => d.assigned_to === profile?.id);
-    }
-    return deals.filter((d) => d.assigned_to === assigneeFilter);
-  }, [deals, assigneeFilter, profile?.id]);
+  const groups = useMemo(
+    () => (assignee ? summary.filter((group) => group.assigned_to === assignee) : summary),
+    [summary, assignee],
+  );
+  // Right away, while the server brings more of this person's.
+  const cards = useMemo(
+    () => (assignee ? deals.filter((deal) => deal.assigned_to === assignee) : deals),
+    [deals, assignee],
+  );
+  const names = useMemo(
+    () => new Map(teamProfiles.map((p) => [p.id, p.full_name])),
+    [teamProfiles],
+  );
 
   const refreshPipelines = useCallback(async () => {
     const list = await loadPipelines();
@@ -267,18 +309,55 @@ function PipelinesContent() {
     if (next) setStages(next);
   }, [loadStages, selectedPipelineId, setStages]);
 
+  const refreshSummary = useCallback(async () => {
+    if (!selectedPipelineId) return;
+    const next = await loadSummary(selectedPipelineId);
+    if (next) setSummary(next);
+  }, [loadSummary, selectedPipelineId, setSummary]);
+
   const refreshDeals = useCallback(async () => {
     if (!selectedPipelineId) return;
-    const next = await loadDeals(selectedPipelineId);
-    if (next) setDeals(next);
-  }, [loadDeals, selectedPipelineId, setDeals]);
+    // As many as were open, so that saving a deal does not close the rest.
+    const open = stages.map((stage) => deals.filter((deal) => deal.stage_id === stage.id).length);
+    const perStage = Math.min(Math.max(PAGE, ...open), Math.floor(MAX_ROWS / Math.max(stages.length, 1)));
+    const [next] = await Promise.all([loadDeals(selectedPipelineId, perStage), refreshSummary()]);
+    if (!next) return;
+    moved.current.clear();
+    setDeals(next);
+  }, [loadDeals, refreshSummary, selectedPipelineId, setDeals, stages, deals]);
 
+  /** The next cards of a column, or of all of them. */
+  const loadMore = useCallback(
+    async (stageId: string | null) => {
+      setLoadingStage(stageId ?? "all");
+      const results = await Promise.all(
+        stages.filter((stage) => !stageId || stage.id === stageId).map(({ id }) => {
+          const last = deals.filter((deal) => deal.stage_id === id && !moved.current.has(deal.id)).at(-1);
+          let query = supabase.from("deals").select(DEAL_SELECT).eq("stage_id", id);
+          if (assignee) query = query.eq("assigned_to", assignee);
+          if (last) query = query.or(`created_at.lt.${last.created_at},and(created_at.eq.${last.created_at},id.lt.${last.id})`);
+          return query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(PAGE);
+        }),
+      );
+      setLoadingStage(null);
+      if (results.some(({ error }) => error)) toast.error(t("boardFailed"));
+      const rows = results.flatMap(({ data }) => (data ?? []) as unknown as Deal[]);
+      setDeals((prev) => {
+        const known = new Set(prev.map((deal) => deal.id));
+        return [...prev, ...rows.filter((deal) => !known.has(deal.id))].sort(newestFirst);
+      });
+    },
+    [supabase, stages, deals, assignee, setDeals, t],
+  );
   /** A deal just moved to the last stage, still open. */
   const [undecided, setUndecided] = useState<Deal | null>(null);
 
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
+      const deal = deals.find((d) => d.id === dealId);
+      moved.current.add(dealId);
       // Optimistic update — board already animated; just persist.
+      if (deal) setSummary((prev) => moveInSummary(prev, deal, newStageId));
       setDeals((prev) =>
         prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d)),
       );
@@ -295,10 +374,10 @@ function PipelinesContent() {
         refreshDeals();
         return;
       }
-      const deal = deals.find((d) => d.id === dealId);
+      void refreshSummary();
       if (deal && isOpenDeal(deal) && isFinalStage(newStageId, stages)) setUndecided(deal);
     },
-    [supabase, refreshDeals, t, setDeals, deals, stages],
+    [supabase, refreshDeals, refreshSummary, t, setDeals, setSummary, deals, stages],
   );
 
   const handleAddDeal = useCallback(
@@ -512,8 +591,12 @@ function PipelinesContent() {
       ) : isMobile ? (
         <MobileDeals
           stages={stages}
-          deals={filteredDeals}
-          teamDeals={deals}
+          deals={cards}
+          groups={groups}
+          teamGroups={summary}
+          names={names}
+          onLoadMore={loadMore}
+          loadingMore={loadingStage !== null}
           canMove={canCreateDeals}
           canOpenChat={can("conversations.read")}
           onMove={handleDealMoved}
@@ -521,10 +604,13 @@ function PipelinesContent() {
         />
       ) : (
         <>
-          <PipelineAnalytics stages={stages} deals={filteredDeals} teamDeals={deals} />
+          <PipelineAnalytics stages={stages} groups={groups} teamGroups={summary} names={names} />
           <PipelineBoard
             stages={stages}
-            deals={filteredDeals}
+            deals={cards}
+            groups={groups}
+            onLoadMore={loadMore}
+            loadingStage={loadingStage}
             onDealMoved={handleDealMoved}
             onAddDeal={handleAddDeal}
             onEditDeal={handleEditDeal}

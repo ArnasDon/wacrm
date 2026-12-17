@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
+import { NextIntlClientProvider } from "next-intl";
 import { DEFAULT_CURRENCY } from "@/lib/currency";
 import {
   canEditSettings as canEditSettingsFor,
@@ -22,6 +23,7 @@ import {
   type AccountRole,
 } from "@/lib/auth/roles";
 import { isWorkspacePermission, type WorkspacePermission } from "@/lib/auth/permissions";
+import { DEFAULT_TIME_ZONE, isTimeZone, setTimeZone } from "@/lib/i18n/time-zone";
 import { isMode, isThemeId, type Mode, type ThemeId } from "@/lib/themes";
 import {
   installAuthTraceHandle,
@@ -71,6 +73,8 @@ interface AccountSummary {
    */
   theme?: ThemeId | null;
   mode?: Mode | null;
+  /** IANA zone of the business (migration 080). */
+  timezone?: string;
 }
 
 interface AuthContextValue {
@@ -146,6 +150,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  */
 const SIGN_OUT_CONFIRM_DELAY_MS = 1_200;
 
+const PERMISSIONS_REFRESH_MS = 60_000;
+
+/** The same one i18n/request.ts uses. */
+const LOCALE = process.env.NEXT_PUBLIC_APP_LOCALE || "en";
+
 /**
  * Is this failure "the network let us down" rather than "the server
  * says you are not signed in"?
@@ -192,6 +201,7 @@ async function readAccount(
 }> {
   // Newest first; each entry drops exactly one release's columns.
   const COLUMN_TIERS = [
+    "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size, theme, mode, timezone", // 080
     "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size, theme, mode", // 051
     "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size", // 048
     "id, name, default_currency, brand_name, logo_url", // 043
@@ -324,6 +334,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               // owner's choice look like it never saved.
               theme: isThemeId(row.theme) ? row.theme : null,
               mode: isMode(row.mode) ? row.mode : null,
+              timezone: isTimeZone(row.timezone) ? row.timezone : DEFAULT_TIME_ZONE,
             };
           }
         }
@@ -351,6 +362,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           account_id: data.account_id ?? null,
           account_role: accountRole,
         });
+        // Before anything that shows or groups dates renders with it.
+        setTimeZone(accountRow?.timezone);
         setAccount(accountRow);
       } else {
         lastFetchedUserIdRef.current = null;
@@ -632,7 +645,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     void refresh();
-    const timer = window.setInterval(refresh, 20_000);
+    // The inbox pulse says when they changed (use-total-unread); this is the
+    // safety net behind it.
+    const timer = window.setInterval(refresh, PERMISSIONS_REFRESH_MS);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("workspace-permissions-updated", refresh);
     return () => {
@@ -662,7 +677,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         workspacePermissions,
       }}
     >
-      {children}
+      {/* Every date below is written on the business's clock. */}
+      <NextIntlClientProvider locale={LOCALE} timeZone={account?.timezone ?? DEFAULT_TIME_ZONE}>
+        {children}
+      </NextIntlClientProvider>
     </AuthContext.Provider>
   );
 }

@@ -1,113 +1,57 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import {
-  daysAgoStart,
-  lastNDayKeys,
-  localDayKey,
-  mondayIndex,
-  startOfLocalDay,
-} from './date-utils'
 import type {
   ActivityItem,
   ConversationsSeriesPoint,
   MetricsBundle,
+  OpenDealsTotal,
   PipelineDonutData,
-  PipelineStageSlice,
-  ResponseTimeBucket,
   ResponseTimeSummary,
 } from './types'
 
 // ------------------------------------------------------------
-// All client-side aggregation. RLS scopes every query to the
-// signed-in user automatically, so we never pass user_id explicitly
-// here. Perf is acceptable for the current scale (low thousands of
-// messages) — if a tenant's dataset outgrows this, we'd migrate the
-// heavy aggregations to SQL RPCs. Noted in the PR.
+// The figures are added up in the database (migration 084): the API hands out
+// at most 1,000 rows, and says nothing when there were more. Those functions
+// run with the caller's permissions, and cut the days at the account's time
+// zone. Only the activity feed reads rows, a handful from each table.
 // ------------------------------------------------------------
 
 type DB = SupabaseClient
 
-/** A failed read must not pass for a zero: the first error stops the whole block. */
-function assertLoaded(results: { error: unknown; count?: number | null }[], counted = false) {
-  for (const { error, count } of results) {
-    if (error) throw error
-    if (counted && count == null) throw new Error('The server did not return a count')
-  }
+/** A failed read must not pass for a zero. */
+async function report<T>(db: DB, name: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.rpc(name, args)
+  if (error) throw error
+  if (data == null) throw new Error(`The server did not return ${name}`)
+  return data as T
 }
 
 // --- 1. Metric cards ---------------------------------------------------
 
+interface MetricsRow {
+  open_conversations: number
+  new_conversations_today: number
+  new_conversations_yesterday: number
+  contacts_today: number
+  contacts_yesterday: number
+  messages_today: number
+  messages_yesterday: number
+  open_deals: OpenDealsTotal[]
+}
+
 export async function loadMetrics(db: DB): Promise<MetricsBundle> {
-  const todayStart = startOfLocalDay().toISOString()
-  const yesterdayStart = daysAgoStart(1).toISOString()
-
-  const [
-    openConvCur,
-    newConvToday,
-    newConvYesterday,
-    newContactsToday,
-    newContactsYesterday,
-    openDeals,
-    messagesToday,
-    messagesYesterday,
-  ] = await Promise.all([
-    db.from('conversations').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-    db
-      .from('conversations')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'open')
-      .gte('created_at', todayStart),
-    db
-      .from('conversations')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'open')
-      .gte('created_at', yesterdayStart)
-      .lt('created_at', todayStart),
-    db.from('contacts').select('id', { count: 'exact', head: true }).gte('created_at', todayStart),
-    db
-      .from('contacts')
-      .select('id', { count: 'exact', head: true })
-      .gte('created_at', yesterdayStart)
-      .lt('created_at', todayStart),
-    db.from('deals').select('value, status').eq('status', 'open'),
-    db
-      .from('messages')
-      .select('id', { count: 'exact', head: true })
-      .eq('sender_type', 'agent')
-      .gte('created_at', todayStart),
-    db
-      .from('messages')
-      .select('id', { count: 'exact', head: true })
-      .eq('sender_type', 'agent')
-      .gte('created_at', yesterdayStart)
-      .lt('created_at', todayStart),
-  ])
-
-  assertLoaded([openDeals])
-  assertLoaded([
-    openConvCur, newConvToday, newConvYesterday, newContactsToday, newContactsYesterday, messagesToday, messagesYesterday,
-  ], true)
-
-  const openDealsRows = (openDeals.data ?? []) as { value: number | null }[]
-  const openDealsValue = openDealsRows.reduce((sum, d) => sum + (d.value ?? 0), 0)
-
+  const row = await report<MetricsRow>(db, 'dashboard_metrics')
   return {
     activeConversations: {
-      current: openConvCur.count ?? 0,
+      current: row.open_conversations,
       // "vs yesterday" on a current-state count has no clean answer
       // without snapshots — we show the delta in NEW open conversations
       // today vs yesterday. That's the business-meaningful daily signal.
-      previous: (newConvToday.count ?? 0) - (newConvYesterday.count ?? 0),
+      previous: row.new_conversations_today - row.new_conversations_yesterday,
     },
-    newContactsToday: {
-      current: newContactsToday.count ?? 0,
-      previous: newContactsYesterday.count ?? 0,
-    },
-    openDealsValue,
-    openDealsCount: openDealsRows.length,
-    messagesSentToday: {
-      current: messagesToday.count ?? 0,
-      previous: messagesYesterday.count ?? 0,
-    },
+    newContactsToday: { current: row.contacts_today, previous: row.contacts_yesterday },
+    openDeals: row.open_deals,
+    openDealsCount: row.open_deals.reduce((sum, { deals }) => sum + deals, 0),
+    messagesSentToday: { current: row.messages_today, previous: row.messages_yesterday },
   }
 }
 
@@ -117,159 +61,53 @@ export async function loadConversationsSeries(
   db: DB,
   rangeDays: number,
 ): Promise<ConversationsSeriesPoint[]> {
-  const start = daysAgoStart(rangeDays - 1).toISOString()
-  const { data, error } = await db
-    .from('messages')
-    .select('created_at, sender_type')
-    .gte('created_at', start)
-    .order('created_at', { ascending: true })
-  if (error) throw error
-
-  const keys = lastNDayKeys(rangeDays)
-  const buckets = new Map<string, { incoming: number; outgoing: number }>()
-  for (const k of keys) buckets.set(k, { incoming: 0, outgoing: 0 })
-
-  for (const row of (data ?? []) as { created_at: string; sender_type: string }[]) {
-    const key = localDayKey(row.created_at)
-    const bucket = buckets.get(key)
-    if (!bucket) continue
-    if (row.sender_type === 'customer') bucket.incoming += 1
-    else bucket.outgoing += 1 // agent + bot both count as outgoing
-  }
-
-  return keys.map((day) => ({ day, ...(buckets.get(day) ?? { incoming: 0, outgoing: 0 }) }))
+  return report<ConversationsSeriesPoint[]>(db, 'dashboard_message_series', { p_days: rangeDays })
 }
 
 // --- 3. Pipeline donut -------------------------------------------------
 
+interface StageRow {
+  id: string
+  name: string
+  color: string | null
+  currency: string
+  deals: number
+  value: number
+}
+
+/** Only stages with open deals, in order, one ring per currency. */
 export async function loadPipelineDonut(db: DB): Promise<PipelineDonutData> {
-  const [stagesRes, dealsRes] = await Promise.all([
-    db.from('pipeline_stages').select('id, name, color, pipeline_id, position').order('position'),
-    db.from('deals').select('stage_id, value, status').eq('status', 'open'),
-  ])
-
-  assertLoaded([stagesRes, dealsRes])
-
-  const stages =
-    (stagesRes.data ?? []) as { id: string; name: string; color: string }[]
-  const deals = (dealsRes.data ?? []) as { stage_id: string; value: number | null }[]
-
-  const byStage = new Map<string, { count: number; total: number }>()
-  for (const d of deals) {
-    const row = byStage.get(d.stage_id) ?? { count: 0, total: 0 }
-    row.count += 1
-    row.total += d.value ?? 0
-    byStage.set(d.stage_id, row)
+  const rows = await report<StageRow[]>(db, 'dashboard_open_deals')
+  const rings = new Map<string, PipelineDonutData['rings'][number]>()
+  for (const row of rows) {
+    const ring = rings.get(row.currency) ?? { currency: row.currency, totalValue: 0, stages: [] }
+    ring.totalValue += row.value
+    ring.stages.push({
+      id: row.id,
+      name: row.name,
+      color: row.color || '#64748b',
+      dealCount: row.deals,
+      totalValue: row.value,
+    })
+    rings.set(row.currency, ring)
   }
-
-  const slices: PipelineStageSlice[] = stages
-    .map((s) => ({
-      id: s.id,
-      name: s.name,
-      color: s.color || '#64748b',
-      dealCount: byStage.get(s.id)?.count ?? 0,
-      totalValue: byStage.get(s.id)?.total ?? 0,
-    }))
-    // Hide empty stages from the ring (but we'd still show them in the
-    // legend if the user wanted a full breakdown — trimming keeps the
-    // visual clean for the common case).
-    .filter((s) => s.totalValue > 0 || s.dealCount > 0)
-
-  return {
-    stages: slices,
-    totalValue: slices.reduce((sum, s) => sum + s.totalValue, 0),
-  }
+  return { rings: [...rings.values()] }
 }
 
 // --- 4. Response time by day of week ----------------------------------
 
+interface ResponseTimeRow {
+  days: { dow: number; minutes: number | null; samples: number }[]
+  this_week: number | null
+  last_week: number | null
+}
+
 export async function loadResponseTime(db: DB): Promise<ResponseTimeSummary> {
-  // Pull the last 14 days of messages in one shot, then walk per
-  // conversation to find each "first inbound" → "first subsequent
-  // outbound" pair. 14 days gives us both "this week" + "last week"
-  // with enough overlap if the user opens the dashboard late on a
-  // Monday.
-  const fourteenDaysAgo = daysAgoStart(13).toISOString()
-  const { data, error } = await db
-    .from('messages')
-    .select('conversation_id, sender_type, created_at')
-    .gte('created_at', fourteenDaysAgo)
-    .order('conversation_id', { ascending: true })
-    .order('created_at', { ascending: true })
-  if (error) throw error
-
-  const rows = (data ?? []) as {
-    conversation_id: string
-    sender_type: string
-    created_at: string
-  }[]
-
-  // Group per conversation, pair unreplied customer messages with the
-  // next outbound message from the agent/bot. A single customer message
-  // can only count once (avoids inflating averages if the customer
-  // double-messages while the agent takes time to reply).
-  interface Sample {
-    customerAt: Date
-    responseAt: Date
-  }
-  const samples: Sample[] = []
-
-  let currentConv = ''
-  let pendingCustomer: Date | null = null
-  for (const row of rows) {
-    if (row.conversation_id !== currentConv) {
-      currentConv = row.conversation_id
-      pendingCustomer = null
-    }
-    const ts = new Date(row.created_at)
-    if (row.sender_type === 'customer') {
-      if (!pendingCustomer) pendingCustomer = ts
-    } else if (pendingCustomer) {
-      samples.push({ customerAt: pendingCustomer, responseAt: ts })
-      pendingCustomer = null
-    }
-  }
-
-  const now = new Date()
-  const thisWeekStart = daysAgoStart(mondayIndex(now))
-  const lastWeekStart = daysAgoStart(mondayIndex(now) + 7)
-
-  // Per-day-of-week buckets, averaged over both weeks' worth of data
-  // so each bar has more samples to stand on. If a day has no samples
-  // its avgMinutes stays null and the chart renders the bar muted.
-  const byDow = new Map<number, number[]>()
-  for (let i = 0; i < 7; i++) byDow.set(i, [])
-  const thisWeekMins: number[] = []
-  const lastWeekMins: number[] = []
-
-  for (const s of samples) {
-    const diffMin = (s.responseAt.getTime() - s.customerAt.getTime()) / 60_000
-    if (diffMin < 0) continue
-    const dow = mondayIndex(s.customerAt)
-    byDow.get(dow)!.push(diffMin)
-    if (s.customerAt >= thisWeekStart) {
-      thisWeekMins.push(diffMin)
-    } else if (s.customerAt >= lastWeekStart && s.customerAt < thisWeekStart) {
-      lastWeekMins.push(diffMin)
-    }
-  }
-
-  const avg = (arr: number[]) =>
-    arr.length === 0 ? null : arr.reduce((a, b) => a + b, 0) / arr.length
-
-  const buckets: ResponseTimeBucket[] = Array.from({ length: 7 }, (_, dow) => {
-    const samples = byDow.get(dow) ?? []
-    return {
-      dow,
-      avgMinutes: avg(samples),
-      samples: samples.length,
-    }
-  })
-
+  const row = await report<ResponseTimeRow>(db, 'dashboard_response_time')
   return {
-    buckets,
-    thisWeekAvg: avg(thisWeekMins),
-    lastWeekAvg: avg(lastWeekMins),
+    buckets: row.days.map(({ dow, minutes, samples }) => ({ dow, avgMinutes: minutes, samples })),
+    thisWeekAvg: row.this_week,
+    lastWeekAvg: row.last_week,
   }
 }
 
@@ -308,7 +146,7 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
       .limit(10),
   ])
 
-  assertLoaded([msgs, contacts, deals, broadcasts, autoLogs])
+  for (const { error } of [msgs, contacts, deals, broadcasts, autoLogs]) if (error) throw error
 
   const items: ActivityItem[] = []
 

@@ -475,7 +475,8 @@
       "openDeals": "{count} open {count, plural, =1 {deal} other {deals}}",
       "noChange": "No change {suffix}",
       "loadFailed": "Some dashboard data could not be loaded.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "otherCurrencies": "plus {amounts}"
     },
     "quickActions": {
       "newContact": "New Contact",
@@ -525,7 +526,8 @@
       "noOpenDealsHint": "Create deals in Pipelines to see stage breakdowns here.",
       "dealCount": "{count} {count, plural, =1 {deal} other {deals}}",
       "total": "Total",
-      "ariaLabel": "Pipeline value by stage"
+      "ariaLabel": "Pipeline value by stage",
+      "currency": "Currency"
     },
     "responseTimeChart": {
       "title": "Average First Response Time",
@@ -1181,7 +1183,8 @@
       "dragPicked": "{title}, in {stage}. Choose a stage with the arrows.",
       "dragOver": "Stage {stage}.",
       "dragDropped": "{title} is now in {stage}.",
-      "dragCancelled": "{title} stays where it was."
+      "dragCancelled": "{title} stays where it was.",
+      "showMore": "Show more ({shown} of {total})"
     },
     "card": {
       "noContact": "No contact",
@@ -1240,7 +1243,11 @@
       "contactsFailed": "Contacts could not be loaded.",
       "pipelineFailed": "The pipeline could not be loaded.",
       "noPipeline": "There are no pipelines yet. Create one in Pipelines to record deals.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "searchContact": "Find a contact",
+      "searchContactPlaceholder": "Name, phone or email",
+      "moreContacts": "Showing {count} contacts. Search to find another.",
+      "noContactFound": "No contact matches the search."
     },
     "settings": {
       "managePipeline": "Manage Pipeline",
@@ -1332,7 +1339,7 @@
       "manualEntry": "manual entry",
       "notAvailable": "n/a",
       "notComparable": "different currency",
-      "roiCurrencyMismatch": "This campaign's currency differs from the account's default — ROI isn't shown because there's no currency conversion.",
+      "roiCurrencyMismatch": "Spend: {spend}. Sales: {revenue}. These are different currencies and there is no conversion, so no ROI is worked out.",
       "doubleCountNotice": "“Leads” counts contacts the CRM attributed to this campaign; “Conversations started” is Meta's own count with its own attribution window — the two won't always match exactly.",
       "manageAdAccounts": "Manage ad accounts",
       "loadErrorHint": "Check the connection and try again.",
@@ -3276,6 +3283,15 @@
       "created": "Quick reply created.",
       "updated": "Quick reply updated.",
       "deleteConfirm": "Delete this quick reply?"
+    },
+    "timezone": {
+      "title": "Business time zone",
+      "description": "Sets the hours the whole team sees, where each day starts in reports, and the hours automations go by.",
+      "label": "Time zone",
+      "now": "It is {time} there now.",
+      "save": "Save time zone",
+      "saved": "Time zone saved",
+      "adminOnly": "Only the owner or an admin can change it."
     }
   },
   "Interactive": {

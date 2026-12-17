@@ -81,6 +81,24 @@ describe('negocio', () => {
     expect(screen.getByLabelText('Contacto')).toHaveDisplayValue('Ana');
   });
 
+  it('el contacto se busca en el servidor, y el elegido sigue aunque la búsqueda cambie (BE-003)', async () => {
+    mocks.client = (db = fakeDb((call) => {
+      if (call.table !== 'contacts') return undefined;
+      const [, filter] = call.filters.find(([method]) => method === 'or') ?? [];
+      return { data: String(filter).includes('zoe') ? [{ id: 'zoe', name: 'Zoe', phone: '' }] : [{ id: 'luis', name: 'Luis', phone: '' }] };
+    })).client;
+    open({ deal: null });
+    await screen.findByRole('option', { name: 'Luis' });
+    fireEvent.change(screen.getByLabelText('Buscar contacto'), { target: { value: 'zoe' } });
+    await screen.findByRole('option', { name: 'Zoe' });
+    expect(screen.queryByRole('option', { name: 'Luis' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Contacto'), { target: { value: 'zoe' } });
+    fireEvent.change(screen.getByLabelText('Buscar contacto'), { target: { value: '' } });
+    await screen.findByRole('option', { name: 'Luis' });
+    expect(screen.getByLabelText('Contacto')).toHaveDisplayValue('Zoe');
+    expect(db.calls.filter((call) => call.table === 'contacts').every((call) => call.filters.some(([method]) => method === 'limit'))).toBe(true);
+  });
+
   it('un guardado que la base no aplica no se da por bueno', async () => {
     const onOpenChange = vi.fn();
     mocks.client = fakeDb((call) => (call.table === 'deals' && call.op === 'update' ? { data: null } : undefined)).client;

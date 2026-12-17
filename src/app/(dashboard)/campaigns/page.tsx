@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
-import { formatCurrency } from '@/lib/currency'
+import { formatCurrency, formatTotals } from '@/lib/currency'
 import { daysAgoStart } from '@/lib/dashboard/date-utils'
 import { loadCampaigns, type CampaignRow } from '@/lib/ads/queries'
 import { countPausedCampaigns, visibleCampaigns } from '@/lib/ads/campaign-visibility'
@@ -59,7 +59,6 @@ function CampaignsContent() {
       const result = await loadCampaigns(
         supabase,
         { since: daysAgoStart(range - 1), until: new Date() },
-        defaultCurrency,
       )
       setCampaigns(result.campaigns)
       setHasAdAccounts(result.hasAdAccounts)
@@ -67,7 +66,7 @@ function CampaignsContent() {
       setError(t('loadErrorHint'))
     }
     setLoading(false)
-  }, [supabase, range, defaultCurrency, setCampaigns, setHasAdAccounts, t])
+  }, [supabase, range, setCampaigns, setHasAdAccounts, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -231,18 +230,19 @@ function CampaignsContent() {
                       )}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {formatCurrency(c.spend, c.currency)}
+                      {formatTotals(c.spend, c.currency)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{c.leads}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {c.costPerLead === null
                         ? t('notAvailable')
-                        : formatCurrency(c.costPerLead, c.currency)}
+                        : formatCurrency(c.costPerLead, c.spend[0].currency)}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {!c.roiComparable ? (
-                        <span className="text-xs text-warning" title={t('roiCurrencyMismatch')}>
+                        <span className="block text-xs text-warning" title={t('roiCurrencyMismatch', { spend: formatTotals(c.spend, c.currency), revenue: formatTotals(c.revenue, c.currency) })}>
                           {t('notComparable')}
+                          <span className="block text-muted-foreground">{formatTotals(c.revenue, c.currency)}</span>
                         </span>
                       ) : c.roi === null ? (
                         t('notAvailable')

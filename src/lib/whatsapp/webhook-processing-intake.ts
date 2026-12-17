@@ -59,9 +59,9 @@ export async function receiveDelivery(
   if (error) return { accepted: false, work: async () => {} }
   if (changes.length === 0) return { accepted: true, work: async () => {} }
 
-  let receipts: ClaimedJob[]
+  let written: { receipts: ClaimedJob[]; queued: boolean }
   try {
-    receipts = await writeDown(changes)
+    written = await writeDown(changes)
   } catch (error) {
     if (!isRefusal(error)) {
       log.error('webhook.not_saved', { error })
@@ -75,9 +75,9 @@ export async function receiveDelivery(
   return {
     accepted: true,
     work: async () => {
-      for (const receipt of receipts) await runReserved(receipt)
+      for (const receipt of written.receipts) await runReserved(receipt)
       try {
-        await drainJobs({ kinds: INTAKE_JOBS })
+        if (written.queued) await drainJobs({ kinds: INTAKE_JOBS })
         await drainJobs()
       } catch (error) {
         // What is pending stays written down for the cron.
@@ -88,7 +88,7 @@ export async function receiveDelivery(
 }
 
 /** Saves the delivery and returns the receipts to process here and now. */
-async function writeDown(changes: AccountChange[]): Promise<ClaimedJob[]> {
+async function writeDown(changes: AccountChange[]): Promise<{ receipts: ClaimedJob[]; queued: boolean }> {
   const queued = await queueEnabledAccounts(changes.map((item) => item.accountId))
   const direct = new Map<string, AccountChange[]>()
   const jobs: Array<NewJob & { reserved?: boolean }> = []
@@ -105,7 +105,10 @@ async function writeDown(changes: AccountChange[]): Promise<ClaimedJob[]> {
     jobs.push({ kind: RECEIPT_JOB, accountId, payload, reserved: true })
   }
   const rows = await insertJobs(jobs)
-  return rows.filter((row): row is ClaimedJob => row?.kind === RECEIPT_JOB)
+  return {
+    receipts: rows.filter((row): row is ClaimedJob => row?.kind === RECEIPT_JOB),
+    queued: queued.size > 0,
+  }
 }
 
 function jobsFor(item: AccountChange): NewJob[] {

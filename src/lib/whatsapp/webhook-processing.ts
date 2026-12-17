@@ -512,7 +512,8 @@ async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
       .order('created_at', { ascending: false })
       .limit(1)
 
-    if (error || !recs || recs.length === 0) return
+    if (error) throw error
+    if (recs.length === 0) return
 
     const row = recs[0]
     const { error: updErr } = await supabaseAdmin()

@@ -52,6 +52,12 @@ describe('hasScope', () => {
     expect(hasScope(['messages:send'], 'contacts:read')).toBe(false);
     expect(hasScope([], 'messages:send')).toBe(false);
   });
+
+  it('lets a key that sends broadcasts read them, and not the reverse', () => {
+    expect(hasScope(['broadcasts:send'], 'broadcasts:read')).toBe(true);
+    expect(hasScope(['broadcasts:read'], 'broadcasts:send')).toBe(false);
+    expect(hasScope(['messages:send'], 'messages:read')).toBe(false);
+  });
 });
 
 describe('SCOPE_DESCRIPTIONS', () => {

@@ -48,7 +48,8 @@ it. Grant the minimum.
 | `contacts:read`      | List and read contacts                   |
 | `contacts:write`     | Create and update contacts               |
 | `conversations:read` | List and read conversations              |
-| `broadcasts:send`    | Launch broadcast campaigns               |
+| `broadcasts:read`    | Read broadcast status and counts         |
+| `broadcasts:send`    | Launch broadcast campaigns, and read them |
 | `webhooks:manage`    | Register and manage outbound webhooks    |
 
 A key with **no scopes** still authenticates and can call
@@ -261,7 +262,8 @@ Invalid phone numbers are dropped and counted as `rejected`. Response
 
 ### `GET /api/v1/broadcasts/{id}`
 
-Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
+Broadcast status + counts. Scope: `broadcasts:read` (a key with
+`broadcasts:send` can read them too). `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
 

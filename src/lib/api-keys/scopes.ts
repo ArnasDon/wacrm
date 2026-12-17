@@ -19,6 +19,7 @@ export const API_SCOPES = [
   'contacts:read',
   'contacts:write',
   'conversations:read',
+  'broadcasts:read',
   'broadcasts:send',
   'webhooks:manage',
 ] as const;
@@ -32,6 +33,7 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'contacts:read': 'List and read contacts',
   'contacts:write': 'Create and update contacts',
   'conversations:read': 'List and read conversations',
+  'broadcasts:read': 'Read broadcast status and counts',
   'broadcasts:send': 'Launch broadcast campaigns',
   'webhooks:manage': 'Register and manage outbound event webhooks',
 };
@@ -62,7 +64,15 @@ export function normalizeScopes(input: unknown): ApiScope[] | null {
 }
 
 /**
- * True iff `granted` contains `required`. The single source of
+ * A scope that includes another. Keys minted before `broadcasts:read`
+ * existed poll their campaigns with `broadcasts:send`.
+ */
+const INCLUDED_IN: Partial<Record<ApiScope, ApiScope>> = {
+  'broadcasts:read': 'broadcasts:send',
+};
+
+/**
+ * True iff `granted` covers `required`. The single source of
  * truth for "is this key allowed to do X?" — both `requireApiKey`
  * and any future inline check should call this rather than poking
  * at the array directly.
@@ -71,5 +81,8 @@ export function hasScope(
   granted: readonly string[],
   required: ApiScope
 ): boolean {
-  return granted.includes(required);
+  const wider = INCLUDED_IN[required];
+  return (
+    granted.includes(required) || (!!wider && granted.includes(wider))
+  );
 }

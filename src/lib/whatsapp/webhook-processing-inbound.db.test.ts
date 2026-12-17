@@ -2,6 +2,7 @@
 import { Client } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { wamidRef } from '@/lib/observability/redact'
 import {
   admin,
   createChat,
@@ -186,7 +187,7 @@ test('un mensaje que la base rechaza no deja en los registros su teléfono, nomb
 
   const output = JSON.stringify(logs.flatMap((spy) => spy.mock.calls))
   vi.restoreAllMocks()
-  expect(output).toContain(id)
+  expect(output).toContain(wamidRef(id))
   expect(output).toContain('23514')
   for (const secret of [number, 'texto privado', 'Cliente sintético']) {
     expect(output).not.toContain(secret)

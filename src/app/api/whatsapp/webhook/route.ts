@@ -1,8 +1,10 @@
 import { NextResponse, after } from 'next/server'
 import { decrypt, encrypt, isLegacyFormat, secretsMatch } from '@/lib/whatsapp/encryption'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
-import { processWebhook, type WhatsAppWebhookEntry } from '@/lib/whatsapp/webhook-processing'
+import type { WhatsAppWebhookEntry } from '@/lib/whatsapp/webhook-processing'
+import { receiveDelivery } from '@/lib/whatsapp/webhook-processing-intake'
 import { describeError } from '@/lib/whatsapp/webhook-processing-log'
+import { log } from '@/lib/observability/log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 /**
@@ -129,25 +131,28 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
+  // Written down first. If that fails nothing has been saved, and anything
+  // but a 200 makes Meta send it again.
+  const { accepted, work } = await receiveDelivery(body)
+  if (!accepted) {
+    return NextResponse.json({ error: 'Temporarily unavailable' }, { status: 503 })
+  }
+
   // Process AFTER the response so we ack Meta within their ~20s timeout
-  // (a slow ack triggers Meta retries + duplicate inserts), while still
-  // guaranteeing the work runs to completion.
+  // (a slow ack triggers Meta retries), while still guaranteeing the work
+  // runs to completion.
   //
-  // This MUST use `after()` rather than a detached `processWebhook(body)`
-  // promise: on serverless platforms (we run on Vercel) the function can
-  // be frozen or terminated the moment the response is sent, so a floating
-  // promise's DB writes are not guaranteed to finish. That dropped a
-  // non-deterministic *subset* of inbound messages — contacts/conversations
-  // were created but the message insert never landed, leaving conversations
-  // that show in the inbox with an empty thread, and no logs to explain it
-  // (see issue #301). `after()` hands the callback to the runtime, which
-  // keeps the function alive until it resolves (within the route's
+  // This MUST use `after()` rather than a detached promise: on serverless
+  // platforms the function can be frozen or terminated the moment the
+  // response is sent, and on our own server an orderly shutdown only waits
+  // for `after()` (see issue #301). It hands the callback to the runtime,
+  // which keeps the function alive until it resolves (within the route's
   // maxDuration).
   after(async () => {
     try {
-      await processWebhook(body)
+      await work()
     } catch (error) {
-      console.error('Error processing webhook:', describeError(error))
+      log.error('webhook.failed', { error })
     }
   })
 

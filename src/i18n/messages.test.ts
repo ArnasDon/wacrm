@@ -92,6 +92,14 @@ describe('español', () => {
   });
 });
 
+// LIC-002: ningún texto manda a quien usa la aplicación al dominio ni a los
+// repositorios del original. LICENSE y la autoría no se tocan.
+describe('marca y dominio', () => {
+  it.each(Object.keys(flat))('%s no enlaza al dominio del original', (id) => {
+    expect(Object.entries(flat[id]).filter(([, text]) => /wacrm\.tech|ArnasDon/i.test(text)).map(([key]) => key)).toEqual([]);
+  });
+});
+
 describe('overlay', () => {
   it('muestra el texto en inglés donde falta el del idioma, sin perder los demás', () => {
     const merged = overlay(

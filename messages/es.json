@@ -1846,7 +1846,7 @@
   },
   "Settings": {
     "pageTitle": "Configuración",
-    "pageDesc": "Todo en un solo lugar — tu cuenta y tu espacio de trabajo. Elige una sección para gestionarla.",
+    "pageDesc": "Todo en un solo lugar: tu cuenta y tu empresa. Elige una sección para gestionarla.",
     "overview": {
       "notSetup": "Aún no configurado",
       "connected": "Conectado",
@@ -1866,7 +1866,7 @@
     },
     "members": {
       "title": "Miembros del equipo",
-      "description": "Personas con acceso a esta cuenta. Los roles controlan lo que cada miembro puede hacer.",
+      "description": "Personas con acceso a esta empresa. Los roles controlan lo que cada miembro puede hacer.",
       "addMember": "Agregar miembro",
       "inviteMember": "Invitar miembro",
       "online": "en línea",
@@ -1891,7 +1891,7 @@
       "revoke": "Revocar",
       "revokedToast": "Invitación revocada",
       "removeDialogTitle": "Quitar miembro",
-      "removeDialogDesc": "¿Quitar a <bold>{name}</bold> de la cuenta? Se cerrará su sesión en esta cuenta y se le dará una cuenta personal nueva en su próximo inicio de sesión. Su acceso no se elimina.",
+      "removeDialogDesc": "¿Quitar a <bold>{name}</bold> de la empresa? Se cerrará su sesión en esta empresa y se le dará una cuenta personal nueva en su próximo inicio de sesión. Su acceso no se elimina.",
       "cancel": "Cancelar",
       "removing": "Quitando...",
       "removeBtn": "Quitar miembro",
@@ -1902,14 +1902,14 @@
     },
     "invite": {
       "inviteCreated": "Invitación creada",
-      "inviteCreatedDesc": "Comparte este enlace con tu nuevo compañero. Podrá registrarse (o iniciar sesión) y unirse a la cuenta como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
+      "inviteCreatedDesc": "Comparte este enlace con la nueva persona del equipo. Podrá registrarse (o iniciar sesión) y unirse a la empresa como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
       "inviteLink": "Enlace de invitación",
       "copy": "Copiar",
       "saveLinkNow": "Guarda este enlace ahora.",
       "saveLinkHint": "Nunca guardamos el texto plano — una vez que cierres este diálogo, la URL desaparece. Para volver a compartir, revoca esta invitación y crea una nueva.",
       "sendViaWhatsApp": "Enviar por WhatsApp",
       "done": "Listo",
-      "dialogTitle": "Invitar a un compañero",
+      "dialogTitle": "Invitar a un miembro",
       "dialogDesc": "Genera un enlace de invitación de un solo uso. Compártelo por WhatsApp, Slack o el canal que prefieras — no requiere servicio de correo.",
       "roleLabel": "Rol",
       "validForLabel": "Enlace válido por",
@@ -1930,13 +1930,13 @@
       "defaultAccountName": "nuestro CRM"
     },
     "addMember": {
-      "dialogTitle": "Agregar un compañero directamente",
+      "dialogTitle": "Agregar un miembro directamente",
       "dialogDesc": "Define tú mismo un email y una contraseña: la persona podrá iniciar sesión de inmediato, sin enlace de invitación ni verificación de correo.",
       "nameLabel": "Nombre",
       "optional": "(opcional)",
       "namePlaceholder": "p. ej. Sara",
       "emailLabel": "Email",
-      "emailPlaceholder": "compañero@ejemplo.com",
+      "emailPlaceholder": "miembro@ejemplo.com",
       "passwordLabel": "Contraseña",
       "passwordPlaceholder": "Al menos 8 caracteres",
       "passwordHint": "Al menos {min} caracteres. Esta cuenta se salta la verificación de correo, así que una contraseña fuerte importa más acá.",
@@ -2315,11 +2315,11 @@
     },
     "groups": {
       "account": "Cuenta",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Empresa"
     },
     "profile": {
       "title": "Tu perfil",
-      "description": "Cómo apareces en toda la app. Tu avatar y nombre aparecen en el encabezado, la barra lateral y donde sea que tus compañeros te vean.",
+      "description": "Cómo apareces en toda la app. Tu avatar y nombre aparecen en el encabezado, la barra lateral y donde sea que los demás miembros te vean.",
       "changePhoto": "Cambiar foto",
       "uploadPhoto": "Subir foto",
       "remove": "Quitar",

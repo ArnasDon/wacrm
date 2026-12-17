@@ -1,4 +1,46 @@
 {
+  "Ui": {
+    "close": "닫기",
+    "loading": "불러오는 중…",
+    "readOnly": {
+      "sendMessages": "읽기 전용: 이 역할은 메시지를 보낼 수 없습니다",
+      "createPipelines": "읽기 전용: 이 역할은 파이프라인을 만들 수 없습니다",
+      "createDeals": "읽기 전용: 이 역할은 거래를 만들 수 없습니다",
+      "createFlows": "읽기 전용: 이 역할은 플로우를 만들 수 없습니다",
+      "createAutomations": "읽기 전용: 이 역할은 자동화를 만들 수 없습니다",
+      "createBroadcasts": "읽기 전용: 이 역할은 브로드캐스트를 만들 수 없습니다",
+      "addContacts": "읽기 전용: 이 역할은 연락처를 추가하거나 가져올 수 없습니다",
+      "deleteContacts": "읽기 전용: 이 역할은 연락처를 삭제할 수 없습니다"
+    },
+    "titles": {
+      "mfa": "2단계 인증",
+      "resetPassword": "새 비밀번호",
+      "login": "로그인",
+      "join": "초대"
+    },
+    "themes": {
+      "violet": {
+        "name": "바이올렛",
+        "tagline": "기본 색상: 자신감 있고 경쾌합니다."
+      },
+      "emerald": {
+        "name": "에메랄드",
+        "tagline": "WhatsApp 녹색을 따라 하지 않으면서 성장과 메시징을 나타냅니다."
+      },
+      "cobalt": {
+        "name": "코발트",
+        "tagline": "차분한 업무용 파란색입니다."
+      },
+      "amber": {
+        "name": "앰버",
+        "tagline": "따뜻하고 친근하며 작은 팀에 어울립니다."
+      },
+      "rose": {
+        "name": "로즈",
+        "tagline": "대담하고 현대적이며 소비자 브랜드에 어울립니다."
+      }
+    }
+  },
   "Mobile": {
     "navigation": "탐색",
     "activity": "활동",
@@ -167,17 +209,13 @@
     "defaultAvatar": "아바타",
     "menuProfile": "프로필",
     "menuSettings": "설정",
-    "menuSignOut": "로그아웃"
+    "menuSignOut": "로그아웃",
+    "more": "더보기",
+    "navigation": "주 메뉴",
+    "campaigns": "캠페인",
+    "roleSupervisor": "슈퍼바이저"
   },
   "Header": {
-    "dashboard": "대시보드",
-    "inbox": "인박스",
-    "notifications": "알림",
-    "contacts": "연락처",
-    "pipelines": "파이프라인",
-    "broadcasts": "브로드캐스트",
-    "automations": "자동화",
-    "settings": "설정",
     "openMenu": "메뉴 열기",
     "openAccountMenu": "계정 메뉴 열기",
     "defaultUser": "사용자",
@@ -187,7 +225,8 @@
     "menuSignOut": "로그아웃"
   },
   "ModeToggle": {
-    "switchMode": "{mode} 모드로 전환"
+    "toLight": "라이트 모드로 전환",
+    "toDark": "다크 모드로 전환"
   },
   "Dashboard": {
     "page": {
@@ -2021,5 +2060,17 @@
   },
   "AiCommercial": {
     "approvedNotIndexed": "승인되었습니다. 키워드로 검색할 수 있으며, 지식 베이스에서 재색인하면 완료됩니다."
+  },
+  "Notifications": {
+    "title": "알림",
+    "subtitle": "다른 팀원이 나에게 배정한 대화가 여기에 표시됩니다.",
+    "markAllRead": "모두 읽음으로 표시",
+    "retry": "다시 시도",
+    "emptyTitle": "아직 알림이 없습니다",
+    "emptyHint": "대화가 배정되면 여기에 알림이 표시됩니다.",
+    "unread": "읽지 않음",
+    "toastMarkReadFailed": "알림을 읽음으로 표시하지 못했습니다",
+    "toastMarkAllFailed": "모두 읽음으로 표시하지 못했습니다",
+    "loadFailed": "알림을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
   }
 }

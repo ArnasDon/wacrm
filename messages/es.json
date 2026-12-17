@@ -1,4 +1,46 @@
 {
+  "Ui": {
+    "close": "Cerrar",
+    "loading": "Cargando…",
+    "readOnly": {
+      "sendMessages": "Solo lectura: tu rol no puede enviar mensajes",
+      "createPipelines": "Solo lectura: tu rol no puede crear embudos",
+      "createDeals": "Solo lectura: tu rol no puede crear negocios",
+      "createFlows": "Solo lectura: tu rol no puede crear flujos",
+      "createAutomations": "Solo lectura: tu rol no puede crear automatizaciones",
+      "createBroadcasts": "Solo lectura: tu rol no puede crear difusiones",
+      "addContacts": "Solo lectura: tu rol no puede agregar ni importar contactos",
+      "deleteContacts": "Solo lectura: tu rol no puede eliminar contactos"
+    },
+    "titles": {
+      "mfa": "Verificación en dos pasos",
+      "resetPassword": "Nueva contraseña",
+      "login": "Iniciar sesión",
+      "join": "Invitación"
+    },
+    "themes": {
+      "violet": {
+        "name": "Violeta",
+        "tagline": "El predeterminado: seguro y con un punto alegre."
+      },
+      "emerald": {
+        "name": "Esmeralda",
+        "tagline": "Evoca crecimiento y mensajería sin copiar el verde de WhatsApp."
+      },
+      "cobalt": {
+        "name": "Cobalto",
+        "tagline": "Azul sobrio y tranquilo, de herramienta de trabajo."
+      },
+      "amber": {
+        "name": "Ámbar",
+        "tagline": "Cálido y cercano, para equipos pequeños."
+      },
+      "rose": {
+        "name": "Rosa",
+        "tagline": "Atrevido y moderno, para marcas de consumo."
+      }
+    }
+  },
   "Mobile": {
     "navigation": "Navegación",
     "activity": "Actividad",
@@ -289,18 +331,11 @@
     "defaultAvatar": "Avatar",
     "menuProfile": "Perfil",
     "menuSettings": "Configuración",
-    "menuSignOut": "Cerrar sesión"
+    "menuSignOut": "Cerrar sesión",
+    "more": "Más",
+    "navigation": "Navegación principal"
   },
   "Header": {
-    "dashboard": "Panel",
-    "inbox": "Bandeja de entrada",
-    "notifications": "Notificaciones",
-    "contacts": "Contactos",
-    "pipelines": "Embudos",
-    "campaigns": "Campañas",
-    "broadcasts": "Difusiones",
-    "automations": "Automatizaciones",
-    "settings": "Configuración",
     "openMenu": "Abrir menú",
     "openAccountMenu": "Abrir menú de cuenta",
     "defaultUser": "Usuario",
@@ -310,7 +345,8 @@
     "menuSignOut": "Cerrar sesión"
   },
   "ModeToggle": {
-    "switchMode": "Cambiar a modo {mode}"
+    "toLight": "Cambiar a modo claro",
+    "toDark": "Cambiar a modo oscuro"
   },
   "Dashboard": {
     "page": {
@@ -386,7 +422,8 @@
     "emptyHint": "Verás un aviso aquí cuando alguien te asigne una conversación.",
     "unread": "No leída",
     "toastMarkReadFailed": "No se pudo marcar la notificación como leída",
-    "toastMarkAllFailed": "No se pudieron marcar todas como leídas"
+    "toastMarkAllFailed": "No se pudieron marcar todas como leídas",
+    "loadFailed": "No se pudieron cargar las notificaciones. Revisa tu conexión y vuelve a intentarlo."
   },
   "Inbox": {
     "page": {

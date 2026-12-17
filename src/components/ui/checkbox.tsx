@@ -7,7 +7,9 @@ import { Check, Minus } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 // Root: primary token when checked or indeterminate (responds to the active
-// color theme), input border when unchecked. Mirrors switch.tsx conventions.
+// color theme), control border when unchecked. Mirrors switch.tsx conventions.
+// Base UI renders a <span>: without `inline-flex` the size does not apply.
+// The ::after is the 24 px target, wider under a finger; the box stays at 16.
 function Checkbox({
   className,
   ...props
@@ -16,11 +18,12 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-4 shrink-0 cursor-pointer rounded-[4px] border border-input bg-card shadow-sm transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        "data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground",
-        "data-[indeterminate]:border-primary data-[indeterminate]:bg-primary data-[indeterminate]:text-primary-foreground",
+        "peer relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-control bg-card shadow-sm transition-colors",
+        "after:absolute after:-inset-[5px] pointer-coarse:after:-inset-x-[15px] pointer-coarse:after:-inset-y-[9px]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+        "data-[checked]:border-control-on data-[checked]:bg-control-on data-[checked]:text-control-on-foreground",
+        "data-[indeterminate]:border-control-on data-[indeterminate]:bg-control-on data-[indeterminate]:text-control-on-foreground",
         className,
       )}
       {...props}

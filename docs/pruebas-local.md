@@ -1,46 +1,33 @@
-# Guía de pruebas locales — atribución de anuncios, ROI y vendedores
+# Guía de pruebas manuales: atribución de anuncios, ROI y vendedores
 
-Rama `feat/ads-attribution`. Todo corre contra **Supabase local en Docker**, así que
-nada de lo que hagas acá toca `crm.agenciakibo.com` ni la Supabase Cloud de
-producción.
+Pruebas a mano de la atribución de anuncios, el ROI y el reparto entre vendedores. Todo corre
+contra **Supabase local en Docker**: nada de lo que hagas aquí toca una base de producción.
+
+> Para preparar el entorno (clonar, claves, usuario, chat de ejemplo) usa
+> [`desarrollo.md`](desarrollo.md): `pnpm dev:setup`. La sección 6 de esta guía, sobre el
+> despliegue de aquella función, es histórica; el procedimiento vigente está en
+> [`deploy/README.md`](deploy/README.md).
 
 ---
 
 ## 0. Levantar el entorno
 
-Ya está levantado y con datos de prueba. Para volver a levantarlo después de
-apagar la Mac:
-
 ```bash
-cd ~/Proyectos/wacrm && npx supabase start
+pnpm dev:setup     # Supabase local, .env.local, usuario y chat de ejemplo
+pnpm dev           # http://localhost:3000
 ```
 
-El servidor de Next corre en **http://localhost:3100**:
-
-```bash
-cd ~/Proyectos/wacrm && npm run dev -- --port 3100
-```
-
-**Entrar al CRM:**
-
-| | |
-|---|---|
-| URL | http://localhost:3100/login |
-| Usuario | `luis@local.test` |
-| Contraseña | `Prueba1234` |
-
-La cuenta se llama *Agencia Kibo (local)*, está en **PEN** y tiene un segundo
-miembro (`vendedora@local.test`, misma contraseña, rol **agente**) para probar la
-fase de vendedores.
+**Entrar al CRM:** http://localhost:3000/login con `dev@local.test` y la clave que imprime
+`pnpm dev:setup`. La cuenta se llama *Cuenta de prueba*. Para la fase de vendedores crea un
+segundo usuario con rol **agente** desde Ajustes → Equipo (invitación) o con el panel de
+Supabase.
 
 Otras URLs útiles:
 
-- **Supabase Studio** (ver/editar tablas a mano): http://127.0.0.1:54323
-- **Mailpit** (correos que envía la app, ej. invitaciones): http://127.0.0.1:54324
+- **Supabase Studio** (ver o editar tablas a mano): http://127.0.0.1:54323 (solo si arrancaste
+  Supabase con todos los servicios, `supabase start`).
 
-Para borrar todo y empezar de cero: `npx supabase db reset`. Ojo: eso **borra el
-usuario `luis@local.test`** y tendrías que volver a crearlo; la sección 6 explica
-cómo.
+Para borrar todo y empezar de cero: `supabase db reset` y de nuevo `pnpm dev:setup`.
 
 ---
 
@@ -83,7 +70,7 @@ rastreable**, que no requiere credenciales. Está explicado en la sección 4.
 
 ### Secreto del cron — ya está puesto en local
 
-`AUTOMATION_CRON_SECRET` en `.env.local` (vale `dev-local-cron-secret`). En
+`AUTOMATION_CRON_SECRET` en `.env.local` (`pnpm dev:setup` lo genera). En
 producción es el mismo secreto que ya usan las automatizaciones, así que no hay
 que crear uno nuevo.
 
@@ -98,7 +85,7 @@ así que hay un script que envía **el mismo payload que manda Meta**, firmado
 igual:
 
 ```bash
-cd ~/Proyectos/wacrm && node scripts/dev/simulate-inbound.mjs --phone-number-id 999888777 --from 51987000111 --name "Cliente del anuncio" --ad-id 120210000000009 --headline "Promo julio" --url http://localhost:3100/api/whatsapp/webhook
+node scripts/dev/simulate-inbound.mjs --phone-number-id 999888777 --from 51987000111 --name "Cliente del anuncio" --ad-id 120210000000009 --headline "Promo julio"
 ```
 
 Después entra a **Contactos**: el contacto nuevo aparece con fuente **Meta Ads**
@@ -144,21 +131,20 @@ es la verdad.
 llame n8n:
 
 ```bash
-curl -H "x-cron-secret: TU_SECRETO" https://crm.agenciakibo.com/api/ads/sync
+curl -H "x-cron-secret: TU_SECRETO" https://tu-dominio.example.com/api/ads/sync
 ```
 
 En local, para probar el mismo camino:
 
 ```bash
-curl -H "x-cron-secret: dev-local-cron-secret" http://localhost:3100/api/ads/sync
+curl -H "x-cron-secret: $AUTOMATION_CRON_SECRET" http://localhost:3000/api/ads/sync
 ```
 
 ---
 
 ## 4. Fase 3 — Google Ads, enlaces rastreables y ROI
 
-Este flujo ya lo dejé armado y probado en tu cuenta local, para que lo veas
-funcionando y puedas repetirlo con tus datos.
+Este flujo se puede repetir en una cuenta local con tus datos.
 
 **El paso a paso completo también está dentro de la app**, en Configuración →
 Cuentas publicitarias: hay un acordeón numerado para Meta y otro para Google, con
@@ -186,7 +172,7 @@ borrarla.
 **Campañas → Enlaces rastreables → Nuevo enlace.** Le pones tu número de
 WhatsApp, un mensaje prellenado y, opcionalmente, la campaña a la que suma.
 
-Te devuelve una URL tipo `http://localhost:3100/l/zbm15w`. Esa es la URL que
+Te devuelve una URL tipo `http://localhost:3000/l/zbm15w`. Esa es la URL que
 pones como destino del anuncio de Google, en la bio de Instagram o en un QR
 impreso. Al abrirla, redirige a WhatsApp con el mensaje ya escrito y un código
 corto al final: `Hola, vengo de Google [#zbm15w]`.
@@ -199,10 +185,10 @@ Probar la cadena completa:
 
 ```bash
 # 1. Simular el clic (sube el contador)
-curl -sI "http://localhost:3100/l/zbm15w" | grep -i location
+curl -sI "http://localhost:3000/l/zbm15w" | grep -i location
 
 # 2. Simular que el cliente envía el mensaje prellenado
-cd ~/Proyectos/wacrm && node scripts/dev/simulate-inbound.mjs --phone-number-id 999888777 --from 51987444555 --name "Lead de Google" --text "Hola, vengo de Google [#zbm15w]" --url http://localhost:3100/api/whatsapp/webhook
+node scripts/dev/simulate-inbound.mjs --phone-number-id 999888777 --from 51987444555 --name "Lead de Google" --text "Hola, vengo de Google [#zbm15w]"
 ```
 
 El contacto queda con fuente **Google Ads** y ligado a la campaña.
@@ -212,7 +198,7 @@ El contacto queda con fuente **Google Ads** y ligado a la campaña.
 Crea un negocio para ese contacto en **Embudos** y márcalo **Ganado**. Volvé a
 **Campañas**: aparecen *Ingresos*, *Negocios ganados* y el **ROI**.
 
-Verificado con datos reales en tu cuenta local: gasto PEN 450, 1 lead, costo por
+Ejemplo comprobado en una cuenta local: gasto PEN 450, 1 lead, costo por
 lead PEN 450, ingresos PEN 500 → **ROI 11%**, que es `(500 − 450) / 450`.
 
 **Dos detalles del diseño, para que no te sorprendan:**
@@ -221,8 +207,8 @@ lead PEN 450, ingresos PEN 500 → **ROI 11%**, que es `(500 − 450) / 450`.
   dividido por cero gasto no es "retorno infinito", es "faltan datos".
 - Si la moneda de la cuenta publicitaria **no** coincide con la del CRM, en lugar
   del ROI ves un aviso. No hay conversión de monedas en la app, así que un número
-  ahí estaría mezclando soles con dólares en silencio. Tu caso está bien: cuenta
-  en PEN y Meta en PEN.
+  ahí estaría mezclando soles con dólares en silencio. Con la cuenta en PEN y
+  Meta en PEN no aparece el aviso.
 
 ---
 
@@ -235,7 +221,7 @@ lead PEN 450, ingresos PEN 500 → **ROI 11%**, que es `(500 − 450) / 450`.
    filtrarla ocultaría la comparación entre vendedores, que es justamente para lo
    que sirve.
 3. **Notificación al asignar:** asigna un negocio a María (editando el negocio) y
-   entra con `vendedora@local.test`; le llega la notificación. No te llega a ti si
+   entra con el segundo usuario; le llega la notificación. No te llega a ti si
    te lo asignas a ti mismo.
 4. **Reparto automático:** **Automatizaciones → nueva automatización**, disparador
    "mensaje recibido", paso **"Asignar negocio"** en modo rotación. Dispara un
@@ -306,35 +292,17 @@ todavía no existen.
 Si en algún momento agregás más migraciones, los archivos se regeneran con:
 
 ```bash
-cd ~/Proyectos/wacrm && ./scripts/deploy/bundle-migrations.sh
+./scripts/deploy/bundle-migrations.sh
 ```
 
 ```bash
-cd ~/Proyectos/wacrm && TITLE="per-account branding (logo and name)" ./scripts/deploy/bundle-migrations.sh docs/deploy/branding.sql 043
+TITLE="per-account branding (logo and name)" ./scripts/deploy/bundle-migrations.sh docs/deploy/branding.sql 043
 ```
 
 ---
 
-## Apéndice — recrear el usuario después de un `db reset`
+## Apéndice: recrear el usuario después de un `db reset`
 
-```bash
-cd ~/Proyectos/wacrm
-SR=$(npx supabase status -o json | python3 -c 'import json,sys;print(json.load(sys.stdin)["SERVICE_ROLE_KEY"])')
-curl -s -X POST 'http://127.0.0.1:54321/auth/v1/admin/users' \
-  -H "apikey: $SR" -H "Authorization: Bearer $SR" -H 'Content-Type: application/json' \
-  -d '{"email":"luis@local.test","password":"Prueba1234","email_confirm":true}'
-```
-
-Después, en Supabase Studio o por `psql`, poné la cuenta en PEN y apuntá el
-número de WhatsApp de prueba a esa cuenta:
-
-```sql
-UPDATE accounts SET name = 'Agencia Kibo (local)', default_currency = 'PEN'
-WHERE owner_user_id = (SELECT id FROM auth.users WHERE email = 'luis@local.test');
-
-UPDATE whatsapp_config SET
-  user_id = (SELECT id FROM auth.users WHERE email = 'luis@local.test'),
-  account_id = (SELECT account_id FROM profiles
-                WHERE user_id = (SELECT id FROM auth.users WHERE email = 'luis@local.test'))
-WHERE phone_number_id = '999888777';
-```
+`pnpm dev:setup` lo recrea (usuario `dev@local.test`, empresa y chat de ejemplo) y es seguro
+repetirlo. La línea de WhatsApp de prueba (`phone_number_id` 999888777) la crea
+`supabase/seed.sql` al reiniciar la base.

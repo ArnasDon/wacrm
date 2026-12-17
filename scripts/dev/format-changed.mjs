@@ -28,8 +28,11 @@ if (!base || !ok(base)) {
 }
 
 const lines = (result) => result.stdout.split('\n').filter(Boolean);
+// `A...B` needs the common ancestor; a shallow CI checkout lacks it, and there
+// the merge commit already holds just the pull request's changes against the base.
+const range = git('merge-base', base, 'HEAD').status === 0 ? `${base}...HEAD` : `${base}..HEAD`;
 const files = new Set([
-  ...lines(git('diff', '--name-only', '--diff-filter=ACMR', `${base}...HEAD`)),
+  ...lines(git('diff', '--name-only', '--diff-filter=ACMR', range)),
   ...lines(git('diff', '--name-only', '--diff-filter=ACMR', 'HEAD')),
   ...lines(git('ls-files', '--others', '--exclude-standard')),
 ]);

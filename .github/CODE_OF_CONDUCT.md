@@ -9,10 +9,11 @@ that standard.
 ## Reporting
 
 If you witness or experience behaviour that violates the Code, please
-report it privately to the project maintainer:
-
-- Email: **a.donauskas@hostinger.com** with `[CRM template conduct]` in
-  the subject.
+report it privately to the project maintainer. Open an issue titled
+"Code of Conduct contact" **without describing the behaviour**, and a private
+channel will be offered; or use a private
+[security advisory](https://github.com/lrojascode/wacrm/security/advisories/new)
+if you cannot open the issue.
 
 Reports are handled confidentially. Expect an acknowledgement within
 72 hours and a decision on next steps within a week.

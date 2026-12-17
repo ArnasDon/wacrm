@@ -32,6 +32,11 @@ const json = (method: string, body: unknown) =>
   new Request("http://localhost/api", { method, body: JSON.stringify(body) });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 
+const AFTER_WAIT = [
+  { step_type: "wait", step_config: { amount: 1, unit: "minutes" } },
+  { step_type: "send_message", step_config: { text: "Hola" } },
+];
+
 async function automation(
   company: Company,
   author: string,
@@ -205,7 +210,7 @@ describe("el disparo manual solo usa conversaciones propias", () => {
   test("una espera guardada con una conversación ajena no envía", async () => {
     const own = await createChat(a);
     const foreign = await createChat(b);
-    const id = await automation(a, a.ownerId, undefined, { is_active: true });
+    const id = await automation(a, a.ownerId, AFTER_WAIT, { is_active: true });
     await pending(id, own.contactId, { conversation_id: foreign.conversationId });
     // El trabajo falla, y la tarea lo dice.
     await runCron(500);
@@ -217,7 +222,7 @@ describe("el disparo manual solo usa conversaciones propias", () => {
 
 test("si el chat se borró durante la espera, envía por el chat actual del contacto", async () => {
   const chat = await createChat(a);
-  const id = await automation(a, a.ownerId, undefined, { is_active: true });
+  const id = await automation(a, a.ownerId, AFTER_WAIT, { is_active: true });
   await pending(id, chat.contactId, { conversation_id: chat.conversationId });
   await must(admin.from("conversations").delete().eq("id", chat.conversationId).select("id"));
   const current = await must(
@@ -236,7 +241,7 @@ async function pending(automationId: string, contactId: string, context = {}) {
   const row = await must(
     admin.from("automation_pending_executions").insert({
       automation_id: automationId, account_id: a.accountId, user_id: a.ownerId,
-      contact_id: contactId, next_step_position: 0, context, status: "pending",
+      contact_id: contactId, next_step_position: 1, context, status: "pending",
       run_at: new Date(Date.now() - 1000).toISOString(),
     }).select("id").single(),
   );
@@ -251,7 +256,7 @@ const runCron = async (status = 200) => {
 
 test("apagar una automatización detiene lo que esperaba", async () => {
   const chat = await createChat(a);
-  const id = await automation(a, a.ownerId);
+  const id = await automation(a, a.ownerId, AFTER_WAIT);
   const off = await pending(id, chat.contactId);
   await runCron();
   expect(provider.sentTo(chat.phone)).toEqual([]);

@@ -1500,6 +1500,8 @@
       "toastDraftSaved": "Draft saved",
       "toastAudienceChanged": "The audience changed since you confirmed it. Check the number and send again.",
       "toastSendFailed": "The broadcast could not be sent. Check the WhatsApp connection and try again.",
+      "toastUnconfirmed": "We could not confirm that the broadcast was created. Press Send again in a few seconds: it will not go out twice.",
+      "toastAlreadyLaunched": "The broadcast had already been created by your previous attempt, without your latest changes. No other one was sent.",
       "draftNotLoaded": "The draft could not be opened. Try again."
     },
     "wizard": {

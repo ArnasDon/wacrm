@@ -25,15 +25,15 @@ async function dueWait(active = true) {
   const automation = await must(admin.from('automations').insert({
     ...owner, name: 'Espera', trigger_type: 'new_contact_created', is_active: active,
   }).select('id').single())
-  const step = await must(admin.from('automation_steps').insert({
-    automation_id: automation.id, step_type: 'send_message', step_config: { text: 'Hola' }, position: 0,
-  }).select('id').single())
-  expect(step.id).toBeTruthy()
+  await must(admin.from('automation_steps').insert([
+    { automation_id: automation.id, step_type: 'wait', step_config: { amount: 1, unit: 'minutes' }, position: 0 },
+    { automation_id: automation.id, step_type: 'send_message', step_config: { text: 'Hola' }, position: 1 },
+  ]).select('id'))
   const history = await must(admin.from('automation_logs').insert({
     ...owner, automation_id: automation.id, contact_id: contactId, trigger_event: 'new_contact_created', status: 'partial',
   }).select('id').single())
   await must(admin.from('automation_pending_executions').insert({
-    ...owner, automation_id: automation.id, contact_id: contactId, log_id: history.id, next_step_position: 0,
+    ...owner, automation_id: automation.id, contact_id: contactId, log_id: history.id, next_step_position: 1,
     context: {}, run_at: new Date(Date.now() - 60_000).toISOString(),
   }).select('id'))
 }

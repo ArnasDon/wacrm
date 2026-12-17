@@ -1500,6 +1500,8 @@
       "toastDraftSaved": "Borrador guardado",
       "toastAudienceChanged": "La audiencia cambió desde que la confirmaste. Revisa el número y vuelve a enviar.",
       "toastSendFailed": "No se pudo enviar la difusión. Revisa la conexión de WhatsApp e inténtalo de nuevo.",
+      "toastUnconfirmed": "No sabemos si la difusión se creó. Vuelve a pulsar «Enviar» en unos segundos: no se enviará dos veces.",
+      "toastAlreadyLaunched": "La difusión ya se había creado en el intento anterior, sin tus últimos cambios. No se ha enviado otra.",
       "draftNotLoaded": "No se pudo abrir el borrador. Inténtalo de nuevo."
     },
     "wizard": {

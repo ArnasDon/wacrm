@@ -61,6 +61,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export interface CampaignInput {
   /** Chosen by the caller when the request has an idempotency key. */
   id?: string;
+  /** Last thing before anything is stored. If it throws, nothing is. */
+  beforeCreate?: () => Promise<void>;
   userId: string;
   name: string;
   templateName: string;
@@ -98,6 +100,7 @@ export async function launchCampaign(accountId: string, input: CampaignInput): P
     throw internal('campaign.template_not_read', accountId, error);
   }
 
+  await input.beforeCreate?.();
   const { data: broadcast, error } = await db
     .from('broadcasts')
     .insert({
@@ -131,11 +134,12 @@ export async function launchCampaign(accountId: string, input: CampaignInput): P
       );
       if (rowsError) throw rowsError;
     }
-    const { error: startError } = await db.rpc('start_broadcast', {
+    const { data: started, error: startError } = await db.rpc('start_broadcast', {
       p_account: accountId,
       p_broadcast: id,
     });
     if (startError) throw startError;
+    if (!started) throw new Error('The list of recipients is not complete');
   } catch (cause) {
     // Only while it has not started. If there was nothing to remove, it did
     // start and what got lost was the answer.
@@ -167,6 +171,7 @@ export interface BroadcastRecipientInput {
 
 export interface CreateBroadcastParams {
   id?: string;
+  beforeCreate?: () => Promise<void>;
   name?: string | null;
   templateName: string;
   templateLanguage?: string | null;
@@ -228,6 +233,7 @@ export async function createBroadcast(
 
   const broadcastId = await launchCampaign(accountId, {
     id: params.id,
+    beforeCreate: params.beforeCreate,
     userId: auditUserId,
     name: params.name || `API broadcast (${templateName})`,
     templateName,

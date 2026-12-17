@@ -5,9 +5,12 @@ import {
   isTemplateWebhookField,
 } from './template-webhook';
 
-// Tiny mock that records the .update payload and the .eq filter for
+// Accounts the caller cleared for the event.
+const ACCOUNTS = ['acct-1'];
+
+// Tiny mock that records the .update payload and its filters for
 // inspection. Mirrors the surface this module actually uses on the
-// Supabase client (.from().update().eq().select()) — anything beyond
+// Supabase client (.from().update().eq().in().select()) — anything beyond
 // throws, so unintended calls fail loudly.
 function makeSupabaseStub(
   selectResult: { data: { id: string }[] | null; error: { message: string } | null } = {
@@ -19,6 +22,7 @@ function makeSupabaseStub(
     table: string;
     update?: Record<string, unknown>;
     filter?: { column: string; value: unknown };
+    accounts?: { column: string; value: unknown };
   }[] = [];
 
   const stub = {
@@ -32,18 +36,23 @@ function makeSupabaseStub(
             eq(column: string, value: unknown) {
               entry.filter = { column, value };
               return {
-                select() {
-                  return Promise.resolve(selectResult);
-                },
-                then(
-                  onFulfilled: (
-                    v: { error: { message: string } | null },
-                  ) => unknown,
-                ) {
-                  // Allow `await supabase.update().eq()` (no .select()).
-                  return Promise.resolve({ error: selectResult.error }).then(
-                    onFulfilled,
-                  );
+                in(column: string, value: unknown) {
+                  entry.accounts = { column, value };
+                  return {
+                    select() {
+                      return Promise.resolve(selectResult);
+                    },
+                    then(
+                      onFulfilled: (
+                        v: { error: { message: string } | null },
+                      ) => unknown,
+                    ) {
+                      // Allow `await supabase.update().eq().in()` (no .select()).
+                      return Promise.resolve({ error: selectResult.error }).then(
+                        onFulfilled,
+                      );
+                    },
+                  };
                 },
               };
             },
@@ -93,6 +102,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         },
       },
       stub,
+      ACCOUNTS,
     );
     expect(supabaseCalls).toHaveLength(1);
     expect(supabaseCalls[0].table).toBe('message_templates');
@@ -100,6 +110,7 @@ describe('handleTemplateWebhookChange — status update', () => {
       column: 'meta_template_id',
       value: '12345', // coerced to string so the .eq matches the TEXT column
     });
+    expect(supabaseCalls[0].accounts).toEqual({ column: 'account_id', value: ACCOUNTS });
     expect(supabaseCalls[0].update).toEqual({
       status: 'APPROVED',
       rejection_reason: null,
@@ -119,6 +130,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls[0].update?.status).toBe('REJECTED');
     expect(calls[0].update?.rejection_reason).toBe(
@@ -134,6 +146,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         value: { event: 'REJECTED', message_template_id: '7' },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls[0].update?.rejection_reason).toBe('Rejected by Meta');
   });
@@ -146,6 +159,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         value: { event: 'PENDING_REVIEW', message_template_id: '1' },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls[0].update?.status).toBe('PENDING');
   });
@@ -158,6 +172,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         value: { event: 'APPROVED' },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls).toHaveLength(0);
   });
@@ -175,6 +190,7 @@ describe('handleTemplateWebhookChange — status update', () => {
         },
       },
       stub,
+      ACCOUNTS,
     );
     expect(warn).toHaveBeenCalled();
   });
@@ -193,12 +209,14 @@ describe('handleTemplateWebhookChange — quality update', () => {
         },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls[0].update).toEqual({ quality_score: 'YELLOW' });
     expect(calls[0].filter).toEqual({
       column: 'meta_template_id',
       value: '99',
     });
+    expect(calls[0].accounts).toEqual({ column: 'account_id', value: ACCOUNTS });
   });
 
   it('stores null for unrecognised quality scores', async () => {
@@ -212,6 +230,7 @@ describe('handleTemplateWebhookChange — quality update', () => {
         },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls[0].update).toEqual({ quality_score: null });
   });
@@ -230,6 +249,7 @@ describe('handleTemplateWebhookChange — components update', () => {
         },
       },
       stub,
+      ACCOUNTS,
     );
     expect(calls).toHaveLength(0);
     expect(info).toHaveBeenCalled();
@@ -246,6 +266,7 @@ describe('handleTemplateWebhookChange — unknown field', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       { field: 'message_template_future_field' as any, value: {} },
       stub,
+      ACCOUNTS,
     );
     expect(calls).toHaveLength(0);
   });

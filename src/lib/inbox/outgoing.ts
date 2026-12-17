@@ -22,6 +22,8 @@ export interface OutgoingMessage extends Message {
   attemptedAt?: number;
   failure?: SendFailure;
   failureDetail?: string;
+  /** What the server calls it, or the HTTP status when it gives no name. */
+  failureCode?: string | number;
 }
 
 export const isOutgoing = (message: Message): message is OutgoingMessage =>
@@ -31,8 +33,8 @@ export const isUnsent = (message: Message): message is OutgoingMessage =>
   isOutgoing(message) && message.status !== 'sent';
 
 type SendResult =
-  | { ok: true; id?: string }
-  | { ok: false; failure: SendFailure; detail?: string };
+  | { ok: true; id?: string; createdAt?: string }
+  | { ok: false; failure: SendFailure; detail?: string; code?: string | number };
 
 export async function postMessage(request: SendRequest): Promise<SendResult> {
   if (!navigator.onLine) return { ok: false, failure: 'offline' };
@@ -51,16 +53,26 @@ export async function postMessage(request: SendRequest): Promise<SendResult> {
     return {
       ok: true,
       id: typeof payload?.message_id === 'string' ? payload.message_id : undefined,
+      createdAt:
+        typeof payload?.created_at === 'string' ? payload.created_at : undefined,
     };
   const detail = typeof payload?.error === 'string' ? payload.error : undefined;
   // Meta's own refusals arrive as 502 with a reason. Any other 5xx may come
   // after Meta accepted the message.
   const refused = response.status < 500 || (response.status === 502 && detail);
-  return { ok: false, failure: refused ? 'rejected' : 'unconfirmed', detail };
+  return {
+    ok: false,
+    failure: refused ? 'rejected' : 'unconfirmed',
+    detail,
+    code: typeof payload?.code === 'string' ? payload.code : response.status,
+  };
 }
 
-/** Time for a request whose answer was lost to finish on the server. */
-export const SETTLE_MS = 8000;
+/**
+ * Time for a request whose answer was lost to finish on the server: longer
+ * than the server waits for Meta.
+ */
+export const SETTLE_MS = 20_000;
 
 /**
  * The stored copy of a message whose answer never arrived, so that trying

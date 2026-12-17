@@ -74,11 +74,13 @@ function SendFailure({ message, t, onRetry, onEdit, onDiscard }: {
   t: ReturnType<typeof useTranslations>;
 } & Pick<MessageBubbleProps, "onRetry" | "onEdit" | "onDiscard">) {
   const failure = isOutgoing(message) ? message.failure : undefined;
-  const { known, text } = failureReason(message);
+  const tErrors = useTranslations("Ui.errors");
+  const { known, meta, error } = failureReason(message);
   const reason = known ? t(`reasons.${known}`)
     : failure === "offline" ? t("reasons.offline")
       : failure === "no_answer" ? t("reasons.noAnswer")
-        : text;
+        : error ? tErrors(error)
+          : meta && t("reasons.meta", { text: meta });
   const actions = [
     // Not for an unconfirmed one: it may have been delivered.
     { label: t("retry"), act: failure === "unconfirmed" ? undefined : onRetry },

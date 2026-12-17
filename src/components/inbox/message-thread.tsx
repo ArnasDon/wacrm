@@ -441,7 +441,13 @@ export function MessageThread({
       if (result.ok) {
         // The realtime INSERT may have brought the stored row already; then
         // this only removes the temporary one.
-        updateCurrentMessage(message.id, { status: "sent", id: result.id ?? message.id });
+        // The date is the database's: this clock may be ahead or behind, and
+        // both the order and the search in `findStored` go by it.
+        updateCurrentMessage(message.id, {
+          status: "sent",
+          id: result.id ?? message.id,
+          ...(result.createdAt && { created_at: result.createdAt }),
+        });
         return;
       }
       console.error("Failed to send message:", result.failure, result.detail);
@@ -449,6 +455,7 @@ export function MessageThread({
         status: "failed",
         failure: result.failure,
         failureDetail: result.detail,
+        failureCode: result.code,
       });
       if (result.failure === "unconfirmed") toast.warning(t("sendUnconfirmed"));
       else toast.error(t(result.failure === "offline" ? "sendOffline" : "sendFailed"));
@@ -484,31 +491,41 @@ export function MessageThread({
     [conversationId, messagesLoaded, user?.id, messages, handleOwnMessage, deliver],
   );
 
+  /**
+   * After a cut the message may have gone out: look before it can go again.
+   * False when it was stored, or when that cannot be known yet.
+   */
+  const canGoAgain = useCallback(
+    async (message: OutgoingMessage): Promise<boolean> => {
+      if (message.failure !== "no_answer") return true;
+      updateCurrentMessage(message.id, { status: "sending" });
+      try {
+        const stored = await findStored(createClient(), message);
+        if (!stored) return true;
+        updateCurrentMessage(message.id, stored);
+        toast.success(t("sendWasStored"));
+      } catch {
+        updateCurrentMessage(message.id, { status: "failed" });
+        toast.error(t("sendOffline"));
+      }
+      return false;
+    },
+    [updateCurrentMessage, t],
+  );
+
   const retrySend = useCallback(
     async (message: OutgoingMessage) => {
       updateCurrentMessage(message.id, { status: "sending" });
-      if (message.failure === "no_answer") {
-        try {
-          const stored = await findStored(createClient(), message);
-          if (stored) {
-            updateCurrentMessage(message.id, stored);
-            toast.success(t("sendWasStored"));
-            return;
-          }
-        } catch {
-          updateCurrentMessage(message.id, { status: "failed" });
-          toast.error(t("sendOffline"));
-          return;
-        }
-      }
+      if (!(await canGoAgain(message))) return;
       updateCurrentMessage(message.id, {
         attemptedAt: Date.now(),
         failure: undefined,
         failureDetail: undefined,
+        failureCode: undefined,
       });
       await deliver(message);
     },
-    [updateCurrentMessage, deliver, t],
+    [updateCurrentMessage, canGoAgain, deliver],
   );
 
   const discardSend = useCallback(
@@ -665,13 +682,19 @@ export function MessageThread({
   }, []);
 
   // Read when it is used, so that typing does not make new handlers.
-  const latest = useRef({ draft, quoted });
+  const latest = useRef({ draft, quoted, conversationId });
   useEffect(() => {
-    latest.current = { draft, quoted };
+    latest.current = { draft, quoted, conversationId };
   });
   /** The text goes back to the field, above what was being written. */
   const editSend = useCallback(
-    (message: OutgoingMessage) => {
+    async (message: OutgoingMessage) => {
+      if (!(await canGoAgain(message))) return;
+      if (latest.current.conversationId !== message.conversation_id) {
+        // Another chat was opened meanwhile: its field is not the place.
+        updateCurrentMessage(message.id, { status: "failed" });
+        return;
+      }
       const written = latest.current.draft;
       const text = message.content_text ?? "";
       onDraftChange?.(written ? `${text}\n${written}` : text);
@@ -680,7 +703,7 @@ export function MessageThread({
       discardSend(message);
       requestAnimationFrame(focusComposer);
     },
-    [onDraftChange, handleStartReply, discardSend, focusComposer],
+    [canGoAgain, updateCurrentMessage, onDraftChange, handleStartReply, discardSend, focusComposer],
   );
 
   // Say what comes in while the chat is open, once. The thread itself is not

@@ -3,7 +3,7 @@
  * answer's body too, and with errors a caller can tell apart.
  */
 
-const LIMIT_SECONDS = {
+export const LIMIT_SECONDS = {
   /** Reads. */
   query: 8,
   /** Messages and reactions. */

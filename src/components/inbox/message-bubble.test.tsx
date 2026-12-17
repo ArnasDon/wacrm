@@ -41,9 +41,9 @@ describe('why Meta did not deliver it', () => {
     expect(screen.getByText(/pasaron más de 24 horas/)).toBeVisible();
     expect(screen.queryByText(/Re-engagement/)).toBeNull();
   });
-  it('in theirs for the rest', () => {
+  it('quoting it for the rest', () => {
     show({ status: 'failed', error_code: 131053, error_title: 'Media upload error', error_details: 'Too big' });
-    expect(screen.getByText(/Media upload error: Too big/)).toBeVisible();
+    expect(screen.getByText(/WhatsApp respondió: Media upload error: Too big/)).toBeVisible();
   });
 });
 

@@ -233,6 +233,43 @@ describe('sending (UX-001)', () => {
     expect(db.send).toHaveBeenCalledTimes(1);
   });
 
+  it('the same with this clock ahead: what was sent before carries the date of the database', async () => {
+    await open([row(1)]);
+    const stored = (n: number, text: string) =>
+      row(n, { id: text, sender_type: 'agent', sender_id: 'me', content_text: text, status: 'sent' });
+    db.send.mockResolvedValueOnce(Response.json({ message_id: 'uno', created_at: row(5).created_at }));
+    await write('uno');
+    db.send.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await write('dos');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    db.messages.push(stored(5, 'uno'), stored(6, 'dos'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })));
+    await waitFor(() => expect(rendered()).toEqual(['m1', 'uno', 'dos']));
+    expect(db.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('nor does editing it bring back the text of one that was stored', async () => {
+    await open([row(1)]);
+    db.send.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await write('una sola vez');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    db.messages.push(row(5, { id: 'stored', sender_type: 'agent', sender_id: 'me', content_text: 'una sola vez', status: 'sent' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Editar' })));
+    await waitFor(() => expect(rendered()).toEqual(['m1', 'stored']));
+    expect(field()).toHaveValue('');
+  });
+
+  it('says in this language why the server refused it (UX-010)', async () => {
+    await open([row(1)]);
+    db.send.mockResolvedValueOnce(Response.json(
+      { error: 'WhatsApp not configured. Please set up your WhatsApp integration first.', code: 'whatsapp_not_configured' },
+      { status: 400 },
+    ));
+    await write('hola');
+    expect(screen.getByText(/WhatsApp no está conectado/)).toBeVisible();
+    expect(screen.queryByText(/not configured/)).toBeNull();
+  });
+
   it('an unconfirmed one is not a failure and offers no direct retry', async () => {
     await open([row(1)]);
     db.send.mockResolvedValueOnce(Response.json({ error: 'not confirmed' }, { status: 504 }));

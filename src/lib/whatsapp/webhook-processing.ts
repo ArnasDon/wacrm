@@ -50,6 +50,8 @@ export interface WhatsAppMessage {
   from_user_id?: string
   timestamp: string
   type: string
+  unsupported?: { type?: string }
+  errors?: { code?: number }[]
   text?: { body: string }
   image?: { id: string; mime_type: string; caption?: string }
   video?: { id: string; mime_type: string; caption?: string }
@@ -622,6 +624,26 @@ async function processMessage(
   // Automations started here and awaited by `processWebhook`.
   automations: Promise<void>[]
 ) {
+  const isUnsupported = message.type === 'unsupported' || message.type === 'unknown'
+  const subtype = message.unsupported?.type
+  const isAlbumNotice = isUnsupported && subtype === 'album'
+  if (isUnsupported) {
+    const errorCode = Array.isArray(message.errors)
+      ? message.errors.find((error) => Number.isSafeInteger(error?.code))?.code
+      : undefined
+    console.info('[webhook] Meta unsupported message', {
+      accountId,
+      messageRef: typeof message.id === 'string'
+        ? createHash('sha256').update(message.id).digest('hex').slice(0, 16)
+        : null,
+      subtype: typeof subtype === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(subtype) ? subtype : null,
+      errorCode: errorCode ?? null,
+    })
+    // WhatsApp sends the album's photos and videos as separate messages.
+    // Only take the attribution path when the notice itself carries a referral.
+    if (isAlbumNotice && !message.referral) return
+  }
+
   const sender = resolveSender(accountId, message, contact)
   if (!sender.phone && !sender.userId) {
     // Nothing says who wrote. The message is kept in a chat of its own;
@@ -700,6 +722,8 @@ async function processMessage(
       contact_id: contactRecord.id,
     })
   }
+
+  if (isAlbumNotice) return
 
   // Reactions short-circuit here — they aren't messages. We never insert
   // into `messages`, never bump unread_count, never update last_message_text.

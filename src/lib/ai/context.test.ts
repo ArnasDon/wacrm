@@ -68,6 +68,21 @@ describe('buildConversationContext', () => {
     ])
   })
 
+  it('closes the conversation with the message being answered, whatever its time (BIZ-005)', async () => {
+    const rows = [
+      { sender_type: 'bot', content_text: 'reply', message_id: 'b1' },
+      { sender_type: 'customer', content_text: 'question', message_id: 'c2' },
+      { sender_type: 'customer', content_text: 'hello', message_id: 'c1' },
+    ]
+    const text = async (wamid?: string) =>
+      (await buildConversationContext(fakeDb(rows.slice()), 'conv-1', 9, undefined, wamid)).map((message) => message.content)
+    expect(await text('c2')).toEqual(['hello', 'reply', 'question'])
+    expect(await text()).toEqual(['hello', 'question', 'reply'])
+    // Pending customer messages keep their own order.
+    rows.shift()
+    expect(await text('c1')).toEqual(['hello', 'question'])
+  })
+
   it('treats bot messages as assistant', async () => {
     const out = await buildConversationContext(
       fakeDb([{ sender_type: 'bot', content_text: 'auto reply' }]),

@@ -2,7 +2,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is([data-mode="dark"] *));
+/* A phone lying down, or with the keyboard open in that position. */
+@custom-variant short (@media (max-height: 30rem));
 
 @theme inline {
   --color-background: var(--background);
@@ -48,6 +50,28 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft: var(--primary-soft);
   --color-primary-soft-2: var(--primary-soft-2);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  /* Switches and checkboxes: `control` when off, `control-on` when on. */
+  --color-control: var(--control-border);
+  --color-control-on: var(--control-on);
+  --color-control-on-foreground: var(--control-on-foreground);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  /* A fill and a text need different contrast, so each of these names has
+   * two values: `bg-primary` paints --primary and `text-primary` paints
+   * --primary-text. Same for success, warning, info and destructive.
+   * `border-input` is the outline of a control (3:1); `bg-input` is not. */
+  --text-color-primary: var(--primary-text);
+  --text-color-success: var(--success-text);
+  --text-color-warning: var(--warning-text);
+  --text-color-info: var(--info-text);
+  --text-color-destructive: var(--destructive-text);
+  --border-color-input: var(--control-border);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -80,6 +104,10 @@
  * hovered primary buttons and tinted-primary surfaces (sidebar
  * active pill, validation badges).
  *
+ * CONTRAST: every text value reaches 4.5:1 and every control 3:1 in
+ * the ten combinations, also on a 20 % tint of its own color.
+ * src/components/ui/tokens.test.ts computes it from this file.
+ *
  * Token shapes come straight from the design handoff at
  * project/Color Themes.html — change one, change the other.
  * ============================================================ */
@@ -98,12 +126,25 @@ html[data-mode="dark"] {
   --secondary: oklch(0.22 0.01 260);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.22 0.01 260);
-  --muted-foreground: oklch(0.65 0.01 260);
+  --muted-foreground: oklch(0.69 0.01 260);
   --accent: oklch(0.22 0.01 260);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  --destructive-hover: oklch(0.505 0.213 27.5);
+  --destructive-foreground: oklch(1 0 0);
+  --destructive-text: oklch(0.71 0.17 22);
+  --success: oklch(0.696 0.17 162.5);
+  --success-foreground: oklch(0.18 0.03 162);
+  --success-text: oklch(0.765 0.15 163);
+  --warning: oklch(0.769 0.17 70);
+  --warning-foreground: oklch(0.18 0.03 70);
+  --warning-text: oklch(0.83 0.15 80);
+  --info: oklch(0.68 0.16 255);
+  --info-foreground: oklch(0.18 0.03 255);
+  --info-text: oklch(0.74 0.14 255);
   --border: oklch(0.28 0.01 260);
   --input: oklch(0.28 0.01 260);
+  --control-border: oklch(0.52 0.01 260);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
@@ -127,12 +168,25 @@ html[data-mode="light"] {
   --secondary: oklch(0.967 0.003 260);
   --secondary-foreground: oklch(0.25 0.01 260);
   --muted: oklch(0.967 0.003 260);
-  --muted-foreground: oklch(0.52 0.015 260);
+  --muted-foreground: oklch(0.485 0.015 260);
   --accent: oklch(0.96 0.004 260);
   --accent-foreground: oklch(0.25 0.01 260);
   --destructive: oklch(0.577 0.245 27.325);
+  --destructive-hover: oklch(0.505 0.213 27.5);
+  --destructive-foreground: oklch(1 0 0);
+  --destructive-text: oklch(0.475 0.194 25);
+  --success: oklch(0.508 0.118 165.6);
+  --success-foreground: oklch(1 0 0);
+  --success-text: oklch(0.45 0.1 163);
+  --warning: oklch(0.555 0.125 58);
+  --warning-foreground: oklch(1 0 0);
+  --warning-text: oklch(0.47 0.1 70);
+  --info: oklch(0.53 0.2 260);
+  --info-foreground: oklch(1 0 0);
+  --info-text: oklch(0.465 0.155 255);
   --border: oklch(0.922 0.004 260);
   --input: oklch(0.922 0.004 260);
+  --control-border: oklch(0.635 0.01 260);
   --chart-2: oklch(0.6 0.1 260);
   --chart-3: oklch(0.7 0.06 260);
   --chart-4: oklch(0.8 0.04 260);
@@ -145,76 +199,118 @@ html[data-mode="light"] {
   --sidebar-border: oklch(0.922 0.004 260);
 }
 
-/* ---- ACCENT: primary color ---- */
+/* ---- ACCENT: primary color ----
+ * The values here are the dark-mode ones; the light blocks further down
+ * replace only what light surfaces need. */
 
 :root,
 html[data-theme="violet"] {
-  --primary: oklch(0.526 0.247 293);
+  --primary: oklch(0.544 0.247 293);
+  --primary-text: oklch(0.75 0.14 293);
   --primary-foreground: oklch(0.985 0 0);
-  --primary-hover: oklch(0.6 0.22 293);
-  --primary-soft: oklch(0.526 0.247 293 / 0.12);
-  --primary-soft-2: oklch(0.526 0.247 293 / 0.2);
-  --ring: oklch(0.526 0.247 293);
-  --chart-1: oklch(0.526 0.247 293);
-  --sidebar-primary: oklch(0.526 0.247 293);
+  --primary-hover: oklch(0.5 0.24 293);
+  --control-on: var(--primary);
+  --control-on-foreground: var(--primary-foreground);
+  --primary-soft: oklch(0.544 0.247 293 / 0.12);
+  --primary-soft-2: oklch(0.544 0.247 293 / 0.2);
+  --ring: var(--primary-text);
+  --chart-1: oklch(0.544 0.247 293);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-ring: oklch(0.526 0.247 293);
+  --sidebar-ring: var(--ring);
 }
 
 html[data-theme="emerald"] {
   --primary: oklch(0.62 0.16 162);
+  --primary-text: oklch(0.74 0.15 162);
   --primary-foreground: oklch(0.16 0.02 162);
   --primary-hover: oklch(0.68 0.15 162);
+  --control-on: var(--primary);
+  --control-on-foreground: var(--primary-foreground);
   --primary-soft: oklch(0.62 0.16 162 / 0.12);
   --primary-soft-2: oklch(0.62 0.16 162 / 0.22);
-  --ring: oklch(0.62 0.16 162);
+  --ring: var(--primary-text);
   --chart-1: oklch(0.62 0.16 162);
   --chart-2: oklch(0.7 0.14 195);
-  --sidebar-primary: oklch(0.62 0.16 162);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.16 0.02 162);
-  --sidebar-ring: oklch(0.62 0.16 162);
+  --sidebar-ring: var(--ring);
 }
 
 html[data-theme="cobalt"] {
-  --primary: oklch(0.585 0.2 254);
+  --primary: oklch(0.555 0.178 254);
+  --primary-text: oklch(0.75 0.13 254);
   --primary-foreground: oklch(0.985 0 0);
-  --primary-hover: oklch(0.66 0.18 254);
-  --primary-soft: oklch(0.585 0.2 254 / 0.12);
-  --primary-soft-2: oklch(0.585 0.2 254 / 0.22);
-  --ring: oklch(0.585 0.2 254);
-  --chart-1: oklch(0.585 0.2 254);
+  --primary-hover: oklch(0.505 0.163 254);
+  --control-on: var(--primary);
+  --control-on-foreground: var(--primary-foreground);
+  --primary-soft: oklch(0.555 0.178 254 / 0.12);
+  --primary-soft-2: oklch(0.555 0.178 254 / 0.22);
+  --ring: var(--primary-text);
+  --chart-1: oklch(0.555 0.178 254);
   --chart-2: oklch(0.7 0.15 220);
-  --sidebar-primary: oklch(0.585 0.2 254);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-ring: oklch(0.585 0.2 254);
+  --sidebar-ring: var(--ring);
 }
 
 html[data-theme="amber"] {
   --primary: oklch(0.745 0.16 65);
+  --primary-text: oklch(0.78 0.15 65);
   --primary-foreground: oklch(0.18 0.03 65);
   --primary-hover: oklch(0.8 0.15 65);
+  --control-on: var(--primary);
+  --control-on-foreground: var(--primary-foreground);
   --primary-soft: oklch(0.745 0.16 65 / 0.12);
   --primary-soft-2: oklch(0.745 0.16 65 / 0.22);
-  --ring: oklch(0.745 0.16 65);
+  --ring: var(--primary-text);
   --chart-1: oklch(0.745 0.16 65);
   --chart-2: oklch(0.7 0.15 35);
-  --sidebar-primary: oklch(0.745 0.16 65);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.18 0.03 65);
-  --sidebar-ring: oklch(0.745 0.16 65);
+  --sidebar-ring: var(--ring);
 }
 
 html[data-theme="rose"] {
-  --primary: oklch(0.645 0.22 16);
+  --primary: oklch(0.585 0.22 16);
+  --primary-text: oklch(0.75 0.14 16);
   --primary-foreground: oklch(0.985 0 0);
-  --primary-hover: oklch(0.71 0.2 16);
-  --primary-soft: oklch(0.645 0.22 16 / 0.12);
-  --primary-soft-2: oklch(0.645 0.22 16 / 0.22);
-  --ring: oklch(0.645 0.22 16);
-  --chart-1: oklch(0.645 0.22 16);
+  --primary-hover: oklch(0.54 0.215 16);
+  --control-on: var(--primary);
+  --control-on-foreground: var(--primary-foreground);
+  --primary-soft: oklch(0.585 0.22 16 / 0.12);
+  --primary-soft-2: oklch(0.585 0.22 16 / 0.22);
+  --ring: var(--primary-text);
+  --chart-1: oklch(0.585 0.22 16);
   --chart-2: oklch(0.7 0.18 340);
-  --sidebar-primary: oklch(0.645 0.22 16);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-ring: oklch(0.645 0.22 16);
+  --sidebar-ring: var(--ring);
+}
+
+/* Light mode. White text on the fill must also survive `hover:bg-primary/90`,
+ * which lightens it here, and the accent as text has to be darker. */
+html[data-mode="light"][data-theme="violet"] {
+  --primary: oklch(0.526 0.247 293);
+  --primary-text: oklch(0.49 0.24 293);
+}
+html[data-mode="light"][data-theme="emerald"] {
+  --primary-text: oklch(0.46 0.103 162);
+  --control-on: var(--primary-text);
+  --control-on-foreground: oklch(1 0 0);
+}
+html[data-mode="light"][data-theme="cobalt"] {
+  --primary: oklch(0.514 0.166 254);
+  --primary-text: oklch(0.465 0.15 254);
+}
+html[data-mode="light"][data-theme="amber"] {
+  --primary-text: oklch(0.495 0.112 65);
+  --control-on: var(--primary-text);
+  --control-on-foreground: oklch(1 0 0);
+}
+html[data-mode="light"][data-theme="rose"] {
+  --primary: oklch(0.558 0.22 16);
+  --primary-text: oklch(0.475 0.19 16);
 }
 
 /* Mobile, dark mode. The mobile design sets small text and outlines in the
@@ -224,43 +320,43 @@ html[data-theme="rose"] {
   html[data-mode="dark"][data-theme="violet"] {
     --primary: oklch(0.75 0.14 293);
     --primary-foreground: oklch(0.18 0.03 293);
+    --primary-hover: oklch(0.8 0.12 293);
     --primary-soft: oklch(0.75 0.14 293 / 0.16);
     --primary-soft-2: oklch(0.75 0.14 293 / 0.26);
-    --ring: oklch(0.75 0.14 293);
   }
   html[data-mode="dark"][data-theme="emerald"] {
     --primary: oklch(0.74 0.15 162);
     --primary-foreground: oklch(0.18 0.03 162);
+    --primary-hover: oklch(0.79 0.14 162);
     --primary-soft: oklch(0.74 0.15 162 / 0.16);
     --primary-soft-2: oklch(0.74 0.15 162 / 0.26);
-    --ring: oklch(0.74 0.15 162);
   }
   html[data-mode="dark"][data-theme="cobalt"] {
     --primary: oklch(0.75 0.13 254);
     --primary-foreground: oklch(0.18 0.03 254);
+    --primary-hover: oklch(0.8 0.11 254);
     --primary-soft: oklch(0.75 0.13 254 / 0.16);
     --primary-soft-2: oklch(0.75 0.13 254 / 0.26);
-    --ring: oklch(0.75 0.13 254);
   }
   html[data-mode="dark"][data-theme="amber"] {
     --primary: oklch(0.78 0.15 65);
     --primary-foreground: oklch(0.18 0.03 65);
+    --primary-hover: oklch(0.83 0.13 65);
     --primary-soft: oklch(0.78 0.15 65 / 0.16);
     --primary-soft-2: oklch(0.78 0.15 65 / 0.26);
-    --ring: oklch(0.78 0.15 65);
   }
   html[data-mode="dark"][data-theme="rose"] {
     --primary: oklch(0.75 0.14 16);
     --primary-foreground: oklch(0.18 0.03 16);
+    --primary-hover: oklch(0.8 0.12 16);
     --primary-soft: oklch(0.75 0.14 16 / 0.16);
     --primary-soft-2: oklch(0.75 0.14 16 / 0.26);
-    --ring: oklch(0.75 0.14 16);
   }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -308,6 +404,17 @@ html[data-theme="rose"] {
 @utility motion-waiting {
   animation: motion-pending 900ms ease-in-out 150ms infinite;
 }
+/* Calls attention to something new and then stops on its own. */
+@keyframes motion-ping {
+  75%,
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+@utility motion-ping {
+  animation: motion-ping 1s cubic-bezier(0, 0, 0.2, 1) 4 forwards;
+}
 @media (prefers-reduced-motion: reduce) {
   .motion-forward,
   .motion-back,
@@ -317,7 +424,10 @@ html[data-theme="rose"] {
     --motion-x: 0;
     --motion-y: 0;
   }
-  .motion-waiting {
+  .motion-waiting,
+  .motion-ping,
+  .animate-ping,
+  .animate-pulse {
     animation: none;
   }
 }

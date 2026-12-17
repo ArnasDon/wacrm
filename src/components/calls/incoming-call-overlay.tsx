@@ -5,6 +5,7 @@ import { Phone, PhoneOff, MessageSquare } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { CallSessionData } from "@/hooks/use-incoming-calls";
+import { initials } from "@/lib/initials";
 
 interface IncomingCallOverlayProps {
   session: CallSessionData;
@@ -32,7 +33,7 @@ export function IncomingCallOverlay({
   const contactName = session.contact?.name || session.contact?.phone || t("unknownContact");
   const contactPhone = session.contact?.phone || "";
   const contextLine = session.contact?.lastMessageText;
-  const initial = contactName.charAt(0).toUpperCase();
+  const initial = initials(contactName);
 
   const formattedSeconds = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
   const strokeDashoffset = 125.6 * (1 - Math.min(secondsLeft, 60) / 60);

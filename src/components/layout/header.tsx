@@ -26,6 +26,7 @@ interface HeaderProps {
 }
 
 import { useTranslations } from "next-intl";
+import { initials } from "@/lib/initials";
 
 export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations("Header");
@@ -38,9 +39,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const userName = profile?.full_name ?? t("defaultUser");
 
   const initial =
-    profile?.full_name?.charAt(0)?.toUpperCase() ??
-    profile?.email?.charAt(0)?.toUpperCase() ??
-    "U";
+    initials(profile?.full_name || profile?.email || "U");
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-6">

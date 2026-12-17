@@ -33,6 +33,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useFormatter, useTranslations } from "next-intl";
 import { DATE_AND_TIME } from "@/lib/i18n/date-locale";
 import { fromWallTime } from "@/lib/i18n/time-zone";
+import { initials } from "@/lib/initials";
 import { toast } from "sonner";
 
 // Only for who opens it: the chat does not carry the form.
@@ -308,7 +309,6 @@ function ContactSidebarContent({
   }
 
   const displayName = contact.name || contact.phone || tSidebar("noPhone");
-  const initials = displayName.charAt(0).toUpperCase();
 
   function openDeal(deal: Deal | null) {
     setEditedDeal(deal);
@@ -330,7 +330,7 @@ function ContactSidebarContent({
                   className="h-16 w-16 rounded-full object-cover"
                 />
               ) : (
-                initials
+                initials(displayName)
               )}
             </div>
             <h3 className="mt-3 max-w-full text-sm font-semibold text-foreground wrap-anywhere">

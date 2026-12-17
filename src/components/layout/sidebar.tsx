@@ -31,6 +31,7 @@ import {
   Zap,
 } from "lucide-react";
 import { hasMinRole, type AccountRole } from "@/lib/auth/roles";
+import { initials } from "@/lib/initials";
 import { SECTIONS, sectionOf, type SectionId } from "@/components/layout/sections";
 
 // Per-role chip metadata used in the sidebar's account strip + the
@@ -434,9 +435,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                   />
                 ) : null}
                 <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ??
-                    profile?.email?.charAt(0)?.toUpperCase() ??
-                    "U"}
+                  {initials(profile?.full_name || profile?.email || "U")}
                 </AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">

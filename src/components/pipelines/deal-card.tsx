@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
+import { initials } from "@/lib/initials";
 import { useLocale, useTranslations } from "next-intl";
 
 interface DealCardProps {
@@ -19,12 +20,6 @@ interface DealCardProps {
 function formatDay(date: string, locale: string) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" })
     .format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
-}
-
-function initials(name?: string, fallback?: string) {
-  const source = (name || fallback || "?").trim();
-  if (!source) return "?";
-  return source.charAt(0).toUpperCase();
 }
 
 export function DealCard({ deal, stage, onEdit, isOverlay, handle }: DealCardProps) {
@@ -80,7 +75,7 @@ export function DealCard({ deal, stage, onEdit, isOverlay, handle }: DealCardPro
       {/* Contact row */}
       <div className="mt-2 flex items-center gap-2">
         <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground">
-          {initials(deal.contact?.name, deal.contact?.phone)}
+          {initials(deal.contact?.name || deal.contact?.phone)}
         </span>
         <span className="truncate text-xs text-muted-foreground">{contactLabel}</span>
       </div>

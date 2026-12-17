@@ -12,7 +12,7 @@ import {
 } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { CallActions } from "@/components/calls/call-actions";
-import { ContactAvatar, contactInitials } from "./contact-avatar";
+import { ContactAvatar } from "./contact-avatar";
 import { MobileChatSheets, type ChatOwner, type ChatSheet } from "./mobile-chat-sheets";
 import { MobileContactProfile } from "./mobile-contact-profile";
 import { useAiAutoReply } from "@/hooks/use-ai-auto-reply";
@@ -89,6 +89,7 @@ import {
   type SendMediaPayload,
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
+import { initials } from "@/lib/initials";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { useInboxReadQueue } from "./inbox-read-provider";
@@ -955,7 +956,7 @@ export function MessageThread({
             )}
             <div className="relative flex min-w-0 items-center gap-2 sm:gap-3">
               <div className="bg-muted text-foreground flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-medium max-lg:hidden">
-                {displayName.charAt(0).toUpperCase()}
+                {initials(displayName)}
               </div>
               <ContactAvatar contact={contact} name={displayName} channel={false} className="size-[34px] text-[11px] lg:hidden" />
               <div className="min-w-0">
@@ -1369,7 +1370,7 @@ const MessageRow = memo(function MessageRow({
         <ContactAvatar contact={contact} name={author} channel={false} className="size-6 text-[9px]" />
       ) : (
         <span aria-hidden className="bg-primary-soft text-primary grid size-6 shrink-0 place-items-center rounded-full text-[9px] font-bold">
-          {message.sender_type === "bot" || message.ai_generated ? <Bot className="size-4" /> : contactInitials(author)}
+          {message.sender_type === "bot" || message.ai_generated ? <Bot className="size-4" /> : initials(author, 2)}
         </span>
       );
   return (

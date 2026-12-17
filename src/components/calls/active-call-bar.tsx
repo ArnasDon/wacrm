@@ -5,6 +5,7 @@ import { Mic, MicOff, PhoneOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { CallSessionData } from "@/hooks/use-incoming-calls";
+import { initials } from "@/lib/initials";
 
 interface ActiveCallBarProps {
   session: CallSessionData;
@@ -34,7 +35,7 @@ export function ActiveCallBar({
   const t = useTranslations("Calls");
   const router = useRouter();
   const contactName = session.contact?.name || session.contact?.phone || t("contact");
-  const initial = contactName.charAt(0).toUpperCase();
+  const initial = initials(contactName);
 
   const handleContactClick = () => {
     if (session.conversationId) {

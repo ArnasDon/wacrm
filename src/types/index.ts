@@ -663,8 +663,9 @@ export interface Automation {
    *  active automations by this field on inbound webhook events. */
   account_id: string;
   /** Original author. Used for log audit + outbound message
-   *  sender-of-record, never for tenancy isolation. */
-  user_id: string;
+   *  sender-of-record, never for tenancy isolation. Null once their
+   *  login was deleted. */
+  user_id: string | null;
   name: string;
   description?: string;
   trigger_type: AutomationTriggerType;

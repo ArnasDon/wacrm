@@ -27,7 +27,7 @@ interface SendTextEngineArgs {
   /** Original author of the flow — used for INSERT audit columns
    *  and for resolving the agent's identity in logs. Not consulted
    *  for tenancy. */
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   text: string
@@ -66,7 +66,7 @@ export async function engineSendText(
 
 interface SendMediaEngineArgs {
   accountId: string
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   kind: MediaKind
@@ -108,7 +108,7 @@ export async function engineSendMedia(
 
 interface SendInteractiveButtonsEngineArgs {
   accountId: string
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   bodyText: string
@@ -119,7 +119,7 @@ interface SendInteractiveButtonsEngineArgs {
 
 interface SendInteractiveListEngineArgs {
   accountId: string
-  userId: string
+  userId: string | null
   conversationId: string
   contactId: string
   bodyText: string

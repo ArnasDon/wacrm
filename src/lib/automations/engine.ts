@@ -136,7 +136,7 @@ export interface PendingExecution {
   id: string
   automation_id: string
   /** Audit-only; the automation row carries account_id for tenancy. */
-  user_id: string
+  user_id: string | null
   account_id: string
   contact_id: string | null
   log_id: string | null

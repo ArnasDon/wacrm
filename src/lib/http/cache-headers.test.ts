@@ -2,10 +2,11 @@ import { unstable_getResponseFromNextConfig } from 'next/experimental/testing/se
 import { describe, expect, it } from 'vitest';
 import nextConfig from '../../../next.config';
 
-const cacheControl = async (path: string) =>
+const header = async (path: string, name: string) =>
   (
     await unstable_getResponseFromNextConfig({ url: `https://app.test${path}`, nextConfig })
-  ).headers.get('cache-control');
+  ).headers.get(name);
+const cacheControl = (path: string) => header(path, 'cache-control');
 
 describe('what a shared cache may keep', () => {
   // Both answers depend on the moment: a link counts each visit and can
@@ -19,4 +20,11 @@ describe('what a shared cache may keep', () => {
     expect(await cacheControl('/inbox')).toBe('private, no-store');
     expect(await cacheControl('/api/contacts')).toBe('no-store');
   });
+});
+
+it('isolates customer attachments from the app (SEC-002)', async () => {
+  expect(await header('/api/whatsapp/media/123', 'content-security-policy')).toBe(
+    "default-src 'none'; sandbox",
+  );
+  expect(await header('/inbox', 'content-security-policy')).toContain("default-src 'self'");
 });

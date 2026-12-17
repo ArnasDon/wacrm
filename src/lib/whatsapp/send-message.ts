@@ -292,10 +292,7 @@ export async function sendMessageToConversation(
       .eq('access_token', config.access_token)
       .then(({ error }: { error: { message: string } | null }) => {
         if (error) {
-          console.warn(
-            '[send-message] access_token GCM upgrade failed:',
-            error.message
-          );
+          log.warn('credential.upgrade_failed', { accountId, error });
         }
       });
   }
@@ -320,9 +317,7 @@ export async function sendMessageToConversation(
       );
     }
     if (!parent.message_id) {
-      console.warn(
-        '[send-message] reply target has no Meta message_id; sending without context'
-      );
+      log.warn('message.reply_context_missing', { accountId, conversationId });
     } else {
       contextMessageId = parent.message_id;
     }
@@ -420,7 +415,7 @@ export async function sendMessageToConversation(
       .eq('id', conversationId)
       .eq('account_id', accountId);
     if (cancelError) {
-      console.error('[send-message] could not cancel the AI reply:', cancelError.code);
+      log.error('ai.cancel_failed', { accountId, conversationId, error: cancelError });
     }
   }
 
@@ -505,13 +500,10 @@ export async function sendMessageToConversation(
       .eq('contact_id', contact.id)
       .eq('status', 'active');
     if (pauseErr) {
-      console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
+      log.error('flow.pause_failed', { accountId, conversationId, error: pauseErr });
     }
   } catch (err) {
-    console.error(
-      '[flows] pause-on-agent-send threw:',
-      err instanceof Error ? err.message : err
-    );
+    log.error('flow.pause_failed', { accountId, conversationId, error: err });
   }
 
   return result;

@@ -506,7 +506,7 @@ export type AutomationStepType =
   | 'send_webhook'
   | 'close_conversation';
 
-export type AutomationLogStatus = 'success' | 'partial' | 'failed';
+export type AutomationLogStatus = 'running' | 'success' | 'partial' | 'failed';
 
 export interface KeywordMatchTriggerConfig {
   keywords: string[];

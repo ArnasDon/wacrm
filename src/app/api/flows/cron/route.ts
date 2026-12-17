@@ -1,7 +1,5 @@
-import { resolveFallbackPolicy } from '@/lib/flows/fallback'
+import { sweepStaleFlowRuns } from '@/lib/flows/sweep'
 import { withCron } from '@/lib/observability/cron'
-import { log } from '@/lib/observability/log'
-import { supabaseAdmin } from '@/lib/supabase/admin'
 
 /**
  * Sweep abandoned active flow runs.
@@ -26,74 +24,4 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
  * default; once per hour would also be acceptable for low-volume
  * tenants.
  */
-export const GET = withCron('flows', () => sweepStaleRuns())
-
-async function sweepStaleRuns() {
-  const admin = supabaseAdmin()
-  const now = new Date()
-
-  // Pull all currently-active runs along with their parent flow's
-  // fallback_policy. Joined in one query — the small set of active
-  // runs per tenant keeps this cheap.
-  const { data: runs, error } = await admin
-    .from('flow_runs')
-    .select(
-      'id, flow_id, user_id, contact_id, last_advanced_at, flows ( fallback_policy )',
-    )
-    .eq('status', 'active')
-
-  if (error) throw error
-
-  type Row = {
-    id: string
-    flow_id: string
-    user_id: string
-    contact_id: string | null
-    last_advanced_at: string
-    flows: { fallback_policy: unknown } | { fallback_policy: unknown }[] | null
-  }
-
-  let swept = 0
-  let failed = 0
-  for (const r of runs as Row[]) {
-    const flowsField = Array.isArray(r.flows) ? r.flows[0] : r.flows
-    const policy = resolveFallbackPolicy(flowsField?.fallback_policy ?? null)
-    const lastAdvanced = new Date(r.last_advanced_at)
-    const ageHours = (now.getTime() - lastAdvanced.getTime()) / (1000 * 60 * 60)
-    if (ageHours < policy.on_timeout_hours) continue
-
-    // Mark timed_out — guarded by the precondition `status='active'`
-    // so concurrent advance from a late inbound doesn't overwrite a
-    // legitimate update.
-    const { data: updated, error: updateError } = await admin
-      .from('flow_runs')
-      .update({
-        status: 'timed_out',
-        ended_at: now.toISOString(),
-        end_reason: 'stale_sweep',
-      })
-      .eq('id', r.id)
-      .eq('status', 'active')
-      .select('id')
-    if (updateError) {
-      log.error('flow.sweep_failed', { runId: r.id, error: updateError })
-      failed += 1
-      continue
-    }
-
-    if (Array.isArray(updated) && updated.length > 0) {
-      const { error: eventError } = await admin.from('flow_run_events').insert({
-        flow_run_id: r.id,
-        event_type: 'timeout',
-        payload: {
-          age_hours: Math.round(ageHours * 10) / 10,
-          policy_hours: policy.on_timeout_hours,
-        },
-      })
-      if (eventError) log.warn('flow.timeout_event_lost', { runId: r.id, error: eventError })
-      swept += 1
-    }
-  }
-
-  return { processed: swept, failed, swept }
-}
+export const GET = withCron('flows', async () => ({ ...(await sweepStaleFlowRuns()) }))

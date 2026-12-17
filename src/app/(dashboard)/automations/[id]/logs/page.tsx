@@ -174,6 +174,8 @@ function StatusBadge({ status, t }: { status: AutomationLog["status"], t: Return
   const classes =
     status === "success"
       ? "border-primary/30 bg-primary/10 text-primary"
+      : status === "running"
+      ? "border-border bg-muted text-muted-foreground"
       : status === "partial"
       ? "border-warning/30 bg-warning/10 text-warning"
       : "border-destructive/30 bg-destructive/10 text-destructive"

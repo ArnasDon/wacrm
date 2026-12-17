@@ -17,6 +17,7 @@ import {
   metaDownload,
   metaFetch,
   type MetaDownload,
+  type MetaDownloadOptions,
 } from './meta-api-request'
 import { recipientFields } from './recipient'
 
@@ -1007,11 +1008,11 @@ export interface GetMediaUrlArgs {
 
 /**
  * Resolve a media ID to Meta's (short-lived, authenticated) CDN URL
- * plus the MIME type. Step one of the media-proxy flow.
+ * plus the MIME type and the size in bytes. Step one of the media-proxy flow.
  */
 export async function getMediaUrl(
   args: GetMediaUrlArgs
-): Promise<{ url: string; mimeType: string }> {
+): Promise<{ url: string; mimeType: string; size: number | null }> {
   const { mediaId, accessToken, signal } = args
   const response = await metaFetch('query', `${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -1022,10 +1023,14 @@ export async function getMediaUrl(
   }
   const data = await response.json()
   if (!data.url) throw new Error('Media URL not found in Meta response')
-  return { url: data.url, mimeType: data.mime_type || 'application/octet-stream' }
+  return {
+    url: data.url,
+    mimeType: data.mime_type || 'application/octet-stream',
+    size: Number(data.file_size) || null,
+  }
 }
 
-export interface DownloadMediaArgs {
+export interface DownloadMediaArgs extends MetaDownloadOptions {
   downloadUrl: string
   accessToken: string
 }
@@ -1035,6 +1040,6 @@ export interface DownloadMediaArgs {
  * Step two of the media-proxy flow.
  */
 export async function downloadMedia(args: DownloadMediaArgs): Promise<MetaDownload> {
-  const { downloadUrl, accessToken } = args
-  return metaDownload(downloadUrl, { Authorization: `Bearer ${accessToken}` })
+  const { downloadUrl, accessToken, ...options } = args
+  return metaDownload(downloadUrl, { Authorization: `Bearer ${accessToken}` }, options)
 }

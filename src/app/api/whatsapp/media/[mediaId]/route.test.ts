@@ -1,4 +1,4 @@
-import { createServer, type Server, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireRole } from '@/lib/auth/account';
@@ -28,7 +28,7 @@ const mediaId = 'opaque_123';
 const mediaPath = `/api/whatsapp/media/${mediaId}`;
 const params = { params: Promise.resolve({ mediaId }) };
 
-const get = () => GET(new Request(`http://localhost${mediaPath}`), params);
+const get = (headers?: HeadersInit) => GET(new Request(`http://localhost${mediaPath}`, { headers }), params);
 const head = () => HEAD(new Request(`http://localhost${mediaPath}`, { method: 'HEAD' }), params);
 
 // Meta answers the lookup with a double; the file comes over a real
@@ -37,11 +37,12 @@ const realFetch = globalThis.fetch;
 const lookup = vi.fn();
 const download = vi.fn();
 let cdn: Server;
-let serveFile: (res: ServerResponse) => void;
+let serveFile: (res: ServerResponse, req: IncomingMessage) => void;
 let mimeType: string;
+let fileSize: number | undefined;
 
 beforeAll(async () => {
-  cdn = createServer((_req, res) => serveFile(res));
+  cdn = createServer((req, res) => serveFile(res, req));
   await new Promise<void>((resolve) => cdn.listen(0, '127.0.0.1', resolve));
 });
 afterAll(() => {
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mimeType = 'application/pdf';
+  fileSize = undefined;
   serveFile = (res) => {
     res.writeHead(200, { 'content-type': 'application/octet-stream' }).end('%PDF-1.7 fixture');
   };
@@ -60,7 +62,7 @@ beforeEach(() => {
     if (new URL(url).hostname === 'graph.facebook.com') {
       lookup(url);
       const file = `http://127.0.0.1:${(cdn.address() as AddressInfo).port}/file`;
-      return Promise.resolve(Response.json({ url: file, mime_type: mimeType }));
+      return Promise.resolve(Response.json({ url: file, mime_type: mimeType, file_size: fileSize }));
     }
     download(url);
     return realFetch(url, init);
@@ -235,5 +237,137 @@ describe('transfer of large or slow files (BE-005)', () => {
     const pending = expect(reader.read()).rejects.toThrow(/did not answer/);
     await vi.advanceTimersByTimeAsync(30_000);
     await pending;
+  });
+});
+
+describe('a part of the file, which Safari asks for to play it (MEDIA-RANGE)', () => {
+  const MB = 1024 * 1024;
+  const file = Buffer.from(Array.from({ length: 1000 }, (_, i) => i % 251));
+  const bytes = async (response: Response) => Buffer.from(await response.arrayBuffer());
+
+  /** The file server sends the whole file whatever it is asked for. */
+  const wholeFile = (headers: Record<string, string> = { 'content-length': '1000' }) => {
+    serveFile = (res) => {
+      res.writeHead(200, { 'content-type': 'video/mp4', ...headers });
+      for (let at = 0; at < file.length; at += 90) res.write(file.subarray(at, at + 90));
+      res.end();
+    };
+  };
+  /** It attends to the range. */
+  const rangedFile = () => {
+    serveFile = (res, req) => {
+      const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')!;
+      const [start, end] = [Number(from), Math.min(Number(to || 999), 999)];
+      if (start > 999) return void res.writeHead(416, { 'content-range': 'bytes */1000' }).end();
+      res.writeHead(206, {
+        'content-type': 'video/mp4', 'content-range': `bytes ${start}-${end}/1000`, 'content-length': String(end - start + 1),
+      }).end(file.subarray(start, end + 1));
+    };
+  };
+
+  describe.each([['sends it all', wholeFile], ['sends the part', rangedFile]])('when the file server %s', (_label, serve) => {
+    beforeEach(() => serve());
+
+    it.each([
+      ['bytes=0-1', 0, 1],
+      ['bytes=100-389', 100, 389],
+      ['bytes=995-', 995, 999],
+      ['bytes=990-4000', 990, 999],
+    ])('answers %s', async (range, start, end) => {
+      const response = await get({ range });
+      expect(response.status).toBe(206);
+      expect(response.headers.get('Content-Range')).toBe(`bytes ${start}-${end}/1000`);
+      expect(response.headers.get('Content-Length')).toBe(String(end - start + 1));
+      expect(await bytes(response)).toEqual(file.subarray(start, end + 1));
+    });
+
+    it('says how long the file is when asked for what comes after it', async () => {
+      const response = await get({ range: 'bytes=1000-' });
+      expect(response.status).toBe(416);
+      expect(response.headers.get('Content-Range')).toBe('bytes */1000');
+    });
+  });
+
+  it('keeps the protections of the whole file', async () => {
+    wholeFile();
+    const response = await get({ range: 'bytes=0-1' });
+    expect(response.headers.get('Content-Type')).toBe('video/mp4');
+    expect(response.headers.get('Content-Security-Policy')).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('takes the size from Meta when the file server does not say it', async () => {
+    fileSize = 1000;
+    wholeFile({});
+    const response = await get({ range: 'bytes=500-509' });
+    expect(response.headers.get('Content-Range')).toBe('bytes 500-509/1000');
+    expect(await bytes(response)).toEqual(file.subarray(500, 510));
+  });
+
+  it.each([
+    ['nobody knows the size', {}, { range: 'bytes=0-1' }],
+    ['several parts are asked for', undefined, { range: 'bytes=0-1,5-6' }],
+    ['the part depends on a version we do not give', undefined, { range: 'bytes=0-1', 'if-range': '"abc"' }],
+  ])('sends the whole file when %s', async (_label, served, headers) => {
+    wholeFile(served);
+    let passedOn: string | undefined;
+    const serve = serveFile;
+    serveFile = (res, req) => {
+      passedOn = req.headers.range;
+      serve(res, req);
+    };
+    const response = await get(headers as HeadersInit);
+    expect(passedOn).toBe(served ? headers.range : undefined);
+    expect(response.status).toBe(200);
+    expect(response.headers.has('Content-Range')).toBe(false);
+    expect(await bytes(response)).toEqual(file);
+  });
+
+  it('announces it, and HEAD stays without a range or a download', async () => {
+    wholeFile();
+    expect((await get()).headers.get('Accept-Ranges')).toBe('bytes');
+    const response = await HEAD(
+      new Request(`http://localhost${mediaPath}`, { method: 'HEAD', headers: { range: 'bytes=0-1' } }), params,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Accept-Ranges')).toBe('bytes');
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the transfer once the part is sent, without reading the rest', async () => {
+    const progress = { sent: 0, closed: false };
+    serveFile = (res) => {
+      res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': String(90 * MB) });
+      res.on('close', () => (progress.closed = true));
+      const next = () => {
+        while (progress.sent < 90 * MB && !res.destroyed) {
+          progress.sent += MB;
+          if (!res.write(Buffer.alloc(MB))) return void res.once('drain', next);
+        }
+        res.end();
+      };
+      next();
+    };
+    const response = await get({ range: `bytes=${MB}-${2 * MB - 1}` });
+    expect((await bytes(response)).length).toBe(MB);
+    await vi.waitFor(() => expect(progress.closed).toBe(true));
+    expect(progress.sent).toBeLessThan(25 * MB);
+  });
+
+  it.each([200, 206])('refuses a part of a file over the limit (%s)', async (status) => {
+    serveFile = (res) => {
+      res.writeHead(status, {
+        'content-type': 'video/mp4',
+        ...(status === 206 ? { 'content-range': `bytes 0-1/${101 * MB}`, 'content-length': '2' } : { 'content-length': String(101 * MB) }),
+      });
+      res.write('ab');
+    };
+    expect((await get({ range: 'bytes=0-1' })).status).toBe(413);
+  });
+
+  it('does not pass off as a part what the file server does not describe', async () => {
+    serveFile = (res) => void res.writeHead(206, { 'content-type': 'video/mp4' }).end('ab');
+    expect((await get({ range: 'bytes=0-1' })).status).toBe(500);
   });
 });

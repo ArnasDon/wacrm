@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers';
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api';
-import { MediaTooLargeError, MetaTimeoutError } from '@/lib/whatsapp/meta-api-request';
+import { MediaTooLargeError, MetaTimeoutError, RangeNotSatisfiableError } from '@/lib/whatsapp/meta-api-request';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { withRoute } from '@/lib/auth/guard';
 
@@ -70,9 +70,12 @@ export const GET = withRoute(
         });
       }
 
-      const { body, contentType, size } = await downloadMedia({
+      const { body, contentType, size, range } = await downloadMedia({
         downloadUrl: mediaInfo.url,
         accessToken,
+        // `If-Range` names a version of the file, and we give none to compare.
+        range: request.headers.has('if-range') ? null : request.headers.get('range'),
+        total: mediaInfo.size,
       });
 
       const resolvedType = contentType === 'application/octet-stream'
@@ -81,12 +84,23 @@ export const GET = withRoute(
 
       // Streamed: the file never sits whole in this process's memory.
       return new Response(body, {
+        status: range ? 206 : 200,
         headers: {
           ...mediaProxyHeaders(mediaId, resolvedType),
           ...(size === null ? {} : { 'Content-Length': String(size) }),
+          ...(range && { 'Content-Range': `bytes ${range.start}-${range.end}/${range.total}` }),
         },
       });
     } catch (error) {
+      if (error instanceof RangeNotSatisfiableError) {
+        return new Response(null, {
+          status: 416,
+          headers: {
+            'Cache-Control': 'private, no-store',
+            ...(error.total !== null && { 'Content-Range': `bytes */${error.total}` }),
+          },
+        });
+      }
       console.error('Error in WhatsApp media GET:', error);
       const status =
         error instanceof MediaTooLargeError ? 413 : error instanceof MetaTimeoutError ? 504 : 500;

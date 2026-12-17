@@ -25,19 +25,17 @@
 import { NextResponse } from 'next/server'
 import { sanitizePhoneForMeta } from '@/lib/whatsapp/phone-utils'
 import { buildPrefilledMessage } from '@/lib/attribution/ref-token'
+import { resolveRequestOrigin } from '@/lib/http/base-url'
+import { getClientIp } from '@/lib/http/client-ip'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
-function getClientIp(request: Request): string {
-  const xff = request.headers.get('x-forwarded-for')
-  if (xff) return xff.split(',')[0].trim()
-  const xri = request.headers.get('x-real-ip')
-  if (xri) return xri.trim()
-  return 'unknown'
-}
-
-function siteUrl(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL || 'https://wacrm.tech'
+/** This installation's own home page. */
+function siteUrl(request: Request): string {
+  return resolveRequestOrigin(request, {
+    fallback: new URL(request.url).origin,
+    logContext: 'tracked-link redirect',
+  })
 }
 
 export async function GET(
@@ -52,7 +50,7 @@ export async function GET(
     // A 302 to the homepage rather than a 429 body — this URL is
     // meant to be clicked by a phone browser, not inspected; a
     // JSON/text error page is a dead end for that visitor.
-    return NextResponse.redirect(siteUrl(), 302)
+    return NextResponse.redirect(siteUrl(request), 302)
   }
 
   const { data: link, error } = await supabaseAdmin()
@@ -65,7 +63,7 @@ export async function GET(
     console.error('[tracked-link redirect] lookup failed:', error)
   }
   if (!link) {
-    return NextResponse.redirect(siteUrl(), 302)
+    return NextResponse.redirect(siteUrl(request), 302)
   }
 
   // Fire-and-forget: a failed click count must never block the

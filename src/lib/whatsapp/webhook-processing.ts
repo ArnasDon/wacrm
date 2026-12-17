@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { sendAccountPush } from '@/lib/push/deliver'
 import { isCommercialIntake } from '@/lib/ai/commercial-intake'
 import { decrypt } from '@/lib/whatsapp/encryption'
@@ -45,6 +46,8 @@ export interface WhatsAppMessage {
   from?: string
   timestamp: string
   type: string
+  unsupported?: { type?: string }
+  errors?: { code?: number }[]
   text?: { body: string }
   image?: { id: string; mime_type: string; caption?: string }
   video?: { id: string; mime_type: string; caption?: string }
@@ -585,6 +588,26 @@ async function processMessage(
   configOwnerUserId: string,
   accessToken: string
 ) {
+  const isUnsupported = message.type === 'unsupported' || message.type === 'unknown'
+  const subtype = message.unsupported?.type
+  const isAlbumNotice = isUnsupported && subtype === 'album'
+  if (isUnsupported) {
+    const errorCode = Array.isArray(message.errors)
+      ? message.errors.find((error) => Number.isSafeInteger(error?.code))?.code
+      : undefined
+    console.info('[webhook] Meta unsupported message', {
+      accountId,
+      messageRef: typeof message.id === 'string'
+        ? createHash('sha256').update(message.id).digest('hex').slice(0, 16)
+        : null,
+      subtype: typeof subtype === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(subtype) ? subtype : null,
+      errorCode: errorCode ?? null,
+    })
+    // WhatsApp sends the album's photos and videos as separate messages.
+    // Only take the attribution path when the notice itself carries a referral.
+    if (isAlbumNotice && !message.referral) return
+  }
+
   // The sender's number is this message's whole identity — every lookup
   // below keys off it. `message.from` is authoritative; the paired
   // contact's `wa_id` is the same number and covers a payload that
@@ -690,6 +713,8 @@ async function processMessage(
       contact_id: contactRecord.id,
     })
   }
+
+  if (isAlbumNotice) return
 
   // Reactions short-circuit here — they aren't messages. We never insert
   // into `messages`, never bump unread_count, never update last_message_text.

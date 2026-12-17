@@ -41,10 +41,12 @@ describe('evaluateMetaTranscript', () => {
 describe('processCallTranscripts', () => {
   const now = new Date('2026-12-16T12:00:00Z')
   const job = { account_id: 'acc', call_session_id: 'call', state: 'processing', summary_state: 'idle', attempts: 0, next_attempt_at: 'x' }
-  function run(changes: object) {
+  const granted: { granted: boolean; valid_until: string | null } = { granted: true, valid_until: null }
+  function run(changes: object, consent: typeof granted | null = granted) {
     const current = { ...job, ...changes }
     const db = fakeDb((query: RecordedQuery) => {
-      if (query.table === 'call_sessions') return { phone_number_id: 'line', conversation_id: 'conv', duration_seconds: 60, ended_at: '2026-12-16T11:59:00Z' }
+      if (query.table === 'call_sessions') return { phone_number_id: 'line', conversation_id: 'conv', contact_id: 'contact', duration_seconds: 60, ended_at: '2026-12-16T11:59:00Z' }
+      if (query.table === 'call_transcription_consents') return consent
       return query.calls[0][0] === 'select' ? [current] : { call_session_id: 'call' }
     })
     vi.mocked(supabaseAdmin).mockReturnValue(db.client)
@@ -79,6 +81,19 @@ describe('processCallTranscripts', () => {
     const media_digest = media(JSON.stringify(complete), 'https://attacker.example/x')
     expect(await run({ media_id: '1', media_digest })).toEqual([{ next_attempt_at: expect.any(String) }])
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('cancels the summary without contacting OpenAI when it is no longer allowed (PRIV-004)', async () => {
+    const ready = { state: 'available', summary_state: 'pending', transcript_text: text }
+    const cancelled = [{ summary_state: 'idle' }]
+    expect(await run(ready, { granted: false, valid_until: null })).toEqual(cancelled)
+    expect(await run(ready, { granted: true, valid_until: '2020-01-01T00:00:00Z' })).toEqual(cancelled)
+    expect(await run(ready, null)).toEqual(cancelled)
+    // `loadAiConfig` returns null when the company has the assistant switched off.
+    vi.mocked(loadAiConfig).mockResolvedValue(null)
+    expect(await run(ready)).toEqual(cancelled)
+    expect(vi.mocked(loadAiConfig).mock.calls.every(([, , options]) => options?.requireActive !== false)).toBe(true)
+    expect(generateOpenAi).not.toHaveBeenCalled()
   })
 
   it('retries only the summary when OpenAI fails, and keeps the text', async () => {

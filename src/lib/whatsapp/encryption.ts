@@ -102,6 +102,13 @@ export function decrypt(encryptedText: string): string {
   )
 }
 
+/** Compare two secrets without the response time telling how much matches. */
+export function secretsMatch(a: string, b: string): boolean {
+  // Hashing first gives both sides the length `timingSafeEqual` requires.
+  const digest = (value: string) => crypto.createHash('sha256').update(value).digest()
+  return crypto.timingSafeEqual(digest(a), digest(b))
+}
+
 /**
  * Cheap format detector — call sites use this to decide whether to
  * write a refreshed GCM ciphertext back to the database after a

@@ -25,7 +25,7 @@
     "template"
   ],
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=22 <26"
   },
   "scripts": {
     "preinstall": "node -e \"if(!/pnpm/.test(process.env.npm_config_user_agent||'')){console.error('Este proyecto se instala con pnpm: corepack enable && pnpm install --frozen-lockfile');process.exit(1)}\"",

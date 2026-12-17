@@ -33,6 +33,7 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { readJsonObject } from '@/lib/api/v1/request';
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation';
 import {
   sendMessageToConversation,
@@ -45,13 +46,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'messages:send');
 
-    const body = (await request.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!body || typeof body !== 'object') {
-      return fail('bad_request', 'Request body must be a JSON object', 400);
-    }
+    const body = await readJsonObject(request);
 
     const to = typeof body.to === 'string' ? body.to.trim() : '';
     if (!to) {

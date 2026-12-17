@@ -2020,6 +2020,47 @@
     "saveFailed": "저장하지 못했습니다."
   },
   "AiCommercial": {
-    "approvedNotIndexed": "승인되었습니다. 키워드로 검색할 수 있으며, 지식 베이스에서 재색인하면 완료됩니다."
+    "approvedNotIndexed": "승인되었습니다. 키워드로 검색할 수 있으며, 지식 베이스에서 재색인하면 완료됩니다.",
+    "showKey": "키 표시",
+    "hideKey": "키 숨기기",
+    "editDocument": "“{title}” 편집",
+    "deleteDocument": "“{title}” 삭제",
+    "status": {
+      "inhibited": "모든 채팅에서 AI가 응답하지 않습니다",
+      "inhibitedBy": "자동화 “{name}”이(가) 활성화되어 자동 응답을 중지합니다.",
+      "viewAutomations": "자동화 보기",
+      "alsoInhibited": "자동화 “{name}”도 모든 채팅에서 AI를 중지합니다",
+      "resumesNext": "고객의 다음 메시지부터 다시 응답합니다",
+      "resumesAt": "다시 응답하는 시간: {time}",
+      "unanswered": "마지막 메시지에 응답하지 않음: {reason}",
+      "outcomes": {
+        "rate_limited": "1분 동안 메시지가 너무 많음",
+        "attachment_unsupported": "해당 파일 형식 읽기가 꺼져 있음",
+        "failed": "기술적 오류"
+      },
+      "reasons": {
+        "commercial_closed": "요청 종료됨",
+        "inactive": "비활성으로 일시 중지됨",
+        "reply_limit": "자동 응답 한도",
+        "technical": "기술적 오류",
+        "manual": "팀원이 중지함",
+        "medical": "의료 문의",
+        "complaint": "불만 사항",
+        "human_requested": "상담원 연결 요청",
+        "needs_human": "사람의 검토 필요",
+        "legacy": "사유가 기록되지 않은 이전 일시 중지"
+      },
+      "errors": {
+        "invalid_key": "제공업체가 AI 키를 거부했습니다",
+        "rate_limited": "AI 제공업체의 한도에 도달했습니다",
+        "timeout": "AI 제공업체의 응답이 너무 늦었습니다",
+        "provider_error": "AI 제공업체를 사용할 수 없습니다",
+        "network_error": "AI 제공업체에 연결할 수 없습니다",
+        "whatsapp_token": "WhatsApp 연결이 만료되었습니다",
+        "whatsapp_not_configured": "WhatsApp이 설정되지 않았습니다",
+        "whatsapp_send_failed": "WhatsApp이 메시지를 수락하지 않았습니다",
+        "sent_not_saved": "응답이 전송되었지만 저장되지 않았습니다"
+      }
+    }
   }
 }

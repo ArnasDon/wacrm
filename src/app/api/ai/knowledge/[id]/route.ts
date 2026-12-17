@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import {
@@ -19,6 +20,7 @@ export async function GET(_request: Request, { params }: Params) {
   try {
     const { supabase, accountId } = await getCurrentAccount()
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const { data, error } = await supabase
       .from('ai_knowledge_documents')
       .select('id, title, content, updated_at')
@@ -26,7 +28,7 @@ export async function GET(_request: Request, { params }: Params) {
       .eq('id', id)
       .maybeSingle()
     if (error) {
-      console.error('[ai/knowledge/[id] GET] error:', error)
+      console.error('[ai/knowledge/[id] GET] error:', error.code)
       return NextResponse.json({ error: 'Failed to load document' }, { status: 500 })
     }
     if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -47,6 +49,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const body = await request.json().catch(() => null)
     const title = typeof body?.title === 'string' ? body.title.trim() : undefined
     const content = typeof body?.content === 'string' ? body.content.trim() : undefined
@@ -72,7 +75,7 @@ export async function PATCH(request: Request, { params }: Params) {
       .select('id')
       .maybeSingle()
     if (error) {
-      console.error('[ai/knowledge/[id] PATCH] error:', error)
+      console.error('[ai/knowledge/[id] PATCH] error:', error.code)
       return NextResponse.json({ error: 'Failed to update document' }, { status: 500 })
     }
     if (!updated) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -86,7 +89,7 @@ export async function PATCH(request: Request, { params }: Params) {
         await ingestDocument(supabase, accountId, { embeddingsApiKey }, id, content)
       } catch (err) {
         const message = err instanceof AiError ? err.message : 'indexing failed'
-        console.error('[ai/knowledge/[id] PATCH] ingest error:', err)
+        console.error('[ai/knowledge/[id] PATCH] ingest error:', err instanceof AiError ? err.code : 'indexing_failed')
         return NextResponse.json(
           {
             success: true,
@@ -117,13 +120,14 @@ export async function DELETE(_request: Request, { params }: Params) {
   try {
     const { supabase, accountId } = await requireRole('admin')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
     const { error } = await supabase
       .from('ai_knowledge_documents')
       .delete()
       .eq('account_id', accountId)
       .eq('id', id)
     if (error) {
-      console.error('[ai/knowledge/[id] DELETE] error:', error)
+      console.error('[ai/knowledge/[id] DELETE] error:', error.code)
       return NextResponse.json({ error: 'Failed to delete document' }, { status: 500 })
     }
     return NextResponse.json({ success: true })

@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AiConfig } from './types'
+import { AiError, type AiConfig } from './types'
 import { chunkText } from './chunk'
+import { loadEmbeddingsKey } from './config'
 import { embedTexts, toVectorLiteral } from './embeddings'
 
 // ============================================================
 // Knowledge base: ingest (chunk + optionally embed) and hybrid
-// retrieve (semantic when an embeddings key is present, topped up with
+// retrieve (semantic when an embeddings key is present, combined with
 // lexical full-text search).
 // ============================================================
 
@@ -14,8 +15,8 @@ interface MatchRow {
   content: string
 }
 
-// plainto_tsquery('simple', query) requires EVERY word to match, including
-// greetings, stop words and typos. Keep that precise search first, then
+// plainto_tsquery requires EVERY word to match, including greetings and typos.
+// The database ignores accents and reduces plurals on both sides. Keep that precise search first, then
 // retry a bounded set of meaningful terms when it returns no matches.
 const LEXICAL_STOP_WORDS = new Set(
   ('a al algo alguna algunas alguno algunos ante con como cómo cual cuál cuales cuáles ' +
@@ -34,14 +35,15 @@ function lexicalFallbackTerms(query: string): string[] {
 }
 
 /**
- * (Re)build the chunks for one document. Deletes the document's
- * existing chunks, re-chunks the content, and — when the account has an
- * embeddings key — embeds each chunk. Runs under whatever client the
- * caller passes (service-role for ingest routes).
+ * (Re)build the chunks for one document: chunk, embed when the account has an
+ * embeddings key, and only then swap the old chunks for the new ones in one
+ * transaction. Until the swap the AI keeps answering with the previous text,
+ * and a failed swap leaves it in place. Runs under whatever client the caller
+ * passes (service-role for ingest routes).
  *
- * Throws on embedding failure so the ingest route can report it; the
- * chunks are only written once embedding (if attempted) succeeds, so a
- * failed embed never leaves half-indexed rows.
+ * A failed embedding does not stop the swap: the text is stored without
+ * vectors, so word search finds it and `embedPendingChunks` completes it
+ * later. The error is rethrown afterwards so the route can say so.
  */
 export async function ingestDocument(
   db: SupabaseClient,
@@ -52,24 +54,9 @@ export async function ingestDocument(
 ): Promise<void> {
   const chunks = chunkText(content)
 
-  // Replace, don't append — re-ingest must be idempotent.
-  const { error: delErr } = await db
-    .from('ai_knowledge_chunks')
-    .delete()
-    .eq('document_id', documentId)
-  if (delErr) throw delErr
-
-  if (chunks.length === 0) return
-
-  // Embed if a key is set, but DON'T let an embedding failure stop the
-  // chunks from being stored: a failed embed must still leave the
-  // document searchable lexically. We record the error and rethrow it
-  // AFTER inserting (embedding-less) rows, so the route can warn
-  // "semantic indexing failed" — which is now truthful, because lexical
-  // search really does still work.
   let embeddings: number[][] | null = null
   let embedError: unknown = null
-  if (config.embeddingsApiKey) {
+  if (config.embeddingsApiKey && chunks.length > 0) {
     try {
       embeddings = await embedTexts(config.embeddingsApiKey, chunks)
     } catch (err) {
@@ -77,28 +64,55 @@ export async function ingestDocument(
     }
   }
 
-  const rows = chunks.map((content, i) => ({
-    document_id: documentId,
-    account_id: accountId,
-    chunk_index: i,
-    content,
-    embedding: embeddings ? toVectorLiteral(embeddings[i]) : null,
-  }))
-
-  const { error: insErr } = await db.from('ai_knowledge_chunks').insert(rows)
-  if (insErr) throw insErr
+  const { error } = await db.rpc('replace_ai_knowledge_chunks', {
+    p_account: accountId,
+    p_document: documentId,
+    p_chunks: chunks.map((content, i) => ({
+      content,
+      embedding: embeddings ? toVectorLiteral(embeddings[i]) : null,
+    })),
+  })
+  if (error) throw error
 
   if (embedError) throw embedError
 }
+
+const EMBEDDING_BACKLOG_BATCH = 32
+
+/**
+ * Embed stored chunks that still lack a vector: a provider limit during
+ * ingest, or text older than the account's key. One account and one batch per
+ * call. The claim spaces out the attempts. Returns how many were completed.
+ */
+export async function embedPendingChunks(db: SupabaseClient): Promise<number> {
+  const { data, error } = await db.rpc('claim_ai_embedding_backlog', { p_limit: EMBEDDING_BACKLOG_BATCH })
+  if (error) throw error
+  const rows = (data ?? []) as Array<{ account_id: string; id: string; content: string }>
+  if (rows.length === 0) return 0
+  const accountId = rows[0].account_id
+  const { key } = await loadEmbeddingsKey(db, accountId)
+  if (!key) return 0
+  const embeddings = await embedTexts(key, rows.map((row) => row.content))
+  const { error: saveError } = await db.rpc('save_ai_embeddings', {
+    p_account: accountId,
+    p_rows: rows.map((row, i) => ({ id: row.id, embedding: toVectorLiteral(embeddings[i]) })),
+  })
+  if (saveError) throw saveError
+  return rows.length
+}
+
+/** Places kept for word matches that the semantic search left out. */
+const LEXICAL_RESERVE = 2
 
 /**
  * Retrieve up to `k` knowledge excerpts relevant to `queryText`.
  *
  * Semantic-primary when an embeddings key is configured (embed the
- * query → cosine-nearest chunks), then topped up with lexical full-text
- * matches to fill `k`. Lexical-only when there's no key. Best-effort:
- * any failure (no KB, embedding error, RPC error) degrades to fewer or
- * zero results and never throws into the draft / auto-reply path.
+ * query → cosine-nearest chunks). Semantic search always fills `k`, however
+ * far the matches are, and cannot see chunks without a vector, so a couple of
+ * places are kept for lexical full-text matches. Lexical-only when there's no
+ * key. Best-effort: any failure (no KB, embedding error, RPC error) degrades
+ * to fewer or zero results and never throws into the draft / auto-reply path.
  */
 export async function retrieveKnowledge(
   db: SupabaseClient,
@@ -126,72 +140,68 @@ export async function retrieveKnowledge(
   const query = (typeof queryText === 'string' ? queryText : await queryText()).trim()
   if (!query) return []
 
-  const picked = new Map<string, string>() // id → content, preserves order
+  const [semantic, lexical] = await Promise.all([
+    config.embeddingsApiKey ? searchByMeaning(db, accountId, config.embeddingsApiKey, query, k) : [],
+    searchByWords(db, accountId, query, k),
+  ])
 
-  // Semantic path.
-  if (config.embeddingsApiKey) {
-    try {
-      const [queryEmbedding] = await embedTexts(config.embeddingsApiKey, [query])
-      if (queryEmbedding) {
-        const { data, error } = await db.rpc('match_ai_knowledge_semantic', {
-          p_account_id: accountId,
-          p_query_embedding: toVectorLiteral(queryEmbedding),
-          p_match_count: k,
-        })
-        if (!error && Array.isArray(data)) {
-          for (const row of data as MatchRow[]) picked.set(row.id, row.content)
-        }
-      }
-    } catch (err) {
-      console.error('[ai knowledge] semantic retrieval failed, falling back to FTS:', err)
-    }
+  const found = new Set(semantic.map((row) => row.id))
+  const onlyLexical = lexical.filter((row) => !found.has(row.id))
+  const reserved = Math.min(LEXICAL_RESERVE, Math.floor(k / 2), onlyLexical.length)
+  return [...semantic.slice(0, k - reserved), ...onlyLexical].slice(0, k).map((row) => row.content)
+}
+
+async function searchByMeaning(
+  db: SupabaseClient, accountId: string, apiKey: string, query: string, k: number,
+): Promise<MatchRow[]> {
+  try {
+    const [queryEmbedding] = await embedTexts(apiKey, [query])
+    if (!queryEmbedding) return []
+    const { data, error } = await db.rpc('match_ai_knowledge_semantic', {
+      p_account_id: accountId,
+      p_query_embedding: toVectorLiteral(queryEmbedding),
+      p_match_count: k,
+    })
+    return !error && Array.isArray(data) ? data as MatchRow[] : []
+  } catch (err) {
+    console.error('[ai knowledge] semantic retrieval failed, falling back to FTS:', errorCode(err))
+    return []
   }
+}
 
-  // Lexical top-up (also the sole path when there's no embeddings key).
-  if (picked.size < k) {
-    try {
-      const { data, error } = await db.rpc('match_ai_knowledge_fts', {
-        p_account_id: accountId,
-        p_query: query,
-        p_match_count: k,
-      })
-      if (!error && Array.isArray(data)) {
-        for (const row of data as MatchRow[]) {
-          if (picked.size >= k) break
-          if (!picked.has(row.id)) picked.set(row.id, row.content)
-        }
-
-        if (data.length === 0) {
-          const terms = lexicalFallbackTerms(query)
-          // A single-term query has already been tried above.
-          const fallbackTerms = terms.filter((term) => term !== query.toLowerCase().trim())
-          const results = await Promise.all(fallbackTerms.map(async (term) => {
-            const { data: matches, error: matchError } = await db.rpc('match_ai_knowledge_fts', {
-              p_account_id: accountId,
-              p_query: term,
-              p_match_count: k,
-            })
-            return !matchError && Array.isArray(matches) ? matches as MatchRow[] : []
-          }))
-          const ranked = new Map<string, MatchRow & { matchedTerms: number }>()
-          for (const matches of results) {
-            for (const row of matches) {
-              const previous = ranked.get(row.id)
-              if (previous) previous.matchedTerms++
-              else ranked.set(row.id, { ...row, matchedTerms: 1 })
-            }
-          }
-          // Prefer excerpts matching several terms; preserve RPC order on ties.
-          for (const row of [...ranked.values()].sort((a, b) => b.matchedTerms - a.matchedTerms)) {
-            if (picked.size >= k) break
-            if (!picked.has(row.id)) picked.set(row.id, row.content)
-          }
-        }
-      }
-    } catch (err) {
-      console.error('[ai knowledge] lexical retrieval failed:', err)
-    }
+async function searchByWords(
+  db: SupabaseClient, accountId: string, query: string, k: number,
+): Promise<MatchRow[]> {
+  const match = async (text: string) => {
+    const { data, error } = await db.rpc('match_ai_knowledge_fts', {
+      p_account_id: accountId,
+      p_query: text,
+      p_match_count: k,
+    })
+    return !error && Array.isArray(data) ? data as MatchRow[] : null
   }
+  try {
+    const exact = await match(query)
+    if (!exact || exact.length > 0) return exact ?? []
 
-  return Array.from(picked.values()).slice(0, k)
+    // A single-term query has already been tried above.
+    const terms = lexicalFallbackTerms(query).filter((term) => term !== query.toLowerCase().trim())
+    const results = await Promise.all(terms.map(match))
+    const ranked = new Map<string, MatchRow & { matchedTerms: number }>()
+    for (const row of results.flatMap((rows) => rows ?? [])) {
+      const previous = ranked.get(row.id)
+      if (previous) previous.matchedTerms++
+      else ranked.set(row.id, { ...row, matchedTerms: 1 })
+    }
+    // Prefer excerpts matching several terms; preserve RPC order on ties.
+    return [...ranked.values()].sort((a, b) => b.matchedTerms - a.matchedTerms)
+  } catch (err) {
+    console.error('[ai knowledge] lexical retrieval failed:', errorCode(err))
+    return []
+  }
+}
+
+/** The query and the excerpts belong to the customer and the company. */
+function errorCode(err: unknown): string {
+  return err instanceof AiError ? err.code : 'unexpected_error'
 }

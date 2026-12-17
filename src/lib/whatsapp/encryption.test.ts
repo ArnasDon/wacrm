@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { decrypt, encrypt, isLegacyFormat } from "./encryption";
+import { decrypt, encrypt, isLegacyFormat, secretsMatch } from "./encryption";
 
 const KEY_HEX = process.env.ENCRYPTION_KEY!;
 
@@ -108,6 +108,15 @@ describe("encryption", () => {
     it("isLegacyFormat returns false for three-part GCM strings", () => {
       const modern = encrypt("anything");
       expect(isLegacyFormat(modern)).toBe(false);
+    });
+  });
+
+  describe("secretsMatch", () => {
+    it("accepts only the same text, whatever the length of the other", () => {
+      expect(secretsMatch("verify-me", "verify-me")).toBe(true);
+      for (const other of ["verify-mf", "verify", "verify-me-too", ""]) {
+        expect(secretsMatch("verify-me", other)).toBe(false);
+      }
     });
   });
 

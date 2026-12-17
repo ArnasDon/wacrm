@@ -7,6 +7,7 @@
 
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { metaFetch } from './meta-api-request'
 
 export const META_CALLS_API_VERSION = 'v23.0'
 const META_CALLS_API_BASE = `https://graph.facebook.com/${META_CALLS_API_VERSION}`
@@ -260,7 +261,7 @@ export async function getCallSettings(options: GetCallSettingsOptions): Promise<
   const { phoneNumberId, accessToken } = await resolveCallCredentials(options)
   const url = `${META_CALLS_API_BASE}/${phoneNumberId}/settings`
 
-  const response = await fetch(url, {
+  const response = await metaFetch('query', url, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`,

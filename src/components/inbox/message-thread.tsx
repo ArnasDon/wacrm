@@ -679,9 +679,13 @@ export function MessageThread({
           updateCurrentMessage(tempId, { status: "failed" });
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {},
-          );
+          // A 504 is not that: Meta may have accepted it and still be
+          // about to fetch the link.
+          if (res.status !== 504) {
+            void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
+              () => {},
+            );
+          }
           return;
         }
 

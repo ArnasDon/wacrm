@@ -98,6 +98,15 @@ export function isProviderContentRejection(error: unknown): boolean {
     /\((400|413|415|422)\)/.test(error.message)
 }
 
+/** Rate limits, outages and network failures may pass on a second attempt.
+ *  A rejected key or an invalid request will not. */
+export function isTransientProviderError(error: unknown): boolean {
+  return error instanceof AiError && (
+    ['rate_limited', 'network_error', 'timeout'].includes(error.code) ||
+    (error.code === 'provider_error' && /API error \(5\d\d\)/.test(error.message))
+  )
+}
+
 /**
  * Collapse consecutive same-role turns into one (joined with blank
  * lines). Anthropic requires strictly alternating roles; merging is

@@ -29,7 +29,7 @@ beforeEach(() => {
   const chain = {
     select: () => chain,
     eq: () => chain,
-    maybeSingle: async () => ({ data: { id: 'conv-1' }, error: null }),
+    maybeSingle: async () => ({ data: { id: '11111111-1111-4111-8111-111111111111' }, error: null }),
   }
   h.requireRole.mockResolvedValue({
     supabase: { from: () => chain }, accountId: 'acct-1', userId: 'user-1',
@@ -45,7 +45,7 @@ beforeEach(() => {
 
 function request() {
   return new Request('http://localhost/api/ai/draft', {
-    method: 'POST', body: JSON.stringify({ conversation_id: 'conv-1' }),
+    method: 'POST', body: JSON.stringify({ conversation_id: '11111111-1111-4111-8111-111111111111' }),
   })
 }
 

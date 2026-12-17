@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       .limit(MAX_ROWS + 1)
 
     if (error) {
-      console.error('[ai/usage GET] fetch error:', error)
+      console.error('[ai/usage GET] fetch error:', error.code)
       return NextResponse.json(
         { error: 'Failed to load usage' },
         { status: 500 },

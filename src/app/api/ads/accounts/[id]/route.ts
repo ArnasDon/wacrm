@@ -9,6 +9,7 @@
 //            keep orphaned rows around.
 // ============================================================
 
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 
@@ -19,6 +20,7 @@ export async function DELETE(
   try {
     const ctx = await requireRole('owner')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Ad account not found' }, { status: 404 })
 
     const { error, count } = await ctx.supabase
       .from('ad_accounts')

@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { toErrorResponse } from '@/lib/auth/account'
 import { assertAccountPermission, requirePermission } from '@/lib/auth/permissions-server'
@@ -37,6 +38,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const { conversationId } = await params
+    if (!isUuid(conversationId)) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
     const body = await request.json().catch(() => null)
     if (!body || typeof body.paused !== 'boolean') {
       return NextResponse.json(
@@ -56,7 +58,7 @@ export async function POST(request: Request, { params }: Params) {
       .eq('account_id', accountId)
       .maybeSingle()
     if (convErr) {
-      console.error('[ai/autoreply] conversation lookup error:', convErr)
+      console.error('[ai/autoreply] conversation lookup error:', convErr.code)
       return NextResponse.json(
         { error: 'Failed to load conversation' },
         { status: 500 },
@@ -100,7 +102,7 @@ export async function POST(request: Request, { params }: Params) {
       .eq('id', conversationId)
       .eq('account_id', accountId)
     if (upErr) {
-      console.error('[ai/autoreply] update error:', upErr)
+      console.error('[ai/autoreply] update error:', upErr.code)
       return NextResponse.json(
         { error: 'Failed to update conversation' },
         { status: 500 },

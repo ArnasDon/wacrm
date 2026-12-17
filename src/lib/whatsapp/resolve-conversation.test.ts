@@ -19,9 +19,8 @@ interface Script {
   contactCandidatesByCall?: ContactRow[][];
   insertedContactId?: string; // contacts insert -> single
   insertContactError?: { code?: string } | null;
-  /** Conversation lookup result (oldest-first `.order().limit(1)`).
-   *  A single row or null; wrapped into a one-element array internally. */
-  existingConversation?: { id: string } | null; // conversations select.limit(1)
+  /** Conversation lookup result (oldest first, one row). */
+  existingConversation?: { id: string } | null; // conversations select.maybeSingle
   /** Per-call conversation lookup results — overrides existingConversation.
    *  Lets a test simulate "miss, then hit" for the unique-race path. */
   existingConversationByCall?: (({ id: string } | null))[];
@@ -47,17 +46,7 @@ function makeDb(script: Script): SupabaseClient {
     },
     eq: () => builder,
     order: () => builder,
-    limit: () => {
-      // Only the conversation lookup terminates on `.limit(1)`.
-      if (table === 'conversations' && mode === 'select') {
-        const row = script.existingConversationByCall
-          ? (script.existingConversationByCall[convLookupCalls] ?? null)
-          : (script.existingConversation ?? null);
-        convLookupCalls++;
-        return Promise.resolve({ data: row ? [row] : [], error: null });
-      }
-      return Promise.resolve({ data: [], error: null });
-    },
+    limit: () => builder,
     like: () => {
       const data = script.contactCandidatesByCall
         ? (script.contactCandidatesByCall[likeCalls] ?? [])
@@ -68,6 +57,13 @@ function makeDb(script: Script): SupabaseClient {
     maybeSingle: () => {
       if (table === 'whatsapp_config')
         return Promise.resolve({ data: script.config ?? null, error: null });
+      if (table === 'conversations' && mode === 'select') {
+        const row = script.existingConversationByCall
+          ? (script.existingConversationByCall[convLookupCalls] ?? null)
+          : (script.existingConversation ?? null);
+        convLookupCalls++;
+        return Promise.resolve({ data: row, error: null });
+      }
       return Promise.resolve({ data: null, error: null });
     },
     single: () => {

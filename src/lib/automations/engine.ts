@@ -25,6 +25,7 @@ import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from '@/lib/contacts/tag-chain'
 import { engineSendText, engineSendTemplate, engineSendInteractive } from './meta-send'
 import { pickRoundRobinDealAssignee, resolveAssigneeProfileId } from './round-robin'
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
+import { isBlockedDestination, pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 import { stepPermission } from './step-permission'
 import { canReply } from './can-reply'
@@ -666,15 +667,15 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         throw new Error('send_webhook: destination not allowed')
       }
       const body = cfg.body_template ? interpolate(cfg.body_template, args) : JSON.stringify(args.context)
-      const res = await fetch(cfg.url, {
+      const res = await pinnedFetch(cfg.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...(cfg.headers ?? {}) },
         body,
-        // Do NOT follow redirects — a public URL could 3xx-bounce to an
-        // internal address, defeating the guard above. Bound the request
-        // so a hung/slow internal host can't tie up the runner.
-        redirect: 'manual',
+        // Bound the request so a slow host can't tie up the runner.
         signal: AbortSignal.timeout(10_000),
+      }).catch((err: unknown) => {
+        if (isBlockedDestination(err)) throw new Error('send_webhook: destination not allowed')
+        throw err
       })
       if (!res.ok) throw new Error(`webhook returned ${res.status}`)
       return `webhook ${res.status}`

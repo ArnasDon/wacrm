@@ -9,6 +9,7 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { assertResourceId, readJsonObject } from '@/lib/api/v1/request';
 import { normalizeEvents } from '@/lib/webhooks/events';
 import {
   WEBHOOK_PUBLIC_COLUMNS,
@@ -23,6 +24,7 @@ export async function GET(
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
     const { id } = await params;
+    assertResourceId(id, 'Webhook');
 
     const { data, error } = await ctx.supabase
       .from('webhook_endpoints')
@@ -50,14 +52,9 @@ export async function PATCH(
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
     const { id } = await params;
+    assertResourceId(id, 'Webhook');
 
-    const body = (await request.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!body || typeof body !== 'object') {
-      return fail('bad_request', 'Request body must be a JSON object', 400);
-    }
+    const body = await readJsonObject(request);
 
     const updates: Record<string, unknown> = {};
 
@@ -124,6 +121,7 @@ export async function DELETE(
   try {
     const ctx = await requireApiKey(request, 'webhooks:manage');
     const { id } = await params;
+    assertResourceId(id, 'Webhook');
 
     const { data, error } = await ctx.supabase
       .from('webhook_endpoints')

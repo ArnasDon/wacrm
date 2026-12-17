@@ -7,7 +7,13 @@
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context';
-import { okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import {
+  badRequest,
+  okList,
+  fail,
+  toApiErrorResponse,
+} from '@/lib/api/v1/respond';
+import { uuidParam } from '@/lib/api/v1/request';
 import {
   parseListParams,
   keysetFilter,
@@ -20,13 +26,18 @@ import {
 import { serializeConversation } from '@/lib/api/v1/conversations';
 import type { Conversation } from '@/types';
 
+const STATUSES = ['open', 'pending', 'closed'];
+
 export async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'conversations:read');
     const { limit, cursor } = parseListParams(request);
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
-    const contactId = url.searchParams.get('contact_id');
+    if (status && !STATUSES.includes(status)) {
+      throw badRequest(`'status' must be one of: ${STATUSES.join(', ')}`);
+    }
+    const contactId = uuidParam(url, 'contact_id');
 
     let query = ctx.supabase
       .from('conversations')

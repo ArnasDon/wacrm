@@ -157,7 +157,48 @@
     "memoryDays": "Commercial memory retention in days",
     "pauseIdle": "Pause for inactivity",
     "idleReason": "Paused for inactivity",
-    "approvedNotIndexed": "Approved. It is searchable by keyword; use Reindex in the knowledge base to finish."
+    "approvedNotIndexed": "Approved. It is searchable by keyword; use Reindex in the knowledge base to finish.",
+    "showKey": "Show key",
+    "hideKey": "Hide key",
+    "editDocument": "Edit “{title}”",
+    "deleteDocument": "Delete “{title}”",
+    "status": {
+      "inhibited": "The AI is not replying in any chat",
+      "inhibitedBy": "The automation “{name}” is active and stops automatic replies.",
+      "viewAutomations": "View automations",
+      "alsoInhibited": "The automation “{name}” also stops the AI in every chat",
+      "resumesNext": "It will reply again to the customer’s next message",
+      "resumesAt": "It will reply again from: {time}",
+      "unanswered": "It did not answer the last message: {reason}",
+      "outcomes": {
+        "rate_limited": "too many messages in one minute",
+        "attachment_unsupported": "reading that type of file is turned off",
+        "failed": "technical failure"
+      },
+      "reasons": {
+        "commercial_closed": "Request closed",
+        "inactive": "Paused for inactivity",
+        "reply_limit": "Automatic reply limit",
+        "technical": "Technical failure",
+        "manual": "Stopped by someone on the team",
+        "medical": "Medical question",
+        "complaint": "Complaint",
+        "human_requested": "Asked to talk to a person",
+        "needs_human": "Needs human review",
+        "legacy": "Earlier pause with no recorded reason"
+      },
+      "errors": {
+        "invalid_key": "The provider rejected the AI key",
+        "rate_limited": "The AI provider reached its limit",
+        "timeout": "The AI provider took too long",
+        "provider_error": "The AI provider is unavailable",
+        "network_error": "The AI provider could not be reached",
+        "whatsapp_token": "The WhatsApp connection expired",
+        "whatsapp_not_configured": "WhatsApp is not set up",
+        "whatsapp_send_failed": "WhatsApp did not accept the message",
+        "sent_not_saved": "The reply was sent but not saved"
+      }
+    }
   },
   "AiSummaryNote": {
     "title": "AI summary",

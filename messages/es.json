@@ -157,7 +157,48 @@
     "memoryDays": "Conservar memoria comercial durante días",
     "pauseIdle": "Pausar por inactividad",
     "idleReason": "Pausa por inactividad",
-    "approvedNotIndexed": "Aprobada. Ya se encuentra por palabras clave; usa Reindexar en la base de conocimiento para completarla."
+    "approvedNotIndexed": "Aprobada. Ya se encuentra por palabras clave; usa Reindexar en la base de conocimiento para completarla.",
+    "showKey": "Mostrar la clave",
+    "hideKey": "Ocultar la clave",
+    "editDocument": "Editar «{title}»",
+    "deleteDocument": "Eliminar «{title}»",
+    "status": {
+      "inhibited": "La IA no responde en ningún chat",
+      "inhibitedBy": "La automatización «{name}» está activa y detiene las respuestas automáticas.",
+      "viewAutomations": "Ver automatizaciones",
+      "alsoInhibited": "La automatización «{name}» también detiene la IA en todos los chats",
+      "resumesNext": "Volverá a responder con el próximo mensaje del cliente",
+      "resumesAt": "Volverá a responder a partir de: {time}",
+      "unanswered": "No respondió al último mensaje: {reason}",
+      "outcomes": {
+        "rate_limited": "demasiados mensajes en un minuto",
+        "attachment_unsupported": "la lectura de ese tipo de archivo está desactivada",
+        "failed": "fallo técnico"
+      },
+      "reasons": {
+        "commercial_closed": "Solicitud cerrada",
+        "inactive": "Pausa por inactividad",
+        "reply_limit": "Límite de respuestas automáticas",
+        "technical": "Fallo técnico",
+        "manual": "La detuvo una persona del equipo",
+        "medical": "Consulta médica",
+        "complaint": "Reclamo",
+        "human_requested": "Pidió hablar con una persona",
+        "needs_human": "Requiere revisión humana",
+        "legacy": "Pausa anterior sin motivo registrado"
+      },
+      "errors": {
+        "invalid_key": "El proveedor rechazó la clave de IA",
+        "rate_limited": "El proveedor de IA alcanzó su límite",
+        "timeout": "El proveedor de IA tardó demasiado",
+        "provider_error": "El proveedor de IA no está disponible",
+        "network_error": "No hubo conexión con el proveedor de IA",
+        "whatsapp_token": "La conexión con WhatsApp caducó",
+        "whatsapp_not_configured": "WhatsApp no está configurado",
+        "whatsapp_send_failed": "WhatsApp no aceptó el mensaje",
+        "sent_not_saved": "La respuesta se envió, pero no quedó guardada"
+      }
+    }
   },
   "AiSummaryNote": {
     "title": "Resumen de IA",

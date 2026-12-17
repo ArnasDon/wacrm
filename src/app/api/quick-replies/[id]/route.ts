@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -19,6 +20,8 @@ export async function PATCH(
   } catch (err) {
     return toErrorResponse(err)
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const body = await request.json().catch(() => null)
   if (!body) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
@@ -92,6 +95,8 @@ export async function DELETE(
   } catch (err) {
     return toErrorResponse(err)
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { error } = await supabaseAdmin()
     .from('quick_replies')

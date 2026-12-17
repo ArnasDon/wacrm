@@ -40,6 +40,7 @@
 import { NextResponse } from "next/server";
 
 import { hashInviteToken } from "@/lib/auth/invitations";
+import { getClientIp } from "@/lib/http/client-ip";
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -51,14 +52,6 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LEN = 8;
 const MAX_FULL_NAME_LEN = 100;
-
-function getClientIp(request: Request): string {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
-  const xri = request.headers.get("x-real-ip");
-  if (xri) return xri.trim();
-  return "unknown";
-}
 
 interface PeekResult {
   ok: boolean;

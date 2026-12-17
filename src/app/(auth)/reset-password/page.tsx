@@ -21,7 +21,7 @@ import {
 // Mirrors supabase/config.toml's `auth.minimum_password_length` — the
 // server accepts nothing shorter, so a laxer client check here would
 // just mean the error surfaces one round-trip later.
-const MIN_PASSWORD = 6;
+const MIN_PASSWORD = 8;
 
 /**
  * The landing page after /auth/callback exchanges a recovery code for a

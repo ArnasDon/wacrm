@@ -1,6 +1,6 @@
 // ============================================================
 // GET /api/v1/broadcasts/{id} — broadcast status + counts
-// (scope: broadcasts:send).
+// (scope: broadcasts:read, included in broadcasts:send).
 //
 // Poll this after POST /api/v1/broadcasts to watch the fan-out
 // progress. `status` moves 'sending' → 'sent'; the delivered/read
@@ -10,14 +10,16 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { assertResourceId } from '@/lib/api/v1/request';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await requireApiKey(request, 'broadcasts:send');
+    const ctx = await requireApiKey(request, 'broadcasts:read');
     const { id } = await params;
+    assertResourceId(id, 'Broadcast');
 
     const { data, error } = await ctx.supabase
       .from('broadcasts')

@@ -8,6 +8,7 @@ interface DbMessage {
   content_type: 'text' | 'image' | 'document'
   content_text: string | null
   media_url: string | null
+  message_id?: string | null
 }
 
 interface ReplyMediaOptions {
@@ -25,32 +26,53 @@ const REPLY_MEDIA_TIMEOUT_MS = 10_000
 /**
  * Build the latest conversation turns, oldest first. Only explicitly
  * enabled media is read. Captions can still be used as plain text.
+ *
+ * `sourceWamid` is the message being answered. Customer messages carry Meta's
+ * time, cut to the second, and ours the insertion time, so it can sort before
+ * a reply that was written earlier. It always closes the conversation.
  */
 export async function buildConversationContext(
   db: SupabaseClient,
   conversationId: string,
   limit: number = aiContextMessageLimit(),
   media?: ReplyMediaOptions,
+  sourceWamid?: string,
 ): Promise<ChatMessage[]> {
-  const query = db
-    .from('messages')
-    .select('sender_type, content_type, content_text, media_url')
-    .eq('conversation_id', conversationId)
-  const { data, error } = await (media
-    ? query.in('content_type', ['text', 'image', 'document'])
-    : query.eq('content_type', 'text'))
+  const select = () => {
+    const query = db
+      .from('messages')
+      .select('sender_type, content_type, content_text, media_url, message_id')
+      .eq('conversation_id', conversationId)
+    return media
+      ? query.in('content_type', ['text', 'image', 'document'])
+      : query.eq('content_type', 'text')
+  }
+  const { data, error } = await select()
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(limit)
 
   if (error) throw error
 
+  // Newest first. Only our own later messages displace the source.
+  const rows = (data ?? []) as DbMessage[]
+  if (sourceWamid) {
+    const at = rows.findIndex((row) => row.message_id === sourceWamid)
+    if (at < 0) {
+      const { data: source, error: sourceError } = await select().eq('message_id', sourceWamid).limit(1)
+      if (sourceError) throw sourceError
+      rows.unshift(...(source ?? []) as DbMessage[])
+    } else if (rows.slice(0, at).some((row) => row.sender_type !== 'customer')) {
+      rows.unshift(...rows.splice(at, 1))
+    }
+  }
+
   const messages: ChatMessage[] = []
   const budget = AbortSignal.timeout(REPLY_MEDIA_TIMEOUT_MS)
   let reads = 0
   let base64Length = 0
 
-  for (const row of (data ?? []) as DbMessage[]) {
+  for (const row of rows) {
     const role = row.sender_type === 'customer' ? 'user' : 'assistant'
     const caption = row.content_text?.trim() ?? ''
     const enabled = media && (

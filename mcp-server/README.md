@@ -76,9 +76,9 @@ when their guard is set.
 | `list_conversations` | read      | `conversations:read` | List conversations, filter by status/contact    |
 | `get_conversation`   | read      | `conversations:read` | Read one conversation                           |
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
-| `get_broadcast`      | read      | `broadcasts:send`    | Poll a broadcast's delivery status              |
+| `get_broadcast`      | read      | `broadcasts:read`    | Poll a broadcast's delivery status              |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media)   |
-| `create_contact`     | write     | `contacts:write`     | Create (find-or-create) a contact               |
+| `create_contact`     | write     | `contacts:write`     | Create a contact, or add tags to an existing one |
 | `update_contact`     | write     | `contacts:write`     | Update a contact / replace its tags             |
 | `send_broadcast`     | broadcast | `broadcasts:send`    | Launch a template broadcast (requires `confirm`)|
 
@@ -104,8 +104,13 @@ the server layers three guards:
 npm install
 npm run build      # compile to dist/
 npm run typecheck
+npm test           # build, then drive the server over stdio
 npm start          # run the compiled server (needs the env vars)
 ```
+
+Requests time out after 30 seconds (two minutes for a broadcast). When a
+change times out the error says it may have gone through anyway, so the
+assistant checks before trying again.
 
 Logs go to **stderr** — stdout is reserved for the MCP protocol.
 

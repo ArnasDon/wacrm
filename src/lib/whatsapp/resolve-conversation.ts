@@ -21,9 +21,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
-import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
+import { sanitizePhoneForMeta, isValidE164, phonesMatch } from '@/lib/whatsapp/phone-utils';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
+import type { Conversation } from '@/types';
 
 export interface ResolvedConversation {
   conversationId: string;
@@ -91,7 +92,13 @@ export async function resolveConversationByPhone(
   const existing = await findExistingContact(db, accountId, sanitized);
   if (existing) {
     contactId = existing.id;
-    if (name && name !== existing.name) {
+    // Un nombre que la persona ya tiene no se pisa; solo se completa el que
+    // falta o el que es su propio teléfono (misma regla que el webhook).
+    const current = (existing.name ?? '').trim();
+    const hasOwnName =
+      current !== '' &&
+      !(/^[\d\s()+.-]+$/.test(current) && phonesMatch(current, existing.phone ?? ''));
+    if (name && !hasOwnName) {
       await db
         .from('contacts')
         .update({ name, updated_at: new Date().toISOString() })
@@ -126,7 +133,7 @@ export async function resolveConversationByPhone(
       } else {
         console.error(
           '[resolve-conversation] contact create error:',
-          createErr
+          createErr?.code
         );
         throw new SendMessageError('db_error', 'Failed to create contact', 500);
       }
@@ -137,76 +144,77 @@ export async function resolveConversationByPhone(
   }
 
   // ---- conversation -------------------------------------------
-  // One conversation per (account, contact) — same convention as the
-  // webhook. Order oldest-first and take one row rather than
-  // `.maybeSingle()`, which errors on ≥2 rows: if duplicates predate the
-  // unique index (migration 036), we resolve to the canonical survivor
-  // instead of falling through and creating yet another (issue #363).
-  const conversationId = await findOrCreateConversationRow(
-    db,
+  const { conversation } = await findOrCreateConversation(db, {
     accountId,
     contactId,
-    ownerUserId
-  );
+    userId: ownerUserId,
+  });
 
-  return { conversationId, contactId, contactCreated };
+  return { conversationId: conversation.id, contactId, contactCreated };
 }
 
 /**
- * Find (oldest-first) or create the single conversation for
- * `(accountId, contactId)`. Handles the unique-index race the same way
- * the inbound webhook does: on a 23505 from a concurrent create,
- * re-resolve the winning row rather than failing the send.
+ * Find or create the one conversation of a contact. Use it wherever a
+ * thread may have to be opened, so every path handles the race alike.
+ *
+ * `db` may be a member's session or the service role; the caller has
+ * already checked that the contact belongs to `accountId`. `userId` is the
+ * audit author of a new row. Throws `SendMessageError` on a DB failure.
  */
-async function findOrCreateConversationRow(
+export async function findOrCreateConversation(
   db: SupabaseClient,
-  accountId: string,
-  contactId: string,
-  ownerUserId: string
-): Promise<string> {
-  const { data: existing, error: findErr } = await db
+  {
+    accountId,
+    contactId,
+    userId,
+  }: { accountId: string; contactId: string; userId: string }
+): Promise<{ conversation: Conversation; created: boolean }> {
+  // Oldest first and one row: `.maybeSingle()` alone errors on two or
+  // more. Duplicates older than the unique index (migration 036) resolve to
+  // the one it keeps instead of adding another (issue #363).
+  const find = async () => {
+    const { data, error } = await db
+      .from('conversations')
+      .select('*')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw failed('resolve', error);
+    return data as Conversation | null;
+  };
+
+  const existing = await find();
+  if (existing) return { conversation: existing, created: false };
+
+  const { data: created, error } = await db
     .from('conversations')
-    .select('id')
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .order('created_at', { ascending: true })
-    .limit(1);
-
-  if (findErr) {
-    console.error('[resolve-conversation] conversation lookup error:', findErr);
-    throw new SendMessageError('db_error', 'Failed to resolve conversation', 500);
-  }
-
-  if (existing && existing.length > 0) {
-    return existing[0].id;
-  }
-
-  const { data: newConv, error: convErr } = await db
-    .from('conversations')
-    .insert({
-      account_id: accountId,
-      user_id: ownerUserId,
-      contact_id: contactId,
-    })
-    .select('id')
+    .insert({ account_id: accountId, user_id: userId, contact_id: contactId })
+    .select()
     .single();
+  if (created) return { conversation: created as Conversation, created: true };
 
-  if (convErr || !newConv) {
-    if (isUniqueViolation(convErr)) {
-      const { data: raced } = await db
-        .from('conversations')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('contact_id', contactId)
-        .order('created_at', { ascending: true })
-        .limit(1);
-      if (raced && raced.length > 0) {
-        return raced[0].id;
-      }
-    }
-    console.error('[resolve-conversation] conversation create error:', convErr);
-    throw new SendMessageError('db_error', 'Failed to create conversation', 500);
+  // Someone else opened it between our lookup and the insert.
+  if (isUniqueViolation(error)) {
+    const raced = await find();
+    if (raced) return { conversation: raced, created: false };
   }
+  throw failed('create', error);
+}
 
-  return newConv.id;
+function failed(
+  action: 'resolve' | 'create',
+  error: { code?: string } | null
+): SendMessageError {
+  // Only the code: `details` can carry the rejected row.
+  console.error(
+    `[resolve-conversation] could not ${action} conversation:`,
+    error?.code
+  );
+  return new SendMessageError(
+    'db_error',
+    `Failed to ${action} conversation`,
+    500
+  );
 }

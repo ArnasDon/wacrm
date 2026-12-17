@@ -413,6 +413,35 @@ WITH checks AS (
     'supabase/migrations/072_broadcast_flow_roles.sql'
   UNION ALL
   SELECT
+    '073 tenant references',
+    (SELECT count(*) = 12 FROM pg_trigger WHERE NOT tgisinternal AND tgname = 'enforce_same_account')
+      AND NOT EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'Brand assets are publicly readable'),
+    'supabase/migrations/073_tenant_references.sql'
+  UNION ALL
+  SELECT
+    -- Va DESPUES de desplegar y con la instalacion anterior apagada:
+    -- MISSING es normal hasta entonces.
+    '074 server only writes',
+    NOT has_table_privilege('authenticated', 'public.messages', 'INSERT, UPDATE, DELETE')
+      AND NOT has_table_privilege('authenticated', 'public.whatsapp_config', 'INSERT, UPDATE, DELETE'),
+    'supabase/migrations/074_server_only_writes.sql'
+  UNION ALL
+  SELECT
+    -- Sin ella la aplicacion nueva no guarda los mensajes entrantes.
+    '075 inbound integrity',
+    to_regclass('public.pending_message_statuses') IS NOT NULL
+      AND to_regprocedure('public.record_inbound_message(uuid,uuid,text,timestamptz,text,text,text,text,uuid,text)') IS NOT NULL,
+    'supabase/migrations/075_inbound_integrity.sql'
+  UNION ALL
+  SELECT
+    '076 predictable AI',
+    to_regprocedure('public.transfer_ai_request(uuid,uuid,uuid,text,timestamptz,text,text,uuid)') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'ai_reply_dispatches' AND column_name = 'outcome'),
+    'supabase/migrations/076_predictable_ai.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

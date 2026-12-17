@@ -8,20 +8,19 @@
 //   DELETE — clear both, reverting to the deployment-wide
 //            META_APP_ID / META_APP_SECRET.
 //
-// Owner only. Unlike the rest of whatsapp_config (admin+ under RLS —
-// migration 017), an app secret is credentials for a Meta app the
+// Owner only. An app secret is credentials for a Meta app the
 // AGENCY'S CLIENT owns, not a day-to-day WhatsApp setting; scoping it
 // to the account owner keeps a regular admin from being able to swap
 // in a different Meta app (and therefore a different webhook
-// destination) for the whole account. RLS still allows admin+ to
-// UPDATE whatsapp_config, so this route — not a policy — is the only
-// place that distinguishes owner from admin; every handler below
-// calls `requireRole('owner')` before touching anything.
+// destination) for the whole account. The browser role can read its
+// own row but not write it (migration 074): writes go through the
+// service role, after `requireRole('owner')` and scoped by account.
 // ============================================================
 
 import { NextResponse } from 'next/server'
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 import { encrypt } from '@/lib/whatsapp/encryption'
 
 interface MetaAppRow {
@@ -135,7 +134,7 @@ export async function PUT(request: Request) {
       )
     }
 
-    const { data, error } = await ctx.supabase
+    const { data, error } = await supabaseAdmin()
       .from('whatsapp_config')
       .update(update)
       .eq('account_id', ctx.accountId)
@@ -157,7 +156,7 @@ export async function DELETE() {
   try {
     const ctx = await requireRole('owner')
 
-    const { data, error } = await ctx.supabase
+    const { data, error } = await supabaseAdmin()
       .from('whatsapp_config')
       .update({ meta_app_id: null, meta_app_secret_encrypted: null })
       .eq('account_id', ctx.accountId)

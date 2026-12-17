@@ -24,7 +24,7 @@ export async function GET() {
       .eq('account_id', accountId)
       .order('updated_at', { ascending: false })
     if (error) {
-      console.error('[ai/knowledge GET] error:', error)
+      console.error('[ai/knowledge GET] error:', error.code)
       return NextResponse.json(
         { error: 'Failed to load knowledge base' },
         { status: 500 },
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       .select('id')
       .single()
     if (error || !doc) {
-      console.error('[ai/knowledge POST] insert error:', error)
+      console.error('[ai/knowledge POST] insert error:', error?.code)
       return NextResponse.json(
         { error: 'Failed to save document' },
         { status: 500 },
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
       )
     } catch (err) {
       const message = err instanceof AiError ? err.message : 'indexing failed'
-      console.error('[ai/knowledge POST] ingest error:', err)
+      console.error('[ai/knowledge POST] ingest error:', err instanceof AiError ? err.code : 'indexing_failed')
       return NextResponse.json(
         {
           success: true,

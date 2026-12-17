@@ -1,17 +1,18 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { createClient } from '@/lib/supabase/server';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { withRoute } from '@/lib/auth/guard';
+import { findOrCreateConversation } from '@/lib/whatsapp/resolve-conversation';
 import {
   sendMessageToConversation,
   validateSendMessageParams,
   SendMessageError,
 } from '@/lib/whatsapp/send-message';
+import { describeError } from '@/lib/whatsapp/webhook-processing-log';
 
 // The dashboard's outbound-send endpoint. It owns auth, per-user rate
 // limiting, and the two ways the UI targets a thread — an existing
@@ -35,7 +36,10 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
       return rateLimitResponse(limit);
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
+    }
     const {
       // `conversation_id` targets an existing thread (inbox). `contact_id`
       // lets a caller initiate from a contact that may have no conversation
@@ -123,19 +127,14 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
         );
       }
 
-      const resolved = await findOrCreateConversation(
-        supabase,
+      // Same thread whoever opens it first: an inbound message, this route
+      // or the public API. Runs under the caller's RLS.
+      const { conversation } = await findOrCreateConversation(supabase, {
         accountId,
+        contactId: contactRow.id,
         userId,
-        contact_id
-      );
-      if (!resolved) {
-        return NextResponse.json(
-          { error: 'Failed to open a conversation for this contact' },
-          { status: 500 }
-        );
-      }
-      conversationId = resolved;
+      });
+      conversationId = conversation.id;
     }
 
     if (!conversationId) {
@@ -162,6 +161,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
         templateMessageParams: template_message_params,
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
+        senderId: userId,
       }, supabaseAdmin());
 
       return NextResponse.json({
@@ -179,55 +179,10 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
       throw err;
     }
   } catch (error) {
-    console.error('Error in WhatsApp send POST:', error);
+    console.error('Error in WhatsApp send POST:', describeError(error));
     return NextResponse.json(
       { error: 'Failed to send message' },
       { status: 500 }
     );
   }
 });
-
-type SendSupabase = Awaited<ReturnType<typeof createClient>>;
-
-/**
- * Return the contact's conversation id in this account, creating one if
- * it doesn't exist yet. Mirrors the webhook's find-or-create so an
- * inbound-then-outbound (or outbound-first) sequence converges on a single
- * thread per contact. Runs under the caller's RLS — the conversations_insert
- * policy requires account agent membership, which the caller already is.
- */
-async function findOrCreateConversation(
-  supabase: SendSupabase,
-  accountId: string,
-  userId: string,
-  contactId: string
-): Promise<string | null> {
-  const { data: existing } = await supabase
-    .from('conversations')
-    .select('id')
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .maybeSingle();
-
-  if (existing) return existing.id;
-
-  const { data: created, error } = await supabase
-    .from('conversations')
-    .insert({
-      account_id: accountId,
-      user_id: userId,
-      contact_id: contactId,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    console.error(
-      'Error creating conversation for contact send:',
-      error.message
-    );
-    return null;
-  }
-
-  return created.id;
-}

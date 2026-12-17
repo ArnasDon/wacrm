@@ -58,7 +58,7 @@ export async function GET() {
       .maybeSingle()
 
     if (error) {
-      console.error('[ai/config GET] fetch error:', error)
+      console.error('[ai/config GET] fetch error:', error.code)
       return NextResponse.json(
         { error: 'Failed to load AI configuration' },
         { status: 500 },
@@ -288,7 +288,7 @@ export async function POST(request: Request) {
         .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
         .eq('account_id', accountId)
       if (upErr) {
-        console.error('[ai/config POST] update error:', upErr)
+        console.error('[ai/config POST] update error:', upErr.code)
         return NextResponse.json(
           { error: 'Failed to save AI configuration' },
           { status: 500 },
@@ -302,7 +302,7 @@ export async function POST(request: Request) {
         ...shared,
       })
       if (insErr) {
-        console.error('[ai/config POST] insert error:', insErr)
+        console.error('[ai/config POST] insert error:', insErr.code)
         return NextResponse.json(
           { error: 'Failed to save AI configuration' },
           { status: 500 },
@@ -331,7 +331,7 @@ export async function DELETE() {
       .delete()
       .eq('account_id', accountId)
     if (error) {
-      console.error('[ai/config DELETE] error:', error)
+      console.error('[ai/config DELETE] error:', error.code)
       return NextResponse.json(
         { error: 'Failed to delete AI configuration' },
         { status: 500 },

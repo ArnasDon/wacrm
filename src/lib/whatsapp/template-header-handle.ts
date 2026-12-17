@@ -1,5 +1,6 @@
 import { uploadResumableMedia } from '@/lib/whatsapp/meta-api'
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators'
+import { pinnedFetch } from '@/lib/webhooks/pinned-fetch'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
 
 /**
@@ -41,11 +42,8 @@ import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
  *   4. The body read in chunks and abandoned the moment it crosses
  *      5 MB, so the cap bounds the allocation instead of describing it.
  *
- * Residual risk, unchanged and documented rather than papered over:
- * DNS rebinding. `isDeliverableUrl` resolves the host, but `fetch`
- * resolves it again and does not let us pin the address into the
- * socket, so a name that answers public here and private a moment
- * later still gets through. Closing it needs a custom agent.
+ * The request itself goes through `pinnedFetch`, which applies the
+ * same address rule when the connection is opened.
  * ============================================================
  */
 
@@ -137,7 +135,7 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array> {
 
 /**
  * Fetch `startUrl`, following redirects manually so that each hop is
- * re-validated. `redirect: 'manual'` is what makes that possible —
+ * re-validated. `pinnedFetch` never follows them, and that matters —
  * letting fetch follow them would hand an attacker a public first hop
  * and an internal second one.
  */
@@ -147,8 +145,7 @@ async function fetchFollowingValidatedRedirects(startUrl: URL): Promise<Response
   for (let hop = 0; ; hop++) {
     let res: Response
     try {
-      res = await fetch(current, {
-        redirect: 'manual',
+      res = await pinnedFetch(current, {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       })
     } catch {

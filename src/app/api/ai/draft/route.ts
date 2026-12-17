@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { toErrorResponse } from '@/lib/auth/account'
 import { assertAccountPermission, requirePermission } from '@/lib/auth/permissions-server'
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
       )
     }
 
+    if (!isUuid(conversationId)) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
+
     // RLS scopes the SSR client to the caller's account, so a missing
     // row means "not yours / not found" either way.
     const { data: conversation, error: convErr } = await supabase
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
       .eq('id', conversationId)
       .maybeSingle()
     if (convErr) {
-      console.error('[ai/draft] conversation lookup error:', convErr)
+      console.error('[ai/draft] conversation lookup error:', convErr.code)
       return NextResponse.json({ error: 'Failed to load conversation' }, { status: 500 })
     }
     if (!conversation) {

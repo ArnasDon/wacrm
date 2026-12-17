@@ -8,6 +8,7 @@
 
 import { requireApiKey } from '@/lib/auth/api-context';
 import { okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { assertResourceId } from '@/lib/api/v1/request';
 import {
   parseListParams,
   keysetFilter,
@@ -23,6 +24,7 @@ export async function GET(
   try {
     const ctx = await requireApiKey(request, 'messages:read');
     const { id } = await params;
+    assertResourceId(id, 'Conversation');
     const { limit, cursor } = parseListParams(request);
 
     // Gate on account ownership of the conversation first.

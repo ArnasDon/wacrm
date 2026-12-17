@@ -3,6 +3,7 @@
 // confirmación y los errores son los nuestros.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import messages from '../../../messages/es.json';
@@ -17,9 +18,13 @@ import { FlowEditorProvider, useFlowEditor, type FlowEditorContextValue } from '
 import { EditorHeader } from './header';
 import { ValidationPanel } from './validation-panel';
 
-let editor: FlowEditorContextValue;
+const seen = { editor: null as unknown as FlowEditorContextValue };
+/** Hands the editor's current value to the test once it has rendered. */
 function Probe() {
-  editor = useFlowEditor();
+  const current = useFlowEditor();
+  useEffect(() => {
+    seen.editor = current;
+  });
   return null;
 }
 
@@ -73,26 +78,26 @@ describe('activar tras un guardado fallido', () => {
   it('si el guardado falla, no se pide la activación y se dice', async () => {
     serve({ 'PUT /api/flows/f1': { status: 503, body: { error: 'upstream timeout' } } });
     open(valid);
-    await act(() => editor.setStatus('active'));
+    await act(() => seen.editor.setStatus('active'));
 
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['PUT /api/flows/f1']);
     expect(toasts.success).not.toHaveBeenCalled();
     expect(toasts.error).toHaveBeenCalledWith('No se pudo guardar el flujo. Tus cambios siguen aquí: inténtalo de nuevo.');
-    expect(editor.state.status).toBe('draft');
+    expect(seen.editor.state.status).toBe('draft');
   });
 
   it('si el guardado va bien, guarda y luego activa', async () => {
     open(valid);
-    await act(() => editor.setStatus('active'));
+    await act(() => seen.editor.setStatus('active'));
     expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['PUT /api/flows/f1', 'POST /api/flows/f1/activate']);
-    expect(editor.state.status).toBe('active');
+    expect(seen.editor.state.status).toBe('active');
     expect(toasts.success).toHaveBeenCalledWith('Flujo activado.');
   });
 
   it('si falla la red al guardar, tampoco activa', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     open(valid);
-    await act(() => editor.setStatus('active'));
+    await act(() => seen.editor.setStatus('active'));
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(toasts.error).toHaveBeenCalledWith(expect.stringContaining('No se pudo guardar el flujo'));
   });
@@ -102,20 +107,20 @@ describe('activar tras un guardado fallido', () => {
     async (status, text) => {
       serve({ 'POST /api/flows/f1/activate': { status, body: { error: 'duplicate key value violates unique constraint "flows_pkey"' } } });
       open(valid);
-      await act(() => editor.setStatus('active'));
+      await act(() => seen.editor.setStatus('active'));
       expect(toasts.error).toHaveBeenCalledWith(text);
       expect(JSON.stringify(toasts.error.mock.calls)).not.toMatch(/duplicate key|violates/);
-      expect(editor.state.status).toBe('draft');
+      expect(seen.editor.state.status).toBe('draft');
     },
   );
 
   it('guardar a secas devuelve si funcionó', async () => {
     open(valid);
     let ok: boolean | undefined;
-    await act(async () => { ok = await editor.save(); });
+    await act(async () => { ok = await seen.editor.save(); });
     expect(ok).toBe(true);
     serve({ 'PUT /api/flows/f1': { status: 500 } });
-    await act(async () => { ok = await editor.save(); });
+    await act(async () => { ok = await seen.editor.save(); });
     expect(ok).toBe(false);
   });
 });
@@ -123,9 +128,9 @@ describe('activar tras un guardado fallido', () => {
 describe('bucle sin espera', () => {
   it('es un error del editor, con el recorrido, y impide activar', async () => {
     open(looping, <><Probe /><ValidationPanel /></>);
-    expect(editor.canActivate).toBe(false);
+    expect(seen.editor.canActivate).toBe(false);
     expect(screen.getByText(/forman un bucle que no espera respuesta del cliente/)).toHaveTextContent('a → b');
-    await act(() => editor.setStatus('active'));
+    await act(() => seen.editor.setStatus('active'));
     expect(fetch).not.toHaveBeenCalled();
     expect(toasts.error).toHaveBeenCalledWith('Corrige los problemas de abajo antes de activar.');
   });
@@ -136,7 +141,7 @@ describe('bucle sin espera', () => {
       row('m', 'send_buttons', { text: 'Elige', buttons: [{ reply_id: 'a', title: 'Otra vez', next_node_key: 'm' }, { reply_id: 'b', title: 'Salir', next_node_key: 'bye' }] }),
       row('bye', 'end', {}),
     ]);
-    expect(editor.canActivate).toBe(true);
+    expect(seen.editor.canActivate).toBe(true);
   });
 
   it('el panel nunca enseña el texto en inglés del validador', () => {
@@ -197,11 +202,11 @@ describe('cabecera del editor', () => {
 describe('nodos nuevos', () => {
   it('un menú nuevo nace con textos en español para el cliente', () => {
     open(valid);
-    act(() => { editor.addNode('send_buttons'); });
-    const created = editor.state.nodes.find((n) => n.node_type === 'send_buttons')!;
+    act(() => { seen.editor.addNode('send_buttons'); });
+    const created = seen.editor.state.nodes.find((n) => n.node_type === 'send_buttons')!;
     expect((created.config.buttons as { title: string }[])[0].title).toBe('Sí');
-    act(() => { editor.addNode('send_list'); });
-    const list = editor.state.nodes.find((n) => n.node_type === 'send_list')!;
+    act(() => { seen.editor.addNode('send_list'); });
+    const list = seen.editor.state.nodes.find((n) => n.node_type === 'send_list')!;
     expect(list.config.button_label).toBe('Ver opciones');
   });
 });

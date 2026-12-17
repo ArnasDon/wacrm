@@ -197,7 +197,9 @@
       "newTodayVsYesterday": "어제 대비 신규",
       "vsYesterday": "어제 대비",
       "openDeals": "진행 중인 딜 {count}건",
-      "noChange": "변동 없음 {suffix}"
+      "noChange": "변동 없음 {suffix}",
+      "loadFailed": "대시보드 데이터를 모두 불러오지 못했습니다.",
+      "retry": "다시 시도"
     },
     "quickActions": {
       "newContact": "새 연락처",
@@ -215,7 +217,18 @@
       "timeS": "{sec}초 전",
       "timeM": "{min}분 전",
       "timeH": "{hr}시간 전",
-      "timeD": "{day}일 전"
+      "timeD": "{day}일 전",
+      "someone": "연락처",
+      "automationUnnamed": "이름 없음",
+      "items": {
+        "message": "{who}의 새 메시지",
+        "contact": "새 연락처: {who}",
+        "deal": "딜 \"{title}\" 업데이트됨",
+        "dealInStage": "딜 \"{title}\" · {stage}",
+        "broadcast": "브로드캐스트 \"{name}\": {status, select, draft {초안} scheduled {예약됨} sending {전송 중} sent {전송됨} failed {실패} other {{status}}} (수신자 {count}명)",
+        "automation": "자동화 \"{name}\" 실행됨: {who}",
+        "automationFailed": "자동화 \"{name}\" 실패: {who}"
+      }
     },
     "conversationsChart": {
       "title": "기간별 대화 추이",
@@ -248,7 +261,8 @@
       "noRepliesHint": "고객 메시지에 답변하면 이 차트가 채워집니다."
     },
     "emptyState": {
-      "title": "아직 데이터가 충분하지 않습니다"
+      "title": "아직 데이터가 충분하지 않습니다",
+      "failed": "불러오지 못했습니다"
     }
   },
   "Inbox": {
@@ -419,7 +433,18 @@
       "deals": "딜",
       "noTags": "태그 없음",
       "noDeals": "딜 없음",
-      "addNotePlaceholder": "메모 추가..."
+      "addNotePlaceholder": "메모 추가...",
+      "noPhone": "전화번호 없음",
+      "copyPhone": "{phone} 복사",
+      "newDeal": "딜 만들기",
+      "saveNote": "메모 저장",
+      "saveTask": "작업 만들기",
+      "completeTask": "작업 완료: {title}",
+      "noteError": "메모를 저장하지 못했습니다",
+      "loadFailed": "연락처 데이터를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "dealWon": "성사",
+      "dealLost": "실패"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -465,20 +490,33 @@
       "showingPagination": "전체 {total}개 중 {start}-{end}",
       "pageCount": "{total} 중 {page}페이지",
       "deleteContactTitle": "연락처 삭제",
-      "deleteContactDesc": "{name}을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "deleteContactDesc": "{name}을(를) 삭제하시겠습니까? 메모와 작업도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
       "cancel": "취소",
       "deleteBtn": "삭제",
       "deleteBulkTitle": "연락처 삭제",
-      "deleteBulkDesc": "선택한 연락처 {count}개를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "toastFailedLoad": "연락처를 불러오지 못했습니다",
+      "deleteBulkDesc": "선택한 연락처 {count}개를 삭제하시겠습니까? 메모와 작업도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
       "toastFailedDelete": "연락처를 삭제하지 못했습니다",
       "toastDeleted": "연락처가 삭제되었습니다",
       "toastBulkFailedDelete": "연락처를 삭제하지 못했습니다",
-      "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다"
+      "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다",
+      "deleteCounting": "삭제될 대화를 확인하는 중…",
+      "deleteChats": "{conversations, plural, =0 {대화가 없습니다.} other {대화 #개와 메시지 {messages}개도 함께 삭제됩니다.}}",
+      "deleteChatsUnknown": "대화가 있으면 모든 메시지와 함께 삭제됩니다.",
+      "deleteBulkType": "확인하려면 {count}을(를) 입력하세요",
+      "loadFailed": "연락처를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "noPhone": "전화번호 없음",
+      "rowActions": "{name} 작업",
+      "selectRow": "{name} 선택",
+      "selectAll": "이 페이지의 모든 연락처 선택",
+      "removeTagFilter": "{name} 필터 제거",
+      "previousPage": "이전 페이지",
+      "nextPage": "다음 페이지",
+      "actionsColumn": "작업"
     },
     "form": {
       "addTitle": "연락처 추가",
-      "addDesc": "새 연락처를 만듭니다. 이름은 필수입니다.",
+      "addDesc": "새 연락처를 만듭니다. 전화번호는 필수입니다.",
       "editTitle": "연락처 수정",
       "editDesc": "연락처 정보와 태그를 업데이트합니다.",
       "nameLabel": "이름",
@@ -507,14 +545,17 @@
       "dupSimilar": "매우 유사한 번호를 가진 연락처가 이미 있습니다.",
       "loadingTags": "태그를 불러오는 중...",
       "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요.",
-      "phoneRequired": "전화번호는 필수입니다"
+      "phoneRequired": "전화번호는 필수입니다",
+      "phoneInvalid": "국가 코드를 포함해 8~15자리 번호를 입력하세요. 예: +82 10 1234 5678",
+      "phoneMissingHint": "번호를 공개하지 않고 메시지를 보낸 연락처입니다. 비워 두거나 추가할 수 있습니다.",
+      "emailInvalid": "올바른 이메일을 입력하세요. 예: jane@example.com"
     },
     "detailView": {
       "tabs": {
         "details": "상세 정보",
         "activity": "활동",
         "notes": "메모",
-        "custom": "커스텀 필드",
+        "custom": "필드",
         "deals": "딜",
         "noTags": "태그 없음",
         "noDeals": "딜 없음",
@@ -547,7 +588,9 @@
         "noNotes": "아직 메모가 없습니다."
       },
       "dealsTab": {
-        "noDeals": "아직 딜이 없습니다"
+        "noDeals": "아직 딜이 없습니다",
+        "won": "성사",
+        "lost": "실패"
       },
       "tagsTab": {
         "clickTagDesc": "태그를 클릭해 이 연락처에 추가하거나 제거하세요.",
@@ -556,7 +599,6 @@
       "sendTemplateBtn": "템플릿 보내기",
       "saveChangesBtn": "변경 사항 저장",
       "saveCustomFieldsBtn": "커스텀 필드 저장",
-      "toastPhoneRequired": "전화번호는 필수입니다",
       "toastUpdateFailed": "연락처를 업데이트하지 못했습니다",
       "toastUpdated": "연락처가 업데이트되었습니다",
       "toastNotAuthenticated": "인증되지 않았습니다",
@@ -567,7 +609,19 @@
       "toastCustomFieldsSaved": "커스텀 필드가 저장되었습니다",
       "toastCustomFieldsFailed": "커스텀 필드를 저장하지 못했습니다",
       "toastTemplateSent": "\"{name}\" 템플릿을 보냈습니다",
-      "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}"
+      "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}",
+      "name": "이름",
+      "noPhone": "전화번호 없음",
+      "phoneMissingHint": "번호를 공개하지 않고 메시지를 보낸 연락처입니다. 비워 두거나 추가할 수 있습니다.",
+      "phoneRequired": "전화번호는 필수입니다",
+      "phoneInvalid": "국가 코드를 포함해 8~15자리 번호를 입력하세요. 예: +82 10 1234 5678",
+      "phoneTaken": "이 번호를 사용하는 다른 연락처가 있습니다",
+      "copyPhone": "{phone} 복사",
+      "openChat": "대화 열기",
+      "deleteNote": "메모 \"{note}\" 삭제",
+      "loadFailed": "정보를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "networkError": "연결 없음"
     },
     "importModal": {
       "title": "연락처 가져오기",
@@ -575,18 +629,11 @@
       "uploadDropzone": "클릭하여 CSV 파일 선택",
       "uploadHint": "브라우저 제한까지 .csv 업로드 가능",
       "rowsReady": "{count}개 행 준비됨",
-      "rowsReady_plural": "{count}개 행 준비됨",
       "preview": "미리보기 · 처음 {count}개",
       "previewTags": "태그 {tags}개 · 연락처 {contacts}개",
-      "previewTags_plural": "태그 {tags}개 · 연락처 {contacts}개",
       "moreRows": "표시되지 않은 행 {count}개 더 있음",
-      "moreRows_plural": "표시되지 않은 행 {count}개 더 있음",
       "importComplete": "가져오기 완료",
-      "resultImported": "{count}개 가져옴",
       "resultTags": "태그 {count}개 지정됨",
-      "resultTags_plural": "태그 {count}개 지정됨",
-      "resultSkipped": "{count}개 건너뜀",
-      "resultFailed": "{count}개 실패",
       "willBeCreated": "{name} (가져오기 시 생성됨)",
       "columns": {
         "phone": "전화번호",
@@ -598,19 +645,27 @@
       "cancel": "취소",
       "close": "닫기",
       "importBtn": "{count}개 연락처 가져오기",
-      "importBtn_plural": "{count}개 연락처 가져오기",
-      "toastNoValidRows": "유효한 행을 찾을 수 없습니다. CSV에 \"phone\" 열 헤더가 있는지 확인하세요.",
       "toastTagsWarning": "연락처는 가져왔지만 일부 태그 지정에 실패했습니다.",
       "toastImported": "연락처 {count}개를 가져왔습니다",
-      "toastImported_plural": "연락처 {count}개를 가져왔습니다",
-      "toastTagsAssigned": "태그 지정 {count}건을 적용했습니다",
-      "toastTagsAssigned_plural": "태그 지정 {count}건을 적용했습니다",
       "toastTagsSkipped": "알 수 없는 태그를 건너뛰었습니다 (설정에서 먼저 만드세요): {sample}{more}",
-      "toastSkipped": "중복 {count}건을 건너뛰었습니다",
-      "toastSkipped_plural": "중복 {count}건을 건너뛰었습니다",
-      "toastFailed": "연락처 {count}개를 가져오지 못했습니다",
-      "toastFailed_plural": "연락처 {count}개를 가져오지 못했습니다",
-      "toastError": "가져오기 실패"
+      "toastError": "가져오기 실패",
+      "resultTotal": "전체 {total}개 행 · 가져옴 {imported} · 건너뜀 {skipped} · 오류 {failed}",
+      "noPhoneColumn": "파일에 전화번호 열이 없습니다. 첫 행에 \"{header}\" 헤더가 있어야 합니다.",
+      "noRows": "가져올 수 있는 행이 파일에 없습니다.",
+      "unreadable": "파일을 읽을 수 없습니다.",
+      "sampleBtn": "예시 파일 다운로드",
+      "sampleFile": "contacts-sample.csv",
+      "sampleName": "홍길동",
+      "issuesTitle": "확인할 행 {count}개",
+      "row": "{line}행",
+      "reasons": {
+        "missingPhone": "전화번호 없음: 가져오지 않습니다.",
+        "invalidPhone": "\"{value}\"은(는) 올바른 전화번호가 아닙니다: 가져오지 않습니다.",
+        "repeated": "{value}이(가) 파일에서 중복됩니다: 건너뜁니다.",
+        "existing": "{value} 연락처가 이미 있습니다: 건너뜁니다.",
+        "failed": "{value}을(를) 저장하지 못했습니다.",
+        "discardedEmail": "\"{value}\"은(는) 올바른 이메일이 아닙니다: 이메일 없이 가져옵니다."
+      }
     },
     "customFields": {
       "title": "커스텀 필드",
@@ -620,7 +675,6 @@
       "loading": "불러오는 중…",
       "empty": "아직 커스텀 필드가 없습니다.",
       "renameAria": "{name} 이름 변경",
-      "deleteTitle": "필드 삭제",
       "deleteConfirm": "\"{name}\"을(를) 삭제하시겠습니까? 모든 연락처에 저장된 값도 함께 삭제되며, 되돌릴 수 없습니다.",
       "toastNoAccount": "프로필이 계정에 연결되어 있지 않습니다.",
       "toastDuplicate": "\"{name}\"이라는 필드가 이미 존재합니다.",
@@ -628,7 +682,10 @@
       "toastCreated": "\"{name}\"을(를) 만들었습니다.",
       "toastRenameFailed": "필드 이름을 변경할 수 없습니다.",
       "toastDeleteFailed": "필드를 삭제할 수 없습니다.",
-      "toastDeleted": "\"{name}\"을(를) 삭제했습니다."
+      "toastDeleted": "\"{name}\"을(를) 삭제했습니다.",
+      "deleteAria": "{name} 필드 삭제",
+      "loadFailed": "필드를 불러오지 못했습니다.",
+      "retry": "다시 시도"
     }
   },
   "Pipelines": {
@@ -647,20 +704,38 @@
       "cancel": "취소",
       "creating": "만드는 중...",
       "createPipelineBtn": "파이프라인 만들기",
-      "toastFailedLoadPipelines": "파이프라인을 불러오지 못했습니다",
       "toastFailedMoveDeal": "딜을 이동하지 못했습니다",
       "toastFailedCreatePipeline": "파이프라인을 만들지 못했습니다",
       "toastPipelineCreated": "파이프라인이 생성되었습니다",
-      "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다."
+      "toastNotLinkedToAccount": "프로필이 계정에 연결되어 있지 않습니다.",
+      "loadFailed": "파이프라인을 불러오지 못했습니다.",
+      "boardFailed": "이 파이프라인의 딜을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "defaultPipelineName": "영업",
+      "defaultStages": {
+        "lead": "신규 리드",
+        "qualified": "검증됨",
+        "proposal": "제안 발송",
+        "negotiation": "협상",
+        "won": "성사"
+      }
     },
     "board": {
       "dropDealHere": "여기에 딜을 놓으세요",
-      "addDeal": "딜 추가"
+      "addDeal": "딜 추가",
+      "dragHandle": "{title} 이동",
+      "dragInstructions": "스페이스로 딜을 집고, 왼쪽·오른쪽 화살표로 단계를 바꾼 뒤, 스페이스로 놓으세요. Esc로 취소합니다.",
+      "dragPicked": "{title}, 현재 단계 {stage}. 화살표로 단계를 선택하세요.",
+      "dragOver": "단계 {stage}.",
+      "dragDropped": "{title}이(가) {stage} 단계에 있습니다.",
+      "dragCancelled": "{title}이(가) 원래 위치에 있습니다."
     },
     "card": {
       "noContact": "연락처 없음",
       "won": "성사",
-      "lost": "실패"
+      "lost": "실패",
+      "noPhone": "전화번호 없음",
+      "assignee": "담당자 {name}"
     },
     "form": {
       "editDeal": "딜 수정",
@@ -669,7 +744,7 @@
       "titlePlaceholder": "딜 제목",
       "contact": "연락처",
       "selectContact": "연락처 선택",
-      "linkToConversation": "대화에 연결",
+      "linkToConversation": "대화 열기",
       "value": "금액",
       "currency": "통화",
       "expectedCloseDate": "예상 마감일",
@@ -690,7 +765,6 @@
       "confirm": "확인",
       "deleting": "삭제 중...",
       "deleteDeal": "딜 삭제",
-      "toastRequired": "제목, 연락처, 단계는 필수입니다",
       "toastFailedSave": "딜을 저장하지 못했습니다",
       "toastNotSignedIn": "로그인되어 있지 않습니다",
       "toastNotLinked": "프로필이 계정에 연결되어 있지 않습니다.",
@@ -702,7 +776,18 @@
       "toastMarkedLost": "실패로 표시했습니다",
       "toastReopened": "딜이 재개되었습니다",
       "toastFailedDelete": "딜을 삭제하지 못했습니다",
-      "toastDeleted": "딜이 삭제되었습니다"
+      "toastDeleted": "딜이 삭제되었습니다",
+      "wonPromptTitle": "성사로 표시할까요?",
+      "wonPromptDesc": "\"{title}\"이(가) 마지막 단계에 도달했지만 아직 진행 중입니다. 성사로 표시해야 판매로 집계됩니다.",
+      "leaveOpen": "진행 중으로 두기",
+      "titleRequired": "제목을 입력하세요",
+      "contactRequired": "연락처를 선택하세요",
+      "noPhone": "전화번호 없음",
+      "pipeline": "파이프라인",
+      "contactsFailed": "연락처를 불러오지 못했습니다.",
+      "pipelineFailed": "파이프라인을 불러오지 못했습니다.",
+      "noPipeline": "아직 파이프라인이 없습니다. 파이프라인에서 먼저 만드세요.",
+      "retry": "다시 시도"
     },
     "settings": {
       "managePipeline": "파이프라인 관리",
@@ -718,15 +803,21 @@
       "createNewPipeline": "새 파이프라인 만들기",
       "saving": "저장 중...",
       "saveChanges": "변경 사항 저장",
-      "dragToReorder": "드래그하여 순서 변경",
-      "changeColor": "색상 변경",
+      "dragToReorder": "{name} 단계 이동",
+      "changeColor": "{name} 색상 변경",
       "toastFailedSave": "파이프라인을 저장하지 못했습니다",
       "toastSaved": "파이프라인이 저장되었습니다",
       "toastFailedAddStage": "단계를 추가하지 못했습니다",
       "toastMoveOrDeleteDeals": "먼저 이 단계의 딜을 이동하거나 삭제하세요",
       "toastFailedDeleteStage": "단계를 삭제하지 못했습니다",
       "toastFailedDeletePipeline": "파이프라인을 삭제하지 못했습니다",
-      "toastDeleted": "파이프라인이 삭제되었습니다"
+      "toastDeleted": "파이프라인이 삭제되었습니다",
+      "pickColor": "색상 {color} 선택",
+      "deleteStage": "{name} 단계 삭제",
+      "stageName": "단계 이름",
+      "reorderInstructions": "스페이스로 단계를 집고, 위·아래 화살표로 이동한 뒤, 스페이스로 놓으세요. Esc로 취소합니다.",
+      "reorderPosition": "{name}, {total}개 중 {position}번째.",
+      "reorderCancelled": "{name}이(가) 원래 위치에 있습니다."
     },
     "analytics": {
       "totalDeals": "전체 딜",

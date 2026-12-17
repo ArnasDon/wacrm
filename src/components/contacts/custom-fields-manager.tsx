@@ -13,7 +13,9 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
+import { LoadError } from '@/components/dashboard/load-error';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -61,6 +63,7 @@ export function CustomFieldsPanel() {
 
   const [fields, setFields] = useState<CustomField[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -68,10 +71,11 @@ export function CustomFieldsPanel() {
   const fetchFields = useCallback(async () => {
     if (!accountId) return;
     setLoading(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('custom_fields')
       .select('*')
       .order('field_name');
+    setFailed(Boolean(error));
     setFields((data as CustomField[] | null) ?? []);
     setLoading(false);
   }, [supabase, accountId]);
@@ -186,6 +190,7 @@ export function CustomFieldsPanel() {
             }
           }}
           placeholder={t('fieldName')}
+          aria-label={t('fieldName')}
           className="bg-muted text-foreground"
         />
         <Button
@@ -209,6 +214,8 @@ export function CustomFieldsPanel() {
             <Loader2 className="size-4 animate-spin" />
             {t('loading')}
           </div>
+        ) : failed ? (
+          <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={fetchFields} className="m-2" />
         ) : fields.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             {t('empty')}
@@ -269,20 +276,19 @@ function FieldRow({
         aria-label={t('renameAria', { name: field.field_name })}
         className="focus:border-primary h-8 border-transparent bg-transparent text-foreground hover:border-border"
       />
-      <Button
-        variant="ghost"
+      <IconButton
+        label={t('deleteAria', { name: field.field_name })}
         size="icon-sm"
         disabled={busy}
         onClick={() => onDelete(field)}
-        title={t('deleteTitle')}
-        className="shrink-0 text-muted-foreground hover:text-red-400"
+        className="shrink-0 text-muted-foreground hover:text-destructive"
       >
         {busy ? (
           <Loader2 className="size-4 animate-spin" />
         ) : (
           <Trash2 className="size-4" />
         )}
-      </Button>
+      </IconButton>
     </li>
   );
 }

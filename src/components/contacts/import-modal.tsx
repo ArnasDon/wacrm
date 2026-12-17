@@ -9,16 +9,20 @@ import {
   normalizeKey,
 } from '@/lib/contacts/dedupe';
 import {
+  decodeCsv,
   parseContactCsv,
   type ParsedContactRow,
+  type RejectedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
 import {
   assignImportedContactTags,
   resolveImportTagIds,
   type ContactTagAssignment,
 } from '@/lib/contacts/resolve-import-tags';
+import { downloadBlob } from '@/lib/export/csv';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { tagStyle } from './tag-style';
 import {
   Dialog,
   DialogContent,
@@ -33,8 +37,7 @@ import {
   FileText,
   Loader2,
   CheckCircle,
-  XCircle,
-  AlertTriangle,
+  Download,
   Tag,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -97,8 +100,7 @@ function ImportPreviewTags({
             key={name}
             className="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none font-medium"
             style={{
-              backgroundColor: `${color}18`,
-              color,
+              ...tagStyle(color),
               border: `1px solid ${color}${isKnown ? '55' : '30'}`,
             }}
             title={isKnown ? name : t('willBeCreated', { name })}
@@ -112,6 +114,33 @@ function ImportPreviewTags({
         );
       })}
     </div>
+  );
+}
+
+/** A row the person has to know about, with the reason. */
+interface RowIssue {
+  line: number;
+  reason: RejectedContactRow['reason'] | 'repeated' | 'existing' | 'failed' | 'discardedEmail';
+  value: string;
+}
+
+function RowIssues({ issues }: { issues: RowIssue[] }) {
+  const t = useTranslations('Contacts.importModal');
+  if (issues.length === 0) return null;
+  return (
+    <section className="space-y-1.5">
+      <h3 className="text-sm font-medium text-popover-foreground">
+        {t('issuesTitle', { count: issues.length })}
+      </h3>
+      <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-border p-2.5 text-xs">
+        {[...issues].sort((a, b) => a.line - b.line).map((issue) => (
+          <li key={`${issue.line}:${issue.reason}`} className="wrap-anywhere text-muted-foreground">
+            <span className="font-medium text-foreground">{t('row', { line: issue.line })}</span>{' '}
+            {t(`reasons.${issue.reason}`, { value: issue.value })}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -138,17 +167,23 @@ export function ImportModal({
   const [tagColorByKey, setTagColorByKey] = useState<Map<string, string>>(
     new Map()
   );
+  const [rejected, setRejected] = useState<RejectedContactRow[]>([]);
+  const [fileError, setFileError] = useState<'noPhoneColumn' | 'noRows' | 'unreadable' | null>(null);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<{
+    total: number;
     imported: number;
     skipped: number;
     failed: number;
     tagsAssigned: number;
+    issues: RowIssue[];
   } | null>(null);
 
   function reset() {
     setFile(null);
     setParsedRows([]);
+    setRejected([]);
+    setFileError(null);
     setHasTagsColumn(false);
     setHasCompanyColumn(false);
     setTagColorByKey(new Map());
@@ -168,25 +203,24 @@ export function ImportModal({
     setFile(selected);
     setResult(null);
 
-    const text = await selected.text();
-    const {
-      rows,
-      hasTagsColumn: csvHasTags,
-      hasCompanyColumn: csvHasCompany,
-    } = parseContactCsv(text);
-
-    if (rows.length === 0) {
-      toast.error(t('toastNoValidRows'));
-      setParsedRows([]);
-      setHasTagsColumn(false);
-      setHasCompanyColumn(false);
-      setTagColorByKey(new Map());
-      return;
+    let parsed: ReturnType<typeof parseContactCsv> | null = null;
+    try {
+      parsed = parseContactCsv(decodeCsv(await selected.arrayBuffer()));
+    } catch (error) {
+      console.error('Failed to read the contacts file:', error);
     }
+    // Picking the same file again, once corrected, has to count as a change.
+    if (fileInputRef.current) fileInputRef.current.value = '';
 
+    const rows = parsed?.rows ?? [];
+    const csvHasTags = parsed?.hasTagsColumn ?? false;
     setParsedRows(rows);
+    setRejected(parsed?.rejected ?? []);
     setHasTagsColumn(csvHasTags);
-    setHasCompanyColumn(csvHasCompany);
+    setHasCompanyColumn(parsed?.hasCompanyColumn ?? false);
+    setFileError(
+      !parsed ? 'unreadable' : !parsed.hasPhoneColumn ? 'noPhoneColumn' : rows.length === 0 ? 'noRows' : null
+    );
 
     if (csvHasTags && accountId) {
       const { data: tags } = await supabase
@@ -205,6 +239,16 @@ export function ImportModal({
     }
   }
 
+  function downloadSample() {
+    const headers = (['phone', 'name', 'email', 'company', 'tags'] as const)
+      .map((column) => t(`columns.${column}`).toLowerCase());
+    // The mark at the start is what makes Excel read the accents.
+    downloadBlob(
+      t('sampleFile'),
+      `\uFEFF${headers.join(',')}\n+51987654321,${t('sampleName')},nombre@example.com,Acme,"VIP, Lead"\n`
+    );
+  }
+
   async function handleImport() {
     if (parsedRows.length === 0) return;
     setImporting(true);
@@ -214,17 +258,22 @@ export function ImportModal({
         data: { session },
       } = await supabase.auth.getSession();
       const user = session?.user;
-      if (!user) throw new Error('Not authenticated');
-      if (!accountId)
-        throw new Error('Your profile is not linked to an account.');
+      if (!user || !accountId) throw new Error('No session or account');
 
       let imported = 0;
-      let skipped = 0;
-      let failed = 0;
+      const skipped: RowIssue[] = [];
+      const failed: RowIssue[] = [...rejected];
+      const issue = (row: ParsedContactRow, reason: RowIssue['reason']): RowIssue =>
+        ({ line: row.line, reason, value: row.phone });
+      const withoutEmail: RowIssue[] = [];
+      const noteImported = (row: ParsedContactRow) => {
+        imported++;
+        if (row.discardedEmail) withoutEmail.push({ line: row.line, reason: 'discardedEmail', value: row.discardedEmail });
+      };
 
       // 1) De-dupe within the file by normalized phone (keep first).
-      const { unique, duplicates: inFileDupes } = dedupeByPhone(parsedRows);
-      skipped += inFileDupes;
+      const { unique, repeated } = dedupeByPhone(parsedRows);
+      skipped.push(...repeated.map((row) => issue(row, 'repeated')));
 
       // 2) Skip numbers already in this account. One read of the
       //    generated `phone_normalized` column (migration 022) → Set.
@@ -242,7 +291,7 @@ export function ImportModal({
 
       const toInsert = unique.filter((row) => {
         if (existing.has(normalizeKey(row.phone))) {
-          skipped++;
+          skipped.push(issue(row, 'existing'));
           return false;
         }
         return true;
@@ -298,7 +347,7 @@ export function ImportModal({
               .single();
 
             if (!singleErr && singleData) {
-              imported++;
+              noteImported(source);
               if (source.tagNames.length > 0) {
                 tagAssignments.push({
                   contactId: singleData.id,
@@ -306,14 +355,14 @@ export function ImportModal({
                 });
               }
             } else if (isUniqueViolation(singleErr)) {
-              skipped++;
+              skipped.push(issue(source, 'existing'));
             } else {
-              failed++;
+              failed.push(issue(source, 'failed'));
             }
           }
         } else {
           const inserted = data ?? [];
-          imported += inserted.length;
+          chunk.forEach(noteImported);
           // inserted[j] ↔ chunk[j] only holds because a single INSERT
           // preserves RETURNING order. If this path is ever split into
           // parallel inserts, zip by phone or returned id instead.
@@ -341,29 +390,26 @@ export function ImportModal({
         toast.warning(t('toastTagsWarning'));
       }
 
-      setResult({ imported, skipped, failed, tagsAssigned });
+      setResult({
+        total: parsedRows.length + rejected.length,
+        imported,
+        skipped: skipped.length,
+        failed: failed.length,
+        tagsAssigned,
+        issues: [...skipped, ...failed, ...withoutEmail],
+      });
       if (imported > 0) {
         toast.success(t('toastImported', { count: imported }));
         onImported();
       }
-      if (tagsAssigned > 0) {
-        toast.success(t('toastTagsAssigned', { count: tagsAssigned }));
-      }
       if (skippedNames.length > 0) {
         const sample = skippedNames.slice(0, 3).join(', ');
-        const more =
-          skippedNames.length > 3 ? ` (+${skippedNames.length - 3} more)` : '';
+        const more = skippedNames.length > 3 ? ` (+${skippedNames.length - 3})` : '';
         toast.info(t('toastTagsSkipped', { sample, more }));
       }
-      if (skipped > 0) {
-        toast.info(t('toastSkipped', { count: skipped }));
-      }
-      if (failed > 0) {
-        toast.error(t('toastFailed', { count: failed }));
-      }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : t('toastError');
-      toast.error(message);
+      console.error('Contacts import failed:', err);
+      toast.error(t('toastError'));
     } finally {
       setImporting(false);
     }
@@ -409,18 +455,24 @@ export function ImportModal({
                 })
               }}
             />
-            <p className="text-xs text-muted-foreground/80 italic">
+            <p className="text-xs text-muted-foreground italic">
               {t('sourceNotice')}
             </p>
           </DialogHeader>
+
+          <Button type="button" variant="outline" size="sm" onClick={downloadSample}>
+            <Download className="size-3.5" />
+            {t('sampleBtn')}
+          </Button>
 
           <div
             role="button"
             tabIndex={0}
             onClick={() => fileInputRef.current?.click()}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ')
-                fileInputRef.current?.click();
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              e.preventDefault();
+              fileInputRef.current?.click();
             }}
             className={cn(
               'group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-5 transition-all',
@@ -462,13 +514,29 @@ export function ImportModal({
           <input
             ref={fileInputRef}
             type="file"
+            aria-label={t('uploadDropzone')}
             accept=".csv,text/csv"
             onChange={handleFileChange}
             className="hidden"
           />
+          {fileError && (
+            <p role="alert" className="text-sm text-destructive">
+              {t(fileError, { header: t('columns.phone').toLowerCase() })}
+            </p>
+          )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          {!result && (
+            <RowIssues
+              issues={[
+                ...rejected,
+                ...parsedRows.flatMap((row) => row.discardedEmail
+                  ? [{ line: row.line, reason: 'discardedEmail' as const, value: row.discardedEmail }]
+                  : []),
+              ]}
+            />
+          )}
           {preview.length > 0 && !result && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -478,7 +546,7 @@ export function ImportModal({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {tagStats.rowsWithTags > 0 && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-muted/90 px-2 py-0.5 text-[11px] text-muted-foreground">
-                      <Tag className="text-primary/80 size-3" />
+                      <Tag className="text-primary size-3" />
                       {t('previewTags', { tags: tagStats.unique, contacts: tagStats.rowsWithTags })}
                     </span>
                   )}
@@ -568,39 +636,28 @@ export function ImportModal({
           )}
 
           {result && (
-            <div className="rounded-xl border border-border bg-background/50 p-4">
-              <p className="text-sm font-medium text-popover-foreground">{t('importComplete')}</p>
-              <div className="mt-3 flex flex-wrap gap-3">
-                {result.imported > 0 && (
-                  <div className="text-primary flex items-center gap-1.5 text-sm">
-                    <CheckCircle className="size-4 shrink-0" />
-                    {t('resultImported', { count: result.imported })}
-                  </div>
-                )}
-                {result.tagsAssigned > 0 && (
-                  <div className="flex items-center gap-1.5 text-sm text-cyan-400">
-                    <CheckCircle className="size-4 shrink-0" />
-                    {t('resultTags', { count: result.tagsAssigned })}
-                  </div>
-                )}
-                {result.skipped > 0 && (
-                  <div className="flex items-center gap-1.5 text-sm text-amber-400">
-                    <AlertTriangle className="size-4 shrink-0" />
-                    {t('resultSkipped', { count: result.skipped })}
-                  </div>
-                )}
-                {result.failed > 0 && (
-                  <div className="flex items-center gap-1.5 text-sm text-red-400">
-                    <XCircle className="size-4 shrink-0" />
-                    {t('resultFailed', { count: result.failed })}
-                  </div>
-                )}
-              </div>
+            <div role="status" className="space-y-3 rounded-xl border border-border bg-background/50 p-4">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-popover-foreground">
+                <CheckCircle className="size-4 shrink-0 text-success" />
+                {t('importComplete')}
+              </p>
+              <p className="text-sm text-muted-foreground">{t('resultTotal', {
+                total: result.total,
+                imported: result.imported,
+                skipped: result.skipped,
+                failed: result.failed,
+              })}</p>
+              {result.tagsAssigned > 0 && (
+                <p className="text-sm text-muted-foreground">
+                  {t('resultTags', { count: result.tagsAssigned })}
+                </p>
+              )}
+              <RowIssues issues={result.issues} />
             </div>
           )}
         </div>
 
-        <DialogFooter className="mt-0 shrink-0 gap-2 border-t border-border/80 bg-background/50 px-6 py-4 sm:justify-end">
+        <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 gap-2 border-t border-border/80 bg-background/50 px-6 py-4 sm:justify-end">
           <Button
             type="button"
             variant="outline"
@@ -617,7 +674,7 @@ export function ImportModal({
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {importing && <Loader2 className="size-4 animate-spin" />}
-              {parsedRows.length > 0 ? t('importBtn', { count: parsedRows.length }) : t('importBtn', { count: 0 })}
+              {t('importBtn', { count: parsedRows.length })}
             </Button>
           )}
         </DialogFooter>

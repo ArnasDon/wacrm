@@ -175,7 +175,7 @@ LANGUAGE sql STABLE ROWS 250 SET search_path = '' AS $$
     SELECT * FROM public.deals d
     WHERE d.stage_id = s.id AND (p_assigned_to IS NULL OR d.assigned_to = p_assigned_to)
     ORDER BY d.created_at DESC, d.id DESC
-    LIMIT least(greatest(p_per_stage, 1), 100)
+    LIMIT least(greatest(p_per_stage, 1), 1000)
   ) d
   WHERE s.pipeline_id = p_pipeline_id;
 $$;
@@ -197,20 +197,24 @@ LANGUAGE sql STABLE SET search_path = '' AS $$
         ON m.account_id = me.account_id AND m.date BETWEEN me.first_day AND me.last_day
       GROUP BY 1, 2
     ) by_currency GROUP BY campaign_id
+  ), attributed AS MATERIALIZED (
+    -- Una sola lectura de cada tabla: los permisos se comprueban fila a fila.
+    SELECT k.id, k.source_campaign_id AS external_id, k.created_at
+    FROM public.contacts k
+    WHERE k.account_id = (SELECT account_id FROM me) AND k.source_campaign_id IS NOT NULL
+  ), won AS MATERIALIZED (
+    SELECT d.contact_id, public.currency_code(d.currency) AS currency, d.value
+    FROM public.deals d
+    WHERE d.account_id = (SELECT account_id FROM me) AND d.status = 'won' AND d.closed_at BETWEEN p_since AND p_until
   ), leads AS (
-    SELECT k.source_campaign_id AS external_id, count(*) AS leads
-    FROM me JOIN public.contacts k ON k.account_id = me.account_id
-    WHERE k.source_campaign_id IS NOT NULL AND k.created_at BETWEEN p_since AND p_until
-    GROUP BY 1
+    SELECT external_id, count(*) AS leads FROM attributed
+    WHERE created_at BETWEEN p_since AND p_until GROUP BY 1
   ), sales AS (
     SELECT external_id, sum(deals) AS deals,
       jsonb_agg(jsonb_build_object('currency', currency, 'value', value) ORDER BY currency) AS revenue
     FROM (
-      SELECT k.source_campaign_id AS external_id, public.currency_code(d.currency) AS currency,
-        count(*) AS deals, sum(d.value) AS value
-      FROM me
-      JOIN public.deals d ON d.account_id = me.account_id AND d.status = 'won' AND d.closed_at BETWEEN p_since AND p_until
-      JOIN public.contacts k ON k.id = d.contact_id AND k.source_campaign_id IS NOT NULL
+      SELECT a.external_id, won.currency, count(*) AS deals, sum(won.value) AS value
+      FROM won JOIN attributed a ON a.id = won.contact_id
       GROUP BY 1, 2
     ) by_currency GROUP BY external_id
   )

@@ -1180,7 +1180,8 @@
       "dragPicked": "{title}, en {stage}. Elige una etapa con las flechas.",
       "dragOver": "Etapa {stage}.",
       "dragDropped": "{title} queda en {stage}.",
-      "dragCancelled": "{title} sigue donde estaba."
+      "dragCancelled": "{title} sigue donde estaba.",
+      "showMore": "Ver más ({shown} de {total})"
     },
     "card": {
       "noContact": "Sin contacto",
@@ -1239,7 +1240,11 @@
       "contactsFailed": "No se pudieron cargar los contactos.",
       "pipelineFailed": "No se pudo cargar el embudo.",
       "noPipeline": "Aún no hay embudos. Crea uno en Embudos para registrar negocios.",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "searchContact": "Buscar contacto",
+      "searchContactPlaceholder": "Nombre, teléfono o correo",
+      "moreContacts": "Se muestran {count} contactos. Busca para encontrar otro.",
+      "noContactFound": "Ningún contacto coincide con la búsqueda."
     },
     "settings": {
       "managePipeline": "Gestionar embudo",
@@ -1331,7 +1336,7 @@
       "manualEntry": "entrada manual",
       "notAvailable": "n/d",
       "notComparable": "moneda distinta",
-      "roiCurrencyMismatch": "La moneda de esta campaña es distinta a la moneda por defecto de la cuenta — no se muestra el ROI porque no hay conversión de moneda.",
+      "roiCurrencyMismatch": "Gasto: {spend}. Ventas: {revenue}. Son monedas distintas y no hay conversión, así que no se calcula el ROI.",
       "doubleCountNotice": "«Leads» cuenta los contactos que el CRM atribuyó a esta campaña; «Conversaciones iniciadas» es el conteo propio de Meta con su propia ventana de atribución — los dos números no siempre coincidirán.",
       "manageAdAccounts": "Administrar cuentas publicitarias",
       "loadErrorHint": "Revisa la conexión e inténtalo de nuevo.",

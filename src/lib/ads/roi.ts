@@ -1,3 +1,5 @@
+import { currencyCode, type Money } from '@/lib/currency'
+
 /**
  * ROI/ROAS math — pure, same style as src/lib/ads/metrics.ts. Revenue
  * attribution is a DB query (won deals whose contact carries this
@@ -34,14 +36,12 @@ export function computeRoi({ spend, revenue }: RoiInput): RoiResult {
 }
 
 /**
- * Whether a campaign's ROI can be trusted as a number. Revenue is
- * always tallied in the account's own default currency (deal values
- * don't carry an ad-platform currency), so if the campaign's ad
- * account reports spend in a different currency, comparing the two
- * raw would silently mix currencies — there is no FX conversion in
- * this app (same one-currency-per-account stance as migration 021).
- * The caller shows a warning instead of a number when this is false.
+ * Whether a campaign's ROI can be trusted as a number. A deal can be in any
+ * currency, and so can an ad account: the ratio only means something when all
+ * the spend and all the sales are in one and the same. There is no FX
+ * conversion in this app, so the caller shows a warning instead of a number
+ * when this is false.
  */
-export function roiIsComparable(campaignCurrency: string, accountCurrency: string): boolean {
-  return campaignCurrency === accountCurrency
+export function roiIsComparable(spend: readonly Money[], revenue: readonly Money[]): boolean {
+  return new Set([...spend, ...revenue].map(({ currency }) => currencyCode(currency))).size <= 1
 }

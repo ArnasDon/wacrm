@@ -23,7 +23,8 @@ import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
 import { GripVertical, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
+import { formatTotals } from "@/lib/currency";
+import { countDeals, type DealGroup } from "./summary";
 import { useTranslations } from "next-intl";
 
 /**
@@ -55,7 +56,13 @@ const nextColumn: KeyboardCoordinateGetter = (event, { context }) => {
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
+  /** The cards loaded so far, newest first. */
   deals: Deal[];
+  /** Every deal of these columns, for their counts and totals. */
+  groups: DealGroup[];
+  onLoadMore: (stageId: string) => void;
+  /** The column whose next cards are on their way. */
+  loadingStage?: string | null;
   onDealMoved: (dealId: string, newStageId: string) => void;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
@@ -64,6 +71,9 @@ interface PipelineBoardProps {
 export function PipelineBoard({
   stages,
   deals,
+  groups,
+  onLoadMore,
+  loadingStage,
   onDealMoved,
   onAddDeal,
   onEditDeal,
@@ -167,17 +177,16 @@ export function PipelineBoard({
       <div className="pipeline-scroll flex snap-x snap-mandatory gap-3 overflow-x-auto pb-4 lg:snap-none">
         {sortedStages.map((stage) => {
           const stageDeals = dealsByStage.get(stage.id) ?? [];
-          const totalValue = stageDeals.reduce(
-            (s, d) => s + Number(d.value || 0),
-            0,
-          );
+          const stageGroups = groups.filter((group) => group.stage_id === stage.id);
           return (
             <StageColumn
               key={stage.id}
               stage={stage}
               deals={stageDeals}
-              totalValue={totalValue}
-              currency={defaultCurrency}
+              count={countDeals(stageGroups)}
+              total={formatTotals(stageGroups, defaultCurrency)}
+              onLoadMore={onLoadMore}
+              loading={loadingStage === stage.id}
               onAddDeal={onAddDeal}
               onEditDeal={onEditDeal}
             />
@@ -250,15 +259,19 @@ export function PipelineBoard({
 function StageColumn({
   stage,
   deals,
-  totalValue,
-  currency,
+  count,
+  total,
+  onLoadMore,
+  loading,
   onAddDeal,
   onEditDeal,
 }: {
   stage: PipelineStage;
   deals: Deal[];
-  totalValue: number;
-  currency: string;
+  count: number;
+  total: string;
+  onLoadMore: (stageId: string) => void;
+  loading: boolean;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
 }) {
@@ -283,11 +296,11 @@ function StageColumn({
           {stage.name}
         </h3>
         <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-          {deals.length}
+          {count}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">
-        {formatCurrency(totalValue, currency)}
+        {total}
       </p>
 
       <div
@@ -311,6 +324,17 @@ function StageColumn({
               onEdit={onEditDeal}
             />
           ))
+        )}
+        {count > deals.length && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={loading}
+            onClick={() => onLoadMore(stage.id)}
+            className="w-full text-xs text-muted-foreground"
+          >
+            {t("showMore", { shown: deals.length, total: count })}
+          </Button>
         )}
       </div>
 

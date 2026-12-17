@@ -830,7 +830,8 @@
       "toastNotSignedIn": "로그인되어 있지 않습니다.",
       "toastNotLinked": "프로필이 계정에 연결되어 있지 않습니다.",
       "toastFailedDraft": "초안 저장 실패: {error}",
-      "toastDraftSaved": "초안이 저장되었습니다"
+      "toastDraftSaved": "초안이 저장되었습니다",
+      "toastAudienceChanged": "확인한 이후 대상이 변경되었습니다. 인원수를 확인하고 다시 전송하세요."
     },
     "wizard": {
       "next": "다음",
@@ -876,7 +877,9 @@
         "errorLoadTags": "태그를 불러오지 못했습니다",
         "errorLoadFields": "커스텀 필드를 불러오지 못했습니다",
         "errorCsvParse": "CSV 파일을 파싱할 수 없습니다.",
-        "errorCsvMissingPhone": "CSV에 'phone' 열이 있어야 합니다."
+        "errorCsvMissingPhone": "CSV에 'phone' 열이 있어야 합니다.",
+        "summaryTitle": "대상 요약",
+        "summaryIncomplete": "대상 설정을 완료하면 수신자 수가 표시됩니다."
       },
       "personalize": {
         "title": "변수 개인화",
@@ -924,7 +927,18 @@
         "sending": "전송 중...",
         "preparing": "준비 중...",
         "progressDesc": "수신자 {total}명 중 {current}명 처리 중...",
-        "toastFailedPreview": "미리보기 데이터를 불러오지 못했습니다"
+        "toastFailedPreview": "미리보기 데이터를 불러오지 못했습니다",
+        "estimatedReach": "예상 도달 인원",
+        "language": "언어",
+        "confirmTitle": "브로드캐스트 확인",
+        "confirmDescription": "<strong>{template}</strong> 템플릿으로 연락처 <strong>{count, plural, other {#명}}</strong>에게 이 브로드캐스트를 전송합니다. 이 작업은 취소할 수 없습니다.",
+        "noRecipients": "이 대상에는 수신자가 없습니다. 뒤로 돌아가 대상을 변경해야 전송할 수 있습니다."
+      },
+      "audienceCount": {
+        "calculating": "계산 중…",
+        "recipients": "수신자 {count, plural, other {#명}}",
+        "error": "대상을 계산하지 못했습니다.",
+        "retry": "다시 시도"
       }
     }
   },

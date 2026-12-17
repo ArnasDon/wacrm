@@ -4,11 +4,12 @@ import { useState, useEffect, useCallback } from "react";
 import { Sparkles, Hand, Undo2, Loader2, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import Link from "next/link";
 import { ProposeLearning } from "@/components/settings/ai-learning";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { useAiStatus } from "@/hooks/use-ai-status";
+import { dayKey } from "@/lib/i18n/time-zone";
 import { handoffLabels } from "@/lib/ai/commercial-policy";
 import type { AiStatus } from "@/lib/ai/status";
 
@@ -181,7 +182,7 @@ const KNOWN_SUMMARIES = new Set<string>([...Object.values(handoffLabels), "Pausa
 /** Why the AI is quiet here, whether it comes back alone, and the note left. */
 function PauseDetail({ status, handoffSummary }: { status: AiStatus; handoffSummary?: string | null }) {
   const t = useTranslations("AiCommercial.status");
-  const locale = useLocale();
+  const format = useFormatter();
   const reason = status.state === "paused" && status.reason !== "assigned" ? status.reason : null;
   const errorCode = reason === "technical" ? status.last?.errorCode : null;
   // The stored summary repeats the reason, except for a note from a flow.
@@ -192,18 +193,18 @@ function PauseDetail({ status, handoffSummary }: { status: AiStatus; handoffSumm
     note,
     reason && status.resumesAt && (new Date(status.resumesAt) <= new Date()
       ? t("resumesNext")
-      : t("resumesAt", { time: formatMoment(status.resumesAt, locale) })),
+      : t("resumesAt", { time: formatMoment(status.resumesAt, format) })),
     status.automation && t("alsoInhibited", { name: status.automation.name }),
   ].filter(Boolean).join(" · ");
   return lines ? <p className="text-muted-foreground">{lines}</p> : null;
 }
 
-function formatMoment(iso: string, locale: string): string {
+function formatMoment(iso: string, format: ReturnType<typeof useFormatter>): string {
   const date = new Date(iso);
-  const today = date.toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(locale, {
+  const today = dayKey(date) === dayKey(new Date());
+  return format.dateTime(date, {
     hour: "2-digit", minute: "2-digit", ...(today ? {} : { weekday: "long" }),
-  }).format(date);
+  });
 }
 
 function Banner({

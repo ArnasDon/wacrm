@@ -24,6 +24,7 @@
 //                             routes that were already correct
 //   requirePermission(...)  — permission-based check
 //   requireApiKey(...)      — public API, authenticated by key
+//   withCron(name)          — scheduled job, authenticated by the shared secret
 //
 // Migrating those 43 would be churn with no security gain and real
 // regression risk. `getCurrentAccount()` on its own does NOT count: it
@@ -66,6 +67,12 @@ const UNAUTHENTICATED_BY_DESIGN: Record<string, string> = {
   "ads/sync/route.ts": "Cron — x-cron-secret header",
   "ai/summary/cron/route.ts": "AI summary cron — x-cron-secret header",
   "calls/cron/route.ts": "Call job cron — x-cron-secret header",
+
+  // Health: a status and nothing else without the cron secret.
+  "health/route.ts": "Health check — only a status without the x-cron-secret header",
+  "health/live/route.ts": "Health check — says that the process answers",
+  "health/operations/route.ts": "Health check — only a status without the x-cron-secret header",
+  "health/client-error/route.ts": "Browser error report — rate limited, only written to the log",
   "pwa/icon/[size]/route.tsx": "Install image — public branding with a default for anonymous clients",
   "pwa/manifest/route.ts": "Install metadata — generic fallback if no account session is available",
 };
@@ -91,7 +98,7 @@ const MEMBER_READS_BY_DESIGN: Record<string, string> = {
   "tracked-links/route.ts#GET": "Any member lists the company's tracked links; RLS scopes the rows",
 };
 
-const DECISION_CALLS = new Set(["withRoute", "requireRole", "requirePermission", "requireApiKey"]);
+const DECISION_CALLS = new Set(["withRoute", "withCron", "requireRole", "requirePermission", "requireApiKey"]);
 const VERBS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 /** Verbs a route file exports, and which of them make no access decision. */

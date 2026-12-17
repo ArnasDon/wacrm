@@ -144,7 +144,7 @@ export async function POST(request: Request) {
       fullName = trimmed;
     }
 
-    const admin = supabaseAdmin();
+    const admin = supabaseAdmin(ctx.userId);
 
     // `email_confirm: true` is the whole point of this endpoint — it
     // marks the address verified at creation time so the teammate can

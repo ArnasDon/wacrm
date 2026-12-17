@@ -5,6 +5,7 @@ import { ForbiddenError } from '@/lib/auth/account';
 const mocks = vi.hoisted(() => ({
   requirePermission: vi.fn(),
   supabaseAdmin: vi.fn(),
+  recordAudit: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/permissions-server', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => {
     };
 });
 
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: mocks.supabaseAdmin,
 }));
@@ -91,6 +93,7 @@ describe('GET /api/contacts/export', () => {
 
     const response = await GET();
     expect(response.status).toBe(200);
+    expect(mocks.recordAudit).toHaveBeenCalledWith(context, 'contacts.exported', { rows: 1 });
     expect(response.headers.get('Content-Type')).toContain('text/csv');
     const text = await response.text();
     expect(text).toContain('"phone","name","email","company","tags","source","origin_campaign","created_at"');

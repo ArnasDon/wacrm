@@ -5,6 +5,7 @@ import { ForbiddenError } from '@/lib/auth/account';
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
   supabaseAdmin: vi.fn(),
+  recordAudit: vi.fn(),
 }));
 
 vi.mock('@/lib/auth/account', async (importOriginal) => {
@@ -15,6 +16,7 @@ vi.mock('@/lib/auth/account', async (importOriginal) => {
   };
 });
 
+vi.mock('@/lib/audit/record', () => ({ recordAudit: mocks.recordAudit }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: mocks.supabaseAdmin,
 }));
@@ -176,6 +178,7 @@ describe('GET /api/export/full', () => {
 
     const response = await GET();
     expect(response.status).toBe(200);
+    expect(mocks.recordAudit).toHaveBeenCalledWith(context, 'data.exported');
     expect(response.headers.get('Content-Type')).toContain('application/x-ndjson');
     const text = await response.text();
     expect(text).toContain('Bob');

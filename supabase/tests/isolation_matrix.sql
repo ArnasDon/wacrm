@@ -78,6 +78,8 @@ INSERT INTO casos VALUES
   ('workspace_permission_rules', NULL, NULL, NULL, NULL, '{}'),
   ('workspace_role_permissions', NULL, NULL, NULL, NULL, '{"role": "viewer", "permission": "transcripts.delete", "allowed": false}'),
   ('schema_release', NULL, NULL, NULL, NULL, '{}'),
+  ('audit_log', 'owner', NULL, NULL, NULL, '{"action": "member.joined"}'),
+  ('cron_heartbeats', NULL, NULL, NULL, NULL, '{"name": "isolation", "last_run_at": "$d"}'),
   ('pending_message_statuses', NULL, NULL, NULL, NULL, '{"wamid": "$n", "status": "sent", "status_at": "$d"}'),
   -- Integraciones.
   ('api_keys', 'viewer', 'owner', 'owner', 'owner', '{"name": "$n", "key_prefix": "x", "key_hash": "$n"}'),

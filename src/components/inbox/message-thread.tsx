@@ -338,7 +338,9 @@ export function MessageThread({
   const readQueue = useInboxReadQueue();
   useEffect(() => {
     if (!readQueue || !conversationId || !olderUnread?.length) return;
-    if (!messages.some((message) => message.inbox_unread === true))
+    // Those before may be on screen already, if someone went straight up.
+    const before = new Set(olderUnread);
+    if (!messages.some((message) => message.inbox_unread === true && !before.has(message.id)))
       readQueue.add(conversationId, olderUnread);
   }, [readQueue, conversationId, olderUnread, messages]);
   const handleThreadScroll = () => {

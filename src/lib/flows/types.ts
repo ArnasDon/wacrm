@@ -102,7 +102,8 @@ export interface HandoffNodeConfig {
   note?: string;
   /**
    * Optional agent user_id to assign on the conversation when this
-   * node fires. Leave unset to flip the status without assignment.
+   * node fires. Leave unset to leave it to the whole team. Either way the
+   * AI stays paused in this chat until someone resumes it.
    */
   assign_to?: string;
 }
@@ -213,11 +214,6 @@ export interface KeywordTriggerConfig {
 // alias (not an empty interface) for forward compat without tripping
 // the no-empty-object-type lint rule.
 export type FirstInboundTriggerConfig = Record<string, never>;
-
-export type FlowTriggerConfig =
-  | { trigger_type: "keyword"; config: KeywordTriggerConfig }
-  | { trigger_type: "first_inbound_message"; config: FirstInboundTriggerConfig }
-  | { trigger_type: "manual"; config: Record<string, never> };
 
 // ============================================================
 // DB-row shapes (read by the engine via supabaseAdmin)

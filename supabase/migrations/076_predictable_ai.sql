@@ -251,7 +251,8 @@ BEGIN
     ai_pause_reason = CASE WHEN c.ai_autoreply_disabled
         AND c.ai_pause_reason IN ('medical', 'complaint', 'human_requested', 'manual')
       THEN c.ai_pause_reason ELSE 'needs_human' END,
-    ai_handoff_summary = coalesce(nullif(btrim(p_summary), ''), c.ai_handoff_summary)
+    ai_handoff_summary = coalesce(nullif(btrim(p_summary), ''),
+      CASE WHEN c.ai_autoreply_disabled THEN c.ai_handoff_summary END)
     WHERE id = c.id;
 
   IF p_target IS NOT NULL AND p_target IS DISTINCT FROM c.assigned_agent_id THEN

@@ -1,36 +1,95 @@
 'use client';
 
 import { Suspense, useMemo, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { hasMinRole } from '@/lib/auth/roles';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
-import { WorkspacePermissionsPanel } from '@/components/settings/workspace-permissions-panel';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
 import { SettingsRail } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
-import { ProfileForm } from '@/components/settings/profile-form';
-import { SecurityPanel } from '@/components/settings/security-panel';
-import { AppearancePanel } from '@/components/settings/appearance-panel';
-import { BrandSettings } from '@/components/settings/brand-settings';
-import { WhatsAppConfig } from '@/components/settings/whatsapp-config';
-import { TemplateManager } from '@/components/settings/template-manager';
-import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
-import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
-import { DealsSettings } from '@/components/settings/deals-settings';
-import { AdsSettings } from '@/components/settings/ads-settings';
-import { CallsSettings } from '@/components/settings/calls-settings';
-import { MembersTab } from '@/components/settings/members-tab';
-import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
-import { ExportSettings } from '@/components/settings/export-settings';
 import {
   DEFAULT_SECTION,
   resolveSection,
   SECTION_META,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
+
+// Each section downloads when it is opened (PERF-008). Only the landing page and
+// the rail come with the screen.
+const loading = () => <PanelLoading />;
+const WorkspacePermissionsPanel = dynamic(
+  () => import('@/components/settings/workspace-permissions-panel').then((m) => m.WorkspacePermissionsPanel),
+  { loading },
+);
+const ProfileForm = dynamic(
+  () => import('@/components/settings/profile-form').then((m) => m.ProfileForm),
+  { loading },
+);
+const SecurityPanel = dynamic(
+  () => import('@/components/settings/security-panel').then((m) => m.SecurityPanel),
+  { loading },
+);
+const AppearancePanel = dynamic(
+  () => import('@/components/settings/appearance-panel').then((m) => m.AppearancePanel),
+  { loading },
+);
+const BrandSettings = dynamic(
+  () => import('@/components/settings/brand-settings').then((m) => m.BrandSettings),
+  { loading },
+);
+const WhatsAppConfig = dynamic(
+  () => import('@/components/settings/whatsapp-config').then((m) => m.WhatsAppConfig),
+  { loading },
+);
+const TemplateManager = dynamic(
+  () => import('@/components/settings/template-manager').then((m) => m.TemplateManager),
+  { loading },
+);
+const QuickRepliesManager = dynamic(
+  () => import('@/components/settings/quick-replies-manager').then((m) => m.QuickRepliesManager),
+  { loading },
+);
+const FieldsAndTagsPanel = dynamic(
+  () => import('@/components/settings/fields-and-tags-panel').then((m) => m.FieldsAndTagsPanel),
+  { loading },
+);
+const DealsSettings = dynamic(
+  () => import('@/components/settings/deals-settings').then((m) => m.DealsSettings),
+  { loading },
+);
+const AdsSettings = dynamic(
+  () => import('@/components/settings/ads-settings').then((m) => m.AdsSettings),
+  { loading },
+);
+const CallsSettings = dynamic(
+  () => import('@/components/settings/calls-settings').then((m) => m.CallsSettings),
+  { loading },
+);
+const MembersTab = dynamic(
+  () => import('@/components/settings/members-tab').then((m) => m.MembersTab),
+  { loading },
+);
+const ApiKeysSettings = dynamic(
+  () => import('@/components/settings/api-keys-settings').then((m) => m.ApiKeysSettings),
+  { loading },
+);
+const ExportSettings = dynamic(
+  () => import('@/components/settings/export-settings').then((m) => m.ExportSettings),
+  { loading },
+);
+
+function PanelLoading() {
+  const t = useTranslations('Ui');
+  return (
+    <p role="status" className="motion-late text-sm text-muted-foreground">
+      {t('loading')}
+    </p>
+  );
+}
 
 // `useSearchParams` opts this page out of static prerendering unless it
 // sits under a Suspense boundary. Without one, the production build hits
@@ -55,6 +114,7 @@ function SettingsPageInner() {
   const { mode } = useTheme();
   const { can } = useWorkspacePermissions();
   const t = useTranslations('Settings');
+  const tMobile = useTranslations('Mobile');
 
   // The URL (`?tab=`) is the single source of truth for the active
   // section — deep-linkable, and it keeps the existing links in the
@@ -86,10 +146,10 @@ function SettingsPageInner() {
   // already in context.
   const hints: Partial<Record<SettingsSection, ReactNode>> = useMemo(
     () => ({
-      appearance: mode.charAt(0).toUpperCase() + mode.slice(1),
+      appearance: tMobile(mode),
       deals: defaultCurrency,
     }),
-    [mode, defaultCurrency],
+    [mode, defaultCurrency, tMobile],
   );
 
   const panel: Record<SettingsSection, ReactNode> = {

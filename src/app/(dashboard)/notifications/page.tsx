@@ -37,6 +37,7 @@ export default function NotificationsPage() {
 function NotificationsContent({ accountId }: { accountId: string }) {
   const mobile = useTranslations("Mobile");
   const t = useTranslations("Notifications");
+  const ui = useTranslations("Ui");
   // Without this, the relative timestamps below stay English ("about 2
   // hours ago") in the middle of otherwise-translated copy — date-fns
   // has no idea what locale next-intl resolved.
@@ -55,13 +56,13 @@ function NotificationsContent({ accountId }: { accountId: string }) {
       .order("created_at", { ascending: false })
       .limit(100);
     if (fetchErr) {
-      setError(fetchErr.message);
-      if (known) toast.error(fetchErr.message, { id: "notifications-load" });
+      setError(t("loadFailed"));
+      if (known) toast.error(t("loadFailed"), { id: "notifications-load" });
       return;
     }
     setError(null);
     setNotifications((data ?? []) as Notification[]);
-  }, [accountId, known, setNotifications]);
+  }, [accountId, known, setNotifications, t]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -179,7 +180,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
   if (notifications === null) {
     return (
       <div className="motion-late flex h-64 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <Loader2 role="status" aria-label={ui("loading")} className="h-6 w-6 animate-spin text-primary" />
       </div>
     );
   }
@@ -269,11 +270,11 @@ function NotificationsContent({ accountId }: { accountId: string }) {
                           isUnread ? "text-foreground" : "text-muted-foreground",
                         )}
                       >
-                        <span className="max-lg:hidden">{n.title}</span>
-                        <span className="lg:hidden">{LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title}</span>
+                        {LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title}
                       </span>
                       {isUnread && (
                         <span
+                          role="img"
                           aria-label={t("unread")}
                           className="h-2 w-2 flex-shrink-0 rounded-full bg-primary max-lg:ml-auto"
                         />
@@ -284,7 +285,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
                         {n.body}
                       </p>
                     )}
-                    <p className="mt-1 text-[11px] text-muted-foreground/70">
+                    <p className="mt-1 text-[11px] text-muted-foreground">
                       {formatDistanceToNow(new Date(n.created_at), {
                         addSuffix: true,
                         locale,

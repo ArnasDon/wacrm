@@ -17,26 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ModeToggle } from "@/components/layout/mode-toggle";
-
-const pageTitles: Record<string, string> = {
-  "/dashboard": "dashboard",
-  "/inbox": "inbox",
-  "/notifications": "notifications",
-  "/contacts": "contacts",
-  "/pipelines": "pipelines",
-  "/campaigns": "campaigns",
-  "/broadcasts": "broadcasts",
-  "/automations": "automations",
-  "/settings": "settings",
-};
-
-function getPageTitleKey(pathname: string): string {
-  if (pageTitles[pathname]) return pageTitles[pathname];
-  const match = Object.entries(pageTitles).find(([path]) =>
-    pathname.startsWith(path),
-  );
-  return match ? match[1] : "dashboard";
-}
+import { headerIsH1, SECTIONS, sectionOf } from "@/components/layout/sections";
 
 interface HeaderProps {
   /** Wired to the shell's drawer state. Used only on mobile — the
@@ -50,7 +31,11 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const t = useTranslations("Header");
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
-  const titleKey = getPageTitleKey(pathname);
+  const names = useTranslations("Sidebar");
+  const section = sectionOf(pathname);
+  // One h1 per screen: the header's title is it only where the page has none.
+  const Title = headerIsH1(pathname, false) ? "h1" : "p";
+  const userName = profile?.full_name ?? t("defaultUser");
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -69,9 +54,9 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Menu className="h-5 w-5" />
         </button>
-        <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
-        </h1>
+        <Title className="truncate text-base font-semibold text-foreground sm:text-lg">
+          {section ? names(SECTIONS[section].label) : null}
+        </Title>
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
@@ -79,8 +64,9 @@ export function Header({ onOpenSidebar }: HeaderProps) {
 
         <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex items-center gap-2 rounded-md px-1 py-1 transition-colors hover:bg-muted/70 focus:bg-muted/70 focus:outline-none data-popup-open:bg-muted/70 sm:gap-3 sm:pl-1 sm:pr-3"
-          aria-label={t("openAccountMenu")}
+          className="flex items-center gap-2 rounded-md px-1 py-1 transition-colors outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted/70 sm:gap-3 sm:pl-1 sm:pr-3"
+          // The visible name first, so voice control finds it.
+          aria-label={`${userName} · ${t("openAccountMenu")}`}
         >
           <Avatar className="size-8">
             {profile?.avatar_url ? (
@@ -94,7 +80,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             </AvatarFallback>
           </Avatar>
           <span className="hidden text-sm font-medium text-foreground sm:inline">
-            {profile?.full_name ?? t("defaultUser")}
+            {userName}
           </span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -104,7 +90,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <div className="px-2 py-1.5">
             <p className="truncate text-sm font-medium text-foreground">
-              {profile?.full_name ?? t("defaultUser")}
+              {userName}
             </p>
             <p className="truncate text-xs text-muted-foreground">
               {profile?.email ?? ""}

@@ -6,6 +6,8 @@ import Script from "next/script";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { ThemedToaster } from "@/components/themed-toaster";
+import { pickMessages, type Messages } from "@/components/layout/pick-messages";
+import { ROOT_MESSAGES } from "@/components/layout/sections";
 import {
   DEFAULT_MODE,
   DEFAULT_THEME,
@@ -83,7 +85,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await getLocale();
-  const messages = await getMessages();
+  // Only what every document needs; each layout below adds its own texts.
+  const messages = pickMessages((await getMessages()) as Messages, ROOT_MESSAGES);
 
   return (
     <html

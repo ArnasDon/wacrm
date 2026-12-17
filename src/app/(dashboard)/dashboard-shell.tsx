@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { InboxReadProvider } from "@/components/inbox/inbox-read-provider";
 import { InboxDataProvider } from "@/components/inbox/inbox-data-provider";
@@ -9,6 +10,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { MobileHeader, MobileNavigation } from "@/components/layout/mobile-navigation";
 import { PwaServiceWorker } from "@/components/pwa/pwa-controls";
 import { Header } from "@/components/layout/header";
+import { useScrollMemory } from "@/components/layout/use-scroll-memory";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
 import { AccountThemeSync } from "@/components/layout/account-theme-sync";
 import { CallProvider } from "@/components/calls/call-provider";
@@ -26,6 +28,7 @@ import { cn } from "@/lib/utils";
 
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const t = useTranslations("Ui");
   const router = useRouter();
   const pathname = usePathname();
   const isInbox = pathname === "/inbox" || pathname.startsWith("/inbox/");
@@ -70,6 +73,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   // Fade in the new screen. Opening a chat is not a new screen: it has its
   // own transition inside the inbox.
   const mainRef = useRef<HTMLElement>(null);
+  useScrollMemory(mainRef, pathname, hasAuthenticated);
   const section = pathname.split("/")[1];
   const shownSection = useRef(section);
   useLayoutEffect(() => {
@@ -111,7 +115,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         <div className="bg-background flex h-screen items-center justify-center">
           <div className="flex flex-col items-center gap-3">
             <div className="border-primary h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
-            <p className="text-muted-foreground text-sm">Loading...</p>
+            <p className="text-muted-foreground text-sm">{t("loading")}</p>
           </div>
         </div>
       );
@@ -142,7 +146,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <div
         ref={viewportRef}
         className={cn(
-          "bg-background flex overflow-hidden pt-[env(safe-area-inset-top)] lg:pt-0",
+          "bg-background flex overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:pt-0",
           isInbox
             ? "fixed inset-x-0 top-[var(--inbox-viewport-top,0px)] h-[var(--inbox-viewport-height,100dvh)] lg:relative lg:top-auto lg:h-dvh"
             : "relative h-dvh lg:h-screen",
@@ -184,7 +188,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           >
             <div className="flex flex-col items-center gap-3">
               <div className="border-primary h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
-              <p className="text-muted-foreground text-sm">Loading...</p>
+              <p className="text-muted-foreground text-sm">{t("loading")}</p>
             </div>
           </div>
         )}

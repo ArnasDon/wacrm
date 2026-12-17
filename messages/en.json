@@ -75,7 +75,7 @@
     "dark": "Dark",
     "light": "Light",
     "callSettings": "Calls",
-    "install": "Install WACRM",
+    "install": "Install the app",
     "installInstructions": "On iPhone, open Share in Safari and select Add to Home Screen. On Android, open the browser menu and select Install app.",
     "installRequested": "Installation requested",
     "devicePush": "Device notifications",
@@ -83,7 +83,7 @@
     "on": "On",
     "off": "Off",
     "pushUnavailable": "Unavailable",
-    "pushDenied": "Allow notifications in your device settings and try again. On iPhone, first open WACRM from the Home Screen.",
+    "pushDenied": "Allow notifications in your device settings and try again. On iPhone, first open the app from the Home Screen.",
     "pushError": "Could not change notifications on this device.",
     "queues": "Inbox queues",
     "queue": {
@@ -528,7 +528,16 @@
     "unread": "Unread",
     "toastMarkReadFailed": "Failed to mark notification as read",
     "toastMarkAllFailed": "Failed to mark all as read",
-    "loadFailed": "Couldn't load notifications. Check your connection and try again."
+    "loadFailed": "Couldn't load notifications. Check your connection and try again.",
+    "someone": "Someone",
+    "aContact": "a contact",
+    "conversationAssigned": "{actor} assigned you a conversation with {contact}",
+    "dealAssigned": "{actor} assigned you the deal {deal}",
+    "untitledDeal": "untitled",
+    "handoffTitle": "Conversation waiting for a person",
+    "handoffBody": "See why it was handed over in the inbox.",
+    "missedCallTitle": "Missed WhatsApp call",
+    "missedCallBody": "There is a call back pending for this contact."
   },
   "Inbox": {
     "page": {

@@ -53,6 +53,8 @@ export const SHELL_MESSAGES = [
   'Contacts.form',
   // The contact panel of the chat creates and opens deals.
   'Pipelines.form',
+  // Buttons-and-list editor, used by the inbox, automations and quick replies.
+  'Interactive',
 ] as const;
 
 /**
@@ -73,7 +75,7 @@ export function sectionOf(pathname: string): SectionId | null {
  * that hide theirs below 1024 px.
  */
 const HEADER_IS_H1 = {
-  always: [/^\/inbox(\/|$)/, /^\/more$/, /^\/pipelines$/, /^\/automations\/(new|[^/]+\/edit)$/, /^\/flows\/[^/]+$/],
+  always: [/^\/inbox(\/|$)/, /^\/more$/, /^\/pipelines$/, /^\/flows\/[^/]+$/],
   phone: [/^\/dashboard$/, /^\/contacts$/, /^\/notifications$/],
 };
 

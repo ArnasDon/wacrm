@@ -75,7 +75,7 @@
     "dark": "Oscuro",
     "light": "Claro",
     "callSettings": "Llamadas",
-    "install": "Instalar WACRM",
+    "install": "Instalar la app",
     "installInstructions": "En iPhone, abre Compartir en Safari y elige Añadir a pantalla de inicio. En Android, abre el menú del navegador y elige Instalar aplicación.",
     "installRequested": "Instalación solicitada",
     "devicePush": "Avisos en este dispositivo",
@@ -83,7 +83,7 @@
     "on": "Activados",
     "off": "Desactivados",
     "pushUnavailable": "No disponibles",
-    "pushDenied": "Habilita las notificaciones en el dispositivo y vuelve a intentarlo. En iPhone, abre WACRM desde la pantalla de inicio.",
+    "pushDenied": "Habilita las notificaciones en el dispositivo y vuelve a intentarlo. En iPhone, abre la app desde la pantalla de inicio.",
     "pushError": "No se pudieron actualizar los avisos de este dispositivo.",
     "queues": "Colas de atención",
     "queue": {
@@ -177,7 +177,7 @@
     "firstResponse": "Primera respuesta",
     "responseTarget": "Objetivo: {minutes} min",
     "markRead": "Marcar leídas",
-    "workspaceRole": "Espacio de trabajo · {role}",
+    "workspaceRole": "Empresa · {role}",
     "notification": {
       "conversation_assigned": "Nueva conversación asignada",
       "deal_assigned": "Nuevo negocio asignado"
@@ -520,7 +520,7 @@
   },
   "Notifications": {
     "title": "Notificaciones",
-    "subtitle": "Aquí aparecen las conversaciones que otros compañeros te asignan.",
+    "subtitle": "Aquí aparecen las conversaciones que otros miembros te asignan.",
     "markAllRead": "Marcar todas como leídas",
     "retry": "Reintentar",
     "emptyTitle": "Aún no hay notificaciones",
@@ -528,7 +528,16 @@
     "unread": "No leída",
     "toastMarkReadFailed": "No se pudo marcar la notificación como leída",
     "toastMarkAllFailed": "No se pudieron marcar todas como leídas",
-    "loadFailed": "No se pudieron cargar las notificaciones. Revisa tu conexión y vuelve a intentarlo."
+    "loadFailed": "No se pudieron cargar las notificaciones. Revisa tu conexión y vuelve a intentarlo.",
+    "someone": "Alguien",
+    "aContact": "un contacto",
+    "conversationAssigned": "{actor} te asignó una conversación con {contact}",
+    "dealAssigned": "{actor} te asignó el negocio {deal}",
+    "untitledDeal": "sin título",
+    "handoffTitle": "Conversación pendiente de atención",
+    "handoffBody": "Revisa el motivo de la transferencia en la bandeja.",
+    "missedCallTitle": "Llamada de WhatsApp perdida",
+    "missedCallBody": "Hay una devolución de llamada pendiente para este contacto."
   },
   "Inbox": {
     "page": {
@@ -582,7 +591,7 @@
       "assign": "Asignar",
       "assigned": "Asignada",
       "unassign": "Quitar asignación",
-      "noTeammates": "No hay compañeros disponibles",
+      "noTeammates": "No hay miembros disponibles",
       "me": " (yo)",
       "noMessagesYet": "Aún no hay mensajes",
       "sendTemplateHint": "Envía una plantilla para iniciar la conversación",

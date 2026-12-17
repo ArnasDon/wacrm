@@ -23,11 +23,33 @@ const TYPE_ICON: Record<Notification["type"] | "missed_call", typeof Bell> = {
   missed_call: PhoneMissed,
 };
 
-// The assignment triggers write these two titles in English.
+// The database writes a title and a body in one language; what is known by
+// its type or its data is worded here, in the reader's.
 const LOCALIZED_TITLES: Partial<Record<string, "notification.conversation_assigned" | "notification.deal_assigned">> = {
   conversation_assigned: "notification.conversation_assigned",
   deal_assigned: "notification.deal_assigned",
 };
+
+function useNotificationText() {
+  const t = useTranslations("Notifications");
+  const mobile = useTranslations("Mobile");
+  return (n: Notification): { title: string; body?: string } => {
+    if (n.type === "ai_handoff") return { title: t("handoffTitle"), body: t("handoffBody") };
+    if (n.type === "missed_call") return { title: t("missedCallTitle"), body: t("missedCallBody") };
+    const title = LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title;
+    const data = n.data ?? {};
+    if (!Object.keys(data).length) return { title, body: n.body };
+    const actor = data.actor_name ?? t("someone");
+    if (n.type === "conversation_assigned") {
+      return { title, body: t("conversationAssigned", { actor, contact: data.contact_name ?? t("aContact") }) };
+    }
+    if (n.type === "deal_assigned") {
+      const deal = t("dealAssigned", { actor, deal: data.deal_title ?? t("untitledDeal") });
+      return { title, body: data.contact_name ? `${deal} (${data.contact_name})` : deal };
+    }
+    return { title, body: n.body };
+  };
+}
 
 export default function NotificationsPage() {
   const { accountId, user } = useAuth();
@@ -35,6 +57,7 @@ export default function NotificationsPage() {
 }
 
 function NotificationsContent({ accountId }: { accountId: string }) {
+  const textOf = useNotificationText();
   const mobile = useTranslations("Mobile");
   const t = useTranslations("Notifications");
   const ui = useTranslations("Ui");
@@ -235,6 +258,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
         <ul className="divide-y lg:divide-y-0 lg:space-y-2">
           {notifications.map((n) => {
             const Icon = TYPE_ICON[n.type] ?? Bell;
+            const text = textOf(n);
             const isUnread = !n.read_at;
             return (
               <li key={n.id}>
@@ -270,7 +294,7 @@ function NotificationsContent({ accountId }: { accountId: string }) {
                           isUnread ? "text-foreground" : "text-muted-foreground",
                         )}
                       >
-                        {LOCALIZED_TITLES[n.type] ? mobile(LOCALIZED_TITLES[n.type]!) : n.title}
+                        {text.title}
                       </span>
                       {isUnread && (
                         <span
@@ -280,9 +304,9 @@ function NotificationsContent({ accountId }: { accountId: string }) {
                         />
                       )}
                     </div>
-                    {n.body && (
+                    {text.body && (
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {n.body}
+                        {text.body}
                       </p>
                     )}
                     <p className="mt-1 text-[11px] text-muted-foreground">

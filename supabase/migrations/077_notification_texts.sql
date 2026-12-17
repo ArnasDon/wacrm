@@ -14,10 +14,12 @@
 --   * Los avisos ya guardados no cambian de texto; solo se les rellena
 --     `data` cuando el texto antiguo se puede leer sin ambigüedad.
 --
--- Va antes de desplegar la aplicación. Idempotente.
+-- Va antes de desplegar la aplicación. Idempotente. Ejecutar en una
+-- transacción.
 -- ============================================================
 
-BEGIN;
+
+SET LOCAL lock_timeout = '3s';
 
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS data JSONB NOT NULL DEFAULT '{}'::jsonb;
@@ -184,7 +186,3 @@ WHERE n.id = parsed.id AND parsed.m IS NOT NULL;
 INSERT INTO public.schema_release (version, bundle)
 VALUES ('077', 'supabase/migrations/077_notification_texts.sql')
 ON CONFLICT (version) DO NOTHING;
-
-COMMIT;
-
-NOTIFY pgrst, 'reload schema';

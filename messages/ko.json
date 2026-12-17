@@ -13,7 +13,7 @@
     "dark": "어둡게",
     "light": "밝게",
     "callSettings": "통화",
-    "install": "WACRM 설치",
+    "install": "앱 설치",
     "installInstructions": "iPhone의 Safari에서 공유 메뉴를 열고 홈 화면에 추가를 선택하세요. Android에서는 브라우저 메뉴에서 앱 설치를 선택하세요.",
     "installRequested": "설치를 요청했습니다",
     "devicePush": "이 기기의 알림",
@@ -21,7 +21,7 @@
     "on": "켜짐",
     "off": "꺼짐",
     "pushUnavailable": "사용 불가",
-    "pushDenied": "기기 설정에서 알림을 허용한 후 다시 시도하세요. iPhone에서는 홈 화면에서 WACRM을 여세요.",
+    "pushDenied": "기기 설정에서 알림을 허용한 후 다시 시도하세요. iPhone에서는 홈 화면에서 앱을 여세요.",
     "pushError": "이 기기의 알림 설정을 변경할 수 없습니다.",
     "queues": "대화 대기열",
     "queue": {
@@ -581,8 +581,8 @@
       "toastBulkFailedDelete": "연락처를 삭제하지 못했습니다",
       "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다",
       "deleteCounting": "삭제될 대화를 확인하는 중…",
-      "deleteChats": "{conversations, plural, =0 {대화가 없습니다.} other {대화 #개와 메시지 {messages}개도 함께 삭제됩니다.}}",
-      "deleteChatsUnknown": "대화가 있으면 모든 메시지와 함께 삭제됩니다.",
+      "deleteChats": "{conversations, plural, =0 {{count, plural, other {대화가 없습니다.}}} other {대화 #개와 메시지 {messages}개도 함께 삭제됩니다.}}",
+      "deleteChatsUnknown": "{count, plural, other {대화가 있으면 모든 메시지와 함께 삭제됩니다.}}",
       "deleteBulkType": "확인하려면 {count}을(를) 입력하세요",
       "loadFailed": "연락처를 불러오지 못했습니다.",
       "retry": "다시 시도",
@@ -2969,7 +2969,16 @@
     "unread": "읽지 않음",
     "toastMarkReadFailed": "알림을 읽음으로 표시하지 못했습니다",
     "toastMarkAllFailed": "모두 읽음으로 표시하지 못했습니다",
-    "loadFailed": "알림을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+    "loadFailed": "알림을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+    "someone": "누군가",
+    "aContact": "연락처",
+    "conversationAssigned": "{actor}님이 {contact} 대화를 배정했습니다",
+    "dealAssigned": "{actor}님이 거래 {deal}을(를) 배정했습니다",
+    "untitledDeal": "제목 없음",
+    "handoffTitle": "상담원 응답이 필요한 대화",
+    "handoffBody": "받은편지함에서 전달 사유를 확인하세요.",
+    "missedCallTitle": "WhatsApp 부재중 통화",
+    "missedCallBody": "이 연락처에 다시 전화해야 합니다."
   },
   "Interactive": {
     "kind": "메시지 유형",
@@ -3166,7 +3175,14 @@
       "notComparable": "통화가 다름",
       "roiCurrencyMismatch": "이 캠페인의 통화가 계정 기본 통화와 달라 환산이 없으므로 ROI를 표시하지 않습니다.",
       "doubleCountNotice": "“리드”는 CRM이 이 캠페인으로 귀속한 연락처 수이고, “시작된 대화”는 Meta가 자체 귀속 기간으로 센 수치입니다. 두 값이 항상 일치하지는 않습니다.",
-      "manageAdAccounts": "광고 계정 관리"
+      "manageAdAccounts": "광고 계정 관리",
+      "loadErrorHint": "연결을 확인하고 다시 시도하세요.",
+      "status": {
+        "ACTIVE": "활성",
+        "PAUSED": "일시중지됨",
+        "ARCHIVED": "보관됨",
+        "DELETED": "삭제됨"
+      }
     },
     "manual": {
       "trigger": "수동 캠페인 추가",

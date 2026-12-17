@@ -1,0 +1,68 @@
+// Anuncios con más contactos, días y ventas de los que caben en una respuesta.
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+import { loadCampaigns } from "@/lib/ads/queries";
+import { admin, createCompany, dropCompany, must, type Company } from "@/test/db/harness";
+
+const CONTACTS = 1500;
+let company: Company;
+
+async function insertAll(table: string, rows: Record<string, unknown>[]): Promise<{ id: string }[]> {
+  const created: { id: string }[] = [];
+  for (let i = 0; i < rows.length; i += 500) {
+    created.push(...(await must(admin.from(table).insert(rows.slice(i, i + 500)).select("id"))));
+  }
+  return created;
+}
+
+beforeAll(async () => {
+  company = await createCompany("ads");
+  const base = { account_id: company.accountId, user_id: company.ownerId };
+  const [adAccount] = await insertAll("ad_accounts", [
+    { account_id: company.accountId, platform: "meta", external_id: "act_1", name: "Anuncios", currency: "PEN" },
+  ]);
+  const campaigns = await insertAll(
+    "ad_campaigns",
+    Array.from({ length: 4 }, (_, i) => ({
+      account_id: company.accountId, ad_account_id: adAccount.id, external_id: `c${i}`, name: `Campaña ${i}`, currency: "PEN",
+    })),
+  );
+  // 4 campañas x 300 días = 1.200 filas de métricas.
+  const days = Array.from({ length: 300 }, (_, i) => new Date(Date.UTC(2026, 0, 2 + i)).toISOString().slice(0, 10));
+  await insertAll(
+    "ad_metrics_daily",
+    campaigns.flatMap((c) =>
+      days.map((date) => ({ account_id: company.accountId, campaign_id: c.id, date, spend: 1, impressions: 1, clicks: 1, currency: "PEN" })),
+    ),
+  );
+  const contacts = await insertAll(
+    "contacts",
+    Array.from({ length: CONTACTS }, (_, i) => ({
+      ...base, phone: `51963${String(i).padStart(6, "0")}`, name: "Cliente", source_campaign_id: "c0", created_at: "2026-06-01T12:00:00Z",
+    })),
+  );
+  const pipeline = await must(admin.from("pipelines").insert({ ...base, name: "Ventas" }).select("id").single());
+  const stage = await must(
+    admin.from("pipeline_stages").insert({ pipeline_id: pipeline.id, name: "Cierre", position: 0 }).select("id").single(),
+  );
+  const deals = await insertAll(
+    "deals",
+    contacts.map((c) => ({ ...base, pipeline_id: pipeline.id, stage_id: stage.id, contact_id: c.id, title: "Venta", value: 2, status: "won" })),
+  );
+  // La base fija `closed_at` al marcar la venta; aquí se lleva dentro del rango.
+  for (let i = 0; i < deals.length; i += 100) {
+    await must(admin.from("deals").update({ closed_at: "2026-06-02T12:00:00Z" }).in("id", deals.slice(i, i + 100).map((d) => d.id)).select("id"));
+  }
+}, 120_000);
+afterAll(() => dropCompany(company));
+
+test("Anuncios suma todos los contactos, ventas y días de cada campaña", async () => {
+  const { campaigns } = await loadCampaigns(
+    company.members.agent.client,
+    { since: new Date("2026-01-01T12:00:00Z"), until: new Date("2026-12-01T12:00:00Z") },
+    "PEN",
+  );
+  expect(campaigns).toHaveLength(4);
+  expect(campaigns.map((c) => c.spend)).toEqual([300, 300, 300, 300]);
+  expect(campaigns[0]).toMatchObject({ leads: CONTACTS, dealsWon: CONTACTS, revenue: CONTACTS * 2 });
+});

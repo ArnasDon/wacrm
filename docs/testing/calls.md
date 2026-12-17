@@ -41,7 +41,7 @@ La prueba de navegador usa la aplicación, la base de datos y WebRTC reales. Un 
 
 ## Prueba piloto con Meta (requiere autorización)
 
-Hay dos cuentas llamadas Expert Farma. Confirma que el identificador empieza por `433c14` y que la línea vinculada es la correcta antes de activar nada. Usa un interlocutor autorizado y empieza sin transcripción.
+Si hay varias cuentas con el mismo nombre, confirma por su identificador (`<ID-CUENTA-PILOTO>`) y que la línea vinculada es la correcta antes de activar nada. Usa un interlocutor autorizado y empieza sin transcripción.
 
 | # | Prueba | Resultado esperado | Resultado |
 | --- | --- | --- | --- |

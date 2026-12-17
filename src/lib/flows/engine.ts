@@ -433,6 +433,31 @@ async function sendListAndSuspend(
   return { outcome: "advanced", node_key: node.node_key };
 }
 
+/**
+ * Send a buttons / list prompt. A failed send ends the run with an error
+ * event, like `send_message`, instead of escaping to the webhook and
+ * leaving the customer inside a flow that never asked them anything.
+ */
+async function sendPromptOrFail(
+  db: AdminClient,
+  run: FlowRunRow,
+  node: FlowNodeRow,
+): Promise<boolean> {
+  try {
+    if (node.node_type === "send_list") await sendListAndSuspend(db, run, node);
+    else await sendButtonsAndSuspend(db, run, node);
+    return true;
+  } catch (err) {
+    const reason = `${node.node_type}_failed`;
+    await logEvent(db, run.id, "error", node.node_key, {
+      reason,
+      detail: err instanceof Error ? err.message : String(err),
+    });
+    await endRun(db, run.id, "failed", reason);
+    return false;
+  }
+}
+
 async function executeHandoff(
   db: AdminClient,
   run: FlowRunRow,
@@ -742,7 +767,9 @@ async function advanceFromNodeKey(
       continue;
     }
     if (node.node_type === "send_buttons") {
-      await sendButtonsAndSuspend(db, run, node);
+      if (!(await sendPromptOrFail(db, run, node))) {
+        return { outcome: "completed" };
+      }
       // Persist the new current_node_key via optimistic UPDATE.
       const advanced = await advanceCurrentNodeKey(
         db,
@@ -758,7 +785,9 @@ async function advanceFromNodeKey(
       return { outcome: "advanced" };
     }
     if (node.node_type === "send_list") {
-      await sendListAndSuspend(db, run, node);
+      if (!(await sendPromptOrFail(db, run, node))) {
+        return { outcome: "completed" };
+      }
       const advanced = await advanceCurrentNodeKey(
         db,
         run.id,
@@ -866,7 +895,8 @@ export async function dispatchInboundToFlows(
       // One SELECT for the whole flow's nodes — advance loop is now
       // in-memory. See loadAllNodes.
       const nodes = await loadAllNodes(db, activeRun.flow_id);
-      return handleReplyForActiveRun(db, activeRun, input.message, nodes);
+      // `await` so a rejection lands in the catch below.
+      return await handleReplyForActiveRun(db, activeRun, input.message, nodes);
     }
 
     // No active run → look for a flow whose entry trigger matches.
@@ -880,7 +910,7 @@ export async function dispatchInboundToFlows(
       return { consumed: false, outcome: "no_match" };
     }
     const nodes = await loadAllNodes(db, flow.id);
-    return startNewRun(db, flow, input, nodes);
+    return await startNewRun(db, flow, input, nodes);
   } catch (err) {
     console.error(
       "[flows] dispatchInboundToFlows threw:",
@@ -1014,10 +1044,13 @@ async function handleReplyForActiveRun(
   }
   if (action.type === "reprompt") {
     // Re-send the same prompt. Same node, no current_node_key change.
-    if (currentNode.node_type === "send_buttons") {
-      await sendButtonsAndSuspend(db, run, currentNode);
-    } else if (currentNode.node_type === "send_list") {
-      await sendListAndSuspend(db, run, currentNode);
+    if (
+      currentNode.node_type === "send_buttons" ||
+      currentNode.node_type === "send_list"
+    ) {
+      if (!(await sendPromptOrFail(db, run, currentNode))) {
+        return { consumed: true, flow_run_id: run.id, outcome: "completed" };
+      }
     } else if (currentNode.node_type === "collect_input") {
       // Customer typed something we couldn't accept (empty after trim,
       // or var_key missing — rare). Re-send the prompt so they try again.

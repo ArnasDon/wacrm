@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { localDayKey } from '@/lib/dashboard/date-utils'
+import { fetchAllPages } from '@/lib/export/paginate'
 import { costPerUnit, sumDailyMetrics, type DailyMetricRow } from './metrics'
 import { computeRoi, roiIsComparable } from './roi'
 
@@ -53,6 +54,48 @@ export interface CampaignsResult {
   hasAdAccounts: boolean
 }
 
+/** `.in()` travels in the URL, and gateways reject long ones. */
+const ID_CHUNK_SIZE = 50
+
+type PageQuery<T> = (
+  chunk: string[],
+  from: number,
+  to: number,
+) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+
+/** Every row for a list of ids, past both the URL and the row limits. */
+async function fetchAllByIds<T>(ids: string[], fetchPage: PageQuery<T>): Promise<T[]> {
+  const rows: T[] = []
+  for (let i = 0; i < ids.length; i += ID_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + ID_CHUNK_SIZE)
+    rows.push(...(await fetchAllPages<T>((from, to) => fetchPage(chunk, from, to))))
+  }
+  return rows
+}
+
+async function withContext<T>(label: string, rows: Promise<T>): Promise<T> {
+  try {
+    return await rows
+  } catch (err) {
+    throw new Error(`Failed to load ${label}: ${(err as { message?: string }).message ?? String(err)}`)
+  }
+}
+
+interface MetricRow {
+  campaign_id: string
+  date: string
+  spend: number
+  impressions: number
+  clicks: number
+  messaging_started: number | null
+}
+
+interface AttributedContact {
+  id: string
+  source_campaign_id: string
+  created_at: string
+}
+
 export async function loadCampaigns(
   db: DB,
   range: { since: Date; until: Date },
@@ -89,16 +132,20 @@ export async function loadCampaigns(
   const campaignIds = campaignRows.map((c) => c.id as string)
   const externalIds = campaignRows.map((c) => c.external_id as string)
 
-  const [
-    { data: metricsRows, error: metricsError },
-    { data: attributedContacts, error: contactsError },
-  ] = await Promise.all([
-    db
-      .from('ad_metrics_daily')
-      .select('campaign_id, date, spend, impressions, clicks, messaging_started')
-      .in('campaign_id', campaignIds)
-      .gte('date', sinceKey)
-      .lte('date', untilKey),
+  const [metricsRows, attributedContacts] = await Promise.all([
+    withContext(
+      'campaign metrics',
+      fetchAllByIds<MetricRow>(campaignIds, (chunk, from, to) =>
+        db
+          .from('ad_metrics_daily')
+          .select('campaign_id, date, spend, impressions, clicks, messaging_started')
+          .in('campaign_id', chunk)
+          .gte('date', sinceKey)
+          .lte('date', untilKey)
+          .order('id')
+          .range(from, to),
+      ),
+    ),
     // Every contact ever attributed to one of these campaigns (by
     // Meta's external campaign id — migration 037), regardless of when
     // they were created. Needed both for "leads in range" below (an
@@ -107,20 +154,21 @@ export async function loadCampaigns(
     // close months after the contact first arrived, so restricting this
     // query itself to the date range would silently drop revenue from
     // older leads that just happened to close now.
-    db.from('contacts').select('id, source_campaign_id, created_at').in('source_campaign_id', externalIds),
+    withContext(
+      'campaign leads',
+      fetchAllByIds<AttributedContact>(externalIds, (chunk, from, to) =>
+        db
+          .from('contacts')
+          .select('id, source_campaign_id, created_at')
+          .in('source_campaign_id', chunk)
+          .order('id')
+          .range(from, to),
+      ),
+    ),
   ])
-  if (metricsError) throw new Error(`Failed to load campaign metrics: ${metricsError.message}`)
-  if (contactsError) throw new Error(`Failed to load campaign leads: ${contactsError.message}`)
 
   const metricsByCampaign = new Map<string, DailyMetricRow[]>()
-  for (const row of (metricsRows ?? []) as {
-    campaign_id: string
-    date: string
-    spend: number
-    impressions: number
-    clicks: number
-    messaging_started: number | null
-  }[]) {
+  for (const row of metricsRows) {
     const list = metricsByCampaign.get(row.campaign_id) ?? []
     list.push({
       date: row.date,
@@ -134,11 +182,7 @@ export async function loadCampaigns(
 
   const leadsByExternalId = new Map<string, number>()
   const externalIdByContactId = new Map<string, string>()
-  for (const row of (attributedContacts ?? []) as {
-    id: string
-    source_campaign_id: string
-    created_at: string
-  }[]) {
+  for (const row of attributedContacts) {
     externalIdByContactId.set(row.id, row.source_campaign_id)
     const createdAt = new Date(row.created_at)
     if (createdAt >= range.since && createdAt <= range.until) {
@@ -149,21 +193,28 @@ export async function loadCampaigns(
     }
   }
 
-  const contactIds = Array.from(externalIdByContactId.keys())
   const revenueByExternalId = new Map<string, number>()
   const dealsWonByExternalId = new Map<string, number>()
-  if (contactIds.length > 0) {
-    const { data: wonDeals, error: dealsError } = await db
-      .from('deals')
-      .select('contact_id, value')
-      .in('contact_id', contactIds)
-      .eq('status', 'won')
-      .gte('closed_at', range.since.toISOString())
-      .lte('closed_at', range.until.toISOString())
-    if (dealsError) throw new Error(`Failed to load campaign revenue: ${dealsError.message}`)
+  if (externalIdByContactId.size > 0) {
+    // Deals closed in range, matched to their contact here: listing every
+    // attributed contact in the URL stops working after a few hundred.
+    const wonDeals = await withContext(
+      'campaign revenue',
+      fetchAllPages<{ contact_id: string | null; value: number }>((from, to) =>
+        db
+          .from('deals')
+          .select('contact_id, value')
+          .eq('status', 'won')
+          .not('contact_id', 'is', null)
+          .gte('closed_at', range.since.toISOString())
+          .lte('closed_at', range.until.toISOString())
+          .order('id')
+          .range(from, to),
+      ),
+    )
 
-    for (const deal of (wonDeals ?? []) as { contact_id: string; value: number }[]) {
-      const externalId = externalIdByContactId.get(deal.contact_id)
+    for (const deal of wonDeals) {
+      const externalId = deal.contact_id ? externalIdByContactId.get(deal.contact_id) : undefined
       if (!externalId) continue
       revenueByExternalId.set(externalId, (revenueByExternalId.get(externalId) ?? 0) + Number(deal.value || 0))
       dealsWonByExternalId.set(externalId, (dealsWonByExternalId.get(externalId) ?? 0) + 1)

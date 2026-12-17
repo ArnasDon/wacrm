@@ -15,7 +15,6 @@ import {
   MessageCircle,
   Clock,
   Users,
-  PhoneCall,
   Loader2,
 } from "lucide-react"
 
@@ -49,14 +48,12 @@ const TEMPLATE_ORDER: TemplateSlug[] = [
   "welcome_message",
   "out_of_office",
   "lead_qualifier",
-  "follow_up_reminder",
 ]
 
 const TEMPLATE_ICON: Record<TemplateSlug, typeof Zap> = {
   welcome_message: MessageCircle,
   out_of_office: Clock,
   lead_qualifier: Users,
-  follow_up_reminder: PhoneCall,
 }
 
 export default function AutomationsPage() {
@@ -182,7 +179,7 @@ export default function AutomationsPage() {
       {showTemplates && (
         <section>
           <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{t("templatesTitle")}</h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {TEMPLATE_ORDER.map((slug) => {
               const t = AUTOMATION_TEMPLATES[slug]
               const Icon = TEMPLATE_ICON[slug]

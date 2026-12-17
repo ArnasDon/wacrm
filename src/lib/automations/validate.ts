@@ -177,10 +177,12 @@ export function validateTriggerForActivation(
         message: 'match type must be "exact" or "contains"',
       })
     }
-  } else if (triggerType === 'time_based') {
-    if (!nonEmpty(cfg.schedule)) {
-      issues.push({ path: 'trigger.schedule', message: 'schedule is required' })
-    }
+  } else if (triggerType === 'time_based' || triggerType === 'conversation_assigned') {
+    // Nothing fires these, so an active one would never run.
+    issues.push({
+      path: 'trigger.type',
+      message: 'this trigger is not available; choose another one',
+    })
   } else if (triggerType === 'tag_added') {
     if (!nonEmpty(cfg.tag_id)) {
       issues.push({ path: 'trigger.tag_id', message: 'tag is required' })

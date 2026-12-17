@@ -63,6 +63,8 @@ import {
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive"
 import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
+import { hasMinRole } from "@/lib/auth/roles"
+import { SUPPORTED_TRIGGERS, isSupportedTrigger } from "@/lib/automations/trigger-meta"
 
 // ------------------------------------------------------------
 // Types (builder-local — mirror the flattened rows we POST)
@@ -129,17 +131,6 @@ const ADDABLE_STEPS: AutomationStepType[] = [
   "condition",
   "send_webhook",
   "close_conversation",
-]
-
-const TRIGGER_OPTIONS: { value: AutomationTriggerType }[] = [
-  { value: "new_message_received" },
-  { value: "first_inbound_message" },
-  { value: "keyword_match" },
-  { value: "interactive_reply" },
-  { value: "new_contact_created" },
-  { value: "conversation_assigned" },
-  { value: "tag_added" },
-  { value: "time_based" },
 ]
 
 function cid(): string {
@@ -428,6 +419,8 @@ function AgentSelect({
     )
   }
   const selected = members.find((m) => m.user_id === value)
+  // Viewers cannot work a chat or a deal; one already saved stays visible.
+  const assignable = members.filter((m) => hasMinRole(m.role, "agent") || m === selected)
   return (
     <select
       value={value}
@@ -435,7 +428,7 @@ function AgentSelect({
       className={SELECT_CLASS}
     >
       <option value="">{t("agents.select")}</option>
-      {members.map((m) => (
+      {assignable.map((m) => (
         <option key={m.user_id} value={m.user_id}>
           {m.full_name || m.email || m.user_id}
         </option>
@@ -797,7 +790,8 @@ function TriggerCard({
   onConfigChange: (c: Record<string, unknown>) => void
   t: ReturnType<typeof useTranslations>
 }) {
-  const [open, setOpen] = useState(false)
+  const supported = isSupportedTrigger(type)
+  const [open, setOpen] = useState(!supported)
   return (
     // Card width: full on mobile, fixed 320px on sm+. The canvas wrapper
     // (max-w-2xl + px-4) keeps this tidy on tablet/desktop.
@@ -832,15 +826,27 @@ function TriggerCard({
                 onChange={(e) => onTypeChange(e.target.value as AutomationTriggerType)}
                 className="w-full rounded-md border border-border bg-muted px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               >
-                {TRIGGER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {t(`triggers.${o.value}.label`)}
+                {/* Saved before it was withdrawn: shown, but not offered. */}
+                {!supported && (
+                  <option value={type} disabled>
+                    {t(`triggers.${type}.label`)}
+                  </option>
+                )}
+                {SUPPORTED_TRIGGERS.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`triggers.${value}.label`)}
                   </option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {t(`triggers.${type}.hint`)}
-              </p>
+              {supported ? (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {t(`triggers.${type}.hint`)}
+                </p>
+              ) : (
+                <p role="alert" className="mt-1 text-[11px] text-destructive">
+                  {t("unsupportedTrigger")}
+                </p>
+              )}
             </div>
             {type === "keyword_match" && (
               <KeywordMatchConfig
@@ -862,24 +868,6 @@ function TriggerCard({
                   onChange={(v) => onConfigChange({ ...config, tag_id: v })}
                   t={t}
                 />
-              </div>
-            )}
-            {type === "time_based" && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                  {t("schedule")}
-                </label>
-                <Input
-                  placeholder="Cron expression or HH:mm"
-                  value={(config.schedule as string) ?? ""}
-                  onChange={(e) =>
-                    onConfigChange({ ...config, schedule: e.target.value })
-                  }
-                  className="bg-muted text-foreground"
-                />
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {t("scheduleHint")}
-                </p>
               </div>
             )}
           </div>

@@ -16,7 +16,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Radio, Plus, Loader2 } from 'lucide-react';
-import { useCan } from '@/hooks/use-can';
+import { useAuth } from '@/hooks/use-auth';
+import { canLaunchBroadcasts } from '@/lib/auth/roles';
 import { GatedButton } from '@/components/ui/gated-button';
 import { getBroadcastStatus } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
@@ -63,7 +64,8 @@ export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tStatus = useTranslations('Broadcasts.status');
-  const canCreate = useCan('send-messages');
+  const { accountRole } = useAuth();
+  const canCreate = accountRole ? canLaunchBroadcasts(accountRole) : false;
   const [broadcasts, setBroadcasts, known] = useRememberedState<Broadcast[]>('broadcasts', []);
   const [loading, setLoading] = useState(!known);
   const [error, setError] = useState<string | null>(null);

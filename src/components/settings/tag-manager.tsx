@@ -45,7 +45,7 @@ const PRESET_COLORS = [
 export function TagManager() {
   const t = useTranslations('Settings.tagsAndFields');
   const supabase = createClient();
-  const { user, accountId, loading: authLoading } = useAuth();
+  const { user, accountId, loading: authLoading, profileLoading } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -58,21 +58,21 @@ export function TagManager() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      setLoading(false);
+    if (!accountId) {
+      setLoading(profileLoading);
       return;
     }
-    fetchTags(user.id);
+    fetchTags(accountId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, user?.id]);
+  }, [authLoading, profileLoading, accountId]);
 
-  async function fetchTags(userId: string) {
+  async function fetchTags(account: string) {
     try {
       setLoading(true);
       const { data, error } = await supabase
         .from('tags')
         .select('*')
-        .eq('user_id', userId)
+        .eq('account_id', account)
         .order('created_at', { ascending: true });
 
       if (error) throw error;
@@ -112,7 +112,7 @@ export function TagManager() {
       toast.success(t('tagCreated'));
       setNewTagName('');
       setSelectedColor(PRESET_COLORS[3].value);
-      await fetchTags(user.id);
+      await fetchTags(accountId);
     } catch (err) {
       console.error('Create error:', err);
       toast.error(t('failedToCreateTag'));
@@ -131,12 +131,15 @@ export function TagManager() {
 
     try {
       setDeleting(true);
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('tags')
         .delete()
-        .eq('id', tagToDelete.id);
+        .eq('id', tagToDelete.id)
+        .select('id');
 
       if (error) throw error;
+      // Without permission the database deletes nothing and reports no error.
+      if (!data?.length) throw new Error('Tag was not deleted');
 
       toast.success(t('tagDeleted'));
       setTags((prev) => prev.filter((t) => t.id !== tagToDelete.id));

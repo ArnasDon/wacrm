@@ -8,8 +8,6 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
-    reviewers:
-      - ArnasDon
     labels:
       - dependencies
     groups:
@@ -30,13 +28,29 @@ updates:
           - minor
           - patch
     ignore:
-      # Next + React + Tailwind are pinned exactly on purpose. Let
-      # them flow through manual major bumps when we're ready.
+      # Next + React + Tailwind are pinned exactly on purpose. Majors and
+      # minors go through manual bumps when we're ready; patches still
+      # arrive, so a security fix is not silenced.
       - dependency-name: next
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: react
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: react-dom
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: eslint-config-next
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # MCP server: its own npm project, outside the root lockfile and CI.
+  - package-ecosystem: npm
+    directory: "/mcp-server"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
 
   # GitHub Actions in .github/workflows/. Catches setup-node /
   # checkout version bumps that keep the CI matrix healthy.
@@ -46,8 +60,6 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
-    reviewers:
-      - ArnasDon
     labels:
       - dependencies
       - github-actions

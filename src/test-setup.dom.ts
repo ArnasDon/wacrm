@@ -2,8 +2,12 @@
 // project, so node tests keep their current, faster startup.
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+// `waitFor` y `findBy*` esperan 3 s en vez de 1: con la máquina ocupada un
+// render pesado tarda más de un segundo sin que haya ningún fallo (TEST-007).
+configure({ asyncUtilTimeout: 3000 });
 
 // Unmount anything a test rendered. Without this, components stay in
 // the document between tests and queries start matching leftovers from

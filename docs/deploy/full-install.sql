@@ -1,9 +1,9 @@
 -- ============================================================
 -- CRM — full install (fresh deployment, all migrations)
--- Migrations 001 through 069, in order.
+-- Migrations 001 through 072, in order.
 --
 -- GENERATED FILE — do not edit. Regenerate with:
---   ./scripts/deploy/bundle-migrations.sh docs/deploy/full-install.sql 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069
+--   ./scripts/deploy/bundle-migrations.sh docs/deploy/full-install.sql 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069 070 071 072
 --
 -- HOW TO APPLY
 --   1. Supabase Cloud -> SQL Editor -> New query, on an EMPTY project.
@@ -9969,6 +9969,428 @@ REVOKE ALL ON FUNCTION public.update_inbox_message_direction() FROM PUBLIC, anon
 REVOKE ALL ON FUNCTION public.clear_inactive_conversation_snooze() FROM PUBLIC, anon, authenticated;
 
 -- ############################################################
+-- ##  070_tenant_isolation.sql
+-- ############################################################
+
+-- ============================================================
+-- 070_tenant_isolation
+--
+-- Pertenecer a una empresa lo decide la base, no el navegador:
+--
+--   1. El perfil lo crea `handle_new_user` al dar de alta el usuario.
+--      Desde el navegador no se inserta.
+--   2. Canjear una invitación no borra una empresa con más miembros.
+--   3. El listado de los buckets lo lee quien pertenece a la carpeta. Los
+--      buckets siguen siendo públicos por URL: Meta descarga de ahí los
+--      adjuntos, y eso no pasa por estas políticas.
+--   4. `webhook_token` tiene valor por defecto, así que una empresa nueva
+--      puede guardar su primera conexión de WhatsApp.
+--
+-- No necesita cambios en la aplicación: funciona con la desplegada hoy y
+-- con la instalación anterior. Idempotente. Ejecutar en una transacción.
+-- ============================================================
+
+-- Casi todas las políticas leen `profiles`: mejor no esperar y repetir.
+SET LOCAL lock_timeout = '3s';
+
+-- ------------------------------------------------------------
+-- 1. Perfiles
+-- ------------------------------------------------------------
+
+DROP POLICY IF EXISTS profiles_insert ON public.profiles;
+
+-- Las funciones de alta, invitación y miembros corren como `postgres` y el
+-- servidor como `service_role`; el navegador, como `authenticated`.
+CREATE OR REPLACE FUNCTION public.enforce_profile_privilege_columns()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    RAISE EXCEPTION 'profiles are created at signup; they cannot be inserted directly'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  IF NEW.account_role IS DISTINCT FROM OLD.account_role
+     OR NEW.account_id IS DISTINCT FROM OLD.account_id
+  THEN
+    RAISE EXCEPTION
+      'account_role and account_id cannot be changed directly; use the account member/invitation RPCs'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.enforce_profile_privilege_columns() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS enforce_profile_privilege_columns ON public.profiles;
+CREATE TRIGGER enforce_profile_privilege_columns
+  BEFORE INSERT OR UPDATE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_profile_privilege_columns();
+
+-- ------------------------------------------------------------
+-- 2. Invitaciones: el cuerpo de la 019 más la comprobación de compañeros.
+-- ------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.redeem_invitation(
+  p_token_hash TEXT
+) RETURNS UUID  -- the joined account_id
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_caller_id UUID := auth.uid();
+  v_inv account_invitations%ROWTYPE;
+  v_old_account_id UUID;
+  v_old_account_owner UUID;
+  v_has_data BOOLEAN;
+BEGIN
+  IF v_caller_id IS NULL THEN
+    RAISE EXCEPTION 'Unauthorized' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_inv
+  FROM account_invitations
+  WHERE token_hash = p_token_hash
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invitation not found' USING ERRCODE = '22023';
+  END IF;
+  IF v_inv.accepted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Invitation has already been redeemed'
+      USING ERRCODE = '22023';
+  END IF;
+  IF v_inv.expires_at <= NOW() THEN
+    RAISE EXCEPTION 'Invitation has expired' USING ERRCODE = '22023';
+  END IF;
+
+  -- Caller’s current account + its owner.
+  SELECT p.account_id, a.owner_user_id
+  INTO v_old_account_id, v_old_account_owner
+  FROM profiles p
+  JOIN accounts a ON a.id = p.account_id
+  WHERE p.user_id = v_caller_id;
+
+  IF v_old_account_id IS NULL THEN
+    -- Defensive — every authenticated user has a profile post-017.
+    RAISE EXCEPTION 'Caller has no profile' USING ERRCODE = '42501';
+  END IF;
+
+  -- Edge case: the inviter sent themselves a link, or the
+  -- caller is somehow already in the inviter’s account.
+  IF v_old_account_id = v_inv.account_id THEN
+    RAISE EXCEPTION 'You are already a member of this account'
+      USING ERRCODE = '23505';
+  END IF;
+
+  -- Safety: the caller must be the SOLE OWNER of their current
+  -- account (i.e. their fresh personal account from signup or a
+  -- prior removal). Any other state means they’re either:
+  --   - a member of another shared account (joining a second
+  --     would silently orphan their access to the first), or
+  --   - the owner of an account with teammates (they’d abandon
+  --     their team to join the inviter’s).
+  -- Either way, the safe answer is "make a different login".
+  IF v_old_account_owner <> v_caller_id THEN
+    RAISE EXCEPTION 'You are already in a shared account; sign up with a different email to join this one'
+      USING ERRCODE = '23505';
+  END IF;
+
+  -- Deleting the old account below also deletes the profiles in it, so it
+  -- must have no other members. The row lock makes a teammate who is joining
+  -- at this moment wait, so the check cannot miss them.
+  PERFORM 1 FROM accounts WHERE id = v_old_account_id FOR UPDATE;
+  IF EXISTS (
+    SELECT 1 FROM profiles
+    WHERE account_id = v_old_account_id AND user_id <> v_caller_id
+  ) THEN
+    RAISE EXCEPTION 'Your account has other members; sign up with a different email to join this one'
+      USING ERRCODE = '23505';
+  END IF;
+
+  -- Belt: even if they own their account, refuse if it has any
+  -- domain data — joining would orphan their contacts, deals,
+  -- broadcasts, automations, flows, templates, etc.
+  SELECT EXISTS (
+    SELECT 1 FROM contacts WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM conversations WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM broadcasts WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM automations WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM flows WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM pipelines WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM message_templates WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM tags WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM custom_fields WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM contact_notes WHERE account_id = v_old_account_id
+    UNION ALL SELECT 1 FROM whatsapp_config WHERE account_id = v_old_account_id
+    LIMIT 1
+  ) INTO v_has_data;
+
+  IF v_has_data THEN
+    RAISE EXCEPTION 'Your account already contains data; sign up with a different email to join this one'
+      USING ERRCODE = '23505';
+  END IF;
+
+  -- Move the profile first so the cascade-on-delete of the old
+  -- account doesn’t try to nuke this user’s profile too.
+  UPDATE profiles
+  SET account_id = v_inv.account_id,
+      account_role = v_inv.role
+  WHERE user_id = v_caller_id;
+
+  UPDATE account_invitations
+  SET accepted_at = NOW(),
+      accepted_by_user_id = v_caller_id
+  WHERE id = v_inv.id;
+
+  -- Clean up the orphan personal account. Empty by the checks
+  -- above, so this is purely housekeeping — no cascades fire
+  -- because no other rows reference it.
+  DELETE FROM accounts WHERE id = v_old_account_id;
+
+  RETURN v_inv.account_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.redeem_invitation(TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.redeem_invitation(TEXT) TO authenticated;
+
+-- ------------------------------------------------------------
+-- 3. Listado de archivos por carpeta
+--
+-- Reemplazar y borrar un archivo exige poder leer su fila; por eso cada
+-- bucket conserva una política de lectura.
+-- ------------------------------------------------------------
+
+DROP POLICY IF EXISTS "Avatars are publicly readable" ON storage.objects;
+DROP POLICY IF EXISTS "Flow media is publicly readable" ON storage.objects;
+DROP POLICY IF EXISTS "Chat media is publicly readable" ON storage.objects;
+
+DROP POLICY IF EXISTS "Users can read their own avatar" ON storage.objects;
+CREATE POLICY "Users can read their own avatar"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'avatars'
+    AND auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+DROP POLICY IF EXISTS "Members can read flow media" ON storage.objects;
+CREATE POLICY "Members can read flow media"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'flow-media'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.user_id = auth.uid()
+          AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+      )
+      -- Carpetas por usuario, anteriores a la 020.
+      OR auth.uid()::text = (storage.foldername(name))[1]
+    )
+  );
+
+DROP POLICY IF EXISTS "Members can read chat media" ON storage.objects;
+CREATE POLICY "Members can read chat media"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'chat-media'
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.user_id = auth.uid()
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+    )
+  );
+
+-- ------------------------------------------------------------
+-- 4. Token del webhook, con el mismo formato que el relleno de la 044.
+-- ------------------------------------------------------------
+
+ALTER TABLE public.whatsapp_config
+  ALTER COLUMN webhook_token SET DEFAULT replace(gen_random_uuid()::text, '-', '');
+
+-- ------------------------------------------------------------
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('070', 'supabase/migrations/070_tenant_isolation.sql')
+ON CONFLICT (version) DO NOTHING;
+
+-- ############################################################
+-- ##  071_member_offboarding.sql
+-- ############################################################
+
+-- ============================================================
+-- 071_member_offboarding
+--
+-- Dar de baja a un miembro revoca las claves API que creó en la empresa y
+-- deja sin asignar sus conversaciones. El resto de la función es el de la
+-- 061: devuelve lo mismo y con los mismos códigos de error, así que sirve a
+-- la aplicación desplegada antes y después de esta entrega. Idempotente.
+--
+-- No toca bajas anteriores: revisar las claves de quien ya salió es una
+-- decisión de cada empresa.
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION public.remove_account_member(
+  p_user_id UUID
+) RETURNS UUID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_caller_account_id UUID;
+  v_target_account_id UUID;
+  v_target_role account_role_enum;
+  v_target_name TEXT;
+  v_target_email TEXT;
+  v_new_account_id UUID;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Unauthorized' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT account_id
+  INTO v_caller_account_id
+  FROM profiles
+  WHERE user_id = auth.uid();
+
+  IF v_caller_account_id IS NULL THEN
+    RAISE EXCEPTION 'Caller has no account' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT public.has_account_permission(v_caller_account_id, 'members.manage') THEN
+    RAISE EXCEPTION 'Member management is disabled for this role' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_user_id = auth.uid() THEN
+    RAISE EXCEPTION 'Cannot remove yourself; transfer ownership or leave the account instead'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT account_id, account_role, full_name, email
+  INTO v_target_account_id, v_target_role, v_target_name, v_target_email
+  FROM profiles
+  WHERE user_id = p_user_id FOR UPDATE;
+
+  IF v_target_account_id IS NULL THEN
+    RAISE EXCEPTION 'Target user not found' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_target_account_id <> v_caller_account_id THEN
+    RAISE EXCEPTION 'Target user is not a member of your account'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT public.can_manage_account_role(v_caller_account_id, v_target_role) THEN
+    RAISE EXCEPTION 'Target role is outside your authority' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO accounts (name, owner_user_id)
+  VALUES (
+    COALESCE(NULLIF(v_target_name, ''), v_target_email, 'My account'),
+    p_user_id
+  )
+  RETURNING id INTO v_new_account_id;
+
+  UPDATE profiles
+  SET account_id = v_new_account_id,
+      account_role = 'owner'
+  WHERE user_id = p_user_id;
+
+  -- Lo que actuaba en nombre de esa persona deja de hacerlo. La clave no se
+  -- borra: conserva el registro de quién la creó y cuándo dejó de valer.
+  UPDATE api_keys
+  SET revoked_at = NOW()
+  WHERE account_id = v_caller_account_id
+    AND created_by = p_user_id
+    AND revoked_at IS NULL;
+
+  -- Sus chats vuelven a la cola sin asignar.
+  UPDATE conversations
+  SET assigned_agent_id = NULL
+  WHERE account_id = v_caller_account_id
+    AND assigned_agent_id = p_user_id;
+
+  RETURN v_new_account_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.remove_account_member(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.remove_account_member(UUID) TO authenticated;
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('071', 'supabase/migrations/071_member_offboarding.sql')
+ON CONFLICT (version) DO NOTHING;
+
+-- ############################################################
+-- ##  072_broadcast_flow_roles.sql
+-- ############################################################
+
+-- 072_broadcast_flow_roles
+--
+-- La base pide el mismo rol que la API y la interfaz:
+--   campañas  admin o propietario.
+--   flujos    admin o propietario, y solo a través de la API, que valida el
+--             flujo antes de activarlo y escribe con service_role.
+-- Leer no cambia: cualquier miembro sigue viendo campañas y flujos.
+--
+-- Se aplica DESPUÉS de desplegar la interfaz que oculta estas acciones a los
+-- demás roles. Se puede ejecutar más de una vez.
+
+SET LOCAL lock_timeout = '3s';
+
+ALTER POLICY broadcasts_insert ON public.broadcasts
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
+ALTER POLICY broadcasts_update ON public.broadcasts
+  USING (public.is_account_member(account_id, 'admin'));
+ALTER POLICY broadcasts_delete ON public.broadcasts
+  USING (public.is_account_member(account_id, 'admin'));
+ALTER POLICY broadcast_recipients_modify ON public.broadcast_recipients
+  USING (EXISTS (
+    SELECT 1 FROM public.broadcasts b
+    WHERE b.id = broadcast_recipients.broadcast_id AND public.is_account_member(b.account_id, 'admin')
+  ))
+  WITH CHECK (EXISTS (
+    SELECT 1 FROM public.broadcasts b
+    WHERE b.id = broadcast_recipients.broadcast_id AND public.is_account_member(b.account_id, 'admin')
+  ));
+
+ALTER POLICY flows_insert ON public.flows
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
+ALTER POLICY flows_update ON public.flows
+  USING (public.is_account_member(account_id, 'admin'));
+ALTER POLICY flows_delete ON public.flows
+  USING (public.is_account_member(account_id, 'admin'));
+ALTER POLICY flow_nodes_modify ON public.flow_nodes
+  USING (EXISTS (
+    SELECT 1 FROM public.flows f
+    WHERE f.id = flow_nodes.flow_id AND public.is_account_member(f.account_id, 'admin')
+  ))
+  WITH CHECK (EXISTS (
+    SELECT 1 FROM public.flows f
+    WHERE f.id = flow_nodes.flow_id AND public.is_account_member(f.account_id, 'admin')
+  ));
+
+-- Igual que las automatizaciones desde la 061.
+REVOKE INSERT, UPDATE, DELETE ON public.flows, public.flow_nodes FROM anon, authenticated;
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('072', 'supabase/migrations/072_broadcast_flow_roles.sql')
+ON CONFLICT (version) DO NOTHING;
+
+-- ############################################################
 -- ##  PERMISOS POR DEFECTO: DEJARLOS COMO ESTABAN
 -- ############################################################
 DO $grants$
@@ -10073,5 +10495,8 @@ INSERT INTO public.schema_release (version, bundle) VALUES
   ('066', 'docs/deploy/full-install.sql'),
   ('067', 'docs/deploy/full-install.sql'),
   ('068', 'docs/deploy/full-install.sql'),
-  ('069', 'docs/deploy/full-install.sql')
+  ('069', 'docs/deploy/full-install.sql'),
+  ('070', 'docs/deploy/full-install.sql'),
+  ('071', 'docs/deploy/full-install.sql'),
+  ('072', 'docs/deploy/full-install.sql')
 ON CONFLICT (version) DO NOTHING;

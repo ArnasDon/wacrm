@@ -11,7 +11,7 @@ Nada está desplegado. No se ha usado la API real de Meta ni de OpenAI.
 | 1 | Audio en ambos sentidos | `e2e/calls.spec.ts` mide el sonido en los dos extremos | Llamada real con Meta |
 | 1 | Dos agentes contestan, uno obtiene la llamada | `e2e/calls.spec.ts`, más de 30 repeticiones | Llamada real |
 | 1 | Rechazo, abandono, corte, registro único | `supabase/tests/calls.sql`, pruebas unitarias y de navegador | Llamada real y corte de red |
-| 1 | Línea de Expert Farma y eventos en Meta | | Confirmar la cuenta `433c14…`, su número y la suscripción a `calls` |
+| 1 | Línea de la cuenta piloto y eventos en Meta | | Confirmar la cuenta `<ID-CUENTA-PILOTO>`, su número y la suscripción a `calls` |
 | 2 | Dos empresas, roles distintos, revocación en API, exportación y tiempo real | `e2e/supervisor.spec.ts`, `supabase/tests/workspace_permissions.sql` | |
 | 3 | Cinco unidades que pasan a siete tras el cierre, sin perder contexto | `auto-reply.test.ts`, `ai_continuity_and_learning.sql` | Conversación real con el modelo |
 | 3 | Pausa médica, límite de 50, renovación a las 24 h, mensajes simultáneos, embudo intacto | Pruebas SQL y unitarias | |

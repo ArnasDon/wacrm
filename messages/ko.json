@@ -830,7 +830,8 @@
       "toastNotSignedIn": "로그인되어 있지 않습니다.",
       "toastNotLinked": "프로필이 계정에 연결되어 있지 않습니다.",
       "toastFailedDraft": "초안 저장 실패: {error}",
-      "toastDraftSaved": "초안이 저장되었습니다"
+      "toastDraftSaved": "초안이 저장되었습니다",
+      "toastAudienceChanged": "확인한 이후 대상이 변경되었습니다. 인원수를 확인하고 다시 전송하세요."
     },
     "wizard": {
       "next": "다음",
@@ -876,7 +877,9 @@
         "errorLoadTags": "태그를 불러오지 못했습니다",
         "errorLoadFields": "커스텀 필드를 불러오지 못했습니다",
         "errorCsvParse": "CSV 파일을 파싱할 수 없습니다.",
-        "errorCsvMissingPhone": "CSV에 'phone' 열이 있어야 합니다."
+        "errorCsvMissingPhone": "CSV에 'phone' 열이 있어야 합니다.",
+        "summaryTitle": "대상 요약",
+        "summaryIncomplete": "대상 설정을 완료하면 수신자 수가 표시됩니다."
       },
       "personalize": {
         "title": "변수 개인화",
@@ -924,7 +927,18 @@
         "sending": "전송 중...",
         "preparing": "준비 중...",
         "progressDesc": "수신자 {total}명 중 {current}명 처리 중...",
-        "toastFailedPreview": "미리보기 데이터를 불러오지 못했습니다"
+        "toastFailedPreview": "미리보기 데이터를 불러오지 못했습니다",
+        "estimatedReach": "예상 도달 인원",
+        "language": "언어",
+        "confirmTitle": "브로드캐스트 확인",
+        "confirmDescription": "<strong>{template}</strong> 템플릿으로 연락처 <strong>{count, plural, other {#명}}</strong>에게 이 브로드캐스트를 전송합니다. 이 작업은 취소할 수 없습니다.",
+        "noRecipients": "이 대상에는 수신자가 없습니다. 뒤로 돌아가 대상을 변경해야 전송할 수 있습니다."
+      },
+      "audienceCount": {
+        "calculating": "계산 중…",
+        "recipients": "수신자 {count, plural, other {#명}}",
+        "error": "대상을 계산하지 못했습니다.",
+        "retry": "다시 시도"
       }
     }
   },
@@ -1033,13 +1047,12 @@
       },
       "trigger": "트리거",
       "triggerType": "트리거 유형",
+      "unsupportedTrigger": "이 트리거는 사용할 수 없어 자동화가 실행되지 않습니다. 다른 트리거를 선택하세요.",
       "keywords": "키워드",
       "keywordsHint": "쉼표로 구분된 목록 (예: hello, help, buy)",
       "replyIds": "응답 ID",
       "replyIdsHint": "yes, no, more_info",
       "replyIdsHelp": "정확히 일치시킬 버튼/목록 행 id를 쉼표로 구분해 입력하세요. 버튼 보내기 / 목록 보내기 단계에서 설정한 것과 같은 id를 사용하세요.",
-      "schedule": "일정",
-      "scheduleHint": "Cron 표현식 (예: 0 9 * * 1-5)",
       "active": "활성",
       "activeAria": "활성",
       "save": "저장",
@@ -1675,7 +1688,20 @@
       "step4_3": "위의 <strong class=\"text-foreground\">웹훅 콜백 URL</strong>을 붙여넣기",
       "step4_4": "여기서 설정한 것과 동일한 <strong class=\"text-foreground\">인증 토큰</strong>을 입력",
       "step4_5": "\"messages\" 웹훅 필드를 구독",
-      "metaDocs": "Meta WhatsApp API 문서"
+      "metaDocs": "Meta WhatsApp API 문서",
+      "errors": {
+        "missing_fields": "전화번호 ID 또는 액세스 토큰이 없습니다.",
+        "invalid_pin": "PIN은 정확히 6자리여야 합니다.",
+        "number_taken": "이 번호는 이미 다른 회사에 연결되어 있습니다. 여기서 사용하려면 먼저 그곳에서 연결을 해제하세요.",
+        "meta_token": "Meta가 액세스 토큰을 거부했습니다. 토큰이 완전한지, 만료되지 않았는지, 영구 토큰인지 확인하세요.",
+        "meta_number": "Meta에서 해당 번호를 찾을 수 없습니다. 전화번호 ID와 토큰의 접근 권한을 확인하세요.",
+        "meta_unreachable": "Meta가 응답하지 않습니다. 자격 증명은 올바를 수 있으니 몇 분 후 다시 시도하세요.",
+        "meta_other": "Meta가 연결을 거부했습니다: {detail}",
+        "encryption": "서버에서 토큰을 암호화할 수 없습니다. 자격 증명 문제가 아닙니다. 지원팀에 ENCRYPTION_KEY 확인을 요청하세요.",
+        "server": "저희 쪽 오류로 저장하지 못했습니다(코드 {detail}). 자격 증명 문제가 아닙니다. 다시 시도하거나 지원팀에 문의하세요.",
+        "registration": "자격 증명은 저장되었지만 Meta에서 번호를 등록하지 못했습니다: {detail}",
+        "network": "서버가 응답하지 않습니다. 연결을 확인하고 다시 시도하세요."
+      }
     },
     "sections": {
       "overview": "개요",

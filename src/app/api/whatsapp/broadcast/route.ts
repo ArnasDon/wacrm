@@ -17,6 +17,15 @@ import {
 } from '@/lib/rate-limit';
 import { withRoute } from '@/lib/auth/guard';
 
+/**
+ * A read failed before anything was sent. `retryable` tells the wizard
+ * it can replay the batch without messaging anyone twice.
+ */
+function notSentYet(reason: string, error: { message: string }) {
+  console.error(`[broadcast] ${reason}:`, error.message);
+  return NextResponse.json({ error: reason, retryable: true }, { status: 503 });
+}
+
 interface BroadcastResult {
   phone: string;
   status: 'sent' | 'failed';
@@ -64,9 +73,8 @@ interface NewRecipient {
 export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
   const { supabase, userId, accountId } = ctx;
   try {
-    // Per-user broadcast budget. Note: this limits how often a user
-    // can *start* a campaign, not how many messages go out inside
-    // one — the fan-out loop below runs without additional gating.
+    // Per-user budget of batches: the wizard splits a campaign into many
+    // calls to this route (see RATE_LIMITS.broadcast).
     const limit = checkRateLimit(`broadcast:${userId}`, RATE_LIMITS.broadcast);
     if (!limit.success) {
       return rateLimitResponse(limit);
@@ -114,9 +122,12 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)
-      .single();
+      .maybeSingle();
 
-    if (configError || !config) {
+    if (configError) {
+      return notSentYet('Could not read the WhatsApp configuration', configError);
+    }
+    if (!config) {
       return NextResponse.json(
         {
           error:
@@ -133,13 +144,16 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
     // the loop would N+1 against Supabase for every recipient.
     // Guard against a malformed local row crashing every send in
     // the loop with the same opaque TypeError — fail loudly once.
-    const { data: rawTemplateRow } = await supabase
+    const { data: rawTemplateRow, error: templateError } = await supabase
       .from('message_templates')
       .select('*')
       .eq('account_id', accountId)
       .eq('name', template_name)
       .eq('language', template_language || 'en_US')
       .maybeSingle();
+    if (templateError) {
+      return notSentYet('Could not read the message template', templateError);
+    }
     if (rawTemplateRow && !isMessageTemplate(rawTemplateRow)) {
       return NextResponse.json(
         {

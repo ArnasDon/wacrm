@@ -92,7 +92,10 @@ test.describe("autorización por rol · un viewer no opera", () => {
     expect(await callApi(page, "/api/whatsapp/templates/sync", { method: "POST" })).toBe(403);
   });
 
-  test("no puede leer flows ni sus ejecuciones", async ({ page }) => {
+  // Solo las plantillas de flows tienen guardia de rol. Las lecturas de
+  // /api/flows y /api/flows/[id] quedan abiertas a todo miembro a propósito
+  // (la lista está en route-guards.test.ts); no se afirman aquí.
+  test("no puede leer las plantillas de flows", async ({ page }) => {
     expect(await callApi(page, "/api/flows/templates", { method: "GET" })).toBe(403);
   });
 

@@ -28,6 +28,7 @@
     "node": ">=20.9.0"
   },
   "scripts": {
+    "preinstall": "node -e \"if(!/pnpm/.test(process.env.npm_config_user_agent||'')){console.error('Este proyecto se instala con pnpm: corepack enable && pnpm install --frozen-lockfile');process.exit(1)}\"",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -36,6 +37,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit --project dom",
+    "test:db": "vitest run --project db",
+    "check:bundles": "./scripts/deploy/check-bundles.sh",
     "test:watch": "vitest",
     "supabase:start:test": "supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,supavisor,storage-api,imgproxy,mailpit",
     "test:e2e": "playwright test",
@@ -90,12 +94,12 @@
     "shadcn": "^4.24.1",
     "tailwindcss": "^4",
     "typescript": "^6",
-    "vite": "~8.1.6",
-    "vitest": "^4.1.11"
+    "vite": "~8.1.7",
+    "vitest": "^4.1.12"
   },
   "pnpm": {
     "overrides": {
-      "ip-address": "^10.7.1",
+      "ip-address": "^10.7.4",
       "fast-uri": "^3.1.8",
       "hono": "^4.13.5",
       "js-yaml": "^4.3.2",
@@ -108,7 +112,9 @@
       "eslint-plugin-react-hooks>zod": "4.6.6",
       "body-parser@>=2.0.0 <2.4.0": "2.4.0",
       "undici@8": "8.12.2",
-      "cross-spawn@7": "7.1.1"
+      "cross-spawn@7": "7.1.1",
+      "semver@7": "^7.8.6",
+      "semver@6": "^6.3.2"
     },
     "onlyBuiltDependencies": [
       "@parcel/watcher",

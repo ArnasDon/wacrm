@@ -11,12 +11,19 @@
 // allowlist below with a reason. Adding a route without a decision
 // about access becomes impossible rather than merely discouraged.
 //
-// Two forms count as a decision, because the invariant is "someone
+// The rule is checked per exported verb, not per file: a `DELETE` with
+// no guard next to a guarded `GET` fails. Each verb's handler (and the
+// helpers in the same file it calls) is read with the TypeScript AST,
+// so a mention in a comment or a string does not count.
+//
+// These forms count as a decision, because the invariant is "someone
 // chose who may call this", not "a particular helper was used":
 //
 //   withRoute({ minRole })  — the wrapper, preferred for new routes
-//   requireRole(min)        — the direct call, used by 43 existing
+//   requireRole(min)        — the direct call, used by most existing
 //                             routes that were already correct
+//   requirePermission(...)  — permission-based check
+//   requireApiKey(...)      — public API, authenticated by key
 //
 // Migrating those 43 would be churn with no security gain and real
 // regression risk. `getCurrentAccount()` on its own does NOT count: it
@@ -28,6 +35,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const API_ROOT = join(process.cwd(), "src", "app", "api");
@@ -61,6 +69,68 @@ const UNAUTHENTICATED_BY_DESIGN: Record<string, string> = {
   "pwa/icon/[size]/route.tsx": "Install image — public branding with a default for anonymous clients",
   "pwa/manifest/route.ts": "Install metadata — generic fallback if no account session is available",
 };
+
+/**
+ * Session reads that decide nothing about role on purpose: any member of
+ * the company may read them and RLS scopes the rows (`ai/config` also
+ * trims fields by role). Keyed by `path#VERB`. A new verb never belongs
+ * here by default: it needs its own guard or its own entry with a reason.
+ */
+const MEMBER_READS_BY_DESIGN: Record<string, string> = {
+  "account/route.ts#GET": "Any member reads their own company; RLS scopes the row",
+  "account/api-keys/route.ts#GET": "Any member lists key metadata of their company; secrets are never returned",
+  "ads/accounts/route.ts#GET": "Any member lists the company's ad accounts; RLS scopes the rows",
+  "ai/config/route.ts#GET": "Any member reads the AI configuration; fields are trimmed by role in the handler",
+  "ai/knowledge/route.ts#GET": "Any member lists the company's knowledge base; RLS scopes the rows",
+  "ai/knowledge/[id]/route.ts#GET": "Any member reads one knowledge entry; RLS scopes the row",
+  "automations/route.ts#GET": "Any member lists the company's automations; RLS scopes the rows",
+  "automations/[id]/route.ts#GET": "Any member reads one automation; RLS scopes the row",
+  "flows/route.ts#GET": "Any member lists the company's flows; RLS scopes the rows",
+  "flows/[id]/route.ts#GET": "Any member reads one flow; RLS scopes the row",
+  "quick-replies/route.ts#GET": "Any member lists the company's quick replies; RLS scopes the rows",
+  "tracked-links/route.ts#GET": "Any member lists the company's tracked links; RLS scopes the rows",
+};
+
+const DECISION_CALLS = new Set(["withRoute", "requireRole", "requirePermission", "requireApiKey"]);
+const VERBS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
+/** Verbs a route file exports, and which of them make no access decision. */
+export function analyzeVerbs(file: string, source: string): { verbs: string[]; undecided: string[] } {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const bodies = new Map<string, ts.Node>();
+  for (const st of sf.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name) bodies.set(st.name.text, st);
+    else if (ts.isVariableStatement(st)) {
+      for (const d of st.declarationList.declarations) {
+        if (d.initializer && ts.isIdentifier(d.name)) bodies.set(d.name.text, d.initializer);
+      }
+    }
+  }
+
+  const decides = (name: string, seen = new Set<string>()): boolean => {
+    const node = bodies.get(name);
+    if (!node || seen.has(name)) return false;
+    seen.add(name);
+    let found = false;
+    const visit = (n: ts.Node) => {
+      if (found) return;
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && DECISION_CALLS.has(n.expression.text)) {
+        found = true;
+        return;
+      }
+      if (ts.isIdentifier(n) && n.text !== name && bodies.has(n.text) && decides(n.text, seen)) {
+        found = true;
+        return;
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(node);
+    return found;
+  };
+
+  const verbs = VERBS.filter((v) => bodies.has(v));
+  return { verbs, undecided: verbs.filter((v) => !decides(v)) };
+}
 
 function listRouteFiles(dir: string): string[] {
   const out: string[] = [];
@@ -99,29 +169,66 @@ describe("cada route handler declara quién puede llamarlo", () => {
     expect(routes.length).toBeGreaterThan(50);
   });
 
-  it("ninguna ruta con sesión se salta withRoute", () => {
+  it("cada verbo con sesión declara una decisión de rol", () => {
     const offenders = routes
       .filter((r) => !allowlistReason(r.path))
-      .filter(
-        (r) =>
-          !r.source.includes("withRoute") &&
-          !/require(Role|Permission)\s*\(/.test(r.source) &&
-          !/requireApiKey\s*\(/.test(r.source),
-      )
-      .map((r) => r.path);
+      .flatMap((r) =>
+        analyzeVerbs(r.file, r.source)
+          .undecided.filter((verb) => !MEMBER_READS_BY_DESIGN[`${r.path}#${verb}`])
+          .map((verb) => `${verb} ${r.path}`),
+      );
 
     expect(
       offenders,
-      `Estas rutas no declaran rol.\n\n` +
-        `Envuélvelas con withRoute({ minRole: … }) de @/lib/auth/guard, o —si de\n` +
-        `verdad deben funcionar sin sesión— añádelas a UNAUTHENTICATED_BY_DESIGN\n` +
-        `en este archivo, con el mecanismo que las autentica en su lugar.\n\n` +
+      `Estos verbos no declaran rol.\n\n` +
+        `Envuélvelos con withRoute({ minRole: … }) de @/lib/auth/guard, llama a\n` +
+        `requireRole()/requirePermission(), o —si de verdad deben funcionar sin\n` +
+        `sesión— añade la ruta a UNAUTHENTICATED_BY_DESIGN en este archivo, con el\n` +
+        `mecanismo que la autentica en su lugar. Una lectura abierta a todo miembro\n` +
+        `va en MEMBER_READS_BY_DESIGN, con su razón.\n\n` +
         `Ojo: getCurrentAccount() NO basta. Autentica y acota por cuenta, pero\n` +
-        `no decide quién puede llamar a la ruta — que es justo el hueco por el\n` +
-        `que un viewer podía enviar mensajes de WhatsApp.\n\n` +
+        `no decide quién puede llamar.\n\n` +
         offenders.map((p) => `  - ${p}`).join("\n") +
         "\n",
     ).toEqual([]);
+  });
+
+  it("detecta un verbo sin guardia aunque otro verbo del archivo la tenga", () => {
+    const source = `
+      import { requireRole } from "@/lib/auth/roles";
+      export async function GET() { await requireRole("viewer"); return Response.json({}); }
+      export async function DELETE() { return Response.json({}); }
+    `;
+    expect(analyzeVerbs("route.ts", source)).toEqual({
+      verbs: ["GET", "DELETE"],
+      undecided: ["DELETE"],
+    });
+  });
+
+  it("no cuenta una guardia que solo aparece en un comentario o en un texto", () => {
+    const source = `
+      // requireRole("admin") se llama en otro sitio
+      export async function POST() { const note = "withRoute("; return Response.json({ note }); }
+    `;
+    expect(analyzeVerbs("route.ts", source).undecided).toEqual(["POST"]);
+  });
+
+  it("sigue una guardia hecha en un ayudante del mismo archivo y en withRoute", () => {
+    const source = `
+      async function authorize() { await requirePermission("x"); }
+      export async function PUT() { await authorize(); return Response.json({}); }
+      export const PATCH = withRoute({ minRole: "admin" }, async () => Response.json({}));
+    `;
+    expect(analyzeVerbs("route.ts", source).undecided).toEqual([]);
+  });
+
+  it("las lecturas abiertas a todo miembro siguen existiendo", () => {
+    const known = new Set(routes.flatMap((r) => analyzeVerbs(r.file, r.source).verbs.map((v) => `${r.path}#${v}`)));
+    const gone = Object.keys(MEMBER_READS_BY_DESIGN).filter((key) => !known.has(key));
+    expect(gone, "Entradas de MEMBER_READS_BY_DESIGN sin verbo:\n" + gone.join("\n")).toEqual([]);
+    for (const [key, reason] of Object.entries(MEMBER_READS_BY_DESIGN)) {
+      expect(reason.length, `La excepción "${key}" necesita una razón`).toBeGreaterThan(15);
+    }
   });
 
   it("la allowlist no acumula entradas muertas", () => {

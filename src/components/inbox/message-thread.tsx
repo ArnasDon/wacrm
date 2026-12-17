@@ -26,6 +26,7 @@ import { usePresentedInboxMessages } from "@/hooks/use-presented-inbox-messages"
 import { useMessageScroll } from "@/hooks/use-message-scroll";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
+import { hasMinRole } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 import type {
   Conversation,
@@ -1055,6 +1056,8 @@ export function MessageThread({
     (s) => s.value === conversation.status,
   );
   const assignedAgentId = conversation.assigned_agent_id ?? null;
+  // Viewers cannot reply, so a chat is never handed to one.
+  const assignable = profiles.filter((p) => p.account_role && hasMinRole(p.account_role, "agent"));
   const currentAssignee = profiles.find((p) => p.user_id === assignedAgentId);
   const assignLabel = assignedAgentId
     ? (currentAssignee?.full_name ?? t("assigned"))
@@ -1257,7 +1260,7 @@ export function MessageThread({
                 align="end"
                 className="border-border bg-popover"
               >
-                {profiles.length === 0 ? (
+                {assignable.length === 0 ? (
                   <DropdownMenuItem
                     disabled
                     className="text-muted-foreground text-sm"
@@ -1265,7 +1268,7 @@ export function MessageThread({
                     {t("noTeammates")}
                   </DropdownMenuItem>
                 ) : (
-                  profiles.map((p) => {
+                  assignable.map((p) => {
                     const isSelected = p.user_id === assignedAgentId;
                     const presence = getPresence(p.user_id);
                     return (
@@ -1478,7 +1481,7 @@ export function MessageThread({
           status={conversation.status}
           snoozed={Boolean(conversation.snoozed_until)}
           owner={owner}
-          profiles={profiles}
+          profiles={assignable}
           currentUserId={user?.id}
           getPresence={getPresence}
           aiAvailable={aiAvailable}

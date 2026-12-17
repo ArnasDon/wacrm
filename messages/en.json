@@ -1169,7 +1169,8 @@
       "toastNotSignedIn": "Not signed in.",
       "toastNotLinked": "Your profile is not linked to an account.",
       "toastFailedDraft": "Failed to save draft: {error}",
-      "toastDraftSaved": "Draft saved"
+      "toastDraftSaved": "Draft saved",
+      "toastAudienceChanged": "The audience changed since you confirmed it. Check the number and send again."
     },
     "wizard": {
       "next": "Next",
@@ -1215,7 +1216,9 @@
         "errorLoadTags": "Failed to load tags",
         "errorLoadFields": "Failed to load custom fields",
         "errorCsvParse": "Could not parse CSV file.",
-        "errorCsvMissingPhone": "CSV must have a 'phone' column."
+        "errorCsvMissingPhone": "CSV must have a 'phone' column.",
+        "summaryTitle": "Audience summary",
+        "summaryIncomplete": "Complete the audience to see how many recipients it has."
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -1263,7 +1266,18 @@
         "sending": "Sending...",
         "preparing": "Preparing...",
         "progressDesc": "Processing {current} of {total} recipients...",
-        "toastFailedPreview": "Failed to load preview data"
+        "toastFailedPreview": "Failed to load preview data",
+        "estimatedReach": "Estimated reach",
+        "language": "Language",
+        "confirmTitle": "Confirm broadcast",
+        "confirmDescription": "You are about to send this broadcast to <strong>{count, plural, one {# contact} other {# contacts}}</strong> using the <strong>{template}</strong> template. This action cannot be undone.",
+        "noRecipients": "This audience has no recipients. Go back and change it to be able to send."
+      },
+      "audienceCount": {
+        "calculating": "Calculating…",
+        "recipients": "{count, plural, one {# recipient} other {# recipients}}",
+        "error": "Could not calculate the audience.",
+        "retry": "Retry"
       }
     }
   },
@@ -1373,13 +1387,12 @@
       },
       "trigger": "Trigger",
       "triggerType": "Trigger type",
+      "unsupportedTrigger": "This trigger is not available, so the automation will not run. Choose another one.",
       "keywords": "Keywords",
       "keywordsHint": "Comma-separated list (e.g. hello, help, buy)",
       "replyIds": "Reply IDs",
       "replyIdsHint": "yes, no, more_info",
       "replyIdsHelp": "Comma-separated button/list-row ids to match, exact. Use the same ids you set on a Send Buttons / Send List step.",
-      "schedule": "Schedule",
-      "scheduleHint": "Cron expression (e.g. 0 9 * * 1-5)",
       "active": "Active",
       "activeAria": "Active",
       "save": "Save",
@@ -2078,6 +2091,19 @@
         "clearConfirm": "This clears your App ID and App Secret and reverts this account to the deployment's shared Meta app. Continue?",
         "savedToast": "Meta app settings saved.",
         "clearedToast": "Reverted to the shared Meta app."
+      },
+      "errors": {
+        "missing_fields": "The phone number ID or the access token is missing.",
+        "invalid_pin": "The PIN must be exactly 6 digits.",
+        "number_taken": "This number is already connected to another company. Disconnect it there before using it here.",
+        "meta_token": "Meta rejected the access token. Check that it is complete, has not expired and is permanent.",
+        "meta_number": "Meta could not find that number. Check the phone number ID and that the token has access to it.",
+        "meta_unreachable": "Meta is not responding. Your credentials may be correct: try again in a few minutes.",
+        "meta_other": "Meta rejected the connection: {detail}",
+        "encryption": "The server cannot encrypt the token. Your credentials are not the problem: ask support to check ENCRYPTION_KEY.",
+        "server": "We could not save it because of an error on our side (code {detail}). Your credentials are not the problem: try again or contact support.",
+        "registration": "Credentials saved, but Meta could not register the number: {detail}",
+        "network": "The server did not respond. Check your connection and try again."
       }
     },
     "sections": {

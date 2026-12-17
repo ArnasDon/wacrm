@@ -249,13 +249,9 @@ describe("validateTriggerForActivation", () => {
     ).toEqual([]);
   });
 
-  it("requires schedule on time_based triggers", () => {
-    expect(validateTriggerForActivation("time_based", {})).toEqual([
-      { path: "trigger.schedule", message: "schedule is required" },
-    ]);
-    expect(
-      validateTriggerForActivation("time_based", { schedule: "0 9 * * *" }),
-    ).toEqual([]);
+  it.each(["time_based", "conversation_assigned"])("refuses %s, which nothing fires", (type) => {
+    const issues = validateTriggerForActivation(type, { schedule: "0 9 * * *" });
+    expect(issues.map((i) => i.path)).toEqual(["trigger.type"]);
   });
 
   it("requires tag_id on tag_added triggers", () => {

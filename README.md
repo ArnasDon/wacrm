@@ -82,10 +82,14 @@ in an afternoon and make yours.
 # Fork on GitHub first: https://github.com/ArnasDon/wacrm → Fork
 git clone https://github.com/<your-username>/wacrm.git
 cd wacrm
-npm install
+# Node 24 (jsdom no arranca en Node 20)
+corepack enable && pnpm install --frozen-lockfile
 cp .env.local.example .env.local   # fill in Supabase + Meta creds
-npm run dev
+pnpm run dev
 ```
+
+The project installs with pnpm only: `npm install` is rejected, and it
+would ignore the security overrides pinned in `package.json`.
 
 Open <http://localhost:3000>. You'll be redirected to `/login` (or
 `/dashboard` if already signed in).

@@ -15,7 +15,7 @@ regexes = ['''wacrm_live_x{3,}''']
 
 [[allowlists]]
 description = "Local development key of the seed, for a database that only exists on that machine"
-paths = ['''^supabase/seed\.sql$''']
+paths = ['''^supabase/seed\.sql$''', '''^scripts/dev/local\.mjs$''']
 
 [[allowlists]]
 description = "Example key of a guide that was removed; it stays in the history"

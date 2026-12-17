@@ -141,7 +141,9 @@ describe("los registros no llevan teléfono ni texto (PRIV-005)", () => {
   test("al fallar el guardado", async () => {
     const output = logged();
     provider.dbFail = (url, init) => url.includes("/rest/v1/messages") && init?.method === "POST";
-    await expect(sendAs("agent", { contentText: "texto privado" })).rejects.toMatchObject({ code: "db_error" });
+    await expect(sendAs("agent", { contentText: "texto privado" })).resolves.toMatchObject({
+      whatsappMessageId: expect.any(String),
+    });
     expect(output()).toContain("XX000");
     expect(output()).not.toContain("texto privado");
   });

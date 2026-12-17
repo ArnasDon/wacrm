@@ -23,8 +23,9 @@ function chainable(table: string, result: { data: unknown; error: unknown }) {
     if (table === 'messages') insertedMessages.push(row)
     return obj
   }
-  obj.maybeSingle = async () => result
-  obj.single = async () => result
+  const one = async () => (Array.isArray(result.data) && result.data.length ? { ...result, data: result.data[0] } : result)
+  obj.maybeSingle = one
+  obj.single = one
   return obj
 }
 
@@ -33,6 +34,18 @@ vi.mock('@/lib/supabase/admin', () => ({
     from(table: string) {
       fromCalls.push(table)
       return chainable(table, { data: tableRows.get(table) ?? [], error: null })
+    },
+    async rpc(name: string, args: Record<string, unknown>) {
+      if (name === 'record_inbound_message') {
+        insertedMessages.push({
+          conversation_id: args.p_conversation,
+          message_id: args.p_wamid,
+          content_type: args.p_content_type,
+          content_text: args.p_content_text,
+          media_url: args.p_media_url,
+        })
+      }
+      return { data: false, error: null }
     },
   }),
 }))

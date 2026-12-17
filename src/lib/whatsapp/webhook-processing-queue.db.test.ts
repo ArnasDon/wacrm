@@ -388,8 +388,8 @@ describe('un turno que se cortó a medias', () => {
 
   test('la que había empezado no se repite', async () => {
     const automationId = await automation(queued, 'new_message_received', 'Recibido')
-    const number = phone()
-    await interrupted(number, wamid(), async () => {
+    const [number, id] = [phone(), wamid()]
+    await interrupted(number, id, async () => {
       await must(
         admin
           .from('automation_logs')
@@ -399,7 +399,8 @@ describe('un turno que se cortó a medias', () => {
             user_id: queued.ownerId,
             contact_id: (await contactOf(number)).id,
             trigger_event: 'new_message_received',
-            status: 'success',
+            source_id: id,
+            status: 'running',
           })
           .select('id'),
       )

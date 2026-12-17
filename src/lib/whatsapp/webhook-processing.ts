@@ -895,18 +895,13 @@ export async function attendMessage(
   // The WhatsApp intake cannot change the sales pipeline in an account
   // using AI quoting, including when a deterministic responder runs first.
   const commercialIntake = automationTriggers.length > 0 && await isCommercialIntake(accountId)
-  const begun = repeated && automationTriggers.length > 0
-    ? await automationsBegun(accountId, contactId, job!.startedAt)
-    : new Set<string>()
   for (const triggerType of automationTriggers) {
-    if (begun.has(triggerType)) {
-      log.warn('automation.not_repeated', { conversationId, code: triggerType })
-      continue
-    }
     automations.push(runAutomationsForTrigger({
       accountId,
       triggerType,
       contactId,
+      // Each automation takes a message once, so another attempt is harmless.
+      sourceId: message.id,
       context: {
         commercial_intake: commercialIntake,
         message_text: inboundText,
@@ -1000,18 +995,6 @@ async function earlierFlowResult(
     .limit(1)
   if (ignoredError) throw ignoredError
   return { consumed: ignored.length === 0 }
-}
-
-/** Triggers that already started an automation for this contact since `since`. */
-async function automationsBegun(accountId: string, contactId: string, since: string): Promise<Set<string>> {
-  const { data, error } = await supabaseAdmin()
-    .from('automation_logs')
-    .select('trigger_event')
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .gte('created_at', since)
-  if (error) throw error
-  return new Set(data.map((row) => row.trigger_event as string))
 }
 
 /**

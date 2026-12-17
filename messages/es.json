@@ -3201,7 +3201,8 @@
           "rate_limited": "El proveedor de IA alcanzó su límite. Inténtalo más tarde.",
           "timeout": "El proveedor de IA tardó demasiado. Inténtalo más tarde.",
           "network_error": "No hubo conexión con el proveedor de IA. Inténtalo más tarde.",
-          "provider_error": "El proveedor de IA no aceptó la petición. Inténtalo más tarde.",
+          "provider_error": "El proveedor de IA tuvo un fallo. Inténtalo más tarde.",
+          "provider_rejected": "El proveedor de IA rechazó la petición. Revisa el modelo e inténtalo otra vez.",
           "other": "Vuelve a intentarlo."
         }
       },

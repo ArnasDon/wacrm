@@ -15077,8 +15077,9 @@ NOTIFY pgrst, 'reload schema';
 --      un solo trabajo por chat, lo pida quien lo pida.
 --   2. `ai_summary_runs`: cómo va la última petición de cada empresa.
 --   3. Contar lo pendiente, empezar, detener y dar por fallida una nota.
---   4. Lo pedido a mano va detrás de los resúmenes automáticos, y la versión
---      anterior de la aplicación no lo toma.
+--   4. En cada empresa, lo pedido a mano va detrás de sus resúmenes automáticos.
+--      Entre empresas la cola sigue por turnos, como hasta ahora. La instalación
+--      anterior no toma lo pedido solo a mano.
 --   5. Una petición larga no cuenta como cola atascada en los avisos.
 --
 -- Los resúmenes automáticos no cambian. Sin pulsar el botón, nada cambia.
@@ -15115,6 +15116,7 @@ CREATE TABLE IF NOT EXISTS public.ai_summary_runs (
   failed integer NOT NULL DEFAULT 0,
   cancelled integer NOT NULL DEFAULT 0,
   failing_since timestamptz,
+  failures_in_a_row integer NOT NULL DEFAULT 0,
   last_error text
 );
 
@@ -15140,7 +15142,8 @@ BEGIN
   UPDATE public.ai_summary_runs r
   SET done = r.done + result.ok::integer,
       failed = r.failed + (NOT result.ok)::integer,
-      failing_since = CASE WHEN result.ok THEN NULL ELSE r.failing_since END
+      failing_since = CASE WHEN result.ok THEN NULL ELSE r.failing_since END,
+      failures_in_a_row = CASE WHEN result.ok THEN 0 ELSE r.failures_in_a_row END
   FROM (
     SELECT run.account_id,
       coalesce(note.source_version = v.version OR note.updated_at >= run.started_at, false) AS ok
@@ -15159,6 +15162,24 @@ CREATE OR REPLACE TRIGGER count_manual_ai_summary
   AFTER DELETE ON public.ai_summary_jobs
   FOR EACH ROW WHEN (OLD.manual_version IS NOT NULL)
   EXECUTE FUNCTION public.count_manual_ai_summary();
+
+-- Cuando la tarea automática pide una que ya estaba pedida a mano, para ella
+-- empieza a esperar ahora: la hora del botón la haría pasar por atascada.
+CREATE OR REPLACE FUNCTION public.join_manual_ai_summary()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  NEW.available_at := greatest(NEW.available_at, now());
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER join_manual_ai_summary
+  BEFORE UPDATE ON public.ai_summary_jobs
+  FOR EACH ROW WHEN (OLD.manual_version = OLD.request_version AND NEW.request_version > OLD.request_version)
+  EXECUTE FUNCTION public.join_manual_ai_summary();
 
 -- ------------------------------------------------------------
 -- 3. Contar, empezar, detener y fallar
@@ -15237,6 +15258,8 @@ BEGIN
   ON CONFLICT (conversation_id) DO UPDATE
   SET request_version = jobs.request_version + 1,
       available_at = least(jobs.available_at, now()),
+      -- Los intentos de antes alargarían hasta una hora el siguiente.
+      attempts = 0,
       manual_version = 0,
       manual_failures = 0;
   GET DIAGNOSTICS requested = ROW_COUNT;
@@ -15245,7 +15268,7 @@ BEGIN
     INSERT INTO public.ai_summary_runs (account_id) VALUES (p_account)
     ON CONFLICT (account_id) DO UPDATE
     SET started_at = now(), stopped_at = NULL, done = 0, failed = 0, cancelled = 0,
-        failing_since = NULL, last_error = NULL;
+        failing_since = NULL, failures_in_a_row = 0, last_error = NULL;
   END IF;
   RETURN requested;
 END;
@@ -15302,14 +15325,33 @@ BEGIN
 END;
 $$;
 
+-- Deja de esperar una nota que no salió. Si también la pidió la tarea automática
+-- sigue en la cola como suya y devuelve falso.
+CREATE OR REPLACE FUNCTION public.give_up_manual_ai_summary(p_conversation uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  -- Primero la marca: así el borrado no vuelve a contarla.
+  UPDATE public.ai_summary_jobs j SET manual_version = NULL, manual_failures = 0
+  WHERE j.conversation_id = p_conversation AND j.manual_version <> j.request_version;
+  IF FOUND THEN RETURN false; END IF;
+  UPDATE public.ai_summary_jobs SET manual_version = NULL WHERE conversation_id = p_conversation;
+  DELETE FROM public.ai_summary_jobs WHERE conversation_id = p_conversation;
+  RETURN true;
+END;
+$$;
+
 -- Un intento fallido. Con una nota automática no hace nada: esa se reintenta
 -- como siempre. La pedida a mano se da por fallida al tercer intento, o antes
--- si repetir no sirve (`p_give_up`). Si falla todo (`p_close`, o diez minutos
--- sin que salga ninguna), se cierra la petición entera.
+-- si repetir no sirve (`p_give_up`). Si falla todo (`p_close`, o diez minutos y
+-- tres fallos seguidos sin que salga ninguna), se cierra la petición entera.
+-- Devuelve si la nota salió de la cola: entonces no hay que reintentarla.
 CREATE OR REPLACE FUNCTION public.fail_manual_ai_summary(
   target_conversation_id uuid, token uuid, p_code text, p_give_up boolean, p_close boolean
 )
-RETURNS void
+RETURNS boolean
 LANGUAGE plpgsql
 SET search_path = ''
 AS $$
@@ -15319,6 +15361,7 @@ DECLARE
   tries integer;
   lost integer := 0;
   closing boolean;
+  gone boolean := false;
 BEGIN
   UPDATE public.ai_summary_jobs j SET manual_failures = j.manual_failures + 1
   FROM public.conversations c
@@ -15326,29 +15369,60 @@ BEGIN
     AND j.lease_token = token AND j.lease_until > now() AND j.manual_version IS NOT NULL
   RETURNING c.account_id, j.manual_failures INTO owner_account, tries;
   IF NOT FOUND THEN
-    RETURN;
+    RETURN false;
   END IF;
 
   SELECT r.* INTO run FROM public.ai_summary_runs r WHERE r.account_id = owner_account;
-  closing := p_close OR coalesce(run.failing_since < now() - interval '10 minutes', false);
+  closing := p_close OR coalesce(
+    run.failing_since < now() - interval '10 minutes' AND run.failures_in_a_row >= 2, false);
   IF closing THEN
     lost := public.release_manual_ai_summaries(owner_account);
   END IF;
   IF closing OR p_give_up OR tries >= 3 OR run.stopped_at IS NOT NULL THEN
     lost := lost + 1;
-    -- Primero la marca: así el borrado no vuelve a contarla.
-    UPDATE public.ai_summary_jobs j
-    SET manual_version = NULL, manual_failures = 0
-    WHERE j.conversation_id = target_conversation_id AND j.manual_version <> j.request_version;
-    IF NOT FOUND THEN
-      UPDATE public.ai_summary_jobs SET manual_version = NULL WHERE conversation_id = target_conversation_id;
-      DELETE FROM public.ai_summary_jobs WHERE conversation_id = target_conversation_id;
-    END IF;
+    gone := public.give_up_manual_ai_summary(target_conversation_id);
   END IF;
 
   UPDATE public.ai_summary_runs r
-  SET failed = r.failed + lost, last_error = p_code, failing_since = coalesce(r.failing_since, now())
+  SET failed = r.failed + lost, last_error = p_code,
+      failing_since = coalesce(r.failing_since, now()), failures_in_a_row = r.failures_in_a_row + 1
   WHERE r.account_id = owner_account;
+  RETURN gone;
+END;
+$$;
+
+-- Si el proceso se apagó a mitad de una nota, nadie anotó el fallo. Cuenta como
+-- un intento, y si ya se había detenido la petición no se vuelve a empezar.
+CREATE OR REPLACE FUNCTION public.expire_manual_ai_summaries()
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  interrupted record;
+BEGIN
+  FOR interrupted IN
+    SELECT j.conversation_id, c.account_id, j.manual_failures + 1 AS tries, r.stopped_at
+    FROM public.ai_summary_jobs j
+    JOIN public.conversations c ON c.id = j.conversation_id
+    LEFT JOIN public.ai_summary_runs r ON r.account_id = c.account_id
+    WHERE j.manual_version IS NOT NULL AND j.lease_until <= now()
+    ORDER BY j.conversation_id
+    FOR UPDATE OF j SKIP LOCKED
+  LOOP
+    IF interrupted.stopped_at IS NULL AND interrupted.tries < 3 THEN
+      UPDATE public.ai_summary_jobs
+      SET manual_failures = interrupted.tries, lease_token = NULL, lease_until = NULL
+      WHERE conversation_id = interrupted.conversation_id;
+      CONTINUE;
+    END IF;
+    PERFORM public.give_up_manual_ai_summary(interrupted.conversation_id);
+    UPDATE public.ai_summary_runs r
+    SET cancelled = r.cancelled + (r.stopped_at IS NOT NULL)::integer,
+        failed = r.failed + (r.stopped_at IS NULL)::integer,
+        last_error = CASE WHEN r.stopped_at IS NULL THEN 'summary_interrupted' ELSE r.last_error END
+    WHERE r.account_id = interrupted.account_id;
+  END LOOP;
 END;
 $$;
 
@@ -15387,12 +15461,17 @@ AS $$
 $$;
 
 -- Igual que en la 076, con lo pedido solo a mano detrás de lo automático: una
--- petición de cientos de chats no retrasa el resumen de uno que se cierra.
+-- petición de cientos de chats no retrasa el resumen de uno que se cierra en la
+-- misma empresa.
 CREATE OR REPLACE FUNCTION public.claim_next_ai_summary_job(p_served uuid[])
 RETURNS TABLE (
   conversation_id uuid, account_id uuid, request_version bigint, lease_token uuid, attempts integer
 )
-LANGUAGE sql SET search_path = '' AS $$
+LANGUAGE plpgsql SET search_path = '' AS $$
+#variable_conflict use_column
+BEGIN
+  PERFORM public.expire_manual_ai_summaries();
+  RETURN QUERY
   WITH due AS (
     SELECT j.conversation_id, c.account_id
     FROM public.ai_summary_jobs j
@@ -15410,6 +15489,7 @@ LANGUAGE sql SET search_path = '' AS $$
   FROM due
   WHERE j.conversation_id = due.conversation_id
   RETURNING j.conversation_id, due.account_id, j.request_version, j.lease_token, j.attempts;
+END;
 $$;
 
 -- ------------------------------------------------------------
@@ -15449,12 +15529,17 @@ REVOKE ALL ON FUNCTION public.start_ai_summary_run(uuid, timestamptz) FROM PUBLI
 REVOKE ALL ON FUNCTION public.release_manual_ai_summaries(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.stop_ai_summary_run(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fail_manual_ai_summary(uuid, uuid, text, boolean, boolean) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.give_up_manual_ai_summary(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.expire_manual_ai_summaries() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.join_manual_ai_summary() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.ai_summary_backlog(uuid, timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.ai_summary_run_status(uuid, timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.start_ai_summary_run(uuid, timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.release_manual_ai_summaries(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.stop_ai_summary_run(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fail_manual_ai_summary(uuid, uuid, text, boolean, boolean) TO service_role;
+GRANT EXECUTE ON FUNCTION public.give_up_manual_ai_summary(uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.expire_manual_ai_summaries() TO service_role;
 
 -- ------------------------------------------------------------
 

@@ -3201,7 +3201,8 @@
           "rate_limited": "The AI provider reached its limit. Try again later.",
           "timeout": "The AI provider took too long. Try again later.",
           "network_error": "There was no connection to the AI provider. Try again later.",
-          "provider_error": "The AI provider didn't accept the request. Try again later.",
+          "provider_error": "The AI provider had a problem. Try again later.",
+          "provider_rejected": "The AI provider rejected the request. Check the model and try again.",
           "other": "Try again."
         }
       },

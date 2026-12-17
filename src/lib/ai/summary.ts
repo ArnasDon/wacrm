@@ -396,17 +396,22 @@ async function processJob(db: SupabaseClient, job: SummaryJob): Promise<boolean>
 const CLOSES_THE_REQUEST = new Set(['invalid_key', 'not_configured'])
 
 /** Counts the attempt of a note someone asked for, and ends it when it is the
- * last one. Nothing happens to an automatic summary, which keeps retrying. */
-async function failManualRequest(db: SupabaseClient, job: SummaryJob, cause: unknown) {
+ * last one. Nothing happens to an automatic summary, which keeps retrying.
+ * True when the note left the queue. */
+async function failManualRequest(db: SupabaseClient, job: SummaryJob, cause: unknown): Promise<boolean> {
+  const giveUp = cause instanceof AiError && !isTransientProviderError(cause)
   const code = cause instanceof AiError ? cause.code : 'summary_job_failed'
-  const { error } = await db.rpc('fail_manual_ai_summary', {
+  const { data, error } = await db.rpc('fail_manual_ai_summary', {
     target_conversation_id: job.conversation_id,
     token: job.lease_token,
-    p_code: code,
-    p_give_up: cause instanceof AiError && !isTransientProviderError(cause),
+    // Not a passing failure of theirs: what they reject is the request, as with
+    // a model that does not exist.
+    p_code: giveUp && code === 'provider_error' ? 'provider_rejected' : code,
+    p_give_up: giveUp,
     p_close: CLOSES_THE_REQUEST.has(code),
   })
   if (error) throw error
+  return data === true
 }
 
 /** Drain durable summary requests with a service-role client, taking turns
@@ -416,7 +421,7 @@ export async function runAiSummaryJobs(
   db: SupabaseClient,
   { limit = 1, timeBudgetMs = 30_000 }: { limit?: number; timeBudgetMs?: number } = {},
 ) {
-  const result = { claimed: 0, generated: 0, skipped: 0, retried: 0 }
+  const result = { claimed: 0, generated: 0, skipped: 0, retried: 0, failed: 0 }
   const startedAt = Date.now()
   const served: string[] = []
 
@@ -438,7 +443,10 @@ export async function runAiSummaryJobs(
           code: error instanceof AiError ? error.code : 'summary_job_failed',
         })
       }
-      if (!(error instanceof SnapshotChanged)) await failManualRequest(db, job, error)
+      if (!(error instanceof SnapshotChanged) && await failManualRequest(db, job, error)) {
+        result.failed += 1
+        continue
+      }
       const retryAfter = error instanceof SnapshotChanged ? 2 : Math.min(30 * 2 ** Math.min(job.attempts, 7), 3600)
       const { error: retryError } = await db.rpc('retry_ai_summary_job', {
         target_conversation_id: job.conversation_id,

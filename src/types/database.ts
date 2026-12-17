@@ -1023,6 +1023,7 @@ export type Database = {
           failed: number
           cancelled: number
           failing_since: string | null
+          failures_in_a_row: number
           last_error: string | null
         }
         Insert: {
@@ -1033,6 +1034,7 @@ export type Database = {
           failed?: number
           cancelled?: number
           failing_since?: string | null
+          failures_in_a_row?: number
           last_error?: string | null
         }
         Update: {
@@ -1043,6 +1045,7 @@ export type Database = {
           failed?: number
           cancelled?: number
           failing_since?: string | null
+          failures_in_a_row?: number
           last_error?: string | null
         }
         Relationships: [
@@ -4367,13 +4370,17 @@ export type Database = {
         Args: { p_account?: string; p_contact?: string }
         Returns: number
       }
+      expire_manual_ai_summaries: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       extend_background_job: {
         Args: { p_id: number; p_token: string; p_lease_seconds?: number }
         Returns: boolean
       }
       fail_manual_ai_summary: {
         Args: { target_conversation_id: string; token: string; p_code: string; p_give_up: boolean; p_close: boolean }
-        Returns: undefined
+        Returns: boolean
       }
       filter_contacts_by_tags: {
         Args: { p_tag_ids: string[]; p_search?: string; p_limit?: number; p_offset?: number; p_source?: string }
@@ -4406,6 +4413,10 @@ export type Database = {
       get_workspace_permissions: {
         Args: { target_account_id: string }
         Returns: string[]
+      }
+      give_up_manual_ai_summary: {
+        Args: { p_conversation: string }
+        Returns: boolean
       }
       has_account_permission: {
         Args: { target_account_id: string; target_permission: string }

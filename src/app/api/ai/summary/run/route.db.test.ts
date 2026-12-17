@@ -241,8 +241,11 @@ describe('automáticos', () => {
     await must(admin.from('ai_summary_jobs').update({ available_at: ago(1) }).eq('conversation_id', id).select('conversation_id'))
     const oldest = async () => (await must(admin.rpc('operations_snapshot'))).summaries_due.oldest
     expect(await oldest()).toBeNull()
+    // Para la automática empieza a esperar cuando la pide ella, también si luego se detiene lo manual.
     await must(admin.rpc('enqueue_ai_summary_job', { target_conversation_id: id }).select())
-    expect(await oldest()).not.toBeNull()
+    expect(Date.now() - Date.parse(await oldest())).toBeLessThan(60_000)
+    await DELETE()
+    expect(Date.now() - Date.parse(await oldest())).toBeLessThan(60_000)
   })
 })
 
@@ -358,9 +361,76 @@ describe('proveedor caído', () => {
     provider.ai = async () => { throw new Error('sin red') }
     await drain(1)
     expect((await status(a)).run).toMatchObject({ state: 'running', pending: 3, done: 1, failed: 0 })
+    // Un segundo fallo suelto, aunque haya pasado el tiempo, no basta: hacen falta tres seguidos.
     await failingSince(new Date(Date.now() - 11 * 60_000).toISOString())
     await drain(1)
+    expect((await status(a)).run).toMatchObject({ state: 'running', pending: 3, done: 1, failed: 0 })
+    await retryNow()
+    await drain(1)
     expect((await status(a)).run).toMatchObject({ state: 'finished', pending: 0, done: 1, failed: 3 })
+  })
+
+  it('lo que el proveedor rechaza no se repite ni pasa por tarea atascada', async () => {
+    silence()
+    await chats(a, 3)
+    as(a)
+    await start()
+    provider.ai = async () => Response.json({ error: { message: 'no such model' } }, { status: 404 })
+    expect(await drain()).toMatchObject({ claimed: 3, retried: 0, failed: 3 })
+    expect(provider.calls).toHaveLength(3)
+    expect((await status(a)).run).toMatchObject({ state: 'finished', pending: 0, failed: 3, error: 'provider_rejected' })
+  })
+
+  it('los intentos que ya llevaba la automática no aplazan la pedida', async () => {
+    silence()
+    await configure(a, { summary_on_close: true })
+    const id = await chat(a)
+    await closeChat(id)
+    await must(admin.from('ai_summary_jobs').update({ attempts: 9 }).eq('conversation_id', id).select('conversation_id'))
+    as(a)
+    await start()
+    provider.ai = async () => { throw new Error('sin red') }
+    await drain()
+    expect(Date.parse((await job(id)).available_at) - Date.now()).toBeLessThan(2 * 60_000)
+  })
+
+  describe('si el proceso se apaga a mitad de una nota', () => {
+    /** La toma y nadie vuelve a saber de ella. */
+    const interrupt = async () => {
+      const { data } = await admin.rpc('claim_next_ai_summary_job', { p_served: [] })
+      if (data?.length) await must(admin.from('ai_summary_jobs').update({ lease_until: ago(0) })
+        .eq('conversation_id', data[0].conversation_id).select('conversation_id'))
+      return data?.length ?? 0
+    }
+
+    it('cuenta como intento, y a la tercera queda como fallida', async () => {
+      await chat(a)
+      as(a)
+      await start()
+      expect([await interrupt(), await interrupt(), await interrupt(), await interrupt()]).toEqual([1, 1, 1, 0])
+      expect((await status(a)).run).toMatchObject({ state: 'finished', pending: 0, failed: 1, error: 'summary_interrupted' })
+    })
+
+    it('una sola vez, la nota sale en el siguiente intento', async () => {
+      await chat(a)
+      as(a)
+      await start()
+      await interrupt()
+      expect(await drain()).toMatchObject({ generated: 1 })
+      expect((await status(a)).run).toMatchObject({ state: 'finished', done: 1, failed: 0 })
+    })
+
+    it('con la petición detenida no se vuelve a empezar', async () => {
+      await chat(a)
+      as(a)
+      await start()
+      const { data } = await admin.rpc('claim_next_ai_summary_job', { p_served: [] })
+      expect((await (await DELETE()).json()).run).toMatchObject({ state: 'stopping', pending: 1 })
+      await must(admin.from('ai_summary_jobs').update({ lease_until: ago(0) })
+        .eq('conversation_id', data![0].conversation_id).select('conversation_id'))
+      expect(await drain()).toMatchObject({ claimed: 0 })
+      expect((await status(a)).run).toMatchObject({ state: 'stopped', pending: 0, cancelled: 1, failed: 0 })
+    })
   })
 
   it('apagar la IA a mitad la cierra sin llamar', async () => {

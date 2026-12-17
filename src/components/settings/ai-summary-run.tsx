@@ -26,7 +26,7 @@ const URL = '/api/ai/summary/run';
 
 type Days = '30' | '90' | 'all';
 /** The reasons that have their own words. Anything else is told as a failure. */
-const REASONS = ['invalid_key', 'not_configured', 'rate_limited', 'timeout', 'network_error', 'provider_error'] as const;
+const REASONS = ['invalid_key', 'not_configured', 'rate_limited', 'timeout', 'network_error', 'provider_error', 'provider_rejected'] as const;
 
 /**
  * «Generar notas»: asks for the AI notes that are missing or behind and shows

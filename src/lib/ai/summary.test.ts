@@ -54,6 +54,9 @@ function database(options: {
       case 'retry_ai_summary_job':
         retry(fields)
         return { data: null, error: null }
+      case 'fail_manual_ai_summary':
+        // Nobody asked for it by hand: it stays in the queue.
+        return { data: false, error: null }
       default:
         return { data: true, error: null }
     }
@@ -120,7 +123,7 @@ describe('conversation summary worker', () => {
       ]],
     })
 
-    expect(await runAiSummaryJobs(db)).toEqual({ claimed: 1, generated: 1, skipped: 0, retried: 0 })
+    expect(await runAiSummaryJobs(db)).toEqual({ claimed: 1, generated: 1, skipped: 0, retried: 0, failed: 0 })
     expect(cursors).toEqual(['249'])
     const content = mocks.generate.mock.calls.flatMap(([call]) => call.messages.map((m: {content: unknown}) => m.content))
     const serialized = JSON.stringify(content)

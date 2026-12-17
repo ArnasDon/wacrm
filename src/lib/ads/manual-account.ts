@@ -16,6 +16,8 @@
  * that look like a bug.
  */
 
+import { supabaseAdmin } from '@/lib/supabase/admin'
+
 export type ManualPlatform = 'google' | 'other'
 
 /** The single external_id used for every manual platform row. */
@@ -36,22 +38,24 @@ export function isManualPlatform(value: unknown): value is ManualPlatform {
  * Upsert rather than select-then-insert: two requests racing to add the
  * first Google campaign would otherwise both miss and both insert, and
  * the unique key would fail one of them for no good reason.
+ *
+ * The row is written with the service client: the table's policy lets only
+ * the owner write, and an admin adding a campaign needs it too. The callers
+ * check the role before this runs, and `account_id` always comes from their
+ * session, never from the request.
  */
 export async function ensureManualAdAccount({
-  supabase,
   accountId,
   userId,
   platform,
   currency,
 }: {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any
   accountId: string
   userId: string
   platform: ManualPlatform
   currency: string
 }): Promise<{ id: string; error?: undefined } | { id?: undefined; error: string }> {
-  const { data, error } = await supabase
+  const { data, error } = await supabaseAdmin()
     .from('ad_accounts')
     .upsert(
       {

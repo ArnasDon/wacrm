@@ -562,7 +562,4 @@ export const ROUTES: Record<string, RouteCase> = {
  * Casos que hoy no se cumplen, con su clave «ruta#VERBO · caso». La prueba
  * comprueba que siguen fallando: al arreglar uno, pide borrar su línea.
  */
-export const KNOWN_ISSUES: Record<string, string> = {
-  "ads/campaigns/manual#POST · lo propio: entra":
-    "la ruta admite al admin, pero solo el propietario puede crear la cuenta de anuncios que necesita",
-};
+export const KNOWN_ISSUES: Record<string, string> = {};

@@ -1,7 +1,8 @@
 import { NextResponse, after } from 'next/server'
-import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
+import { decrypt, encrypt, isLegacyFormat, secretsMatch } from '@/lib/whatsapp/encryption'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { processWebhook, type WhatsAppWebhookEntry } from '@/lib/whatsapp/webhook-processing'
+import { describeError } from '@/lib/whatsapp/webhook-processing-log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 /**
@@ -45,7 +46,7 @@ export async function GET(request: Request) {
       .select('id, verify_token')
 
     if (configError || !configs) {
-      console.error('Error fetching configs for verification:', configError)
+      console.error('Error fetching configs for verification:', describeError(configError))
       return NextResponse.json(
         { error: 'Verification failed' },
         { status: 403 }
@@ -60,7 +61,7 @@ export async function GET(request: Request) {
     for (const config of configs) {
       if (!config.verify_token) continue
       try {
-        if (decrypt(config.verify_token) === verifyToken) {
+        if (secretsMatch(decrypt(config.verify_token), verifyToken)) {
           matchedConfig = config
           break
         }
@@ -81,7 +82,7 @@ export async function GET(request: Request) {
             if (error) {
               console.warn(
                 '[webhook] verify_token GCM upgrade failed:',
-                (error as { message?: string })?.message ?? error,
+                describeError(error),
               )
             }
           })
@@ -98,7 +99,7 @@ export async function GET(request: Request) {
       { status: 403 }
     )
   } catch (error) {
-    console.error('Error in webhook GET verification:', error)
+    console.error('Error in webhook GET verification:', describeError(error))
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }
@@ -146,7 +147,7 @@ export async function POST(request: Request) {
     try {
       await processWebhook(body)
     } catch (error) {
-      console.error('Error processing webhook:', error)
+      console.error('Error processing webhook:', describeError(error))
     }
   })
 

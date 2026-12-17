@@ -1,7 +1,8 @@
 import { NextResponse, after } from 'next/server'
-import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
+import { decrypt, encrypt, isLegacyFormat, secretsMatch } from '@/lib/whatsapp/encryption'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { processWebhook, type WhatsAppWebhookEntry } from '@/lib/whatsapp/webhook-processing'
+import { describeError } from '@/lib/whatsapp/webhook-processing-log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 
 /**
@@ -39,7 +40,7 @@ async function findConfigByToken(token: string): Promise<WebhookConfigRow | null
     .eq('webhook_token', token)
     .maybeSingle()
   if (error) {
-    console.error('[webhook/token] Error looking up config by webhook_token:', error)
+    console.error('[webhook/token] Error looking up config by webhook_token:', describeError(error))
     return null
   }
   return data
@@ -57,7 +58,7 @@ function effectiveSecret(config: { meta_app_secret_encrypted: string | null }): 
   try {
     return decrypt(config.meta_app_secret_encrypted)
   } catch (err) {
-    console.error('[webhook/token] Failed to decrypt meta_app_secret_encrypted:', err)
+    console.error('[webhook/token] Failed to decrypt meta_app_secret_encrypted:', describeError(err))
     return undefined
   }
 }
@@ -93,7 +94,7 @@ export async function GET(
 
     let matches: boolean
     try {
-      matches = decrypt(config.verify_token) === verifyToken
+      matches = secretsMatch(decrypt(config.verify_token), verifyToken)
     } catch {
       matches = false
     }
@@ -115,7 +116,7 @@ export async function GET(
           if (error) {
             console.warn(
               '[webhook/token] verify_token GCM upgrade failed:',
-              (error as { message?: string })?.message ?? error,
+              describeError(error),
             )
           }
         })
@@ -126,7 +127,7 @@ export async function GET(
       headers: { 'Content-Type': 'text/plain' },
     })
   } catch (error) {
-    console.error('Error in webhook GET verification:', error)
+    console.error('Error in webhook GET verification:', describeError(error))
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 },
@@ -195,7 +196,7 @@ export async function POST(
           if (error) {
             console.error(
               '[webhook/token] Error resolving entry config for authorization check:',
-              error,
+              describeError(error),
             )
             return false
           }
@@ -205,7 +206,7 @@ export async function POST(
         },
       })
     } catch (error) {
-      console.error('Error processing webhook:', error)
+      console.error('Error processing webhook:', describeError(error))
     }
   })
 

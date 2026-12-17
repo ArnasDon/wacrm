@@ -62,3 +62,22 @@ test("si no se llegó a crear, la misma clave sirve para volver a intentarlo", a
   expect((await post(id)).status).toBe(202);
   expect(await campaigns()).toHaveLength(before + 1);
 });
+
+test("si la campaña arrancó y se perdió la respuesta de la base, no se crea otra", async () => {
+  const before = (await campaigns()).length;
+  const id = crypto.randomUUID();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await realFetch(input, init);
+    return String(input).includes("/rpc/start_broadcast")
+      ? Response.json({ message: "simulated outage", code: "XX000" }, { status: 503 })
+      : response;
+  }) as typeof fetch;
+  try {
+    expect((await post(id)).status).toBe(202);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  expect((await post(id)).status).toBe(202);
+  expect(await campaigns()).toHaveLength(before + 1);
+});

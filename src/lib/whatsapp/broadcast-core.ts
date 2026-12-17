@@ -137,9 +137,17 @@ export async function launchCampaign(accountId: string, input: CampaignInput): P
     });
     if (startError) throw startError;
   } catch (cause) {
-    // Only while it has not started: if the answer was lost, it is already under way.
-    await db.from('broadcasts').delete().eq('id', id).eq('status', 'paused');
-    throw internal('campaign.not_created', accountId, cause);
+    // Only while it has not started. If there was nothing to remove, it did
+    // start and what got lost was the answer.
+    const { data: removed, error: removeError } = await db
+      .from('broadcasts')
+      .delete()
+      .eq('id', id)
+      .eq('status', 'paused')
+      .select('id');
+    if (removeError || removed.length > 0) {
+      throw internal('campaign.not_created', accountId, cause);
+    }
   }
   log.event('campaign.created', { accountId, broadcastId: id, recipients: input.recipients.length });
   return id;

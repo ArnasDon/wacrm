@@ -424,7 +424,7 @@ export function MessageBubble({
               glance. */}
           {message.ai_generated && (
             <span
-              className="inline-flex items-center gap-0.5 rounded-full bg-primary-foreground/20 px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-primary-foreground max-lg:bg-transparent max-lg:px-0 max-lg:text-[10px] max-lg:text-primary"
+              className="inline-flex items-center gap-0.5 rounded-full border border-current px-1.5 py-px text-[9px] font-semibold uppercase leading-none tracking-wide text-primary-foreground max-lg:border-0 max-lg:px-0 max-lg:text-[10px] max-lg:text-primary"
               title={t("aiBadgeTitle")}
             >
               <Sparkles className="h-2.5 w-2.5" />

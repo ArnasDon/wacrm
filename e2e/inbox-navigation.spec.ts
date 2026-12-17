@@ -409,6 +409,6 @@ test.describe("inbox · sin conexión y Atrás", () => {
     await page.getByRole("button", { name: /^(Colas de atención|Queues|Inbox queues)$/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: /^(Mías|Mine)/ }).click();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.getByRole("button", { name: /: (Mías|Mine)$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /: (Mías|Mine) \d+$/ })).toBeVisible();
   });
 });

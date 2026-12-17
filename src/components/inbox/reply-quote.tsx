@@ -37,7 +37,8 @@ export function ReplyQuote({
         isChip
           ? "rounded-md bg-muted/80"
           : onPrimary
-            ? "mb-1.5 rounded-md bg-primary-foreground/15"
+            ? // No tint: over the accent it costs the text its contrast.
+              "mb-1.5"
             : "mb-1.5 rounded-md bg-background/20",
       )}
     >

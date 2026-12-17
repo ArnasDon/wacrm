@@ -246,10 +246,10 @@ export const ConversationList = memo(function ConversationList({
         <div className="hidden flex-wrap items-center gap-1 lg:flex">
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label={`${mobile("queues")}: ${mobile(`queue.${queue}`)}`}
+              aria-label={`${mobile("queues")}: ${mobile(`queue.${queue}`)} ${queueCounts[queue]}`}
               className={cn("hover:bg-muted inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium", queue === "all" ? "text-foreground" : "text-primary")}
             >
-              {mobile(`queue.${queue}`)}
+              {mobile(`queue.${queue}`)}{" "}
               <span className="text-muted-foreground font-normal">{queueCounts[queue]}</span>
               <ChevronDown aria-hidden className="h-3 w-3" />
             </DropdownMenuTrigger>

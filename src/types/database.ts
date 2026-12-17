@@ -1135,6 +1135,8 @@ export type Database = {
           raw: Json | null
           occurred_at: string
           created_at: string
+          album_notice: boolean
+          opened_contact: boolean
         }
         Insert: {
           id?: string
@@ -1151,6 +1153,8 @@ export type Database = {
           raw?: Json | null
           occurred_at?: string
           created_at?: string
+          album_notice?: boolean
+          opened_contact?: boolean
         }
         Update: {
           id?: string
@@ -1167,6 +1171,8 @@ export type Database = {
           raw?: Json | null
           occurred_at?: string
           created_at?: string
+          album_notice?: boolean
+          opened_contact?: boolean
         }
         Relationships: [
           {
@@ -2503,6 +2509,76 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      conversation_ads: {
+        Row: {
+          id: string
+          account_id: string
+          conversation_id: string
+          wamid: string
+          album: boolean
+          is_post: boolean
+          is_video: boolean
+          reference: string | null
+          headline: string | null
+          body: string | null
+          source_url: string | null
+          image_path: string | null
+          occurred_at: string
+        }
+        Insert: {
+          id: string
+          account_id: string
+          conversation_id: string
+          wamid: string
+          album?: boolean
+          is_post?: boolean
+          is_video?: boolean
+          reference?: string | null
+          headline?: string | null
+          body?: string | null
+          source_url?: string | null
+          image_path?: string | null
+          occurred_at: string
+        }
+        Update: {
+          id?: string
+          account_id?: string
+          conversation_id?: string
+          wamid?: string
+          album?: boolean
+          is_post?: boolean
+          is_video?: boolean
+          reference?: string | null
+          headline?: string | null
+          body?: string | null
+          source_url?: string | null
+          image_path?: string | null
+          occurred_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_ads_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_ads_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_ads_id_fkey"
+            columns: ["id"]
+            isOneToOne: true
+            referencedRelation: "attribution_events"
             referencedColumns: ["id"]
           }
         ]
@@ -4415,6 +4491,10 @@ export type Database = {
       record_call_transcription_consent: {
         Args: { p_account: string; p_contact: string; p_actor: string; p_granted: boolean; p_source: string; p_reference: string; p_purpose: string; p_valid_until: string }
         Returns: string
+      }
+      record_conversation_ad: {
+        Args: { p_event: Database["public"]["Tables"]["attribution_events"]["Row"]; p_album: boolean }
+        Returns: boolean
       }
       record_cron_run: {
         Args: { p_name: string; p_ok: boolean; p_processed: number; p_failed: number; p_duration_ms: number; p_oldest_pending_at?: string }

@@ -687,6 +687,15 @@
       "continuesInOpen": "Abrir ese chat"
     },
     "bubble": {
+      "ad": {
+        "kicker": "Viene de este anuncio",
+        "post": "Viene de esta publicación",
+        "video": "video",
+        "image": "Imagen del anuncio",
+        "reference": "Referencia {id}",
+        "open": "Ver anuncio",
+        "openPost": "Ver publicación"
+      },
       "photo": "Foto",
       "video": "Video",
       "audio": "Audio",

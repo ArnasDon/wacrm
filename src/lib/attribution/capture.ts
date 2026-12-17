@@ -169,6 +169,11 @@ interface RecordTouchArgs {
   raw: unknown;
   /** When the message arrived. Defaults to now. */
   occurredAt?: Date;
+  /**
+   * It came in the notice of an album, which is no message. Its ad goes on
+   * the first photo, and the contact it opened is still new for that photo.
+   */
+  albumNotice?: { openedContact: boolean };
 }
 
 /**
@@ -184,6 +189,7 @@ async function recordAttributionTouch({
   attribution,
   raw,
   occurredAt = new Date(),
+  albumNotice,
 }: RecordTouchArgs): Promise<Attribution> {
   const { error } = await db.from('attribution_events').insert({
     account_id: accountId,
@@ -198,13 +204,30 @@ async function recordAttributionTouch({
     source_url: attribution.sourceUrl,
     raw,
     occurred_at: safeIso(occurredAt),
+    ...(albumNotice && {
+      album_notice: true,
+      opened_contact: albumNotice.openedContact,
+    }),
   });
 
   if (error) {
     // A webhook retry replaying the same message id. The first
     // delivery already recorded this touch — stop here so we don't
     // re-stamp the contact either.
-    if (isUniqueViolation(error)) return attribution;
+    if (isUniqueViolation(error)) {
+      // Of two deliveries at once, the one that opened the contact says so.
+      if (albumNotice?.openedContact) {
+        const { error: updateError } = await db
+          .from('attribution_events')
+          .update({ opened_contact: true })
+          .eq('account_id', accountId)
+          .eq('wamid', wamid);
+        if (updateError) throw updateError;
+      }
+      return attribution;
+    }
+    // Nothing else is kept from a notice: its caller has to try again.
+    if (albumNotice) throw error;
     console.error('[attribution] failed to log event:', error);
     // Fall through: the event log is the nice-to-have, the contact
     // stamp below is what the reports actually read.
@@ -222,6 +245,7 @@ export interface RecordReferralTouchArgs {
   wamid?: string | null;
   referral: WhatsAppReferral | null | undefined;
   occurredAt?: Date;
+  albumNotice?: RecordTouchArgs['albumNotice'];
 }
 
 /**
@@ -240,6 +264,7 @@ export async function recordReferralTouch({
   wamid = null,
   referral,
   occurredAt = new Date(),
+  albumNotice,
 }: RecordReferralTouchArgs): Promise<Attribution | null> {
   const attribution = referralToAttribution(referral);
   if (!attribution) return null;
@@ -253,7 +278,28 @@ export async function recordReferralTouch({
     attribution,
     raw: referral,
     occurredAt,
+    albumNotice,
   });
+}
+
+/**
+ * Whether the notice of an album opened this contact with this chat, before any
+ * message. In another chat, after deleting the first, they are no longer new.
+ */
+export async function openedByAlbumNotice(
+  db: DB,
+  contactId: string,
+  conversationId: string,
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('attribution_events')
+    .select('id')
+    .eq('contact_id', contactId)
+    .eq('conversation_id', conversationId)
+    .eq('opened_contact', true)
+    .limit(1);
+  if (error) throw error;
+  return data.length > 0;
 }
 
 export interface RecordTrackedLinkTouchArgs {

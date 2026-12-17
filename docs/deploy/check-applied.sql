@@ -507,6 +507,12 @@ WITH checks AS (
     'supabase/migrations/086_whatsapp_user_id.sql'
   UNION ALL
   SELECT
+    '087 conversation ads',
+    to_regclass('public.conversation_ads') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'attribution_event_ad'),
+    'supabase/migrations/087_conversation_ads.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

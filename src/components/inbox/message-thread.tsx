@@ -41,6 +41,7 @@ import { sessionWindow } from "@/lib/inbox/session-window";
 import type { ThreadPage } from "@/lib/inbox/store";
 import { hasMinRole } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
+import type { ConversationAd } from "@/lib/attribution/conversation-ads";
 import type {
   Conversation,
   Message,
@@ -91,6 +92,7 @@ import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { useInboxReadQueue } from "./inbox-read-provider";
+import { useConversationAds } from "./use-conversation-ads";
 import { useContactNotes } from "./use-contact-notes";
 import { useMessageReactions } from "./use-message-reactions";
 import { useQuotedMessages } from "./use-quoted-messages";
@@ -359,6 +361,7 @@ export function MessageThread({
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const { reactions, react } = useMessageReactions(conversationId, user?.id, resyncToken);
+  const ads = useConversationAds(conversationId, messages, hasOlder, resyncToken);
   const handleRefreshClick = useCallback(() => {
     if (syncing) return;
     if (onRefresh) onRefresh();
@@ -881,6 +884,7 @@ export function MessageThread({
                 contact={contact}
                 parent={parent}
                 parentAuthor={parent && authorOf(parent)}
+                ad={ads.get(message.id)}
                 reactions={reactions.get(message.id)}
                 userId={user?.id}
                 tabStop={message.id === tabStop}
@@ -895,7 +899,7 @@ export function MessageThread({
         </div>
       </div>
     ));
-  }, [messages, notes, hasOlder, focusedId, t, format, quoted, authorOf, contact, reactions, user?.id,
+  }, [messages, notes, hasOlder, focusedId, t, format, quoted, authorOf, contact, ads, reactions, user?.id,
     handleStartReply, react, canReply, retrySend, editSend, discardSend]);
 
   /** One Tab stop for the thread: up and down between messages, sideways
@@ -1328,6 +1332,7 @@ interface MessageRowProps {
   contact: Contact | null;
   parent?: Message;
   parentAuthor?: string;
+  ad?: ConversationAd;
   reactions?: MessageReaction[];
   userId?: string;
   tabStop: boolean;
@@ -1345,6 +1350,7 @@ const MessageRow = memo(function MessageRow({
   contact,
   parent,
   parentAuthor,
+  ad,
   reactions,
   userId,
   tabStop,
@@ -1371,7 +1377,7 @@ const MessageRow = memo(function MessageRow({
       message={message}
       avatar={avatar}
       tabStop={tabStop}
-      labelledBy={`author-${message.id} content-${message.id}`}
+      labelledBy={`${ad ? `ad-${message.id} ` : ""}author-${message.id} content-${message.id}`}
       onReply={() => onReply(message)}
       onReact={(emoji) => {
         if (emoji) onReact(message.id, emoji);
@@ -1381,6 +1387,7 @@ const MessageRow = memo(function MessageRow({
         message={message}
         author={author}
         reply={parent ? { authorLabel: parentAuthor ?? "", preview: buildReplyPreview(parent, tQuote) } : null}
+        ad={ad}
         reactions={reactions}
         currentUserId={userId}
         onToggleReaction={(emoji) => {

@@ -24,6 +24,7 @@ export const NOT_EXPORTED: Record<string, string> = {
   ai_summary_jobs: 'cola de trabajo',
   ai_usage_log: 'consumo, sin contenido',
   automation_logs: 'registro técnico',
+  conversation_ads: 'lo que enseña el chat de `attribution_events`, que sí va',
   automation_pending_executions: 'cola de trabajo',
   notifications: 'avisos al equipo; repiten datos que ya van',
 };

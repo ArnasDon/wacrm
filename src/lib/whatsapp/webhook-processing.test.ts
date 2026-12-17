@@ -53,7 +53,10 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'test-token' }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ getMediaUrl: vi.fn(async () => ({})) }))
-vi.mock('@/lib/attribution/capture', () => ({ recordReferralTouch }))
+vi.mock('@/lib/attribution/capture', async (original) => ({
+  ...(await original<typeof import('@/lib/attribution/capture')>()),
+  recordReferralTouch,
+}))
 vi.mock('@/lib/attribution/tracked-links', () => ({ captureTrackedLinkTouch: vi.fn(async () => null) }))
 vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: vi.fn(async () => ({ consumed: false })) }))
 vi.mock('@/lib/automations/engine', () => ({ runAutomationsForTrigger: vi.fn(async () => {}) }))

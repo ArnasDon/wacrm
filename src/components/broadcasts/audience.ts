@@ -106,6 +106,14 @@ async function readAllContactIds(db: SupabaseClient): Promise<Set<string>> {
   return new Set(rows.map((row) => row.id));
 }
 
+/** WhatsApp can hide the number: those contacts cannot get a broadcast. */
+async function readPhonelessContactIds(db: SupabaseClient): Promise<string[]> {
+  const rows = await readAll<{ id: string }>('contacts without a phone', (afterId) =>
+    db.from('contacts').select('id').eq('phone', '').gt('id', afterId).order('id'),
+  );
+  return rows.map((row) => row.id);
+}
+
 /** False while the user still has to pick a tag, a field or a value. */
 export function isAudienceComplete(audience: AudienceConfig): boolean {
   if (audience.type === 'all') return true;
@@ -130,6 +138,7 @@ export async function resolveAudience(
         ? await readTaggedContactIds(db, audience.tagIds!)
         : await readCustomFieldContactIds(db, audience.customField!);
   const excluded = await readTaggedContactIds(db, audience.excludeTagIds ?? []);
+  for (const id of await readPhonelessContactIds(db)) excluded.add(id);
   return [...ids].filter((id) => !excluded.has(id));
 }
 

@@ -39,6 +39,8 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const { POST } = await import("./route");
+const { GET: peek } = await import("../peek/route");
+const { POST: redeem } = await import("../redeem/route");
 
 /**
  * Un token distinto por llamada.
@@ -191,13 +193,15 @@ describe("validación de la entrada", () => {
 
 describe("límite por dirección (SEC-005)", () => {
   // Las tres rutas públicas cuentan por la dirección que vio el proxy.
-  it.each(["claim", "peek", "redeem"])("%s no cambia de cuenta con lo que declara el cliente", async (name) => {
-    const route = (await import(`../${name}/route`)) as Record<string, typeof POST>;
-    const handler = route.POST ?? route.GET;
+  it.each([
+    ["claim", "POST", POST],
+    ["peek", "GET", peek],
+    ["redeem", "POST", redeem],
+  ] as const)("%s no cambia de cuenta con lo que declara el cliente", async (name, method, handler) => {
     const visit = (own: number) =>
       handler(
         new Request("https://app.test/", {
-          method: route.POST ? "POST" : "GET",
+          method,
           headers: { "x-forwarded-for": `10.1.0.${own}, 198.51.100.${name.charCodeAt(0)}` },
         }),
         { params: Promise.resolve({ token: nextToken() }) },

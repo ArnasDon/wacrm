@@ -38,6 +38,11 @@ export function registerBroadcastTools(server: McpServer, client: WacrmClient): 
           .min(1)
           .max(1000)
           .describe('Recipients (1–1000). Invalid numbers are dropped and counted as rejected.'),
+        idempotency_key: z
+          .string()
+          .regex(/^[\x21-\x7e]{1,255}$/)
+          .optional()
+          .describe('Unique value for this broadcast. To retry after a timeout, send the same value with the same arguments: it is not launched twice.'),
         confirm: z
           .boolean()
           .describe('Must be true to actually send. A safety gate against accidental mass sends.'),
@@ -49,7 +54,7 @@ export function registerBroadcastTools(server: McpServer, client: WacrmClient): 
         openWorldHint: true,
       },
     },
-    handle(async ({ confirm, ...body }) => {
+    handle(async ({ confirm, idempotency_key, ...body }) => {
       if (confirm !== true) {
         return errorResult(
           'Refusing to send: confirm must be true. This launches a mass broadcast to ' +
@@ -57,7 +62,7 @@ export function registerBroadcastTools(server: McpServer, client: WacrmClient): 
             'with the user, then call again with confirm=true.',
         );
       }
-      return jsonResult(await client.sendBroadcast(body));
+      return jsonResult(await client.sendBroadcast(body, idempotency_key));
     }),
   );
 }

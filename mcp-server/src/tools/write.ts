@@ -53,10 +53,17 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
           .string()
           .optional()
           .describe('Optional id of a message in the same conversation to reply to.'),
+        idempotency_key: z
+          .string()
+          .regex(/^[\x21-\x7e]{1,255}$/)
+          .optional()
+          .describe('Unique value for this message. To retry after a timeout, send the same value with the same arguments: it is not sent twice.'),
       },
       annotations: { title: 'Send WhatsApp message', readOnlyHint: false, openWorldHint: true },
     },
-    handle(async (args) => jsonResult(await client.sendMessage(args))),
+    handle(async ({ idempotency_key, ...body }) =>
+      jsonResult(await client.sendMessage(body, idempotency_key)),
+    ),
   );
 
   server.registerTool(

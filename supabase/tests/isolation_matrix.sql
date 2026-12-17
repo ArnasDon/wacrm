@@ -81,7 +81,7 @@ INSERT INTO casos VALUES
   -- Integraciones.
   ('api_keys', 'viewer', 'owner', 'owner', 'owner', '{"name": "$n", "key_prefix": "x", "key_hash": "$n"}'),
   ('webhook_endpoints', 'viewer', 'admin', 'admin', 'admin', '{"url": "https://example.invalid/$n", "secret": "x"}'),
-  ('whatsapp_config', 'owner', 'owner', 'owner', 'owner', '{"phone_number_id": "$n", "access_token": "x", "webhook_token": "$n"}'),
+  ('whatsapp_config', 'owner', NULL, NULL, NULL, '{"phone_number_id": "$n", "access_token": "x", "webhook_token": "$n"}'),
   ('message_templates', 'viewer', 'admin', 'admin', 'admin', '{"name": "$n", "body_text": "x"}'),
   ('quick_replies', 'viewer', 'agent', 'agent', 'agent', '{"title": "$n"}'),
   -- Contactos.
@@ -94,7 +94,7 @@ INSERT INTO casos VALUES
   ('contact_tasks', 'viewer', 'agent', 'admin', 'admin', '{"title": "$n", "due_at": "2099-01-01", "assigned_user_id": null, "call_session_id": null}'),
   -- Conversaciones.
   ('conversations', 'viewer', 'agent', 'agent', 'owner', '{"ai_paused_by": null}'),
-  ('messages', 'viewer', 'agent', 'agent', 'agent', '{"sender_type": "agent", "content_text": "x"}'),
+  ('messages', 'viewer', NULL, NULL, NULL, '{"sender_type": "agent", "content_text": "x"}'),
   ('message_reactions', 'viewer', 'agent', 'agent', 'agent', '{"actor_type": "agent", "emoji": "$n"}'),
   -- Embudos.
   ('pipelines', 'viewer', 'admin', 'admin', 'admin', '{"name": "$n"}'),
@@ -145,6 +145,7 @@ CREATE TEMP TABLE referencias_extra (tabla text, columna text, origen text);
 INSERT INTO referencias_extra VALUES
   ('conversations', 'assigned_agent_id', '{b.agent}');
 
+-- Vacía: no queda ninguno. Ejemplo de fila: ('deals', 'crear', 'contact_id', 'AUTHZ-003').
 CREATE TEMP TABLE pendientes (tabla text, operacion text, columna text, hallazgo text);
 
 CREATE TEMP TABLE reglas (
@@ -447,9 +448,9 @@ $$;
 CREATE TEMP TABLE buckets (bucket text, carpeta text, escribir public.account_role_enum);
 INSERT INTO buckets VALUES
   ('avatars', 'persona', NULL),
-  ('flow-media', 'empresa', 'viewer'),
+  ('flow-media', 'empresa', 'agent'),
   ('flow-media', 'persona', NULL),
-  ('chat-media', 'empresa', 'viewer'),
+  ('chat-media', 'empresa', 'agent'),
   ('brand-assets', 'empresa', 'owner');
 
 DO $$
@@ -492,14 +493,24 @@ INSERT INTO reglas (hallazgo, rol, sin_permisos, sentencia, descripcion) VALUES
   (NULL, 'owner', '{}', $q$SELECT 1 FROM (SELECT public.set_member_role('{b.agent}', 'viewer')) x$q$, 'el rol de un miembro lo cambia su empresa'),
   (NULL, 'owner', '{}', $q$SELECT 1 FROM (SELECT public.remove_account_member('{b.agent}')) x$q$, 'a un miembro lo da de baja su empresa'),
   (NULL, 'owner', '{}', $q$SELECT 1 FROM (SELECT public.transfer_account_ownership('{b.agent}')) x$q$, 'la propiedad se transfiere dentro de la empresa'),
-  (NULL, 'owner', '{}', $q$SELECT 1 FROM (SELECT public.set_workspace_role_permission('{b.accounts.id}', 'agent', 'contacts.write', false)) x$q$, 'los permisos los configura su empresa');
+  (NULL, 'owner', '{}', $q$SELECT 1 FROM (SELECT public.set_workspace_role_permission('{b.accounts.id}', 'agent', 'contacts.write', false)) x$q$, 'los permisos los configura su empresa'),
+  (NULL, 'owner', '{}', $q$UPDATE public.whatsapp_config SET phone_number_id = 'x' WHERE id = '{a.whatsapp_config.id}'$q$, 'whatsapp_config.phone_number_id lo escribe el servidor'),
+  (NULL, 'owner', '{}', $q$UPDATE public.whatsapp_config SET waba_id = 'x' WHERE id = '{a.whatsapp_config.id}'$q$, 'whatsapp_config.waba_id lo escribe el servidor'),
+  (NULL, 'owner', '{}', $q$UPDATE public.whatsapp_config SET meta_app_id = 'x' WHERE id = '{a.whatsapp_config.id}'$q$, 'whatsapp_config.meta_app_id lo escribe el servidor'),
+  (NULL, 'owner', '{}', $q$UPDATE public.whatsapp_config SET webhook_token = 'x' WHERE id = '{a.whatsapp_config.id}'$q$, 'whatsapp_config.webhook_token lo escribe el servidor'),
+  (NULL, 'agent', '{}', $q$INSERT INTO public.messages (conversation_id, sender_type) VALUES ('{a.conversations.id}', 'customer')$q$, 'los mensajes del cliente los escribe el servidor'),
+  (NULL, 'agent', '{}', $q$INSERT INTO public.messages (conversation_id, sender_type) VALUES ('{a.conversations.id}', 'bot')$q$, 'los mensajes automáticos los escribe el servidor'),
+  (NULL, 'agent', '{}', $q$INSERT INTO public.messages (conversation_id, sender_type, sender_id) VALUES ('{a.conversations.id}', 'agent', '{a.owner}')$q$, 'quien envía un mensaje figura como su autor'),
+  (NULL, 'agent', '{}', $q$UPDATE public.messages SET sender_id = '{a.owner}' WHERE id = '{a.messages.id}'$q$, 'el autor de un mensaje no se edita'),
+  (NULL, 'agent', '{contacts.read}', $q$SELECT count(*) FROM public.attribution_events$q$, 'attribution_events respeta la lectura retirada'),
+  (NULL, 'agent', '{contacts.read}', $q$SELECT count(*) FROM public.broadcast_recipients$q$, 'broadcast_recipients respeta la lectura retirada'),
+  (NULL, 'agent', '{conversations.read}', $q$SELECT count(*) FROM public.automation_logs$q$, 'automation_logs respeta la lectura retirada'),
+  (NULL, 'admin', '{reports.read}', $q$SELECT count(*) FROM public.ai_usage_log$q$, 'ai_usage_log respeta la lectura retirada'),
+  (NULL, 'agent', '{members.read}', $q$SELECT count(*) FROM public.member_presence$q$, 'member_presence respeta la lectura retirada'),
+  (NULL, 'admin', '{}', $q$SELECT 1 FROM (SELECT public.set_workspace_role_permission('{a.accounts.id}', 'admin', 'members.manage', true)) x$q$, 'solo el propietario delega members.manage'),
+  (NULL, 'admin', '{}', $q$SELECT 1 FROM (SELECT public.set_workspace_role_permission('{a.accounts.id}', 'admin', 'contacts.export', true)) x$q$, 'solo el propietario delega contacts.export');
 
 -- ---------------------------------------------------------------- resultado
-
--- Las referencias y el listado de logotipos se exigen desde la 073.
-DELETE FROM resultados
-WHERE to_regprocedure('public.enforce_same_account()') IS NULL
-  AND (seccion = 'referencia' OR (seccion, tabla, operacion) = ('storage', 'brand-assets', 'leer'));
 
 DO $$
 DECLARE regla record; r text;

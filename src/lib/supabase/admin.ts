@@ -24,11 +24,27 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 // ------------------------------------------------------------
 let adminClient: SupabaseClient | null = null
 
+const LIMIT_SECONDS = 30
+
+/** A request without an answer ends in an error instead of holding its caller. */
+function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const limit = new AbortController()
+  setTimeout(() => {
+    // `AbortError` by name: supabase-js repeats any other failed read.
+    limit.abort(
+      new DOMException(`Supabase did not answer within ${LIMIT_SECONDS} seconds`, 'AbortError')
+    )
+  }, LIMIT_SECONDS * 1000).unref()
+  const signal = init.signal ? AbortSignal.any([init.signal, limit.signal]) : limit.signal
+  return fetch(input, { ...init, signal })
+}
+
 export function supabaseAdmin(): SupabaseClient {
   if (!adminClient) {
     adminClient = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { global: { fetch: fetchWithLimit } }
     )
   }
   return adminClient

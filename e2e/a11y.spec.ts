@@ -31,13 +31,6 @@ const LOOKS = [
  * corregirla: desde entonces no puede volver.
  */
 const KNOWN: Record<string, string[]> = {
-  // 3B: aviso ámbar de WhatsApp sin conectar.
-  '/inbox': ['color-contrast'],
-  // 3B: lo anterior y «Cambiar a nota interna», que se ve «Nota».
-  // 3C: botones y fecha sin nombre en el panel del contacto.
-  '/inbox/chat': ['color-contrast', 'label-content-name-mismatch', 'button-name', 'label'],
-  // 3C: menú de cada fila.
-  '/contacts': ['button-name'],
   // 3E: mostrar clave (16 px), copiar y dirección del webhook.
   '/settings?tab=whatsapp': ['button-name', 'label', 'target-size'],
 };

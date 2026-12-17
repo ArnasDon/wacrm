@@ -146,6 +146,8 @@ export interface PendingExecution {
   context: AutomationContext
   /** Last finished step. Null on waits parked before migration 080. */
   resume_after_step_id?: string | null
+  /** Condition whose branch this run does not leave. See `Run.stopAt`. */
+  stop_at_step_id?: string | null
   /** Step begun and not confirmed when the previous holder stopped. */
   running_step_id?: string | null
   claim_token?: string | null
@@ -228,23 +230,26 @@ async function resume(row: PendingExecution, claim?: PendingClaim): Promise<bool
     triggerEvent: 'resumed_wait',
     logId: pending.log_id,
     steps,
-    results: await loadResults(pending.log_id),
+    results: (await loadLog(pending.log_id)).steps_executed,
+    stopAt: pending.stop_at_step_id ?? null,
     pending: { id: pending.id, token: held.token },
   }
 
-  let from: Cursor
-  // Waits parked before 080 already ran what came after their branch.
-  const legacy = !pending.resume_after_step_id
-  if (legacy) {
-    from = { parentStepId: pending.parent_step_id, branch: pending.branch, position: pending.next_step_position }
+  let last: AutomationStep | undefined
+  let lost = 'the automation was changed during the wait, and this run cannot tell where to go on'
+  if (pending.resume_after_step_id) {
+    last = steps.find((step) => step.id === pending.resume_after_step_id)
+    if (!last) lost = 'the step this run was waiting on was removed'
+    // Moved out of the branch it must not leave: what follows may have run.
+    if (last && run.stopAt && !conditionsAbove(steps, last).some((step) => step.id === run.stopAt)) last = undefined
   } else {
-    const last = steps.find((step) => step.id === pending.resume_after_step_id)
-    if (!last) {
-      await closePending(pending.id, 'failed')
-      await finalizeLog(pending.log_id, 'partial', 'the step this run was waiting on was removed')
-      return true
-    }
-    from = after(last)
+    last = waitBefore080(pending, steps, run.results)
+    run.stopAt = last?.parent_step_id ?? null
+  }
+  if (!last) {
+    await closePending(pending.id, 'failed')
+    await finalizeLog(pending.log_id, 'partial', lost)
+    return true
   }
 
   if (held.interrupted) {
@@ -259,11 +264,48 @@ async function resume(row: PendingExecution, claim?: PendingClaim): Promise<bool
     }
   }
 
-  const outcome = await executeFrom(run, from, !legacy)
+  const outcome = await executeFrom(run, after(last))
   // Someone else holds it now: the row is theirs to close.
   if (outcome === 'lost') return true
   await closePending(pending.id, outcome === 'failed' ? 'failed' : 'done')
   return outcome !== 'failed'
+}
+
+/**
+ * The step where a run parked before migration 080 is waiting, or undefined if
+ * that cannot be told. Those rows only have a position, and saving the
+ * automation clears their parent, so the history has to confirm it.
+ */
+function waitBefore080(
+  pending: PendingExecution,
+  steps: AutomationStep[],
+  results: AutomationLogStepResult[],
+): AutomationStep | undefined {
+  const detached = !pending.parent_step_id && Boolean(pending.branch)
+  const matches = steps.filter(
+    (step) =>
+      step.step_type === 'wait' &&
+      step.position === pending.next_step_position - 1 &&
+      (step.branch ?? null) === pending.branch &&
+      (detached || (step.parent_step_id ?? null) === pending.parent_step_id),
+  )
+  // Without any history, the process died before writing it.
+  const known = results.length === 0 && !detached
+    ? matches
+    : matches.filter((step) => results.some((result) => result.step_id === step.id))
+  return known.length === 1 ? known[0] : undefined
+}
+
+/** The conditions a step is inside of, from the closest one outwards. */
+function conditionsAbove(steps: AutomationStep[], step: AutomationStep): AutomationStep[] {
+  const found: AutomationStep[] = []
+  let current: AutomationStep | undefined = step
+  while (current?.parent_step_id) {
+    const parentId: string = current.parent_step_id
+    current = steps.find((s) => s.id === parentId)
+    if (current) found.push(current)
+  }
+  return found
 }
 
 /** Why a run left halfway cannot go on by itself, or null if it can. */
@@ -296,6 +338,12 @@ interface Run extends ExecuteArgs {
   steps: AutomationStep[]
   /** Everything the history shows for this run, in order. */
   results: AutomationLogStepResult[]
+  /**
+   * Condition whose branch this run does not leave. Before migration 080 a wait
+   * inside a branch held only the branch: the steps below ran right away, or
+   * wait in a row of their own. Null: go on to the end.
+   */
+  stopAt: string | null
   /** Set when the run comes from a wait. */
   pending?: { id: string; token: string }
 }
@@ -311,6 +359,17 @@ const after = (step: AutomationStep): Cursor => ({
   branch: step.branch ?? null,
   position: step.position + 1,
 })
+
+/** The next step at this level, if there is one. */
+const stepAt = (steps: AutomationStep[], { parentStepId, branch, position }: Cursor): AutomationStep | undefined =>
+  steps
+    .filter(
+      (s) =>
+        (s.parent_step_id ?? null) === parentStepId &&
+        (parentStepId === null || s.branch === (branch ?? 'yes')) &&
+        s.position >= position,
+    )
+    .sort((a, b) => a.position - b.position)[0]
 
 async function loadSteps(automationId: string): Promise<AutomationStep[]> {
   const { data, error } = await supabaseAdmin()
@@ -366,9 +425,9 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
         logId: created.id,
         steps: await loadSteps(automation.id),
         results: [],
+        stopAt: null,
       },
       { parentStepId: null, branch: null, position: 0 },
-      true,
     )
   } catch (error) {
     await finalizeLog(created.id, 'failed', describe(error))
@@ -389,29 +448,22 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
  * Walks the steps in the order the editor draws them: a condition's branch
  * first, and then whatever comes after the condition. A wait or a failure
  * inside a branch therefore holds back the steps below it, as it does outside.
- * `climb` false stops at the end of the branch it started in.
  */
 async function executeFrom(
   run: Run,
   start: Cursor,
-  climb: boolean,
 ): Promise<'completed' | 'waiting' | 'failed' | 'lost'> {
   let cursor = start
   for (;;) {
-    const { parentStepId, branch, position } = cursor
-    const step = run.steps
-      .filter(
-        (s) =>
-          (s.parent_step_id ?? null) === parentStepId &&
-          (parentStepId === null || s.branch === (branch ?? 'yes')) &&
-          s.position >= position,
-      )
-      .sort((a, b) => a.position - b.position)[0]
+    const { parentStepId } = cursor
+    const step = stepAt(run.steps, cursor)
 
     if (!step) {
-      const condition = climb && parentStepId ? run.steps.find((s) => s.id === parentStepId) : undefined
+      const condition = parentStepId && parentStepId !== run.stopAt
+        ? run.steps.find((s) => s.id === parentStepId)
+        : undefined
       if (!condition) {
-        await finalizeLog(run.logId, 'success', null, run.results)
+        await completeLog(run)
         return 'completed'
       }
       cursor = after(condition)
@@ -434,6 +486,7 @@ async function executeFrom(
           p_log: run.logId,
           p_context: run.context,
           p_delay_seconds: waitMs(cfg) / 1000,
+          p_stop_at: run.stopAt,
         })
         if (error) throw new Error(`the wait could not be saved: ${error.message}`)
         run.results.push({
@@ -442,7 +495,8 @@ async function executeFrom(
           status: 'success',
           detail: `waiting ${cfg.amount} ${cfg.unit}`,
         })
-        await finalizeLog(run.logId, 'partial', null, run.results)
+        // A reason already written is from another part of this run: keep it.
+        await finalizeLog(run.logId, 'partial', undefined, run.results)
         return 'waiting'
       }
 
@@ -490,7 +544,7 @@ async function finishStep(run: Run, step: AutomationStep): Promise<void> {
   if (run.pending) {
     const { error } = await db
       .from('automation_pending_executions')
-      .update({ resume_after_step_id: step.id, running_step_id: null })
+      .update({ resume_after_step_id: step.id, stop_at_step_id: run.stopAt, running_step_id: null })
       .eq('id', run.pending.id)
       .eq('claim_token', run.pending.token)
     // `running_step_id` stays set, so nothing would repeat this step.
@@ -981,28 +1035,74 @@ function check(result: { error: { message: string } | null }): void {
   if (result.error) throw new Error(result.error.message)
 }
 
-async function loadResults(logId: string | null): Promise<AutomationLogStepResult[]> {
-  if (!logId) return []
+interface StoredLog {
+  steps_executed: AutomationLogStepResult[]
+  status?: string
+  error_message?: string | null
+}
+
+async function loadLog(logId: string | null): Promise<StoredLog> {
+  if (!logId) return { steps_executed: [] }
   const { data, error } = await supabaseAdmin()
     .from('automation_logs')
-    .select('steps_executed')
+    .select('steps_executed, status, error_message')
     .eq('id', logId)
     .maybeSingle()
   if (error) throw new Error(error.message)
-  return (data?.steps_executed as AutomationLogStepResult[] | undefined) ?? []
+  return (data as StoredLog | null) ?? { steps_executed: [] }
 }
 
-/** If this fails the history stays `running`, and the cron closes it as failed. */
+/**
+ * Nothing is left to do here. It is a success only if nothing else in the same
+ * history failed, was skipped or is still waiting: before migration 080 one run
+ * could leave several waits behind.
+ */
+async function completeLog(run: Run): Promise<void> {
+  if (!run.pending || !run.logId) return finalizeLog(run.logId, 'success', null, run.results)
+
+  const failed = run.results.find((result) => result.status === 'failed')
+  if (failed) return finalizeLog(run.logId, 'failed', failed.detail ?? 'a step failed', run.results)
+
+  const stop = run.steps.find((step) => step.id === run.stopAt)
+  const unconfirmed = stop && [stop, ...conditionsAbove(run.steps, stop)].some((condition) => {
+    const below = stepAt(run.steps, after(condition))
+    return below && !run.results.some((result) => result.step_id === below.id)
+  })
+  if (unconfirmed) {
+    log.warn('automation.not_repeated', { code: 'below_unconfirmed' })
+    return finalizeLog(
+      run.logId, 'partial',
+      'the steps below the condition were not sent: they may have run before the update, but the history does not show it',
+      run.results,
+    )
+  }
+
+  const earlier = await loadLog(run.logId)
+  if (earlier.error_message) {
+    return finalizeLog(run.logId, earlier.status === 'failed' ? 'failed' : 'partial', undefined, run.results)
+  }
+  const { data: waiting, error } = await supabaseAdmin()
+    .from('automation_pending_executions')
+    .select('id')
+    .eq('log_id', run.logId)
+    .neq('id', run.pending.id)
+    .in('status', ['pending', 'running'])
+    .limit(1)
+  if (error) throw new Error(error.message)
+  await finalizeLog(run.logId, waiting.length > 0 ? 'partial' : 'success', null, run.results)
+}
+
+/** Without `errorMessage`, the one it has stays. If this fails the history stays `running`, and the cron closes it as failed. */
 async function finalizeLog(
   logId: string | null,
   status: 'success' | 'partial' | 'failed',
-  errorMessage: string | null,
+  errorMessage: string | null | undefined,
   results?: AutomationLogStepResult[],
 ) {
   if (!logId) return
   const { error } = await supabaseAdmin()
     .from('automation_logs')
-    .update({ status, error_message: errorMessage, ...(results ? { steps_executed: results } : {}) })
+    .update({ status, ...(errorMessage === undefined ? {} : { error_message: errorMessage }), ...(results ? { steps_executed: results } : {}) })
     .eq('id', logId)
   if (error) log.error('automation.log_not_saved', { error, code: status })
 }

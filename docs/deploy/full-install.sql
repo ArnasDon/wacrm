@@ -12209,20 +12209,27 @@ SET LOCAL lock_timeout = '3s';
 -- 1. Plantillas
 -- ------------------------------------------------------------
 
-UPDATE public.message_templates SET language = 'en_US' WHERE language IS NULL;
-
 -- De cada grupo queda la que Meta conoce y tiene aprobada; si hay varias, la
--- más reciente.
+-- más reciente. Sin idioma cuenta como en_US.
 DELETE FROM public.message_templates t
 USING (
   SELECT id, row_number() OVER (
-    PARTITION BY account_id, name, language
+    PARTITION BY account_id, name, coalesce(language, 'en_US')
     ORDER BY (meta_template_id IS NOT NULL AND meta_template_id NOT LIKE 'dry-run-%') DESC,
       (status = 'APPROVED') DESC, updated_at DESC NULLS LAST, id
   ) AS position
   FROM public.message_templates
 ) ranked
 WHERE ranked.id = t.id AND ranked.position > 1;
+
+-- El índice por autor abarca todas sus empresas: si ya tiene la misma en_US en
+-- otra, esta se queda como estaba.
+UPDATE public.message_templates t SET language = 'en_US'
+WHERE t.language IS NULL AND NOT EXISTS (
+  SELECT FROM public.message_templates o
+  WHERE o.user_id = t.user_id AND o.name = t.name AND o.id <> t.id
+    AND (o.language = 'en_US' OR (o.language IS NULL AND o.id < t.id))
+);
 
 -- El índice por autor se conserva: la aplicación anterior guarda con él.
 CREATE UNIQUE INDEX IF NOT EXISTS message_templates_account_name_language_key
@@ -12602,6 +12609,7 @@ CREATE TRIGGER check_account_timezone
 
 ALTER TABLE public.automation_pending_executions
   ADD COLUMN IF NOT EXISTS resume_after_step_id uuid,
+  ADD COLUMN IF NOT EXISTS stop_at_step_id uuid,
   ADD COLUMN IF NOT EXISTS running_step_id uuid,
   ADD COLUMN IF NOT EXISTS claim_token uuid,
   ADD COLUMN IF NOT EXISTS claimed_at timestamptz,
@@ -12609,6 +12617,8 @@ ALTER TABLE public.automation_pending_executions
 
 COMMENT ON COLUMN public.automation_pending_executions.resume_after_step_id IS
   'Último paso terminado: se sigue por el siguiente. Sin clave ajena, porque guardar la automatización borra y vuelve a crear sus pasos. Nulo en las esperas anteriores a la 080.';
+COMMENT ON COLUMN public.automation_pending_executions.stop_at_step_id IS
+  'Condición de cuya rama no se sale, porque la aplicación anterior a la 080 ya siguió por debajo al aparcar la rama. Nulo: se sigue hasta el final.';
 COMMENT ON COLUMN public.automation_pending_executions.running_step_id IS
   'Paso empezado y sin confirmar. Si la reserva caduca con él puesto, no se sabe si llegó al cliente.';
 
@@ -12625,9 +12635,10 @@ CREATE INDEX IF NOT EXISTS idx_automation_pending_running
 
 -- Aparca una ejecución en un paso «esperar». Sustituye la espera anterior del
 -- mismo contacto en el mismo paso, que queda `cancelled`.
+DROP FUNCTION IF EXISTS public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision);
 CREATE OR REPLACE FUNCTION public.schedule_automation_wait(
   p_automation uuid, p_step uuid, p_contact uuid, p_log uuid,
-  p_context jsonb, p_delay_seconds double precision
+  p_context jsonb, p_delay_seconds double precision, p_stop_at uuid DEFAULT NULL
 ) RETURNS uuid
 LANGUAGE plpgsql
 SET search_path = ''
@@ -12659,10 +12670,10 @@ BEGIN
 
   INSERT INTO public.automation_pending_executions (
     automation_id, account_id, user_id, contact_id, log_id,
-    parent_step_id, branch, next_step_position, resume_after_step_id, context, run_at, status
+    parent_step_id, branch, next_step_position, resume_after_step_id, stop_at_step_id, context, run_at, status
   ) VALUES (
     p_automation, v_automation.account_id, v_automation.user_id, p_contact, p_log,
-    v_step.parent_step_id, v_step.branch, v_step.position + 1, p_step, coalesce(p_context, '{}'::jsonb),
+    v_step.parent_step_id, v_step.branch, v_step.position + 1, p_step, p_stop_at, coalesce(p_context, '{}'::jsonb),
     now() + make_interval(secs => p_delay_seconds), 'pending'
   ) RETURNING id INTO v_id;
   RETURN v_id;
@@ -12888,13 +12899,13 @@ CREATE TRIGGER clear_contact_engine_state
 -- Permisos: solo el servidor
 -- ------------------------------------------------------------
 
-REVOKE ALL ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.claim_automation_wait(uuid, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.claim_flow_run(uuid, uuid, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.enter_flow_node(uuid, uuid, text, double precision) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.expire_flow_runs(uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.save_flow(uuid, uuid, text, jsonb, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision) TO service_role;
+GRANT EXECUTE ON FUNCTION public.schedule_automation_wait(uuid, uuid, uuid, uuid, jsonb, double precision, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_automation_wait(uuid, double precision) TO service_role;
 GRANT EXECUTE ON FUNCTION public.claim_flow_run(uuid, uuid, double precision) TO service_role;
 GRANT EXECUTE ON FUNCTION public.enter_flow_node(uuid, uuid, text, double precision) TO service_role;
@@ -13148,6 +13159,11 @@ CREATE OR REPLACE TRIGGER audit_change AFTER DELETE ON public.conversations
 -- sean menos que el lote.
 -- ------------------------------------------------------------
 
+-- Borrar un historial busca sus esperas: sin índice, recorre la tabla entera
+-- por cada fila borrada.
+CREATE INDEX IF NOT EXISTS idx_automation_pending_log
+  ON public.automation_pending_executions (log_id);
+
 CREATE OR REPLACE FUNCTION public.purge_technical_records(p_kind text, p_limit integer DEFAULT 1000)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
@@ -13158,7 +13174,7 @@ BEGIN
   WHEN 'automation_pending_executions' THEN
     DELETE FROM public.automation_pending_executions WHERE id IN (
       SELECT id FROM public.automation_pending_executions
-      WHERE status IN ('done', 'failed') AND run_at < v_before LIMIT p_limit);
+      WHERE status IN ('done', 'failed', 'cancelled') AND run_at < v_before LIMIT p_limit);
   WHEN 'automation_logs' THEN
     DELETE FROM public.automation_logs WHERE id IN (
       SELECT l.id FROM public.automation_logs l

@@ -35,6 +35,7 @@ export interface SendRequestRow {
   whatsapp_message_id: string | null;
   response_status: number | null;
   response: unknown;
+  /** Or when whoever is working on it last said so. */
   created_at: string;
 }
 
@@ -125,8 +126,16 @@ export async function findReplay(
     : null;
 }
 
+export function inProgressError(): SendMessageError {
+  return new SendMessageError(
+    'idempotency_in_progress',
+    'A request with this Idempotency-Key is still being processed',
+    409
+  );
+}
+
 export type ClaimedSend =
-  | { state: 'new'; id: string }
+  | { state: 'new'; id: string; since: string }
   /** Someone asked first and it ended. */
   | { state: 'ended'; row: SendRequestRow }
   /** Someone asked first and died without saying how it ended. */
@@ -144,9 +153,9 @@ export async function claimSend(accountId: string, identity: RequestIdentity): P
         idempotency_key: identity.key ?? null,
         request_hash: identity.hash ?? null,
       })
-      .select('id')
+      .select('id, created_at')
       .single();
-    if (!error) return { state: 'new', id: data.id as string };
+    if (!error) return { state: 'new', id: data.id as string, since: data.created_at as string };
     if (error.code !== '23505') throw unavailable(error);
 
     // Wait for the first one. If it frees its key, take it.
@@ -155,16 +164,33 @@ export async function claimSend(accountId: string, identity: RequestIdentity): P
       if (!row) break;
       if (row.status !== 'sending') return { state: 'ended', row };
       if (Date.now() - Date.parse(row.created_at) > ABANDONED_MS) return { state: 'abandoned', row };
-      if (Date.now() > deadline) {
-        throw new SendMessageError(
-          'idempotency_in_progress',
-          'A request with this Idempotency-Key is still being processed',
-          409
-        );
-      }
+      if (Date.now() > deadline) throw inProgressError();
       await pause(POLL_MS);
     }
   }
+}
+
+/** Who is working on a request: whoever left its last date. */
+export interface SendHold {
+  id: string;
+  since: string;
+}
+
+/**
+ * Says that the request is still being worked on, or takes an abandoned one.
+ * Null when someone else has done so since.
+ */
+export async function holdSend({ id, since }: SendHold): Promise<SendHold | null> {
+  const { data, error } = await supabaseAdmin()
+    .from('send_requests')
+    .update({ created_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('created_at', since)
+    .eq('status', 'sending')
+    .select('created_at')
+    .maybeSingle();
+  if (error) throw unavailable(error);
+  return data ? { id, since: data.created_at as string } : null;
 }
 
 /** Writes down how it ended. A failure here is logged: the send already happened. */
@@ -192,8 +218,9 @@ export async function finishSend(
   }
 }
 
-/** Nothing was sent: the same key can be used again. */
-export async function releaseSend(id: string): Promise<void> {
-  const { error } = await supabaseAdmin().from('send_requests').delete().eq('id', id);
+/** Nothing was sent: the same key can be used again. With `since`, only if still held. */
+export async function releaseSend(id: string, since?: string): Promise<void> {
+  const row = supabaseAdmin().from('send_requests').delete().eq('id', id);
+  const { error } = await (since ? row.eq('created_at', since) : row);
   if (error) log.error('send.not_released', { requestId: id, error });
 }

@@ -14,7 +14,11 @@ import {
   AudienceChangedError,
   type AudienceConfig,
 } from '@/components/broadcasts/audience';
-import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
+import {
+  CampaignAlreadyLaunchedError,
+  CampaignUnconfirmedError,
+  useBroadcastSending,
+} from '@/hooks/use-broadcast-sending';
 import { useRequireRole } from '@/hooks/use-require-role';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -106,6 +110,15 @@ function NewBroadcast() {
     } catch (err) {
       if (err instanceof AudienceChangedError) {
         toast.error(t('toastAudienceChanged'));
+        return;
+      }
+      if (err instanceof CampaignAlreadyLaunchedError) {
+        toast.warning(t('toastAlreadyLaunched'));
+        router.push(`/broadcasts/${err.broadcastId}`);
+        return;
+      }
+      if (err instanceof CampaignUnconfirmedError) {
+        toast.error(t('toastUnconfirmed'));
         return;
       }
       // The hook's own message is internal and in English: log it, and tell

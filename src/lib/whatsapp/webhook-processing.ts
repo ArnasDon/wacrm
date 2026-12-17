@@ -23,8 +23,9 @@ import {
   type WhatsAppCallsWebhookChange,
 } from '@/lib/whatsapp/call-webhook'
 import { findOrCreateConversation } from '@/lib/whatsapp/resolve-conversation'
-import { describeError } from '@/lib/whatsapp/webhook-processing-log'
+import { log, withLogContext } from '@/lib/observability/log'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import type { JobContext } from '@/lib/jobs/types'
 
 /**
  * Shared inbound-webhook pipeline. Extracted out of the route handlers
@@ -119,20 +120,22 @@ export interface WhatsAppMessageStatus {
 export interface WhatsAppWebhookEntry {
   /** The WhatsApp Business Account (WABA) the event belongs to. */
   id: string
-  changes: Array<{
-    value: {
-      messaging_product: string
-      metadata: {
-        display_phone_number: string
-        phone_number_id: string
-      }
-      contacts?: WhatsAppContact[]
-      messages?: WhatsAppMessage[]
-      calls?: WhatsAppCall[]
-      statuses?: WhatsAppMessageStatus[]
+  changes: WhatsAppChange[]
+}
+
+export interface WhatsAppChange {
+  value: {
+    messaging_product: string
+    metadata: {
+      display_phone_number: string
+      phone_number_id: string
     }
-    field: string
-  }>
+    contacts?: WhatsAppContact[]
+    messages?: WhatsAppMessage[]
+    calls?: WhatsAppCall[]
+    statuses?: WhatsAppMessageStatus[]
+  }
+  field: string
 }
 
 export interface ProcessWebhookOptions {
@@ -200,6 +203,32 @@ export function matchContactForMessage(
   return list[index] ?? list[0]
 }
 
+/** A change already matched to the account it belongs to, and allowed for it. */
+export interface AccountChange {
+  accountId: string
+  /** The admin who connected the line: author of the rows that need one. */
+  ownerUserId: string
+  /** False when the call events of this line only count on its own URL. */
+  callsAllowed: boolean
+  change: WhatsAppChange
+}
+
+export interface MessageUnit {
+  type: 'message'
+  ownerUserId: string
+  line: string
+  callsAllowed: boolean
+  message: WhatsAppMessage
+  contact?: WhatsAppContact
+}
+
+/** The smallest piece of a delivery that can succeed or fail on its own. */
+export type DeliveryUnit =
+  | { type: 'template'; change: WhatsAppChange }
+  | { type: 'status'; status: WhatsAppMessageStatus }
+  | { type: 'call'; callId: string; change: WhatsAppCallsWebhookChange }
+  | MessageUnit
+
 /**
  * Resolves only once the automations it started have finished. The routes
  * await it inside `after()`, and on shutdown the server waits for that and
@@ -210,160 +239,192 @@ export async function processWebhook(
   body: { entry?: WhatsAppWebhookEntry[] },
   options: ProcessWebhookOptions = {},
 ) {
+  await processChanges((await resolveDelivery(body, options)).changes)
+}
+
+/**
+ * Who each change is for. A change whose account could not be looked up is
+ * left out and its failure returned, so the caller can refuse the delivery.
+ */
+export async function resolveDelivery(
+  body: { entry?: WhatsAppWebhookEntry[] },
+  options: ProcessWebhookOptions = {},
+): Promise<{ changes: AccountChange[]; error?: unknown }> {
+  const changes: AccountChange[] = []
+  let failure: unknown
+
+  for (const entry of body.entry ?? []) {
+    for (const change of entry.changes) {
+      try {
+        changes.push(...(await accountsForChange(entry.id, change, options)))
+      } catch (error) {
+        log.error('webhook.account_lookup_failed', { error, line: change.value?.metadata?.phone_number_id })
+        failure ??= error
+      }
+    }
+  }
+  return { changes, error: failure }
+}
+
+async function accountsForChange(
+  wabaId: string | undefined,
+  change: WhatsAppChange,
+  options: ProcessWebhookOptions,
+): Promise<AccountChange[]> {
+  // Template-lifecycle events (status / quality / components updates from
+  // Meta) have a different value shape and carry no number.
+  if (isTemplateWebhookField(change.field)) {
+    const accounts = await accountsForWaba(wabaId, options)
+    return accounts.map((account) => ({ ...account, callsAllowed: false, change }))
+  }
+
+  const phoneNumberId = change.value.metadata?.phone_number_id
+  if (!phoneNumberId) return []
+
+  if (options.isEntryAuthorized && !(await options.isEntryAuthorized(phoneNumberId))) {
+    // Its number belongs to another app than the one that signed this.
+    log.warn('webhook.entry_rejected', { line: phoneNumberId, code: 'other_app' })
+    return []
+  }
+
+  const { data: configs, error } = await supabaseAdmin()
+    .from('whatsapp_config')
+    .select('*')
+    .eq('phone_number_id', phoneNumberId)
+  if (error) throw error
+
+  if (!configs || configs.length === 0) {
+    log.error('webhook.entry_rejected', { line: phoneNumberId, code: 'unknown_line' })
+    return []
+  }
+  if (configs.length > 1) {
+    // Each number must map to a single account: resolve the duplicates.
+    log.error('webhook.entry_rejected', {
+      line: phoneNumberId,
+      code: 'duplicate_line',
+      accounts: configs.map((c: { account_id: string }) => c.account_id).join(','),
+    })
+    return []
+  }
+  const [config] = configs
+  return [
+    {
+      accountId: config.account_id,
+      ownerUserId: config.user_id,
+      callsAllowed: !config.meta_app_secret_encrypted || Boolean(options.isEntryAuthorized),
+      change,
+    },
+  ]
+}
+
+/** In the order they have to be handled. */
+export function unitsOf({ ownerUserId, callsAllowed, change }: AccountChange): DeliveryUnit[] {
+  if (isTemplateWebhookField(change.field)) return [{ type: 'template', change }]
+
+  const { value } = change
+  const units: DeliveryUnit[] = []
+  // Call progress also uses `statuses`.
+  if (!isCallsWebhookField(change.field)) {
+    for (const status of value.statuses ?? []) units.push({ type: 'status', status })
+  } else if (callsAllowed) {
+    const calls = change as WhatsAppCallsWebhookChange
+    const { statuses = [], calls: events = [], contacts } = calls.value
+    for (const status of statuses) {
+      units.push({
+        type: 'call',
+        callId: status.id ?? '',
+        change: { ...calls, value: { ...calls.value, calls: [], statuses: [status] } },
+      })
+    }
+    for (const call of events) {
+      units.push({
+        type: 'call',
+        callId: call.id ?? call.session_id ?? '',
+        change: {
+          ...calls,
+          value: {
+            ...calls.value,
+            // Alone, a call without a number takes the only contact as its
+            // caller. That guess is not valid for one of several.
+            contacts: events.length > 1 && !call.from ? [] : contacts,
+            calls: [call],
+            statuses: [],
+          },
+        },
+      })
+    }
+  }
+  value.messages?.forEach((message, index) => {
+    units.push({
+      type: 'message',
+      ownerUserId,
+      callsAllowed,
+      line: value.metadata.phone_number_id,
+      message,
+      contact: matchContactForMessage(value.contacts, message, index),
+    })
+  })
+  return units
+}
+
+/**
+ * Handles everything here and now, one after another. Returns false when
+ * something could not be saved; repeating the same changes is safe and only
+ * adds what is missing.
+ *
+ * Meta batches several customers' messages in one delivery, so each unit has
+ * its own try/catch: a malformed payload must not take the others with it.
+ */
+export async function processChanges(changes: AccountChange[]): Promise<boolean> {
   const automations: Promise<void>[] = []
+  let saved = true
   try {
-    await processEntries(body, options, automations)
+    for (const item of changes) {
+      for (const unit of unitsOf(item)) {
+        await withLogContext({ accountId: item.accountId, wamid: wamidOf(unit) }, async () => {
+          try {
+            if (unit.type === 'message') {
+              const turn = await storeMessage(item.accountId, unit)
+              if (turn) await attendMessage(item.accountId, turn, automations)
+            } else {
+              await processUnit(item.accountId, unit)
+            }
+          } catch (error) {
+            log.error(`${unit.type}.failed`, { error })
+            saved = false
+          }
+        })
+      }
+    }
   } finally {
     await Promise.all(automations)
   }
+  return saved
 }
 
-async function processEntries(
-  body: { entry?: WhatsAppWebhookEntry[] },
-  options: ProcessWebhookOptions,
-  automations: Promise<void>[],
-) {
-  if (!body.entry) return
+export function wamidOf(unit: DeliveryUnit): string | undefined {
+  if (unit.type === 'message') return unit.message?.id
+  return unit.type === 'status' ? unit.status.id : undefined
+}
 
-  for (const entry of body.entry) {
-    for (const change of entry.changes) {
-      // Template-lifecycle events (status / quality / components
-      // updates from Meta) come in on a different change.field and
-      // have a different value shape — route them through the
-      // dedicated handler. Skip the messaging branches below so we
-      // don't try to read message-shaped fields off a template event.
-      if (isTemplateWebhookField(change.field)) {
-        const accountIds = await accountsForWaba(entry.id, options)
-        if (accountIds.length > 0) {
-          await handleTemplateWebhookChange(
-            { field: change.field, value: change.value as unknown },
-            supabaseAdmin(),
-            accountIds,
-          )
-        }
-        continue
-      }
-
-      const value = change.value
-      const phoneNumberId = value.metadata?.phone_number_id
-
-      if (options.isEntryAuthorized && phoneNumberId) {
-        const authorized = await options.isEntryAuthorized(phoneNumberId)
-        if (!authorized) {
-          console.warn(
-            '[webhook] entry rejected — phone_number_id does not belong to the app secret that signed this delivery:',
-            phoneNumberId,
-          )
-          continue
-        }
-      }
-
-      // Find user's config by phone_number_id.
-      if (!phoneNumberId) continue
-
-      const { data: configRows, error: configError } = await supabaseAdmin()
-        .from('whatsapp_config')
-        .select('*')
-        .eq('phone_number_id', phoneNumberId)
-
-      if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
-          phoneNumberId,
-          describeError(configError)
-        )
-        continue
-      }
-
-      if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
-      }
-
-      if (configRows.length > 1) {
-        console.error(
-          `Multiple configs (${configRows.length}) found for phone_number_id:`,
-          phoneNumberId,
-          '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
-          'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
-      }
-
-      const config = configRows[0]
-      const accountId = config.account_id
-
-      // Handle status updates. Call progress also uses `statuses`.
-      if (value.statuses && !isCallsWebhookField(change.field)) {
-        for (const status of value.statuses) {
-          await handleStatusUpdate(accountId, status)
-        }
-      }
-
-      // Handle call events
-      if (isCallsWebhookField(change.field)) {
-        if ((value.calls?.length || value.statuses?.length) && (!config.meta_app_secret_encrypted || options.isEntryAuthorized)) {
-          await handleCallsWebhookChange(
-            accountId,
-            change as WhatsAppCallsWebhookChange
-          )
-        }
-        if (!value.messages?.length) continue
-      }
-
-      // Handle incoming messages.
-      if (!value.messages?.length) continue
-
-      for (let i = 0; i < value.messages.length; i++) {
-        const message = value.messages[i]
-        const contact = matchContactForMessage(value.contacts, message, i)
-
-        // One message's own try/catch, not just the outer processWebhook
-        // one. Meta batches multiple customers' messages into a single
-        // delivery, so an unhandled exception here used to take every
-        // other message in the same webhook call down with it — a
-        // malformed payload for one lead silently dropped every other
-        // lead who happened to write in the same batch. The wamid in the log
-        // says which message it was; the sender's number stays out of it.
-        if (message.interactive?.type === 'call_permission_reply') {
-          const reply = message.interactive.call_permission_reply
-          const recipient = (message.from ?? contact?.wa_id ?? '').replace(/\D/g, '')
-          const seconds = Number(message.timestamp)
-          if ((!config.meta_app_secret_encrypted || options.isEntryAuthorized) && /^[1-9]\d{6,14}$/.test(recipient) &&
-            reply && (reply.response === 'accept' || reply.response === 'reject') &&
-            Number.isFinite(seconds) && seconds > 0 && seconds * 1000 < Date.now() + 60000) {
-            const { error } = await supabaseAdmin().rpc('record_whatsapp_call_grant', {
-              p_account: accountId, p_line: phoneNumberId, p_recipient: recipient,
-              p_message: message.id, p_granted: reply.response === 'accept' && reply.is_permanent === true,
-              p_at: new Date(seconds * 1000).toISOString(),
-            })
-            if (error) console.error('[calls] Permission evidence could not be recorded')
-          }
-          continue
-        }
-        try {
-          await processMessage(
-            message,
-            contact,
-            // Tenancy — drives every contact / conversation lookup
-            // and the engines' active-row dispatch.
-            config.account_id,
-            // Audit / sender-of-record — used as the user_id on row
-            // inserts that need it for NOT NULL FK compliance. Always
-            // the admin who saved the WhatsApp config.
-            config.user_id,
-            automations
-          )
-        } catch (err) {
-          console.error(
-            '[webhook] processMessage failed — message dropped:',
-            { wamid: message?.id, phoneNumberId },
-            describeError(err),
-          )
-        }
-      }
-    }
+/** Everything but a message. Safe to repeat. Throws if it was not saved. */
+export async function processUnit(
+  accountId: string,
+  unit: Exclude<DeliveryUnit, MessageUnit>,
+  job?: JobContext,
+): Promise<void> {
+  switch (unit.type) {
+    case 'template':
+      await handleTemplateWebhookChange(
+        { field: unit.change.field, value: unit.change.value as unknown },
+        supabaseAdmin(),
+        [accountId],
+      )
+      return
+    case 'status':
+      return handleStatusUpdate(accountId, unit.status, job)
+    case 'call':
+      if (!(await handleCallsWebhookChange(accountId, unit.change))) throw new Error('Call event not processed')
   }
 }
 
@@ -376,30 +437,25 @@ async function processEntries(
 async function accountsForWaba(
   wabaId: string | undefined,
   options: ProcessWebhookOptions,
-): Promise<string[]> {
+): Promise<Array<{ accountId: string; ownerUserId: string }>> {
   if (!wabaId) return []
   const { data, error } = await supabaseAdmin()
     .from('whatsapp_config')
-    .select('account_id, phone_number_id')
+    .select('account_id, user_id, phone_number_id')
     .eq('waba_id', wabaId)
-  if (error) {
-    console.error('[webhook] WABA lookup failed:', wabaId, describeError(error))
-    return []
-  }
+  if (error) throw error
 
-  const accountIds: string[] = []
+  const accounts: Array<{ accountId: string; ownerUserId: string }> = []
   for (const config of data) {
     if (
       !options.isEntryAuthorized ||
       (await options.isEntryAuthorized(config.phone_number_id))
     ) {
-      accountIds.push(config.account_id)
+      accounts.push({ accountId: config.account_id, ownerUserId: config.user_id })
     }
   }
-  if (accountIds.length === 0) {
-    console.warn('[webhook] template event ignored — no authorized account for WABA:', wabaId)
-  }
-  return accountIds
+  if (accounts.length === 0) log.warn('webhook.entry_rejected', { code: 'unknown_waba', waba: wabaId })
+  return accounts
 }
 
 /**
@@ -407,7 +463,7 @@ async function accountsForWaba(
  * The database decides (migration 075): a status only moves forward, and one
  * that arrives before its message is kept until the message is stored.
  */
-async function handleStatusUpdate(accountId: string, status: WhatsAppMessageStatus) {
+async function handleStatusUpdate(accountId: string, status: WhatsAppMessageStatus, job?: JobContext) {
   const failure = status.status === 'failed' ? status.errors?.[0] : undefined
   const seconds = Number(status.timestamp)
   const { data: conversationIds, error } = await supabaseAdmin().rpc('apply_message_status', {
@@ -419,10 +475,8 @@ async function handleStatusUpdate(accountId: string, status: WhatsAppMessageStat
     p_error_title: failure?.title ?? failure?.message ?? null,
     p_error_details: failure?.error_data?.details ?? null,
   })
-  if (error) {
-    console.error('[webhook] status update failed:', status.id, describeError(error))
-    return
-  }
+  if (error) throw error
+  log.event('message.status', { code: status.status, error_code: failure?.code })
 
   // Webhook fan-out for messages we store (inbox / API sends), and only when
   // the message is now in this status: a late one is not news.
@@ -431,7 +485,7 @@ async function handleStatusUpdate(accountId: string, status: WhatsAppMessageStat
       whatsapp_message_id: status.id,
       conversation_id: conversationId,
       status: status.status,
-    })
+    }, job && { key: `${status.id}:${status.status}` })
   }
 }
 
@@ -467,10 +521,10 @@ async function flagBroadcastReplyIfAny(accountId: string, contactId: string) {
       .eq('id', row.id)
 
     if (updErr) {
-      console.error('Error marking broadcast recipient replied:', describeError(updErr))
+      log.error('broadcast.reply_not_marked', { error: updErr })
     }
   } catch (err) {
-    console.error('flagBroadcastReplyIfAny failed:', describeError(err))
+    log.error('broadcast.reply_not_marked', { error: err })
   }
 }
 
@@ -489,10 +543,7 @@ async function lookupInternalIdByMetaId(
     .eq('message_id', metaId)
     .eq('conversation_id', conversationId)
     .maybeSingle()
-  if (error) {
-    console.error('[webhook] lookupInternalIdByMetaId failed:', describeError(error))
-    return null
-  }
+  if (error) throw error
   return data?.id ?? null
 }
 
@@ -501,8 +552,7 @@ async function lookupInternalIdByMetaId(
  * they're per-(target, actor) state. We upsert / delete on
  * `message_reactions`, never write a row into `messages`.
  *
- * Best-effort: a missing parent (we never received it) is logged and
- * skipped so the webhook still acks 200 to Meta.
+ * A missing parent (we never received it) is logged and skipped.
  */
 async function handleReaction(
   message: WhatsAppMessage,
@@ -517,10 +567,7 @@ async function handleReaction(
     conversationId
   )
   if (!targetInternalId) {
-    console.warn(
-      '[webhook] reaction target message not found; skipping',
-      reaction.message_id
-    )
+    log.warn('reaction.skipped', { code: 'target_not_found' })
     return
   }
 
@@ -532,9 +579,7 @@ async function handleReaction(
       .eq('message_id', targetInternalId)
       .eq('actor_type', 'customer')
       .eq('actor_id', contactId)
-    if (delError) {
-      console.error('[webhook] reaction delete failed:', describeError(delError))
-    }
+    if (delError) throw delError
     return
   }
 
@@ -550,54 +595,62 @@ async function handleReaction(
       },
       { onConflict: 'message_id,actor_type,actor_id' }
     )
-  if (upsertError) {
-    console.error('[webhook] reaction upsert failed:', describeError(upsertError))
-  }
+  if (upsertError) throw upsertError
 }
 
-async function processMessage(
-  message: WhatsAppMessage,
-  contact: WhatsAppContact | undefined,
-  // Tenancy. Resolved from the matched whatsapp_config row; every
-  // contact / conversation / message row created downstream is
-  // stamped with this so any member of the account can see it.
+/** A stored message and what the engines need to answer it. */
+export interface InboundTurn {
+  ownerUserId: string
+  conversationId: string
+  contactId: string
+  assignedAgentId: string | null
+  /** False when Meta withheld the number: there is nowhere to send an answer. */
+  canReply: boolean
+  contactCreated: boolean
+  isFirstInboundMessage: boolean
+  message: WhatsAppMessage
+}
+
+/** Kind of the job that attends a stored message. */
+export const TURN_JOB = 'whatsapp.turn'
+
+/**
+ * Puts the message in its chat. Returns what is left to do, or null when
+ * there is nothing: a reaction, a permission reply, a repeated delivery.
+ *
+ * With `job`, the pending work is written down in the same transaction as the
+ * message and null is returned. Throws if the message was not saved.
+ */
+export async function storeMessage(
   accountId: string,
-  // Sender-of-record for inserts that need a NOT NULL user_id FK
-  // (contacts, conversations). Always the admin who saved the
-  // WhatsApp config; the choice is arbitrary post-017 but stable.
-  configOwnerUserId: string,
-  // Automations started here and awaited by `processWebhook`.
-  automations: Promise<void>[]
-) {
+  unit: MessageUnit,
+  job?: JobContext,
+): Promise<InboundTurn | null> {
+  const { message, contact, ownerUserId } = unit
+  if (message.interactive?.type === 'call_permission_reply') {
+    await recordCallPermission(accountId, unit)
+    return null
+  }
+
   const sender = resolveSender(accountId, message, contact)
   if (!sender.phone && !sender.userId) {
     // Nothing says who wrote. The message is kept in a chat of its own;
     // a reaction has no text to keep and no chat to belong to.
-    console.error('[webhook] payload identifies no sender:', {
-      wamid: message.id,
-      type: message.type,
-      fields: Object.keys(message),
-    })
-    if (message.type === 'reaction') return
+    log.error('message.unknown_sender', { code: message.type, fields: Object.keys(message).join(',') })
+    if (message.type === 'reaction') return null
   }
+  // What an attempt that was cut short created is still new.
+  const isNew = (row: { created_at?: string | null }, created: boolean) =>
+    created || (!!job && job.attempt > 1 && Date.parse(row.created_at ?? '') >= Date.parse(job.createdAt))
 
-  // Find or create contact
-  const contactOutcome = await findOrCreateContact(
-    accountId,
-    configOwnerUserId,
-    sender
-  )
-  if (!contactOutcome) return
+  const contactOutcome = await findOrCreateContact(accountId, ownerUserId, sender)
   const contactRecord = contactOutcome.contact
 
-  // Find or create conversation
-  const convResult = await findOrCreateConversation(supabaseAdmin(), {
+  const { conversation, created: conversationCreated } = await findOrCreateConversation(supabaseAdmin(), {
     accountId,
     contactId: contactRecord.id,
-    userId: configOwnerUserId,
-  }).catch(() => null) // Already logged.
-  if (!convResult) return
-  const conversation = convResult.conversation
+    userId: ownerUserId,
+  })
 
   // Record where this lead came from, if the message says. Runs before
   // the reaction short-circuit so no referral is ever missed, and costs
@@ -613,7 +666,7 @@ async function processMessage(
     referral: message.referral,
     occurredAt: new Date(Number(message.timestamp) * 1000),
   }).catch((error) => {
-    console.error('[attribution] capture failed:', describeError(error))
+    log.error('attribution.failed', { error, code: 'referral' })
     return null
   })
 
@@ -632,7 +685,7 @@ async function processMessage(
       text: message.text?.body,
       occurredAt: new Date(Number(message.timestamp) * 1000),
     }).catch((error) => {
-      console.error('[attribution] tracked-link capture failed:', describeError(error))
+      log.error('attribution.failed', { error, code: 'tracked_link' })
       return null
     })
   }
@@ -641,11 +694,11 @@ async function processMessage(
   // the reaction short-circuit below — so a conversation first opened by
   // a reaction still fires the event, and a subscriber always sees the
   // thread open before its first message.received.
-  if (convResult.created) {
+  if (isNew(conversation, conversationCreated)) {
     await dispatchWebhookEvent(supabaseAdmin(), accountId, 'conversation.created', {
       conversation_id: conversation.id,
       contact_id: contactRecord.id,
-    })
+    }, job && { key: conversation.id })
   }
 
   // Reactions short-circuit here — they aren't messages. We never insert
@@ -653,54 +706,99 @@ async function processMessage(
   // Done before parseMessageContent so the media-URL fetch is skipped.
   if (message.type === 'reaction') {
     await handleReaction(message, conversation.id, contactRecord.id)
-    return
+    return null
   }
-
-  // Parse message content based on type
-  const { contentText, mediaUrl, mediaType, interactiveReplyId } =
-    parseMessageContent(message)
 
   // Resolve swipe-reply context if present. A missing parent is fine —
   // we just store NULL and the UI renders the message without a quote.
   let replyToInternalId: string | null = null
   if (message.context?.id) {
-    replyToInternalId = await lookupInternalIdByMetaId(
-      message.context.id,
-      conversation.id
-    )
-    if (!replyToInternalId) {
-      console.warn(
-        '[webhook] reply context parent not found:',
-        message.context.id
-      )
-    }
+    replyToInternalId = await lookupInternalIdByMetaId(message.context.id, conversation.id).catch((error) => {
+      // Here and now, the message matters more than its quote.
+      if (job) throw error
+      log.error('message.quote_lookup_failed', { error })
+      return null
+    })
+    if (!replyToInternalId) log.warn('message.quote_not_found')
   }
 
-  const contentType = storedContentType(message.type)
-  const stored = await recordInboundMessage({
-    accountId,
+  const turn: Omit<InboundTurn, 'isFirstInboundMessage'> = {
+    ownerUserId,
     conversationId: conversation.id,
+    contactId: contactRecord.id,
+    assignedAgentId: conversation.assigned_agent_id ?? null,
+    canReply: Boolean(normalizePhone(contactRecord.phone ?? '')),
+    contactCreated: isNew(contactRecord, contactOutcome.wasCreated),
     message,
-    contentType,
-    contentText,
-    mediaUrl,
-    replyToInternalId,
-    interactiveReplyId,
-  })
-  if (!stored) return
-  const { isFirstInboundMessage } = stored
+  }
+  const stored = await recordInboundMessage(accountId, turn, replyToInternalId, Boolean(job))
+  if (!stored) {
+    log.warn('message.duplicate', { conversationId: conversation.id })
+    return null
+  }
+  log.event('message.received', { conversationId: conversation.id, code: message.type })
+  return job ? null : { ...turn, ...stored }
+}
 
-  await sendAccountPush({
-    accountId,
-    userIds: conversation.assigned_agent_id ? [conversation.assigned_agent_id] : undefined,
-    kind: 'message',
-    conversationId: conversation.id,
+async function recordCallPermission(accountId: string, { message, contact, line, callsAllowed }: MessageUnit) {
+  const reply = message.interactive?.call_permission_reply
+  const recipient = (message.from ?? contact?.wa_id ?? '').replace(/\D/g, '')
+  const seconds = Number(message.timestamp)
+  if (!callsAllowed || !/^[1-9]\d{6,14}$/.test(recipient) ||
+    !reply || (reply.response !== 'accept' && reply.response !== 'reject') ||
+    !(Number.isFinite(seconds) && seconds > 0 && seconds * 1000 < Date.now() + 60000)) return
+  const { error } = await supabaseAdmin().rpc('record_whatsapp_call_grant', {
+    p_account: accountId, p_line: line, p_recipient: recipient,
+    p_message: message.id, p_granted: reply.response === 'accept' && reply.is_permanent === true,
+    p_at: new Date(seconds * 1000).toISOString(),
   })
+  if (error) throw error
+}
 
-  // If this contact was a recent broadcast recipient, flag the reply
-  // so the broadcast's `replied_count` advances (via the aggregate
-  // trigger installed in migration 003).
-  await flagBroadcastReplyIfAny(accountId, contactRecord.id)
+/**
+ * Everything that follows a stored message: notices, flows, automations, the
+ * AI and the account's own integrations.
+ *
+ * With `job` this may be a second attempt after one that was cut short. Each
+ * step that can reach the customer then looks for its own trace first: what
+ * had begun is not repeated, because a message sent twice is worse than one
+ * the team has to send.
+ */
+export async function attendMessage(
+  accountId: string,
+  turn: InboundTurn,
+  // Automations started here and awaited by the caller.
+  automations: Promise<void>[],
+  job?: JobContext,
+) {
+  const { message, ownerUserId, conversationId, contactId, canReply, isFirstInboundMessage } = turn
+  const { contentText, mediaType, interactiveReplyId } = parseMessageContent(message)
+  const repeated = (job?.attempt ?? 1) > 1
+
+  const announce = () =>
+    dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {
+      conversation_id: conversationId,
+      contact_id: contactId,
+      whatsapp_message_id: message.id,
+      content_type: storedContentType(message.type),
+      text: contentText,
+    }, job && { key: message.id })
+  // Queued, it costs one write: the integration need not wait for the AI.
+  if (job) await announce()
+
+  if (!repeated) {
+    await sendAccountPush({
+      accountId,
+      userIds: turn.assignedAgentId ? [turn.assignedAgentId] : undefined,
+      kind: 'message',
+      conversationId,
+    })
+
+    // If this contact was a recent broadcast recipient, flag the reply
+    // so the broadcast's `replied_count` advances (via the aggregate
+    // trigger installed in migration 003).
+    await flagBroadcastReplyIfAny(accountId, contactId)
+  }
 
   // ============================================================
   // Flow runner dispatch.
@@ -725,13 +823,13 @@ async function processMessage(
   // nowhere to send the answer: both are skipped and the chat waits for
   // the team. Automations still run — they can also tag or assign.
   // ============================================================
-  const canReply = Boolean(normalizePhone(contactRecord.phone ?? ''))
-  const flowResult = canReply
+  const earlier = repeated ? await earlierFlowResult(accountId, contactId, message.id) : null
+  const flowResult = earlier ?? (canReply
     ? await dispatchInboundToFlows({
         accountId,
-        userId: configOwnerUserId,
-        contactId: contactRecord.id,
-        conversationId: conversation.id,
+        userId: ownerUserId,
+        contactId,
+        conversationId,
         message:
           interactiveReplyId
             ? {
@@ -747,14 +845,14 @@ async function processMessage(
               },
         isFirstInboundMessage,
       })
-    : { consumed: false }
+    : { consumed: false })
   const flowConsumed = flowResult.consumed
 
   // Fire any automations that react to this webhook event. All dispatches
   // run here (not earlier) so the contact, conversation, and inbound
   // message all exist before any step — including send_message — runs.
   // Not awaited here, so a slow one doesn't hold back the AI reply or the
-  // next message; `processWebhook` waits for all of them before resolving.
+  // next message; the caller waits for all of them before resolving.
   const inboundText = contentText ?? message.text?.body ?? ''
   const automationTriggers: (
     | 'new_contact_created'
@@ -781,25 +879,32 @@ async function processMessage(
   // manually-imported contacts sending for the first time. We dispatch both
   // so users can pick whichever semantic they want; an automation that
   // listens to only one trigger runs only when that trigger matches.
-  if (contactOutcome.wasCreated) automationTriggers.unshift('new_contact_created')
+  if (turn.contactCreated && (isFirstInboundMessage || !job)) automationTriggers.unshift('new_contact_created')
   if (isFirstInboundMessage) automationTriggers.unshift('first_inbound_message')
   // The WhatsApp intake cannot change the sales pipeline in an account
   // using AI quoting, including when a deterministic responder runs first.
   const commercialIntake = automationTriggers.length > 0 && await isCommercialIntake(accountId)
+  const begun = repeated && automationTriggers.length > 0
+    ? await automationsBegun(accountId, contactId, job!.startedAt)
+    : new Set<string>()
   for (const triggerType of automationTriggers) {
+    if (begun.has(triggerType)) {
+      log.warn('automation.not_repeated', { conversationId, code: triggerType })
+      continue
+    }
     automations.push(runAutomationsForTrigger({
       accountId,
       triggerType,
-      contactId: contactRecord.id,
+      contactId,
       context: {
         commercial_intake: commercialIntake,
         message_text: inboundText,
-        conversation_id: conversation.id,
+        conversation_id: conversationId,
         // Only set on interactive taps; drives the interactive_reply
         // trigger's exact-id match.
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
-    }).catch((err) => console.error('[automations] dispatch failed:', describeError(err))))
+    }).catch((error) => log.error('automation.failed', { error, conversationId })))
   }
 
   // AI auto-reply also handles captionless images and PDFs. The agent
@@ -813,11 +918,12 @@ async function processMessage(
       ? { type: 'document' as const, hasCaption: Boolean(message.document?.caption?.trim()) }
       : undefined
   if (canReply && !flowConsumed && !interactiveReplyId && (inboundText.trim() || inboundMedia)) {
+    if (repeated) await reopenAiTurn(accountId, conversationId, message.id)
     await dispatchInboundToAiReply({
       accountId,
-      conversationId: conversation.id,
-      contactId: contactRecord.id,
-      configOwnerUserId,
+      conversationId,
+      contactId,
+      configOwnerUserId: ownerUserId,
       source: { kind: 'message', id: message.id, activityAt: new Date(Number(message.timestamp) * 1000).toISOString() },
       inboundMedia,
     })
@@ -825,7 +931,7 @@ async function processMessage(
     // So that «why didn't the AI answer?» has a row for every message.
     const { error } = await supabaseAdmin().rpc('record_ai_reply_skip', {
       p_account: accountId,
-      p_conversation: conversation.id,
+      p_conversation: conversationId,
       p_kind: 'message',
       p_source: message.id,
       p_activity: new Date(Number(message.timestamp) * 1000).toISOString(),
@@ -837,7 +943,7 @@ async function processMessage(
             ? 'button_reply'
             : 'unsupported_type',
     })
-    if (error) console.error('[ai] skip not recorded:', describeError(error))
+    if (error) log.error('ai.skip_not_recorded', { error, conversationId })
   }
 
   // message.received webhook (public API). Awaited — not fire-and-forget
@@ -847,13 +953,80 @@ async function processMessage(
   // when the account has no matching endpoint and never throws.
   // (conversation.created is emitted earlier, right after the thread is
   // opened.)
-  await dispatchWebhookEvent(supabaseAdmin(), accountId, 'message.received', {
-    conversation_id: conversation.id,
-    contact_id: contactRecord.id,
-    whatsapp_message_id: message.id,
-    content_type: contentType,
-    text: contentText,
-  })
+  if (!job) await announce()
+}
+
+/**
+ * What the flows did with this message in an attempt that was cut short, or
+ * null if it never got to them. They write the message id down before acting.
+ */
+async function earlierFlowResult(
+  accountId: string,
+  contactId: string,
+  wamid: string,
+): Promise<{ consumed: boolean } | null> {
+  const { data, error } = await supabaseAdmin()
+    .from('flow_run_events')
+    .select('flow_run_id, event_type, created_at, flow_runs!inner(account_id, contact_id)')
+    .eq('flow_runs.account_id', accountId)
+    .eq('flow_runs.contact_id', contactId)
+    .in('event_type', ['started', 'reply_received'])
+    .eq('payload->>meta_message_id', wamid)
+    .limit(1)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  if (data.event_type === 'started') return { consumed: true }
+
+  // A flow set to ignore what it does not understand leaves it to the rest.
+  const { data: ignored, error: ignoredError } = await supabaseAdmin()
+    .from('flow_run_events')
+    .select('id')
+    .eq('flow_run_id', data.flow_run_id)
+    .eq('event_type', 'fallback_fired')
+    .eq('payload->>action', 'ignore')
+    .gte('created_at', data.created_at)
+    .limit(1)
+  if (ignoredError) throw ignoredError
+  return { consumed: ignored.length === 0 }
+}
+
+/** Triggers that already started an automation for this contact since `since`. */
+async function automationsBegun(accountId: string, contactId: string, since: string): Promise<Set<string>> {
+  const { data, error } = await supabaseAdmin()
+    .from('automation_logs')
+    .select('trigger_event')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .gte('created_at', since)
+  if (error) throw error
+  return new Set(data.map((row) => row.trigger_event as string))
+}
+
+/**
+ * Lets the AI take a message again if the attempt that had it was cut short
+ * before reserving the send. After that point it may have answered: the turn
+ * stays closed and says why.
+ */
+async function reopenAiTurn(accountId: string, conversationId: string, wamid: string) {
+  const cutShort = (values: Record<string, unknown>, reserved: boolean) =>
+    supabaseAdmin()
+      .from('ai_reply_dispatches')
+      .update(values)
+      .eq('account_id', accountId)
+      .eq('conversation_id', conversationId)
+      .eq('source_kind', 'message')
+      .eq('source_id', wamid)
+      .eq('claimed', true)
+      .eq('send_reserved', reserved)
+      .is('outcome', null)
+  const { error } = await cutShort({ claimed: false }, false)
+  if (error) throw error
+  const { error: closeError } = await cutShort(
+    { outcome: 'failed', error_code: 'interrupted', finished_at: new Date().toISOString() },
+    true,
+  )
+  if (closeError) throw closeError
 }
 
 /**
@@ -876,41 +1049,40 @@ function storedContentType(type: string): string {
 /**
  * Store the customer's message and bring its chat up to date in a single
  * database operation (migration 075), so neither can exist without the
- * other. Returns null when there is nothing left to do: a repeated delivery,
- * or a failure already logged.
+ * other. Returns null for a repeated delivery, which has nothing left to do.
+ * With `queued`, the job that will attend it is part of the operation (078).
  *
  * `isFirstInboundMessage` also covers a contact added by hand or by CSV who
  * had never written — which new_contact_created wouldn't catch. Of two
  * simultaneous first messages, only one is the first.
  */
-async function recordInboundMessage(input: {
-  accountId: string
-  conversationId: string
-  message: WhatsAppMessage
-  contentType: string
-  contentText: string | null
-  mediaUrl: string | null
-  replyToInternalId: string | null
-  interactiveReplyId: string | null
-}): Promise<{ isFirstInboundMessage: boolean } | null> {
-  const { message, contentText } = input
-  const { data, error } = await supabaseAdmin().rpc('record_inbound_message', {
-    p_account: input.accountId,
-    p_conversation: input.conversationId,
+async function recordInboundMessage(
+  accountId: string,
+  turn: Omit<InboundTurn, 'isFirstInboundMessage'>,
+  replyToInternalId: string | null,
+  queued: boolean,
+): Promise<{ isFirstInboundMessage: boolean } | null> {
+  const { message } = turn
+  const { contentText, mediaUrl, interactiveReplyId } = parseMessageContent(message)
+  const row = {
+    p_account: accountId,
+    p_conversation: turn.conversationId,
     p_wamid: message.id,
     p_at: new Date(parseInt(message.timestamp) * 1000).toISOString(),
-    p_content_type: input.contentType,
+    p_content_type: storedContentType(message.type),
     p_content_text: contentText,
     p_preview: contentText || `[${message.type}]`,
-    p_media_url: input.mediaUrl,
-    p_reply_to: input.replyToInternalId,
-    p_interactive_reply_id: input.interactiveReplyId,
-  })
+    p_media_url: mediaUrl,
+    p_reply_to: replyToInternalId,
+    p_interactive_reply_id: interactiveReplyId,
+  }
+  const { data, error } = queued
+    ? await supabaseAdmin().rpc('record_inbound_message_job', { ...row, p_kind: TURN_JOB, p_turn: turn })
+    : await supabaseAdmin().rpc('record_inbound_message', row)
 
   if (error) {
     if (error.code === '23505') return null // duplicate delivery; do not dispatch automations twice
-    console.error('Error storing message:', message.id, describeError(error))
-    return null
+    throw error
   }
   return { isFirstInboundMessage: data === true }
 }
@@ -1085,7 +1257,7 @@ interface Sender {
   fallbackNames: string[]
 }
 
-function resolveSender(
+export function resolveSender(
   accountId: string,
   message: WhatsAppMessage,
   contact: WhatsAppContact | undefined,
@@ -1149,7 +1321,7 @@ async function findSenderContact(
     .eq('account_id', accountId)
     .eq('id', sender.contactId)
     .maybeSingle()
-  if (error) console.error('Error finding contact by sender id:', describeError(error))
+  if (error) log.error('contact.lookup_failed', { error })
   // Writing from another number than the one saved makes it another
   // contact, as always: answering the saved one could reach someone else.
   const saved = normalizePhone(data?.phone ?? '')
@@ -1171,7 +1343,7 @@ async function findOrCreateContact(
   accountId: string,
   configOwnerUserId: string,
   sender: Sender
-): Promise<ContactOutcome | null> {
+): Promise<ContactOutcome> {
   const existingContact = await findSenderContact(accountId, sender)
 
   if (existingContact) {
@@ -1189,7 +1361,7 @@ async function findOrCreateContact(
         .from('contacts')
         .update({ ...patch, updated_at: new Date().toISOString() })
         .eq('id', existingContact.id)
-      if (error) console.error('Error completing contact:', describeError(error))
+      if (error) log.error('contact.not_completed', { error })
       else Object.assign(existingContact, patch)
     }
     return { contact: existingContact, wasCreated: false }
@@ -1229,8 +1401,7 @@ async function findOrCreateContact(
         })
       }
     }
-    console.error('Error creating contact:', describeError(createError))
-    return null
+    throw createError
   }
 
   return { contact: newContact, wasCreated: true }

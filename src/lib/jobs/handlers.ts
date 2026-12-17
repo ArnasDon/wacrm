@@ -1,3 +1,4 @@
 // Every module that calls `registerHandler`. Importing this file is what makes
 // its jobs runnable: one line per module.
-export {}
+import '@/lib/webhooks/deliver'
+import '@/lib/whatsapp/webhook-processing-intake'

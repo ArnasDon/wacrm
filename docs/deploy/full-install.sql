@@ -1,9 +1,9 @@
 -- ============================================================
 -- CRM — full install (fresh deployment, all migrations)
--- Migrations 001 through 072, in order.
+-- Migrations 001 through 076, in order.
 --
 -- GENERATED FILE — do not edit. Regenerate with:
---   ./scripts/deploy/bundle-migrations.sh docs/deploy/full-install.sql 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069 070 071 072
+--   ./scripts/deploy/bundle-migrations.sh docs/deploy/full-install.sql 001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063 064 065 066 067 068 069 070 071 072 073 074 075 076
 --
 -- HOW TO APPLY
 --   1. Supabase Cloud -> SQL Editor -> New query, on an EMPTY project.
@@ -10391,6 +10391,1225 @@ VALUES ('072', 'supabase/migrations/072_broadcast_flow_roles.sql')
 ON CONFLICT (version) DO NOTHING;
 
 -- ############################################################
+-- ##  073_tenant_references.sql
+-- ############################################################
+
+-- ============================================================
+-- 073_tenant_references
+--
+-- Una fila y todo lo que referencia pertenecen a la misma empresa:
+--
+--   1. Referencias: se comprueban al crear la fila o al cambiar la columna.
+--      Las filas que ya existen no se revisan ni se bloquean.
+--   2. Lectura retirada: cinco tablas más respetan los permisos por empresa.
+--   3. `members.manage` y `contacts.export` los delega solo el propietario.
+--   4. Archivos: los adjuntos de la empresa los escribe quien puede operar
+--      (agente o superior) y el listado de logotipos lo lee su empresa. Las
+--      URL públicas no pasan por estas políticas.
+--
+-- Va antes del despliegue: funciona con la aplicación desplegada hoy y con la
+-- instalación anterior. Idempotente. Ejecutar en una transacción.
+-- ============================================================
+
+SET LOCAL lock_timeout = '3s';
+
+-- ------------------------------------------------------------
+-- 1. Referencias
+-- ------------------------------------------------------------
+
+-- Empresa de una fila referenciada; NULL si no existe. `user` busca por
+-- usuario y `profile` por perfil.
+CREATE OR REPLACE FUNCTION public.reference_account(p_kind text, p_id uuid)
+RETURNS uuid
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  CASE p_kind
+    WHEN 'user' THEN RETURN (SELECT account_id FROM public.profiles WHERE user_id = p_id);
+    WHEN 'profile' THEN RETURN (SELECT account_id FROM public.profiles WHERE id = p_id);
+    WHEN 'contact' THEN RETURN (SELECT account_id FROM public.contacts WHERE id = p_id);
+    WHEN 'conversation' THEN RETURN (SELECT account_id FROM public.conversations WHERE id = p_id);
+    WHEN 'message' THEN RETURN (
+      SELECT c.account_id FROM public.messages m
+      JOIN public.conversations c ON c.id = m.conversation_id WHERE m.id = p_id);
+    WHEN 'tag' THEN RETURN (SELECT account_id FROM public.tags WHERE id = p_id);
+    WHEN 'custom_field' THEN RETURN (SELECT account_id FROM public.custom_fields WHERE id = p_id);
+    WHEN 'pipeline' THEN RETURN (SELECT account_id FROM public.pipelines WHERE id = p_id);
+    WHEN 'stage' THEN RETURN (
+      SELECT p.account_id FROM public.pipeline_stages s
+      JOIN public.pipelines p ON p.id = s.pipeline_id WHERE s.id = p_id);
+    WHEN 'broadcast' THEN RETURN (SELECT account_id FROM public.broadcasts WHERE id = p_id);
+    WHEN 'ad_account' THEN RETURN (SELECT account_id FROM public.ad_accounts WHERE id = p_id);
+    WHEN 'ad_campaign' THEN RETURN (SELECT account_id FROM public.ad_campaigns WHERE id = p_id);
+    WHEN 'document' THEN RETURN (SELECT account_id FROM public.ai_knowledge_documents WHERE id = p_id);
+  END CASE;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.reference_account(text, uuid) FROM PUBLIC, anon, authenticated;
+
+-- Argumentos: primero la columna que da la empresa de la fila (`account_id`, o
+-- `columna:tipo` si la hereda de un padre) y después cada referencia.
+CREATE OR REPLACE FUNCTION public.enforce_same_account()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_new jsonb := to_jsonb(NEW);
+  v_old jsonb := to_jsonb(OLD);
+  v_owner text[] := string_to_array(TG_ARGV[0], ':');
+  v_account uuid;
+  v_ref text[];
+  v_id uuid;
+BEGIN
+  FOR i IN 1 .. TG_NARGS - 1 LOOP
+    v_ref := string_to_array(TG_ARGV[i], ':');
+    v_id := v_new ->> v_ref[1];
+    CONTINUE WHEN v_id IS NULL;
+    -- Lo que no cambia no se revisa: una fila antigua se puede seguir editando.
+    CONTINUE WHEN TG_OP = 'UPDATE'
+      AND v_new -> v_ref[1] = v_old -> v_ref[1]
+      AND v_new -> v_owner[1] = v_old -> v_owner[1];
+
+    IF v_account IS NULL THEN
+      v_account := v_new ->> v_owner[1];
+      IF v_owner[2] IS NOT NULL THEN
+        v_account := public.reference_account(v_owner[2], v_account);
+      END IF;
+    END IF;
+    CONTINUE WHEN public.reference_account(v_ref[2], v_id) = v_account;
+
+    -- Un flujo o una automatización puede conservar como responsable a quien ya
+    -- salió. El servidor sigue y la fila queda sin asignar, como en una baja.
+    IF v_ref[2] IN ('user', 'profile') AND auth.uid() IS NULL THEN
+      NEW := jsonb_populate_record(NEW, jsonb_build_object(v_ref[1], NULL));
+      CONTINUE;
+    END IF;
+
+    -- El mismo error que si no existiera: no dice si es de otra empresa.
+    RAISE EXCEPTION '%.% does not reference a row of this account', TG_TABLE_NAME, v_ref[1]
+      USING ERRCODE = 'foreign_key_violation';
+  END LOOP;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.enforce_same_account() FROM PUBLIC, anon, authenticated;
+
+DO $$
+DECLARE
+  item record;
+BEGIN
+  FOR item IN SELECT * FROM (VALUES
+    ('conversations', 'account_id', ARRAY['contact_id:contact', 'assigned_agent_id:user']),
+    ('messages', 'conversation_id:conversation', ARRAY['reply_to_message_id:message']),
+    ('message_reactions', 'message_id:message', ARRAY['conversation_id:conversation']),
+    ('contact_notes', 'account_id', ARRAY['contact_id:contact']),
+    ('contact_tags', 'contact_id:contact', ARRAY['tag_id:tag']),
+    ('contact_custom_values', 'contact_id:contact', ARRAY['custom_field_id:custom_field']),
+    ('deals', 'account_id', ARRAY['contact_id:contact', 'conversation_id:conversation',
+      'pipeline_id:pipeline', 'stage_id:stage', 'assigned_to:profile']),
+    ('broadcast_recipients', 'broadcast_id:broadcast', ARRAY['contact_id:contact']),
+    ('ad_campaigns', 'account_id', ARRAY['ad_account_id:ad_account']),
+    ('ad_metrics_daily', 'account_id', ARRAY['campaign_id:ad_campaign']),
+    ('tracked_links', 'account_id', ARRAY['campaign_id:ad_campaign']),
+    ('ai_knowledge_chunks', 'account_id', ARRAY['document_id:document'])
+  ) AS items(tablename, owner_column, refs)
+  LOOP
+    -- OR REPLACE no bloquea las lecturas, a diferencia de DROP TRIGGER.
+    EXECUTE format(
+      'CREATE OR REPLACE TRIGGER enforce_same_account BEFORE INSERT OR UPDATE OF %s ON public.%I
+         FOR EACH ROW EXECUTE FUNCTION public.enforce_same_account(%s)',
+      (SELECT string_agg(quote_ident(split_part(c, ':', 1)), ', ') FROM unnest(item.owner_column || item.refs) c),
+      item.tablename,
+      (SELECT string_agg(quote_literal(c), ', ') FROM unnest(item.owner_column || item.refs) c));
+  END LOOP;
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- 2. Lectura retirada: la misma capa restrictiva de la 061.
+-- ------------------------------------------------------------
+
+DO $$
+DECLARE
+  item record;
+BEGIN
+  FOR item IN SELECT * FROM (VALUES
+    ('attribution_events', 'account_id', 'contacts.read'),
+    ('broadcast_recipients', '(SELECT account_id FROM public.broadcasts WHERE id = broadcast_recipients.broadcast_id)', 'contacts.read'),
+    ('automation_logs', 'account_id', 'conversations.read'),
+    ('ai_usage_log', 'account_id', 'reports.read'),
+    ('member_presence', 'account_id', 'members.read')
+  ) AS items(tablename, account_expression, permission)
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS workspace_read ON public.%I', item.tablename);
+    EXECUTE format(
+      'CREATE POLICY workspace_read ON public.%I AS RESTRICTIVE FOR SELECT TO authenticated
+         USING ((%s) = (SELECT public.permitted_account(%L)))',
+      item.tablename, item.account_expression, item.permission);
+  END LOOP;
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- 3. Permisos que por defecto son del propietario: los delega él.
+-- ------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.get_workspace_permission_settings(target_account_id uuid)
+RETURNS TABLE (
+  permission text, role public.account_role_enum, default_allowed boolean,
+  override_allowed boolean, configurable boolean
+)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT rule.permission, roles.role,
+    public.account_role_rank(roles.role) >= public.account_role_rank(rule.default_min_role),
+    overrides.allowed,
+    public.account_role_rank(roles.role) >= public.account_role_rank(rule.grant_min_role)
+      AND (rule.default_min_role <> 'owner' OR public.is_account_member(target_account_id, 'owner'))
+  FROM public.workspace_permission_rules rule
+  CROSS JOIN unnest(enum_range(NULL::public.account_role_enum)) roles(role)
+  LEFT JOIN public.workspace_role_permissions overrides
+    ON overrides.account_id = target_account_id
+    AND overrides.role = roles.role AND overrides.permission = rule.permission
+  WHERE roles.role <> 'owner' AND public.is_account_member(target_account_id, 'admin');
+$$;
+
+CREATE OR REPLACE FUNCTION public.set_workspace_role_permission(
+  target_account_id uuid, target_role public.account_role_enum, target_permission text, target_allowed boolean
+) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NOT public.is_account_member(target_account_id, 'admin') THEN
+    RAISE EXCEPTION 'Permission settings require an administrator' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.workspace_permission_rules rule
+    WHERE rule.permission = target_permission
+      AND target_role <> 'owner'
+      AND public.account_role_rank(target_role) >= public.account_role_rank(rule.grant_min_role)
+  ) THEN
+    RAISE EXCEPTION 'Invalid permission for the selected role' USING ERRCODE = '22023';
+  END IF;
+  IF NOT public.is_account_member(target_account_id, 'owner') AND EXISTS (
+    SELECT 1 FROM public.workspace_permission_rules rule
+    WHERE rule.permission = target_permission AND rule.default_min_role = 'owner'
+  ) THEN
+    RAISE EXCEPTION 'Only the owner can delegate this permission' USING ERRCODE = '42501';
+  END IF;
+  IF target_allowed IS NULL THEN
+    DELETE FROM public.workspace_role_permissions
+    WHERE account_id = target_account_id AND role = target_role AND permission = target_permission;
+  ELSE
+    INSERT INTO public.workspace_role_permissions (account_id, role, permission, allowed, updated_by)
+      VALUES (target_account_id, target_role, target_permission, target_allowed, auth.uid())
+      ON CONFLICT (account_id, role, permission) DO UPDATE
+      SET allowed = EXCLUDED.allowed, updated_by = EXCLUDED.updated_by, updated_at = now();
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_workspace_permission_settings(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_workspace_permission_settings(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_workspace_role_permission(uuid, public.account_role_enum, text, boolean)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_workspace_role_permission(uuid, public.account_role_enum, text, boolean)
+  TO authenticated;
+
+-- ------------------------------------------------------------
+-- 4. Archivos
+-- ------------------------------------------------------------
+
+DROP POLICY IF EXISTS "Members can upload chat media" ON storage.objects;
+CREATE POLICY "Members can upload chat media"
+  ON storage.objects FOR INSERT
+  WITH CHECK (
+    bucket_id = 'chat-media'
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.user_id = auth.uid() AND p.account_role <> 'viewer'
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+    )
+  );
+
+DROP POLICY IF EXISTS "Members can update chat media" ON storage.objects;
+CREATE POLICY "Members can update chat media"
+  ON storage.objects FOR UPDATE
+  USING (
+    bucket_id = 'chat-media'
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.user_id = auth.uid() AND p.account_role <> 'viewer'
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+    )
+  );
+
+DROP POLICY IF EXISTS "Members can delete chat media" ON storage.objects;
+CREATE POLICY "Members can delete chat media"
+  ON storage.objects FOR DELETE
+  USING (
+    bucket_id = 'chat-media'
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.user_id = auth.uid() AND p.account_role <> 'viewer'
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+    )
+  );
+
+-- `flow-media` conserva las carpetas por usuario anteriores a la 020.
+DROP POLICY IF EXISTS "Members can upload flow media" ON storage.objects;
+CREATE POLICY "Members can upload flow media"
+  ON storage.objects FOR INSERT
+  WITH CHECK (
+    bucket_id = 'flow-media'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.user_id = auth.uid() AND p.account_role <> 'viewer'
+          AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+      )
+      OR auth.uid()::text = (storage.foldername(name))[1]
+    )
+  );
+
+DROP POLICY IF EXISTS "Members can update flow media" ON storage.objects;
+CREATE POLICY "Members can update flow media"
+  ON storage.objects FOR UPDATE
+  USING (
+    bucket_id = 'flow-media'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.user_id = auth.uid() AND p.account_role <> 'viewer'
+          AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+      )
+      OR auth.uid()::text = (storage.foldername(name))[1]
+    )
+  );
+
+DROP POLICY IF EXISTS "Members can delete flow media" ON storage.objects;
+CREATE POLICY "Members can delete flow media"
+  ON storage.objects FOR DELETE
+  USING (
+    bucket_id = 'flow-media'
+    AND (
+      EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.user_id = auth.uid() AND p.account_role <> 'viewer'
+          AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+      )
+      OR auth.uid()::text = (storage.foldername(name))[1]
+    )
+  );
+
+DROP POLICY IF EXISTS "Brand assets are publicly readable" ON storage.objects;
+DROP POLICY IF EXISTS "Members can read brand assets" ON storage.objects;
+CREATE POLICY "Members can read brand assets"
+  ON storage.objects FOR SELECT
+  TO authenticated
+  USING (
+    bucket_id = 'brand-assets'
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.user_id = auth.uid()
+        AND ('account-' || p.account_id::text) = (storage.foldername(name))[1]
+    )
+  );
+
+-- ------------------------------------------------------------
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('073', 'supabase/migrations/073_tenant_references.sql')
+ON CONFLICT (version) DO NOTHING;
+
+-- ############################################################
+-- ##  074_server_only_writes.sql
+-- ############################################################
+
+-- ============================================================
+-- 074_server_only_writes
+--
+-- Los mensajes y la conexión de WhatsApp los escribe solo el servidor, que
+-- comprueba el rol, verifica con Meta y fija el autor. La lectura no cambia.
+--
+-- DESPUÉS de desplegar la versión que escribe desde el servidor y con la
+-- instalación anterior apagada: las versiones previas envían el mensaje a Meta
+-- y no podrían guardarlo. Idempotente. Ejecutar en una transacción.
+-- ============================================================
+
+SET LOCAL lock_timeout = '3s';
+
+REVOKE INSERT, UPDATE, DELETE ON public.messages, public.whatsapp_config
+  FROM PUBLIC, anon, authenticated;
+
+-- Puente para la instalación anterior (docs/deploy/wacrm-next-3-compat-open.sql).
+-- Daba lectura de tabla entera; al retirarlo quedan las columnas que cada
+-- migración concedió, sean las que sean. Sin puente, esto no hace nada.
+DROP POLICY IF EXISTS whatsapp_config_select_compat ON public.whatsapp_config;
+
+DO $$
+DECLARE
+  item record;
+BEGIN
+  FOR item IN
+    SELECT c.oid::regclass AS tabla, c.relname, (
+      SELECT string_agg(quote_ident(a.attname), ', ' ORDER BY a.attnum)
+      FROM pg_attribute a, aclexplode(a.attacl) g
+      WHERE a.attrelid = c.oid AND NOT a.attisdropped
+        AND g.grantee = 'authenticated'::regrole AND g.privilege_type = 'SELECT'
+    ) AS columnas
+    FROM pg_class c
+    WHERE c.oid IN ('public.ai_configs'::regclass, 'public.ad_accounts'::regclass, 'public.call_sessions'::regclass)
+      AND has_table_privilege('authenticated', c.oid, 'SELECT')
+  LOOP
+    EXECUTE format('REVOKE SELECT ON %s FROM PUBLIC, anon, authenticated', item.tabla);
+    IF item.relname = 'ai_configs' THEN
+      REVOKE INSERT, UPDATE, DELETE ON public.ai_configs FROM PUBLIC, anon, authenticated;
+    END IF;
+    IF item.columnas IS NOT NULL THEN
+      EXECUTE format('GRANT SELECT (%s) ON %s TO authenticated', item.columnas, item.tabla);
+    END IF;
+  END LOOP;
+END;
+$$;
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('074', 'supabase/migrations/074_server_only_writes.sql')
+ON CONFLICT (version) DO NOTHING;
+
+-- ############################################################
+-- ##  075_inbound_integrity.sql
+-- ############################################################
+
+-- ============================================================
+-- 075_inbound_integrity
+--
+-- Lo que WhatsApp avisa queda guardado una vez y en orden:
+--
+--   1. El estado de un mensaje solo avanza, dentro de su empresa, y un
+--      fallo conserva el motivo que da Meta.
+--   2. Un estado que llega antes que su mensaje espera en
+--      `pending_message_statuses` y se aplica al guardarlo.
+--   3. Guardar un mensaje del cliente, actualizar su chat y decidir si es
+--      el primero es una sola operación.
+--
+-- Se aplica ANTES de desplegar. Solo añade: la aplicación anterior sigue
+-- escribiendo como hasta ahora. Idempotente. Ejecutar en una transacción.
+-- ============================================================
+
+SET LOCAL lock_timeout = '3s';
+
+-- ------------------------------------------------------------
+-- 1. Motivo del fallo. En campañas va a `error_message`, que ya existe.
+-- ------------------------------------------------------------
+
+ALTER TABLE public.messages
+  ADD COLUMN IF NOT EXISTS error_code integer,
+  ADD COLUMN IF NOT EXISTS error_title text,
+  ADD COLUMN IF NOT EXISTS error_details text;
+
+COMMENT ON COLUMN public.messages.error_code IS
+  'Código de Meta cuando status = failed (075).';
+
+-- ------------------------------------------------------------
+-- 2. Escala de estados, común a mensajes y destinatarios de campaña.
+--    Solo falla lo que aún no se entregó, y un fallo es definitivo.
+-- ------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.message_status_advances(p_from text, p_to text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN p_from = 'failed' THEN false
+    WHEN p_to = 'failed' THEN p_from IN ('pending', 'sending', 'sent')
+    ELSE coalesce(
+      array_position(ARRAY['sent', 'delivered', 'read', 'replied'], p_to)
+        > coalesce(array_position(ARRAY['sent', 'delivered', 'read', 'replied'], p_from), 0),
+      false)
+  END;
+$$;
+
+-- ------------------------------------------------------------
+-- 3. Estados que llegan antes que su mensaje
+-- ------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.pending_message_statuses (
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  wamid text NOT NULL,
+  status text NOT NULL,
+  status_at timestamptz NOT NULL,
+  error_code integer,
+  error_title text,
+  error_details text,
+  received_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, wamid)
+);
+
+COMMENT ON TABLE public.pending_message_statuses IS
+  'Estados de WhatsApp cuyo mensaje aún no está guardado. Se consumen al guardarlo y caducan al día (075).';
+
+CREATE INDEX IF NOT EXISTS pending_message_statuses_received
+  ON public.pending_message_statuses (account_id, received_at);
+
+ALTER TABLE public.pending_message_statuses ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.pending_message_statuses FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.pending_message_statuses TO service_role;
+
+-- Quien aplica un estado y quien guarda el mensaje toman el mismo cerrojo:
+-- el segundo siempre ve lo que hizo el primero.
+CREATE OR REPLACE FUNCTION public.lock_message_status(p_account uuid, p_wamid text)
+RETURNS void
+LANGUAGE sql
+SET search_path = ''
+AS $$
+  SELECT pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_account::text || ':' || p_wamid, 75));
+$$;
+
+CREATE OR REPLACE FUNCTION public.message_failure_text(p_code integer, p_title text, p_details text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT nullif(concat_ws(': ',
+    nullif(concat_ws(' ', '[' || p_code || ']', p_title), ''), p_details), '');
+$$;
+
+-- Devuelve las conversaciones cuyo mensaje ha quedado en `p_status`.
+CREATE OR REPLACE FUNCTION public.apply_message_status(
+  p_account uuid,
+  p_wamid text,
+  p_status text,
+  p_at timestamptz DEFAULT now(),
+  p_error_code integer DEFAULT NULL,
+  p_error_title text DEFAULT NULL,
+  p_error_details text DEFAULT NULL
+) RETURNS SETOF uuid
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_failed boolean := p_status = 'failed';
+BEGIN
+  IF p_status IS NULL OR p_status NOT IN ('sent', 'delivered', 'read', 'failed') THEN
+    RETURN;
+  END IF;
+  PERFORM public.lock_message_status(p_account, p_wamid);
+
+  -- `message_id` no es único: cada número tiene los suyos (009).
+  UPDATE public.messages m
+    SET status = p_status,
+        error_code = CASE WHEN v_failed THEN p_error_code ELSE m.error_code END,
+        error_title = CASE WHEN v_failed THEN p_error_title ELSE m.error_title END,
+        error_details = CASE WHEN v_failed THEN p_error_details ELSE m.error_details END
+    FROM public.conversations c
+    WHERE m.message_id = p_wamid AND m.sender_type <> 'customer'
+      AND c.id = m.conversation_id AND c.account_id = p_account
+      AND public.message_status_advances(m.status, p_status);
+
+  UPDATE public.broadcast_recipients r
+    SET status = p_status,
+        sent_at = CASE WHEN p_status = 'sent' THEN p_at ELSE r.sent_at END,
+        delivered_at = CASE WHEN p_status = 'delivered' THEN p_at ELSE r.delivered_at END,
+        read_at = CASE WHEN p_status = 'read' THEN p_at ELSE r.read_at END,
+        error_message = CASE WHEN v_failed
+          THEN coalesce(public.message_failure_text(p_error_code, p_error_title, p_error_details), r.error_message)
+          ELSE r.error_message END
+    FROM public.broadcasts b
+    WHERE r.whatsapp_message_id = p_wamid
+      AND b.id = r.broadcast_id AND b.account_id = p_account
+      AND public.message_status_advances(r.status, p_status);
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.messages m JOIN public.conversations c ON c.id = m.conversation_id
+    WHERE m.message_id = p_wamid AND c.account_id = p_account
+  ) AND NOT EXISTS (
+    SELECT 1 FROM public.broadcast_recipients r JOIN public.broadcasts b ON b.id = r.broadcast_id
+    WHERE r.whatsapp_message_id = p_wamid AND b.account_id = p_account
+  ) THEN
+    INSERT INTO public.pending_message_statuses AS p
+      (account_id, wamid, status, status_at, error_code, error_title, error_details)
+    VALUES (p_account, p_wamid, p_status, coalesce(p_at, now()), p_error_code, p_error_title, p_error_details)
+    ON CONFLICT (account_id, wamid) DO UPDATE
+      SET status = EXCLUDED.status, status_at = EXCLUDED.status_at, error_code = EXCLUDED.error_code,
+          error_title = EXCLUDED.error_title, error_details = EXCLUDED.error_details, received_at = now()
+      WHERE public.message_status_advances(p.status, EXCLUDED.status);
+
+    -- Mensajes que esta empresa envió desde otra herramienta: nunca se guardan.
+    DELETE FROM public.pending_message_statuses p
+      USING (
+        SELECT account_id, wamid FROM public.pending_message_statuses
+        WHERE account_id = p_account AND received_at < now() - interval '1 day'
+        ORDER BY received_at LIMIT 100 FOR UPDATE SKIP LOCKED
+      ) expired
+      WHERE p.account_id = expired.account_id AND p.wamid = expired.wamid;
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+    SELECT m.conversation_id FROM public.messages m
+    JOIN public.conversations c ON c.id = m.conversation_id
+    WHERE m.message_id = p_wamid AND m.sender_type <> 'customer'
+      AND c.account_id = p_account AND m.status = p_status;
+END;
+$$;
+
+-- SECURITY DEFINER: quien guarda el mensaje puede ser el navegador de un
+-- miembro, que no lee la tabla de estados en espera.
+CREATE OR REPLACE FUNCTION public.apply_pending_message_status()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_account uuid;
+  v_pending public.pending_message_statuses%ROWTYPE;
+BEGIN
+  IF NEW.message_id IS NULL OR NEW.sender_type = 'customer' OR NEW.content_type = 'call' THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.message_id IS NOT DISTINCT FROM OLD.message_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT account_id INTO v_account FROM public.conversations WHERE id = NEW.conversation_id;
+  IF v_account IS NULL THEN RETURN NEW; END IF;
+
+  PERFORM public.lock_message_status(v_account, NEW.message_id);
+  DELETE FROM public.pending_message_statuses
+    WHERE account_id = v_account AND wamid = NEW.message_id
+    RETURNING * INTO v_pending;
+  IF FOUND AND public.message_status_advances(NEW.status, v_pending.status) THEN
+    NEW.status := v_pending.status;
+    NEW.error_code := v_pending.error_code;
+    NEW.error_title := v_pending.error_title;
+    NEW.error_details := v_pending.error_details;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.apply_pending_recipient_status()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_account uuid;
+  v_pending public.pending_message_statuses%ROWTYPE;
+BEGIN
+  IF NEW.whatsapp_message_id IS NULL THEN RETURN NEW; END IF;
+  IF TG_OP = 'UPDATE' AND NEW.whatsapp_message_id IS NOT DISTINCT FROM OLD.whatsapp_message_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT account_id INTO v_account FROM public.broadcasts WHERE id = NEW.broadcast_id;
+  IF v_account IS NULL THEN RETURN NEW; END IF;
+
+  PERFORM public.lock_message_status(v_account, NEW.whatsapp_message_id);
+  DELETE FROM public.pending_message_statuses
+    WHERE account_id = v_account AND wamid = NEW.whatsapp_message_id
+    RETURNING * INTO v_pending;
+  IF FOUND AND public.message_status_advances(NEW.status, v_pending.status) THEN
+    NEW.status := v_pending.status;
+    CASE v_pending.status
+      WHEN 'delivered' THEN NEW.delivered_at := v_pending.status_at;
+      WHEN 'read' THEN NEW.read_at := v_pending.status_at;
+      WHEN 'failed' THEN NEW.error_message := coalesce(public.message_failure_text(
+        v_pending.error_code, v_pending.error_title, v_pending.error_details), NEW.error_message);
+      ELSE NULL;
+    END CASE;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- El nombre importa: corre antes que `prepare_inbox_message`, que bloquea la
+-- conversación, para que todos tomen los cerrojos en el mismo orden.
+DROP TRIGGER IF EXISTS apply_pending_message_status ON public.messages;
+CREATE TRIGGER apply_pending_message_status
+  BEFORE INSERT OR UPDATE OF message_id ON public.messages
+  FOR EACH ROW EXECUTE FUNCTION public.apply_pending_message_status();
+
+DROP TRIGGER IF EXISTS apply_pending_recipient_status ON public.broadcast_recipients;
+CREATE TRIGGER apply_pending_recipient_status
+  BEFORE INSERT OR UPDATE OF whatsapp_message_id ON public.broadcast_recipients
+  FOR EACH ROW EXECUTE FUNCTION public.apply_pending_recipient_status();
+
+-- ------------------------------------------------------------
+-- 4. Guardar un mensaje del cliente
+-- ------------------------------------------------------------
+
+ALTER TABLE public.conversations
+  ADD COLUMN IF NOT EXISTS first_inbound_at timestamptz;
+
+-- Sin relleno masivo: actualizar todas las conversaciones cambiaría su
+-- `updated_at` y avisaría a todas las bandejas abiertas.
+COMMENT ON COLUMN public.conversations.first_inbound_at IS
+  'Primer mensaje del cliente. Se completa con el primero que llega desde la 075; NULL no significa que nunca escribiera.';
+
+-- Devuelve si es el primer mensaje del cliente en esta conversación. Una
+-- entrega repetida falla con 23505, como hace `prepare_inbox_message`.
+CREATE OR REPLACE FUNCTION public.record_inbound_message(
+  p_account uuid,
+  p_conversation uuid,
+  p_wamid text,
+  p_at timestamptz,
+  p_content_type text,
+  p_content_text text,
+  p_preview text,
+  p_media_url text DEFAULT NULL,
+  p_reply_to uuid DEFAULT NULL,
+  p_interactive_reply_id text DEFAULT NULL
+) RETURNS boolean
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_first boolean;
+BEGIN
+  SELECT c.first_inbound_at IS NULL INTO v_first
+    FROM public.conversations c
+    WHERE c.id = p_conversation AND c.account_id = p_account
+    FOR NO KEY UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Conversation not found' USING ERRCODE = 'P0002';
+  END IF;
+  v_first := v_first AND NOT EXISTS (
+    SELECT 1 FROM public.messages m WHERE m.conversation_id = p_conversation AND m.sender_type = 'customer');
+
+  INSERT INTO public.messages (conversation_id, sender_type, content_type, content_text, media_url,
+    message_id, status, created_at, reply_to_message_id, interactive_reply_id)
+  VALUES (p_conversation, 'customer', p_content_type, p_content_text, p_media_url,
+    p_wamid, 'delivered', p_at, p_reply_to, p_interactive_reply_id);
+
+  UPDATE public.conversations c
+    SET last_message_text = p_preview,
+        last_message_at = now(),
+        updated_at = now(),
+        first_inbound_at = coalesce(c.first_inbound_at, (
+          SELECT min(m.created_at) FROM public.messages m
+          WHERE m.conversation_id = p_conversation AND m.sender_type = 'customer'))
+    WHERE c.id = p_conversation;
+
+  -- Quien vuelve a escribir termina el aplazamiento: el equipo lo esperaba.
+  -- Los demás chats pendientes o cerrados conservan su estado.
+  UPDATE public.conversations
+    SET status = 'open', snoozed_until = NULL
+    WHERE id = p_conversation AND status = 'pending' AND snoozed_until IS NOT NULL;
+
+  RETURN v_first;
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- 5. Solo el servidor
+-- ------------------------------------------------------------
+
+REVOKE ALL ON FUNCTION public.message_status_advances(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.lock_message_status(uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.message_failure_text(integer, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_message_status(uuid, text, text, timestamptz, integer, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_pending_message_status() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_pending_recipient_status() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.record_inbound_message(uuid, uuid, text, timestamptz, text, text, text, text, uuid, text) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.message_status_advances(text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.lock_message_status(uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.message_failure_text(integer, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.apply_message_status(uuid, text, text, timestamptz, integer, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.record_inbound_message(uuid, uuid, text, timestamptz, text, text, text, text, uuid, text) TO service_role;
+
+-- ------------------------------------------------------------
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('075', 'supabase/migrations/075_inbound_integrity.sql')
+ON CONFLICT (version) DO NOTHING;
+
+-- ############################################################
+-- ##  076_predictable_ai.sql
+-- ############################################################
+
+-- 076_predictable_ai
+--
+-- La IA dice por qué contesta o calla, y calla cuando debe:
+--   1. `ai_reply_dispatches` guarda resultado, motivo y código de error de cada
+--      mensaje entrante, también de los que no llegan a generar nada.
+--   2. `reserve_ai_reply` no envía si una persona ya contestó.
+--   3. `transfer_ai_request` pasa el chat a una persona en un solo paso, sea
+--      cual sea el orden en que se procesen los mensajes.
+--   4. Un fallo técnico pausa 15 minutos, no hasta el día siguiente.
+--   5. `transfer_flow_conversation`: la transferencia de un flujo también pausa
+--      la IA y avisa al equipo.
+--   6. La base de conocimiento encuentra palabras sin tilde y en singular, se
+--      reindexa en una transacción y reintenta los vectores que faltan.
+--   7. Retirar la autorización cancela los resúmenes de llamada pendientes.
+--   8. Los resúmenes amplían la nota anterior y se reparten entre empresas.
+--
+-- Va ANTES de desplegar. Ninguna función cambia de firma: la aplicación
+-- anterior sigue funcionando. Se puede ejecutar más de una vez.
+--
+-- Por qué calló la IA, por empresa, en los últimos 7 días:
+--   SELECT account_id, outcome, reason, error_code, count(*)
+--   FROM public.ai_reply_dispatches
+--   WHERE created_at > now() - interval ’7 days’
+--   GROUP BY 1, 2, 3, 4 ORDER BY 1, 5 DESC;
+-- `outcome` nulo: empezó y no terminó (el proceso se detuvo a medias).
+
+SET LOCAL lock_timeout = '3s';
+
+-- ------------------------------------------------------------
+-- 1. Resultado de cada mensaje
+-- ------------------------------------------------------------
+ALTER TABLE public.ai_reply_dispatches
+  ADD COLUMN IF NOT EXISTS outcome text CHECK (outcome ~ '^[a-z_]{1,40}$'),
+  ADD COLUMN IF NOT EXISTS reason text CHECK (reason ~ '^[a-z_]{1,40}$'),
+  ADD COLUMN IF NOT EXISTS error_code text CHECK (char_length(error_code) <= 60),
+  ADD COLUMN IF NOT EXISTS claimed boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS finished_at timestamptz;
+UPDATE public.ai_reply_dispatches SET created_at = activity_at WHERE created_at IS NULL;
+ALTER TABLE public.ai_reply_dispatches
+  ALTER COLUMN created_at SET DEFAULT now(),
+  ALTER COLUMN created_at SET NOT NULL;
+
+COMMENT ON COLUMN public.ai_reply_dispatches.outcome IS
+  'replied, transferred, failed, ai_off, automation_active, attachment_unsupported, assigned, paused, human_replied, superseded, outdated, too_old, reply_limit, rate_limited, empty_context, contact_unavailable';
+COMMENT ON COLUMN public.ai_reply_dispatches.claimed IS
+  'false: se descartó antes de empezar; el mismo mensaje todavía podría atenderse';
+
+CREATE INDEX IF NOT EXISTS ai_reply_dispatches_account_created
+  ON public.ai_reply_dispatches(account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ai_reply_dispatches_conversation_created
+  ON public.ai_reply_dispatches(conversation_id, created_at DESC);
+
+-- Anota un mensaje que no llegó a empezar. Nunca pisa uno en curso o terminado.
+CREATE OR REPLACE FUNCTION public.record_ai_reply_skip(
+  p_account uuid, p_conversation uuid, p_kind text, p_source text,
+  p_activity timestamptz, p_outcome text, p_reason text DEFAULT NULL, p_error_code text DEFAULT NULL
+) RETURNS void LANGUAGE sql SET search_path = '' AS $$
+  INSERT INTO public.ai_reply_dispatches AS d
+    (account_id, conversation_id, source_kind, source_id, activity_at, claimed, outcome, reason, error_code, finished_at)
+  SELECT c.account_id, c.id, p_kind, p_source, least(p_activity, now()), false, p_outcome, p_reason, p_error_code, now()
+  FROM public.conversations c WHERE c.id = p_conversation AND c.account_id = p_account
+  ON CONFLICT (account_id, conversation_id, source_kind, source_id) DO UPDATE
+    SET outcome = excluded.outcome, reason = excluded.reason, error_code = excluded.error_code,
+        finished_at = excluded.finished_at
+    WHERE NOT d.claimed;
+$$;
+
+-- ------------------------------------------------------------
+-- 2 y 4. Empezar y reservar
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.begin_ai_reply(
+  p_account uuid, p_conversation uuid, p_contact uuid, p_kind text,
+  p_source text, p_activity timestamptz
+) RETURNS TABLE(dispatch_id uuid, decision text, reply_count integer)
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  c public.conversations%ROWTYPE;
+  cfg public.ai_configs%ROWTYPE;
+  job_id uuid;
+  renew boolean;
+  activity timestamptz := least(p_activity, now());
+  skip text;
+BEGIN
+  SELECT * INTO c FROM public.conversations
+    WHERE id = p_conversation AND account_id = p_account AND contact_id = p_contact FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO cfg FROM public.ai_configs
+    WHERE account_id = p_account AND is_active AND auto_reply_enabled;
+  skip := CASE
+    WHEN cfg.account_id IS NULL THEN 'ai_off'
+    WHEN c.assigned_agent_id IS NOT NULL THEN 'assigned'
+    WHEN NOT EXISTS (SELECT 1 FROM public.contacts WHERE id = p_contact AND account_id = p_account)
+      THEN 'contact_unavailable'
+    WHEN c.ai_last_inbound_at > activity THEN 'outdated'
+    WHEN activity < now() - interval '24 hours' THEN 'too_old'
+  END;
+  IF skip IS NOT NULL THEN
+    PERFORM public.record_ai_reply_skip(p_account, p_conversation, p_kind, p_source, activity, skip);
+    RETURN;
+  END IF;
+  renew := c.ai_last_inbound_at IS NOT NULL
+    AND c.ai_last_inbound_at <= activity - make_interval(hours => cfg.auto_reply_reset_hours);
+
+  -- A pause without a recorded reason is protected too.
+  IF c.ai_autoreply_disabled AND (
+    c.ai_pause_reason = 'commercial_closed'
+    OR (c.ai_pause_reason = 'inactive' AND (p_kind = 'missed_call' OR cfg.auto_reply_resume_idle))
+    OR (c.ai_pause_reason = 'reply_limit' AND (renew OR cfg.auto_reply_unlimited))
+    -- El proveedor suele volver en minutos. El mismo plazo está en src/lib/ai/status.ts.
+    OR (c.ai_pause_reason = 'technical' AND cfg.auto_reply_resume_idle
+        AND (renew OR c.ai_paused_at <= now() - interval '15 minutes'))
+  ) IS NOT TRUE THEN
+    -- Trickle traffic during a quota pause restarts the inactivity timer.
+    IF c.ai_pause_reason = 'reply_limit' THEN
+      UPDATE public.conversations SET ai_last_inbound_at = activity WHERE id = c.id;
+    END IF;
+    PERFORM public.record_ai_reply_skip(p_account, p_conversation, p_kind, p_source, activity,
+      'paused', coalesce(c.ai_pause_reason, 'legacy'));
+    RETURN;
+  END IF;
+
+  INSERT INTO public.ai_reply_dispatches AS d (account_id, conversation_id, source_kind, source_id, activity_at)
+    VALUES (p_account, p_conversation, p_kind, p_source, activity)
+    ON CONFLICT (account_id, conversation_id, source_kind, source_id) DO UPDATE
+      SET claimed = true, activity_at = excluded.activity_at, created_at = now(),
+          outcome = NULL, reason = NULL, error_code = NULL, finished_at = NULL
+      WHERE NOT d.claimed
+    RETURNING d.id INTO job_id;
+  IF job_id IS NULL THEN RETURN; END IF;
+  IF renew THEN c.ai_reply_count := 0; END IF;
+
+  UPDATE public.conversations SET
+    ai_dispatch_id = job_id,
+    ai_last_inbound_at = activity,
+    ai_reply_count = c.ai_reply_count,
+    ai_autoreply_disabled = false,
+    ai_pause_reason = NULL,
+    ai_handoff_summary = CASE WHEN c.ai_autoreply_disabled THEN NULL ELSE c.ai_handoff_summary END,
+    status = CASE WHEN c.status = 'closed' THEN 'open' ELSE c.status END
+    WHERE id = c.id;
+
+  RETURN QUERY SELECT job_id,
+    CASE WHEN NOT cfg.auto_reply_unlimited AND c.ai_reply_count >= cfg.auto_reply_max_per_conversation
+      THEN 'limit' ELSE 'reply' END,
+    c.ai_reply_count;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.reserve_ai_reply(
+  p_account uuid, p_conversation uuid, p_dispatch uuid, p_transfer boolean
+) RETURNS boolean LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  c public.conversations%ROWTYPE;
+  cfg public.ai_configs%ROWTYPE;
+  denied text;
+BEGIN
+  SELECT * INTO c FROM public.conversations
+    WHERE id = p_conversation AND account_id = p_account FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  SELECT * INTO cfg FROM public.ai_configs WHERE account_id = p_account AND is_active AND auto_reply_enabled;
+  denied := CASE
+    WHEN c.assigned_agent_id IS NOT NULL THEN 'assigned'
+    WHEN c.ai_autoreply_disabled THEN 'paused'
+    -- La hora de Meta viene en segundos: un mensaje del equipo cuenta desde el
+    -- segundo siguiente al del cliente, o desde que empezó esta respuesta. Los
+    -- envíos de la API pública no llevan autor y no cuentan como persona. Sin
+    -- turno asignado, alguien lo retiró: está contestando ahora mismo.
+    WHEN c.ai_dispatch_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.ai_reply_dispatches d
+      JOIN public.messages m ON m.conversation_id = d.conversation_id
+      WHERE d.id = p_dispatch AND d.conversation_id = c.id
+        AND m.sender_type = 'agent' AND m.sender_id IS NOT NULL AND m.status <> 'failed'
+        AND m.created_at >= least(d.created_at, d.activity_at + interval '1 second')
+    ) THEN 'human_replied'
+    WHEN c.ai_dispatch_id IS DISTINCT FROM p_dispatch THEN 'superseded'
+    WHEN cfg.account_id IS NULL THEN 'ai_off'
+    WHEN NOT p_transfer AND NOT cfg.auto_reply_unlimited
+      AND c.ai_reply_count >= cfg.auto_reply_max_per_conversation THEN 'reply_limit'
+  END;
+  IF denied IS NOT NULL THEN
+    UPDATE public.ai_reply_dispatches
+      SET outcome = denied, finished_at = now(),
+          reason = CASE WHEN denied = 'paused' THEN coalesce(c.ai_pause_reason, 'legacy') END
+      WHERE id = p_dispatch AND conversation_id = p_conversation AND account_id = p_account AND NOT send_reserved;
+    RETURN false;
+  END IF;
+  UPDATE public.ai_reply_dispatches SET send_reserved = true
+    WHERE id = p_dispatch AND conversation_id = p_conversation AND account_id = p_account AND NOT send_reserved;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF NOT p_transfer THEN
+    UPDATE public.conversations SET ai_reply_count = least(c.ai_reply_count::bigint + 1, 2147483647)
+      WHERE id = c.id;
+  END IF;
+  RETURN true;
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- 3. Petición de persona, reclamo o consulta médica
+-- ------------------------------------------------------------
+-- Pausa el chat y avisa en la misma transacción: un mensaje posterior del
+-- cliente ya no puede anular la petición. `notice` es false si una persona
+-- contestó antes y el aviso al cliente sobra.
+CREATE OR REPLACE FUNCTION public.transfer_ai_request(
+  p_account uuid, p_conversation uuid, p_contact uuid, p_source text, p_activity timestamptz,
+  p_reason text, p_summary text, p_target uuid
+) RETURNS TABLE(dispatch_id uuid, notice boolean, recipients uuid[])
+LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  last_inbound timestamptz;
+  job uuid;
+  send_notice boolean;
+  notified uuid[];
+BEGIN
+  SELECT c.ai_last_inbound_at INTO last_inbound FROM public.conversations c
+    WHERE c.id = p_conversation AND c.account_id = p_account FOR UPDATE;
+  -- Entregado tarde: vale igual que si fuera el último mensaje del cliente.
+  SELECT b.dispatch_id INTO job FROM public.begin_ai_reply(
+    p_account, p_conversation, p_contact, 'message', p_source, greatest(p_activity, last_inbound)) b;
+  IF job IS NULL THEN RETURN; END IF;
+  send_notice := public.reserve_ai_reply(p_account, p_conversation, job, true);
+  notified := ARRAY(SELECT public.finish_ai_handoff(p_account, p_conversation, job, p_reason, p_summary, p_target));
+  UPDATE public.ai_reply_dispatches SET send_reserved = true, outcome = 'transferred', reason = p_reason, finished_at = now()
+    WHERE id = job;
+  RETURN QUERY SELECT job, send_notice, notified;
+END;
+$$;
+
+-- ------------------------------------------------------------
+-- 5. Transferencia de un flujo
+-- ------------------------------------------------------------
+-- Devuelve a quién avisar por push. Con un destinatario nuevo, la notificación
+-- de la aplicación la crea el disparador de asignación.
+CREATE OR REPLACE FUNCTION public.transfer_flow_conversation(
+  p_account uuid, p_conversation uuid, p_target uuid, p_summary text
+) RETURNS SETOF uuid LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE
+  c public.conversations%ROWTYPE;
+  team uuid[];
+BEGIN
+  SELECT * INTO c FROM public.conversations WHERE id = p_conversation AND account_id = p_account FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  team := ARRAY(SELECT p.user_id FROM public.profiles p WHERE p.account_id = p_account
+    AND p.account_role::text IN ('agent','supervisor','admin','owner'));
+  IF NOT (p_target = ANY (team)) THEN p_target := NULL; END IF;
+
+  UPDATE public.conversations SET
+    status = 'pending',
+    updated_at = now(),
+    assigned_agent_id = coalesce(p_target, c.assigned_agent_id),
+    ai_dispatch_id = NULL,
+    ai_autoreply_disabled = true,
+    -- Un reclamo o una pausa puesta a mano conserva su motivo.
+    ai_pause_reason = CASE WHEN c.ai_autoreply_disabled
+        AND c.ai_pause_reason IN ('medical', 'complaint', 'human_requested', 'manual')
+      THEN c.ai_pause_reason ELSE 'needs_human' END,
+    ai_handoff_summary = coalesce(nullif(btrim(p_summary), ''),
+      CASE WHEN c.ai_autoreply_disabled THEN c.ai_handoff_summary END)
+    WHERE id = c.id;
+
+  IF p_target IS NOT NULL AND p_target IS DISTINCT FROM c.assigned_agent_id THEN
+    RETURN NEXT p_target;
+    RETURN;
+  END IF;
+  IF c.assigned_agent_id IS NOT NULL THEN team := ARRAY[c.assigned_agent_id]; END IF;
+  INSERT INTO public.notifications(account_id, user_id, type, conversation_id, contact_id, title, body)
+    SELECT p_account, member, 'ai_handoff', c.id, c.contact_id,
+      'Conversación pendiente de atención', 'Revisa el motivo de la transferencia en la bandeja.'
+      FROM unnest(team) AS member;
+  RETURN QUERY SELECT unnest(team);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION
+  public.record_ai_reply_skip(uuid, uuid, text, text, timestamptz, text, text, text),
+  public.begin_ai_reply(uuid, uuid, uuid, text, text, timestamptz),
+  public.reserve_ai_reply(uuid, uuid, uuid, boolean),
+  public.transfer_ai_request(uuid, uuid, uuid, text, timestamptz, text, text, uuid),
+  public.transfer_flow_conversation(uuid, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION
+  public.record_ai_reply_skip(uuid, uuid, text, text, timestamptz, text, text, text),
+  public.begin_ai_reply(uuid, uuid, uuid, text, text, timestamptz),
+  public.reserve_ai_reply(uuid, uuid, uuid, boolean),
+  public.transfer_ai_request(uuid, uuid, uuid, text, timestamptz, text, text, uuid),
+  public.transfer_flow_conversation(uuid, uuid, uuid, text) TO service_role;
+
+-- ------------------------------------------------------------
+-- 6. Base de conocimiento
+-- ------------------------------------------------------------
+-- Sin tildes y con «-ciones» en singular: el reductor español solo une
+-- «devolución» con «devoluciones» cuando la tilde está puesta, y en WhatsApp
+-- casi nunca lo está. Sin extensiones, para no depender de su esquema.
+CREATE OR REPLACE FUNCTION public.ai_search_text(p_text text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = '' AS $$
+  SELECT regexp_replace(
+    normalize(regexp_replace(normalize(lower(p_text), NFD), '[̀-ͯ]', '', 'g'), NFC),
+    'ciones\M', 'cion', 'g');
+$$;
+GRANT EXECUTE ON FUNCTION public.ai_search_text(text) TO authenticated, service_role;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_attrdef d
+    JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+    WHERE d.adrelid = 'public.ai_knowledge_chunks'::regclass AND a.attname = 'fts'
+      AND pg_get_expr(d.adbin, d.adrelid) LIKE '%ai_search_text%'
+  ) THEN
+    ALTER TABLE public.ai_knowledge_chunks DROP COLUMN IF EXISTS fts;
+    ALTER TABLE public.ai_knowledge_chunks ADD COLUMN fts tsvector
+      GENERATED ALWAYS AS (to_tsvector('pg_catalog.spanish'::regconfig, public.ai_search_text(content))) STORED;
+  END IF;
+END
+$$;
+CREATE INDEX IF NOT EXISTS ai_knowledge_chunks_fts_idx ON public.ai_knowledge_chunks USING gin (fts);
+
+CREATE OR REPLACE FUNCTION public.match_ai_knowledge_fts(
+  p_account_id uuid, p_query text, p_match_count integer
+) RETURNS TABLE (id uuid, content text, rank real)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
+  SELECT c.id, c.content, ts_rank(c.fts, q.query) AS rank
+  FROM public.ai_knowledge_chunks c,
+    plainto_tsquery('pg_catalog.spanish'::regconfig, public.ai_search_text(p_query)) AS q(query)
+  WHERE c.account_id = p_account_id AND c.fts @@ q.query
+  ORDER BY rank DESC, c.id
+  LIMIT greatest(p_match_count, 0);
+$$;
+REVOKE ALL ON FUNCTION public.match_ai_knowledge_fts(uuid, text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.match_ai_knowledge_fts(uuid, text, integer) TO authenticated, service_role;
+
+-- Sustituye los fragmentos de un documento de una vez: si algo falla, quedan
+-- los anteriores. Con los permisos de quien llama.
+CREATE OR REPLACE FUNCTION public.replace_ai_knowledge_chunks(
+  p_account uuid, p_document uuid, p_chunks jsonb
+) RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, extensions, pg_temp AS $$
+BEGIN
+  PERFORM 1 FROM public.ai_knowledge_documents WHERE id = p_document AND account_id = p_account FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Knowledge document not found' USING ERRCODE = 'P0002'; END IF;
+  DELETE FROM public.ai_knowledge_chunks WHERE document_id = p_document AND account_id = p_account;
+  INSERT INTO public.ai_knowledge_chunks(document_id, account_id, chunk_index, content, embedding)
+    SELECT p_document, p_account, t.position - 1, t.item->>'content', (t.item->>'embedding')::vector(1536)
+    FROM jsonb_array_elements(p_chunks) WITH ORDINALITY AS t(item, position);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.replace_ai_knowledge_chunks(uuid, uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.replace_ai_knowledge_chunks(uuid, uuid, jsonb) TO authenticated, service_role;
+
+-- Fragmentos sin vector en empresas con clave: un límite temporal del proveedor
+-- o documentos anteriores a la clave. Tras 8 intentos espera a «Reindexar».
+ALTER TABLE public.ai_knowledge_chunks
+  ADD COLUMN IF NOT EXISTS embedding_attempts smallint NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS embedding_retry_at timestamptz;
+CREATE INDEX IF NOT EXISTS ai_knowledge_chunks_missing_embedding
+  ON public.ai_knowledge_chunks(account_id) WHERE embedding IS NULL;
+
+CREATE OR REPLACE FUNCTION public.claim_ai_embedding_backlog(p_limit integer)
+RETURNS TABLE(account_id uuid, id uuid, content text)
+LANGUAGE sql SET search_path = '' AS $$
+  WITH due AS MATERIALIZED (
+    SELECT k.id, k.account_id, k.embedding_retry_at
+    FROM public.ai_knowledge_chunks k
+    JOIN public.ai_configs a ON a.account_id = k.account_id
+    WHERE k.embedding IS NULL AND k.embedding_attempts < 8
+      AND (k.embedding_retry_at IS NULL OR k.embedding_retry_at <= now())
+      AND a.is_active AND a.embeddings_api_key IS NOT NULL
+  ), turn AS (
+    SELECT d.account_id FROM due d ORDER BY d.embedding_retry_at NULLS FIRST, d.account_id LIMIT 1
+  ), batch AS (
+    SELECT k.id FROM public.ai_knowledge_chunks k
+    WHERE k.id IN (SELECT d.id FROM due d JOIN turn USING (account_id))
+    ORDER BY k.id LIMIT greatest(1, least(p_limit, 96))
+    FOR UPDATE SKIP LOCKED
+  )
+  UPDATE public.ai_knowledge_chunks k
+  SET embedding_attempts = k.embedding_attempts + 1,
+      embedding_retry_at = now() + least(interval '5 minutes' * power(2, k.embedding_attempts), interval '1 day')
+  FROM batch WHERE k.id = batch.id
+  RETURNING k.account_id, k.id, k.content;
+$$;
+
+CREATE OR REPLACE FUNCTION public.save_ai_embeddings(p_account uuid, p_rows jsonb)
+RETURNS void LANGUAGE sql SET search_path = public, extensions, pg_temp AS $$
+  UPDATE public.ai_knowledge_chunks k SET embedding = (r.item->>'embedding')::vector(1536)
+  FROM jsonb_array_elements(p_rows) AS r(item)
+  WHERE k.id = (r.item->>'id')::uuid AND k.account_id = p_account AND k.embedding IS NULL;
+$$;
+REVOKE ALL ON FUNCTION public.claim_ai_embedding_backlog(integer), public.save_ai_embeddings(uuid, jsonb)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_ai_embedding_backlog(integer), public.save_ai_embeddings(uuid, jsonb)
+  TO service_role;
+
+-- ------------------------------------------------------------
+-- 7. Autorización de transcripciones
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.record_call_transcription_consent(
+  p_account uuid, p_contact uuid, p_actor uuid, p_granted boolean,
+  p_source text, p_reference text, p_purpose text, p_valid_until timestamptz
+) RETURNS uuid LANGUAGE plpgsql SET search_path = '' AS $$
+DECLARE new_id uuid;
+BEGIN
+  PERFORM 1 FROM public.contacts WHERE id = p_contact AND account_id = p_account FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  INSERT INTO public.call_transcription_consents
+    (account_id, contact_id, recorded_by, granted, evidence_source, evidence_reference, purpose, valid_until)
+  VALUES (p_account, p_contact, p_actor, p_granted, p_source, p_reference, p_purpose, p_valid_until)
+  RETURNING id INTO new_id;
+
+  IF NOT p_granted THEN
+    -- Also when the call just ended and Meta has not delivered the text yet.
+    -- Text already received is kept; only its pending summary is cancelled.
+    UPDATE public.call_transcripts t SET
+      state = CASE WHEN t.state = 'processing' THEN 'unavailable' ELSE t.state END,
+      summary_state = 'idle', media_id = NULL, media_digest = NULL
+    FROM public.call_sessions s
+    WHERE s.id = t.call_session_id AND s.account_id = p_account AND s.contact_id = p_contact
+      AND (t.state = 'processing' OR t.summary_state = 'pending');
+  END IF;
+  RETURN new_id;
+END
+$$;
+REVOKE EXECUTE ON FUNCTION
+  public.record_call_transcription_consent(uuid,uuid,uuid,boolean,text,text,text,timestamptz)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION
+  public.record_call_transcription_consent(uuid,uuid,uuid,boolean,text,text,text,timestamptz)
+  TO service_role;
+
+-- ------------------------------------------------------------
+-- 8. Resúmenes
+-- ------------------------------------------------------------
+-- Cuántos mensajes cubre la nota y cuántas veces se amplió sin releer todo.
+ALTER TABLE public.ai_conversation_summaries
+  ADD COLUMN IF NOT EXISTS covered_messages integer,
+  ADD COLUMN IF NOT EXISTS extensions_since_rebuild integer NOT NULL DEFAULT 0;
+
+-- Como `claim_ai_summary_job`, pero empieza por las empresas menos atendidas en
+-- esta pasada. `p_served` lleva una entrada por trabajo ya tomado.
+CREATE OR REPLACE FUNCTION public.claim_next_ai_summary_job(p_served uuid[])
+RETURNS TABLE (
+  conversation_id uuid, account_id uuid, request_version bigint, lease_token uuid, attempts integer
+)
+LANGUAGE sql SET search_path = '' AS $$
+  WITH due AS (
+    SELECT j.conversation_id, c.account_id
+    FROM public.ai_summary_jobs j
+    JOIN public.conversations c ON c.id = j.conversation_id
+    WHERE j.available_at <= now() AND (j.lease_until IS NULL OR j.lease_until <= now())
+    ORDER BY coalesce(cardinality(array_positions(p_served, c.account_id)), 0), j.available_at, j.conversation_id
+    LIMIT 1
+    FOR UPDATE OF j SKIP LOCKED
+  )
+  UPDATE public.ai_summary_jobs j
+  SET lease_token = gen_random_uuid(),
+      lease_until = now() + interval '5 minutes',
+      attempts = j.attempts + 1
+  FROM due
+  WHERE j.conversation_id = due.conversation_id
+  RETURNING j.conversation_id, due.account_id, j.request_version, j.lease_token, j.attempts;
+$$;
+REVOKE ALL ON FUNCTION public.claim_next_ai_summary_job(uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_next_ai_summary_job(uuid[]) TO service_role;
+
+INSERT INTO public.schema_release (version, bundle)
+VALUES ('076', 'supabase/migrations/076_predictable_ai.sql')
+ON CONFLICT (version) DO NOTHING;
+
+NOTIFY pgrst, 'reload schema';
+
+-- ############################################################
 -- ##  PERMISOS POR DEFECTO: DEJARLOS COMO ESTABAN
 -- ############################################################
 DO $grants$
@@ -10498,5 +11717,9 @@ INSERT INTO public.schema_release (version, bundle) VALUES
   ('069', 'docs/deploy/full-install.sql'),
   ('070', 'docs/deploy/full-install.sql'),
   ('071', 'docs/deploy/full-install.sql'),
-  ('072', 'docs/deploy/full-install.sql')
+  ('072', 'docs/deploy/full-install.sql'),
+  ('073', 'docs/deploy/full-install.sql'),
+  ('074', 'docs/deploy/full-install.sql'),
+  ('075', 'docs/deploy/full-install.sql'),
+  ('076', 'docs/deploy/full-install.sql')
 ON CONFLICT (version) DO NOTHING;

@@ -15,6 +15,7 @@ import {
   type AudienceConfig,
 } from '@/components/broadcasts/audience';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
+import { useRequireRole } from '@/hooks/use-require-role';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -27,6 +28,7 @@ const steps = [
 
 export default function NewBroadcastPage() {
   const router = useRouter();
+  const allowed = useRequireRole('admin');
   const t = useTranslations('Broadcasts.new');
   const { accountId } = useAuth();
   const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
@@ -121,6 +123,8 @@ export default function NewBroadcastPage() {
     toast.success(t('toastDraftSaved'));
     router.push('/broadcasts');
   }
+
+  if (!allowed) return null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">

@@ -166,6 +166,60 @@ function isRetryableAuthFailure(error: unknown): boolean {
   return err.status >= 500;
 }
 
+type AccountRow = Partial<AccountSummary> & { id: string; name: string };
+
+/**
+ * The caller's account. Without an id, RLS is what picks the row (a person
+ * belongs to one account), so it does not have to wait for the profile.
+ *
+ * Asking for a column PostgREST does not know about yet (42703) is not a
+ * broken account — it is a database running behind the deployed code, either
+ * the brief window while the schema cache reloads or a self-host that has not
+ * pasted the latest bundle from docs/deploy/ yet.
+ *
+ * Degrade ONE migration at a time. The previous version fell straight from
+ * the full list to the 021 columns, so a database missing only 051 also lost
+ * brand_name / logo_url — the sidebar silently dropped the account's logo and
+ * name and looked like the branding had been deleted. Stepping down a tier at
+ * a time keeps every column the database actually has.
+ */
+async function readAccount(
+  supabase: ReturnType<typeof createClient>,
+  accountId?: string,
+): Promise<{
+  row: AccountRow | null;
+  error: { message: string; details?: string | null; hint?: string | null; code?: string } | null;
+}> {
+  // Newest first; each entry drops exactly one release's columns.
+  const COLUMN_TIERS = [
+    "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size, theme, mode", // 051
+    "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size", // 048
+    "id, name, default_currency, brand_name, logo_url", // 043
+    "id, name, default_currency", // 021
+  ];
+  let error = null;
+  for (const columns of COLUMN_TIERS) {
+    const table = supabase.from("accounts").select(columns);
+    const attempt = accountId
+      ? await table.eq("id", accountId).maybeSingle()
+      : await table.limit(2);
+    if (!attempt.error) {
+      const row = Array.isArray(attempt.data)
+        ? attempt.data.length === 1 ? attempt.data[0] : null
+        : attempt.data;
+      return { row: row as AccountRow | null, error: null };
+    }
+    error = attempt.error;
+  }
+  return { row: null, error };
+}
+
+/** Rejects only when there was no answer, which says nothing about access. */
+async function readPermissions(signal?: AbortSignal) {
+  const response = await fetch("/api/account/permissions", { cache: "no-store", signal });
+  return response.ok ? await response.json() : null;
+}
+
 /**
  * AuthProvider — wrap this around the dashboard layout.
  * Makes ONE getSession() call for the whole tree instead of one per
@@ -187,6 +241,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // profileLoading back to true on window focus events/token refresh.
   const lastFetchedUserIdRef = useRef<string | null>(null);
 
+  // The first permissions request, sent along with the profile instead of
+  // after it (PERF-004). The effect below takes it once and checks that it is
+  // for the account the profile turned out to have.
+  const firstPermissionsRef = useRef<Promise<unknown> | null>(null);
+
   // Shared across init, auth-state-change listener, and the exposed
   // refreshProfile() callback. Reads the current session's user id and
   // pulls the matching profile row along with its account summary.
@@ -194,6 +253,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const supabase = createClient();
     setProfileLoading(true);
     lastFetchedUserIdRef.current = userId;
+    const accountRead = readAccount(supabase);
+    // Awaited further down; until then a failure here is not unhandled.
+    accountRead.catch(() => {});
     try {
       const { data, error } = await supabase
         .from("profiles")
@@ -227,45 +289,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // account name lookup itself can't.
         let accountRow: AccountSummary | null = null;
         if (data.account_id) {
-          const loadAccount = (columns: string) =>
-            supabase
-              .from("accounts")
-              .select(columns)
-              .eq("id", data.account_id)
-              .maybeSingle();
-
-          // Asking for a column PostgREST does not know about yet
-          // (42703) is not a broken account — it is a database running
-          // behind the deployed code, either the brief window while the
-          // schema cache reloads or a self-host that has not pasted the
-          // latest bundle from docs/deploy/ yet.
-          //
-          // Degrade ONE migration at a time. The previous version fell
-          // straight from the full list to the 021 columns, so a database
-          // missing only 051 also lost brand_name / logo_url — the
-          // sidebar silently dropped the account's logo and name and
-          // looked like the branding had been deleted. Stepping down a
-          // tier at a time keeps every column the database actually has.
-          //
-          // Newest first; each entry drops exactly one release's columns.
-          const COLUMN_TIERS = [
-            "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size, theme, mode", // 051
-            "id, name, default_currency, brand_name, logo_url, brand_display_mode, brand_logo_size", // 048
-            "id, name, default_currency, brand_name, logo_url", // 043
-            "id, name, default_currency", // 021
-          ];
-
-          let account: unknown = null;
-          let accountErr: { message: string; details?: string | null; hint?: string | null; code?: string } | null =
-            null;
-          for (const columns of COLUMN_TIERS) {
-            const attempt = await loadAccount(columns);
-            if (!attempt.error) {
-              account = attempt.data;
-              accountErr = null;
-              break;
-            }
-            accountErr = attempt.error;
+          // The parallel read normally has it already. Look it up by id only
+          // when it does not match the profile.
+          let { row: account, error: accountErr } = await accountRead;
+          if (!accountErr && account?.id !== data.account_id) {
+            ({ row: account, error: accountErr } = await readAccount(supabase, data.account_id));
           }
 
           if (accountErr) {
@@ -276,10 +304,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               code: accountErr.code,
             });
           } else if (account) {
-            const row = account as unknown as Partial<AccountSummary> & {
-              id: string;
-              name: string;
-            };
+            const row = account;
             accountRow = {
               id: row.id,
               name: row.name,
@@ -338,6 +363,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // First load of a user: everything the screens wait for, in one round.
+  const loadUser = useCallback((userId: string) => {
+    if (userId === lastFetchedUserIdRef.current) return;
+    const request = document.visibilityState === "hidden" ? null : readPermissions();
+    request?.catch(() => {});
+    firstPermissionsRef.current = request;
+    void fetchProfile(userId);
+  }, [fetchProfile]);
+
   // Set by `signOut()` so the listener can tell a user-initiated sign
   // out (apply at once) from one the library reported on its own
   // (verify first). Survives across renders because the auth listener
@@ -367,6 +401,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const applySignedOut = () => {
       if (!mounted) return;
       lastFetchedUserIdRef.current = null;
+      firstPermissionsRef.current = null;
       setUser(null);
       setProfile(null);
       setAccount(null);
@@ -399,9 +434,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             recordAuthTrace("auth-event", "signout:refuted", { hasSession: true });
             if (!mounted) return;
             setUser(data.user);
-            if (data.user.id !== lastFetchedUserIdRef.current) {
-              fetchProfile(data.user.id);
-            }
+            loadUser(data.user.id);
             setLoading(false);
             return;
           }
@@ -456,7 +489,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // (header, sidebar) can render from the user object alone,
           // profile enriches async. Callers that need to branch on
           // profile data gate on `profileLoading` instead.
-          fetchProfile(currentUser.id);
+          loadUser(currentUser.id);
         } else {
           // No user → no profile to load. Flip profileLoading off so
           // pages that gate on it don't wait forever on the logged-out
@@ -485,9 +518,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // A session arrived, so any pending confirmation is moot.
         cancelPendingSignOut();
         setUser(currentUser);
-        if (currentUser.id !== lastFetchedUserIdRef.current) {
-          fetchProfile(currentUser.id);
-        }
+        loadUser(currentUser.id);
         setLoading(false);
         return;
       }
@@ -516,7 +547,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisibilityForTrace);
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [loadUser]);
 
   const signOut = useCallback(async () => {
     // Tell the auth listener this one is intentional, so it skips the
@@ -573,15 +604,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const id = ++requestId;
       let permissions: WorkspacePermission[] = [];
       try {
-        const response = await fetch("/api/account/permissions", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (response.ok) {
-          const payload = await response.json();
-          if (payload.accountId === derived.accountId && Array.isArray(payload.permissions)) {
-            permissions = payload.permissions.filter(isWorkspacePermission);
-          }
+        const first = firstPermissionsRef.current;
+        firstPermissionsRef.current = null;
+        const payload = (await (first ?? readPermissions(controller.signal))) as {
+          accountId?: string;
+          permissions?: unknown[];
+        } | null;
+        if (payload?.accountId === derived.accountId && Array.isArray(payload?.permissions)) {
+          permissions = payload.permissions.filter(isWorkspacePermission);
         }
       } catch {
         // The request never got an answer, e.g. a phone waking up without

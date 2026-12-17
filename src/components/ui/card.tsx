@@ -33,9 +33,15 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
+/** `level` makes it a real heading: 1 on access screens, 2 inside a page. */
+function CardTitle({
+  className,
+  level,
+  ...props
+}: React.ComponentProps<"div"> & { level?: 1 | 2 | 3 | 4 }) {
+  const Tag = level ? (`h${level}` as "h1") : "div"
   return (
-    <div
+    <Tag
       data-slot="card-title"
       className={cn(
         "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",

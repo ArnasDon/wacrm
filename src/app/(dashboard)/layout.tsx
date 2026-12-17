@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { preconnect } from "react-dom";
 import { DashboardShell } from "./dashboard-shell";
+import { RouteMessages } from "@/components/layout/route-messages";
+import { SECTIONS, SECTIONS_WITHOUT_LAYOUT, SHELL_MESSAGES } from "@/components/layout/sections";
 import { buildBrandMetadata } from "@/lib/branding/brand";
 import { getBrand } from "@/lib/branding/server";
+import { createClient } from "@/lib/supabase/server";
 
 // Chromium can resize the layout for the keyboard; VisualViewport handles
 // browsers that keep the layout viewport unchanged (including iOS Safari).
@@ -28,14 +32,26 @@ export const viewport: Viewport = {
 //   - `title.absolute`, not `title.default`. See buildBrandMetadata.
 //   - The `private, no-store` rule in next.config.ts. This response now
 //     varies per account, so it must never enter a shared cache.
+/** The name the installed app gets, the same one its manifest uses (MOB-010). */
+async function accountName(): Promise<string | null> {
+  try {
+    // RLS returns only the caller's account; see getBrand.
+    const { data } = await (await createClient()).from("accounts").select("name").limit(2);
+    return data?.length === 1 ? data[0].name : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function generateMetadata(): Promise<Metadata> {
   // Never throws — falls back to the generic brand on any failure.
   const brand = await getBrand();
+  const appName = brand.isCustom ? brand.title : (await accountName()) || brand.title;
 
   return {
     ...buildBrandMetadata(brand),
     manifest: "/api/pwa/manifest",
-    appleWebApp: { capable: true, title: brand.title, statusBarStyle: "default" },
+    appleWebApp: { capable: true, title: appName, statusBarStyle: "default" },
     icons: { ...buildBrandMetadata(brand).icons, apple: "/api/pwa/icon/180" },
     robots: {
       index: false,
@@ -50,10 +66,24 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
+const APP_MESSAGES = [
+  ...SHELL_MESSAGES,
+  ...SECTIONS_WITHOUT_LAYOUT.flatMap((id) => SECTIONS[id].messages),
+];
+
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <DashboardShell>{children}</DashboardShell>;
+  // The first requests go to Supabase as soon as the JavaScript runs: open the
+  // connection while it downloads (PERF-004).
+  const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (supabase) preconnect(supabase, { crossOrigin: "anonymous" });
+
+  return (
+    <RouteMessages paths={APP_MESSAGES}>
+      <DashboardShell>{children}</DashboardShell>
+    </RouteMessages>
+  );
 }

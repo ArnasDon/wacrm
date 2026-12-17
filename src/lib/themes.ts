@@ -71,7 +71,7 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     id: "violet",
     name: "Violet",
     tagline: "The default — confident, slightly playful.",
-    swatch: "oklch(0.526 0.247 293)",
+    swatch: "oklch(0.544 0.247 293)",
   },
   {
     id: "emerald",
@@ -83,7 +83,7 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     id: "cobalt",
     name: "Cobalt",
     tagline: "Clean B2B-SaaS blue — calm and product-y.",
-    swatch: "oklch(0.585 0.2 254)",
+    swatch: "oklch(0.555 0.178 254)",
   },
   {
     id: "amber",
@@ -95,7 +95,7 @@ export const THEMES: ReadonlyArray<ThemeMeta> = [
     id: "rose",
     name: "Rose",
     tagline: "Bold and modern — D2C, creator-economy, lifestyle.",
-    swatch: "oklch(0.645 0.22 16)",
+    swatch: "oklch(0.585 0.22 16)",
   },
 ];
 

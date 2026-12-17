@@ -17,6 +17,12 @@ const db = vi.hoisted(() => ({
   send: vi.fn(),
   bubbles: vi.fn(),
   queue: { add: vi.fn() },
+  removeFile: vi.fn(async () => {}),
+}));
+vi.mock('@/lib/storage/upload-media', () => ({
+  MEDIA_MAX_BYTES_BY_KIND: { document: 1_000_000 },
+  uploadAccountMedia: async () => ({ publicUrl: 'https://files.test/pedido.pdf', path: 'acct/pedido.pdf' }),
+  deleteAccountMedia: db.removeFile,
 }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({
@@ -233,6 +239,24 @@ describe('sending (UX-001)', () => {
     await write('quizá llegó');
     expect(screen.getByText(/Sin confirmar\. Comprueba/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+  });
+
+  it.each([
+    ['may have been delivered', () => Response.json({ error: 'not confirmed' }, { status: 504 }), false],
+    ['got no answer', () => Promise.reject(new TypeError('Failed to fetch')), false],
+    ['was refused for certain', () => Response.json({ error: 'no' }, { status: 400 }), true],
+  ])('the file of a message that %s: deleted on discarding it? %s', async (_name, answer, deleted) => {
+    await open([row(1)]);
+    db.send.mockImplementationOnce(answer);
+    const picker = document.querySelector('input[type="file"][accept*="pdf"]')!;
+    await act(async () => fireEvent.change(picker, {
+      target: { files: [new File(['x'], 'pedido.pdf', { type: 'application/pdf' })] },
+    }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Enviar' })));
+    // Trying again needs it, so it stays until the message is discarded.
+    expect(db.removeFile).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Descartar' })));
+    expect(db.removeFile).toHaveBeenCalledTimes(deleted ? 1 : 0);
   });
 
   it('editing puts the text back over what was being written', async () => {

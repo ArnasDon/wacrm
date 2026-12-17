@@ -4,6 +4,7 @@ import { admin, createChat, createCompany, dropCompany, must, provider, type Com
 
 import { runAutomationsForTrigger } from "./engine";
 import { resumeDueAutomations } from "./resume";
+import { loadStepsTree, replaceSteps } from "./steps-tree";
 
 let a: Company;
 beforeAll(async () => {
@@ -245,6 +246,235 @@ describe("una rama retiene lo que va debajo (BIZ-013)", () => {
     );
     await resumeDueAutomations();
     expect(texts(phone)).toEqual(["A"]);
+  });
+});
+
+// ---------------------------------------------------------------- PR-3 y PR-4
+/**
+ * Recorre los pasos como la versión anterior: al esperar dentro de una rama
+ * aparca solo esa rama y sigue por debajo en el acto. Las condiciones cumplen.
+ */
+const previous = {
+  async walk(flow: Flow, logId: string, contactId: string, parent: string | null, branch: string | null, from: number) {
+    const said: string[] = [];
+    const results: object[] = [];
+    let status = "success";
+    const scope = flow.rows
+      .filter((row) => row.parent_step_id === parent && row.branch === branch && (row.position as number) >= from)
+      .sort((x, y) => (x.position as number) - (y.position as number));
+    for (const step of scope) {
+      const result = { step_id: step.id, step_type: step.step_type, status: "success" };
+      const text = (step.step_config as { text?: string }).text ?? "";
+      if (step.step_type === "wait") {
+        await must(
+          admin.from("automation_pending_executions").insert({
+            automation_id: flow.id, account_id: a.accountId, user_id: a.ownerId, contact_id: contactId, log_id: logId,
+            parent_step_id: parent, branch, next_step_position: (step.position as number) + 1,
+            context: { message_text: "promo" }, run_at: hourAgo, status: "pending",
+          }).select("id"),
+        );
+        results.push(result);
+        status = "partial";
+        break;
+      }
+      if (step.step_type === "condition") {
+        results.push(result);
+        said.push(...(await previous.walk(flow, logId, contactId, step.id as string, "yes", 0)));
+        continue;
+      }
+      if (!text.trim()) {
+        results.push({ ...result, status: "failed", detail: "send_message has empty text" });
+        status = "failed";
+        break;
+      }
+      results.push(result);
+      said.push(text);
+    }
+    const log = await must(admin.from("automation_logs").select("steps_executed").eq("id", logId).single());
+    await must(
+      admin.from("automation_logs").update({
+        steps_executed: [...log.steps_executed, ...results], ...(parent === null ? { status } : {}),
+      }).eq("id", logId).select("id"),
+    );
+    return said;
+  },
+  async start(flow: Flow, contactId: string) {
+    const log = await must(
+      admin.from("automation_logs").insert({
+        automation_id: flow.id, account_id: a.accountId, user_id: a.ownerId, contact_id: contactId,
+        trigger_event: "new_message_received", status: "success",
+      }).select("id").single(),
+    );
+    return previous.walk(flow, log.id, contactId, null, null, 0);
+  },
+  async resume(flow: Flow) {
+    const said: string[] = [];
+    for (const row of await waitsOf(flow.id)) {
+      if (row.status !== "pending") continue;
+      said.push(...(await previous.walk(
+        flow, row.log_id, row.contact_id, row.parent_step_id, row.branch, row.next_step_position,
+      )));
+      await must(admin.from("automation_pending_executions").update({ status: "done" }).eq("id", row.id).select("id"));
+    }
+    return said;
+  },
+};
+type Flow = Awaited<ReturnType<typeof automation>>;
+
+/** Deja pasar el tiempo hasta que no queda ninguna espera. */
+async function finish(id: string) {
+  for (let round = 0; round < 6 && (await makeDue(id)).length > 0; round += 1) {
+    await resumeDueAutomations();
+    const open = (await waitsOf(id)).some((row) => row.status === "pending");
+    if (open) expect((await logsOf(id))[0].status).not.toBe("success");
+  }
+  expect((await waitsOf(id)).filter((row) => row.status === "pending")).toEqual([]);
+}
+
+const shapes: [name: string, steps: Step[], all: string][] = [
+  ["sin condición, dos esperas", [wait, say("A"), wait, say("B")], "AB"],
+  ["antes de una condición", [wait, ifPromo([say("A")]), say("B")], "AB"],
+  ["después de una condición", [ifPromo([say("A")]), wait, say("B")], "AB"],
+  ["dentro de una rama", [ifPromo([wait, say("A")]), say("B")], "AB"],
+  ["al final de una rama", [ifPromo([say("A"), wait]), say("B")], "AB"],
+  ["dos en la misma rama", [ifPromo([wait, say("A"), wait, say("B")]), say("C")], "ABC"],
+  ["en la rama y debajo", [ifPromo([wait, say("A")]), wait, say("B")], "AB"],
+  ["en la rama, y debajo otra condición", [ifPromo([wait, say("A")]), say("B"), wait, ifPromo([say("C")]), say("D")], "ABCD"],
+  ["antes de una rama con espera", [wait, ifPromo([wait, say("A")]), say("B")], "AB"],
+  ["antes de una rama con dos esperas", [wait, ifPromo([wait, say("A"), wait, say("B")]), say("C")], "ABC"],
+  ["en el segundo nivel", [ifPromo([ifPromo([wait, say("A")]), say("B")]), say("C")], "ABC"],
+  ["antes de una condición anidada", [ifPromo([wait, ifPromo([say("A")]), say("B")]), say("C")], "ABC"],
+  ["antes y dentro de una condición anidada", [ifPromo([wait, ifPromo([wait, say("A")]), say("B")]), say("C")], "ABC"],
+  ["en todos los niveles", [
+    ifPromo([ifPromo([wait, say("A"), wait, say("B")]), say("C"), wait, say("D")]), say("E"), wait, say("F"),
+  ], "ABCDEF"],
+  ["rama sin pasos", [wait, ifPromo([], [say("N")]), say("A")], "A"],
+  ["rama anidada sin pasos", [ifPromo([wait, ifPromo([], [say("N")]), say("A")]), say("B")], "AB"],
+];
+
+describe("esperas guardadas por PR-3 y continuadas por PR-4 (BIZ-008, BIZ-013)", () => {
+  describe.each([0, 1])("tras %i vueltas de PR-3", (rounds) => {
+    test.each(shapes)("%s: cada paso sale una vez", async (_name, steps, all) => {
+      const flow = await automation(steps);
+      const { contactId, phone } = await createChat(a);
+      const before = await previous.start(flow, contactId);
+      for (let n = 0; n < rounds; n += 1) before.push(...(await previous.resume(flow)));
+      await finish(flow.id);
+      expect([...before, ...texts(phone)].sort().join("")).toBe(all);
+      const [log] = await logsOf(flow.id);
+      expect(log).toMatchObject({ status: "success", error_message: null });
+    });
+  });
+
+  const parked = async (steps: Step[]) => {
+    const flow = await automation(steps);
+    const { contactId, phone } = await createChat(a);
+    return { flow, id: flow.id, phone, before: await previous.start(flow, contactId) };
+  };
+
+  test("si no consta que saliera lo de debajo, no se envía y queda dicho", async () => {
+    const { id, phone } = await parked([ifPromo([wait, say("A")]), say("B")]);
+    // El proceso murió antes de escribir el historial.
+    await must(admin.from("automation_logs").update({ steps_executed: [] }).eq("automation_id", id).select("id"));
+    await finish(id);
+    expect(texts(phone)).toEqual(["A"]);
+    const [log] = await logsOf(id);
+    expect(log.status).toBe("partial");
+    expect(log.error_message).toContain("below the condition");
+  });
+
+  test("el fallo de otra parte de la misma ejecución no se borra del historial", async () => {
+    const { id, phone } = await parked([ifPromo([wait, say("A")]), say(" "), say("B")]);
+    await finish(id);
+    expect(texts(phone)).toEqual(["A"]);
+    expect(await logsOf(id)).toMatchObject([{ status: "failed", error_message: "send_message has empty text" }]);
+  });
+
+  test("una espera sustituida no acaba en éxito porque termine la otra", async () => {
+    const { id, phone } = await parked([ifPromo([wait, say("A")]), wait, say("B")]);
+    const [branch] = await waitsOf(id);
+    await must(admin.from("automation_pending_executions").update({ status: "cancelled" }).eq("id", branch.id).select("id"));
+    await must(
+      admin.from("automation_logs").update({ status: "partial", error_message: "replaced" }).eq("automation_id", id).select("id"),
+    );
+    await finish(id);
+    expect(texts(phone)).toEqual(["B"]);
+    expect(await logsOf(id)).toMatchObject([{ status: "partial", error_message: "replaced" }]);
+  });
+
+  test("guardar la automatización durante la espera no la saca de su rama", async () => {
+    const { id, phone, before } = await parked([ifPromo([wait, say("A"), wait, say("B")]), say("C"), say("D")]);
+    expect(await replaceSteps(id, await loadStepsTree(id))).toBeNull();
+    await finish(id);
+    expect(before).toEqual(["C", "D"]);
+    expect(texts(phone)).toEqual(["A", "B"]);
+    expect(await logsOf(id)).toMatchObject([{ status: "success" }]);
+  });
+
+  test("si al guardarla se quitó la espera, no se adivina por dónde seguir", async () => {
+    const { id, phone } = await parked([wait, say("A"), say("B")]);
+    const tree = await loadStepsTree(id);
+    expect(await replaceSteps(id, tree.slice(1))).toBeNull();
+    await finish(id);
+    expect(texts(phone)).toEqual([]);
+    const [log] = await logsOf(id);
+    expect(log.status).toBe("partial");
+    expect(log.error_message).toContain("changed");
+  });
+
+  test("retomada tras otro corte sigue sin salir de su rama", async () => {
+    const { id, phone, flow } = await parked([
+      ifPromo([wait, say("A"), { type: "close_conversation" }, say("B")]), say("C"),
+    ]);
+    // El corte llega entre A y el cierre.
+    const { steps_executed } = (await logsOf(id))[0];
+    provider.dbFail = (url, init) => url.includes("/conversations?") && init?.method === "PATCH";
+    await makeDue(id);
+    await resumeDueAutomations();
+    provider.dbFail = undefined;
+    await must(
+      admin.from("automation_pending_executions").update({ status: "running", claimed_at: long })
+        .eq("automation_id", flow.id).select("id"),
+    );
+    await must(
+      admin.from("automation_logs").update({ status: "partial", error_message: null, steps_executed })
+        .eq("automation_id", id).select("id"),
+    );
+    await resumeDueAutomations();
+    expect(texts(phone)).toEqual(["A", "B"]);
+    expect(await logsOf(id)).toMatchObject([{ status: "success" }]);
+  });
+});
+
+describe("volver a PR-3 con esperas de PR-4", () => {
+  // Lo de debajo de la rama no sale: PR-3 supone que ya salió.
+  test.each([
+    ["sin condición", [wait, say("A"), wait, say("B")], "AB", "success"],
+    ["antes de una condición", [wait, ifPromo([say("A")]), say("B")], "AB", "success"],
+    ["después de una condición", [ifPromo([say("A")]), wait, say("B")], "AB", "success"],
+    ["dentro de una rama", [ifPromo([wait, say("A")]), say("B")], "A", "partial"],
+    ["dos en la misma rama", [ifPromo([wait, say("A"), wait, say("B")]), say("C")], "AB", "partial"],
+    ["en el segundo nivel", [ifPromo([ifPromo([wait, say("A")]), say("B")]), say("C")], "A", "partial"],
+  ] as [string, Step[], string, string][])("%s: nada se repite y lo omitido no figura como éxito", async (_n, steps, all, status) => {
+    const flow = await automation(steps);
+    const { contactId, phone } = await createChat(a);
+    await write(contactId);
+    const after: string[] = [];
+    for (let round = 0; round < 3; round += 1) after.push(...(await previous.resume(flow)));
+    expect([...texts(phone), ...after].sort().join("")).toBe(all);
+    expect(await logsOf(flow.id)).toMatchObject([{ status }]);
+  });
+
+  test("y al desplegar PR-4 otra vez, lo que faltó queda dicho", async () => {
+    const flow = await automation([ifPromo([wait, say("A"), wait, say("B")]), say("C")]);
+    const { contactId, phone } = await createChat(a);
+    await write(contactId);
+    expect(await previous.resume(flow)).toEqual(["A"]);
+    await finish(flow.id);
+    expect(texts(phone)).toEqual(["B"]);
+    const [log] = await logsOf(flow.id);
+    expect(log.status).toBe("partial");
+    expect(log.error_message).toContain("below the condition");
   });
 });
 

@@ -72,7 +72,7 @@ export function sectionOf(pathname: string): SectionId | null {
  */
 const HEADER_IS_H1 = {
   always: [/^\/inbox(\/|$)/, /^\/more$/, /^\/pipelines$/, /^\/automations\/(new|[^/]+\/edit)$/, /^\/flows\/[^/]+$/],
-  phone: [/^\/contacts$/, /^\/notifications$/],
+  phone: [/^\/dashboard$/, /^\/contacts$/, /^\/notifications$/],
 };
 
 export function headerIsH1(pathname: string, phone: boolean): boolean {

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 export function AudienceCountError({ onRetry }: { onRetry: () => void }) {
   const t = useTranslations('Broadcasts.wizard.audienceCount');
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-red-400">
+    <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
       {t('error')}
       <Button variant="outline" size="sm" onClick={onRetry}>
         {t('retry')}

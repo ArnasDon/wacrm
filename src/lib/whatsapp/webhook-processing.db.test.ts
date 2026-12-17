@@ -196,7 +196,7 @@ describe('automatizaciones en curso', () => {
     const second = wamid()
     let finishedWhenStored = -1
     provider.dbFail = (url, init) => {
-      if (url.includes('/messages') && init?.method === 'POST' && String(init.body).includes(second)) {
+      if (url.includes('/record_inbound_message') && String(init?.body).includes(second)) {
         finishedWhenStored = finished()
       }
       return false

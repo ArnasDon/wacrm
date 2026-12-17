@@ -20,11 +20,9 @@
  * button (the legacy fallback, intentionally preserved).
  *
  * ─── Multi-tenant note ────────────────────────────────────────────
- * `meta_template_id` is globally unique per WABA — the lookup doesn't
- * filter by user_id. If two wacrm tenants somehow ended up with the
- * same id (impossible in practice, but a theoretical race during
- * cross-tenant moves), the handler updates both rows and logs a
- * warning so operators can investigate.
+ * The caller resolves which accounts the event belongs to (its WABA, and
+ * the app that signed it). Every write here is limited to them: the
+ * template id in the payload is not proof of ownership.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -79,18 +77,22 @@ export async function handleTemplateWebhookChange(
   // the admin client and exposes it as `any`. Type as the generic
   // SupabaseClient here so this module is testable in isolation.
   supabase: SupabaseClient,
+  /** Accounts connected to the WABA that sent the event. */
+  accountIds: string[],
 ): Promise<void> {
   switch (change.field) {
     case 'message_template_status_update':
       await handleStatusUpdate(
         change.value as TemplateStatusUpdateValue,
         supabase,
+        accountIds,
       )
       return
     case 'message_template_quality_update':
       await handleQualityUpdate(
         change.value as TemplateQualityUpdateValue,
         supabase,
+        accountIds,
       )
       return
     case 'message_template_components_update':
@@ -104,6 +106,7 @@ export async function handleTemplateWebhookChange(
 async function handleStatusUpdate(
   value: TemplateStatusUpdateValue,
   supabase: SupabaseClient,
+  accountIds: string[],
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
@@ -134,6 +137,7 @@ async function handleStatusUpdate(
     .from('message_templates')
     .update(update)
     .eq('meta_template_id', metaTemplateId)
+    .in('account_id', accountIds)
     .select('id')
 
   if (error) {
@@ -152,7 +156,8 @@ async function handleStatusUpdate(
     )
     return
   }
-  if (data.length > 1) {
+  // One row per account sharing the WABA is expected; more is not.
+  if (data.length > accountIds.length) {
     console.warn(
       `[template-webhook] status update matched ${data.length} rows for meta_template_id ${metaTemplateId} — investigate.`,
     )
@@ -162,6 +167,7 @@ async function handleStatusUpdate(
 async function handleQualityUpdate(
   value: TemplateQualityUpdateValue,
   supabase: SupabaseClient,
+  accountIds: string[],
 ): Promise<void> {
   const metaTemplateId =
     value.message_template_id !== undefined
@@ -185,6 +191,7 @@ async function handleQualityUpdate(
     .from('message_templates')
     .update({ quality_score: score })
     .eq('meta_template_id', metaTemplateId)
+    .in('account_id', accountIds)
 
   if (error) {
     console.error(

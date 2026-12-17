@@ -7,11 +7,13 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { withRoute } from '@/lib/auth/guard';
+import { isUniqueViolation } from '@/lib/contacts/dedupe';
 import {
   sendMessageToConversation,
   validateSendMessageParams,
   SendMessageError,
 } from '@/lib/whatsapp/send-message';
+import { describeError } from '@/lib/whatsapp/webhook-processing-log';
 
 // The dashboard's outbound-send endpoint. It owns auth, per-user rate
 // limiting, and the two ways the UI targets a thread — an existing
@@ -179,7 +181,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
       throw err;
     }
   } catch (error) {
-    console.error('Error in WhatsApp send POST:', error);
+    console.error('Error in WhatsApp send POST:', describeError(error));
     return NextResponse.json(
       { error: 'Failed to send message' },
       { status: 500 }
@@ -202,13 +204,18 @@ async function findOrCreateConversation(
   userId: string,
   contactId: string
 ): Promise<string | null> {
-  const { data: existing } = await supabase
-    .from('conversations')
-    .select('id')
-    .eq('account_id', accountId)
-    .eq('contact_id', contactId)
-    .maybeSingle();
+  // Oldest first, like the webhook: every path converges on the same thread.
+  const find = () =>
+    supabase
+      .from('conversations')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .maybeSingle();
 
+  const { data: existing } = await find();
   if (existing) return existing.id;
 
   const { data: created, error } = await supabase
@@ -222,9 +229,14 @@ async function findOrCreateConversation(
     .single();
 
   if (error) {
+    // Someone else opened it between our lookup and the insert.
+    if (isUniqueViolation(error)) {
+      const { data: raced } = await find();
+      if (raced) return raced.id;
+    }
     console.error(
       'Error creating conversation for contact send:',
-      error.message
+      describeError(error)
     );
     return null;
   }

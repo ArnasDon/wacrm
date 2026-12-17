@@ -210,8 +210,8 @@ export const provider = {
   calls: [] as ProviderCall[],
   /** Respuesta de graph.facebook.com; `undefined` usa la correcta por defecto. */
   meta: undefined as ((call: ProviderCall) => Response | undefined | Promise<Response | undefined>) | undefined,
-  /** Texto que devuelve la IA. */
-  ai: (async () => "Respuesta de la IA") as (body: unknown) => Promise<string>,
+  /** Texto que devuelve la IA, o la respuesta entera para simular un rechazo. */
+  ai: (async () => "Respuesta de la IA") as (body: unknown) => Promise<string | Response>,
   /** Devuelve true para simular una caída de la base en esa petición. */
   dbFail: undefined as ((url: string, init?: RequestInit) => boolean) | undefined,
   reset() {
@@ -254,8 +254,10 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (target === "api.openai.com" && url.includes("/chat/completions")) {
     provider.calls.push(call);
+    const reply = await provider.ai(body);
+    if (reply instanceof Response) return reply;
     return Response.json({
-      choices: [{ message: { content: await provider.ai(body) } }],
+      choices: [{ message: { content: reply } }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     });
   }

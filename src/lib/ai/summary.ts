@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveAiAttachment } from './attachments'
 import { loadAiConfig } from './config'
 import { generateReply } from './generate'
+import { isTransientProviderError } from './providers/shared'
 import { AiError, type AiConfig, type ChatContentPart } from './types'
 import { logAiUsage } from './usage'
 
@@ -276,6 +277,17 @@ async function readSourceVersion(db: SupabaseClient, conversationId: string) {
   return data ? Number(data.version) : null
 }
 
+/** «Generar notas» works with the automatic summaries off. */
+async function requestedByHand(db: SupabaseClient, conversationId: string) {
+  const { data, error } = await db
+    .from('ai_summary_jobs')
+    .select('manual_version')
+    .eq('conversation_id', conversationId)
+    .maybeSingle()
+  if (error) throw error
+  return data != null && data.manual_version !== null
+}
+
 async function processJob(db: SupabaseClient, job: SummaryJob): Promise<boolean> {
   const identifiers = {
     target_conversation_id: job.conversation_id,
@@ -329,8 +341,11 @@ async function processJob(db: SupabaseClient, job: SummaryJob): Promise<boolean>
 
   const config = await loadAiConfig(db, conversation.account_id)
   if (!config || (!config.summaryOnClose && !config.summaryDailyEnabled)) {
-    await finish()
-    return false
+    if (!await requestedByHand(db, job.conversation_id)) {
+      await finish()
+      return false
+    }
+    if (!config) throw new AiError('The AI is off or has no key.', { code: 'not_configured' })
   }
 
   const rows = await loadHistory(db, job.conversation_id, refreshLease)
@@ -377,6 +392,23 @@ async function processJob(db: SupabaseClient, job: SummaryJob): Promise<boolean>
   return true
 }
 
+/** Without a key that works, the rest of the request would fail one by one. */
+const CLOSES_THE_REQUEST = new Set(['invalid_key', 'not_configured'])
+
+/** Counts the attempt of a note someone asked for, and ends it when it is the
+ * last one. Nothing happens to an automatic summary, which keeps retrying. */
+async function failManualRequest(db: SupabaseClient, job: SummaryJob, cause: unknown) {
+  const code = cause instanceof AiError ? cause.code : 'summary_job_failed'
+  const { error } = await db.rpc('fail_manual_ai_summary', {
+    target_conversation_id: job.conversation_id,
+    token: job.lease_token,
+    p_code: code,
+    p_give_up: cause instanceof AiError && !isTransientProviderError(cause),
+    p_close: CLOSES_THE_REQUEST.has(code),
+  })
+  if (error) throw error
+}
+
 /** Drain durable summary requests with a service-role client, taking turns
  * between accounts. The time budget governs starting another job. A claimed
  * conversation can finish its request. */
@@ -406,6 +438,7 @@ export async function runAiSummaryJobs(
           code: error instanceof AiError ? error.code : 'summary_job_failed',
         })
       }
+      if (!(error instanceof SnapshotChanged)) await failManualRequest(db, job, error)
       const retryAfter = error instanceof SnapshotChanged ? 2 : Math.min(30 * 2 ** Math.min(job.attempts, 7), 3600)
       const { error: retryError } = await db.rpc('retry_ai_summary_job', {
         target_conversation_id: job.conversation_id,

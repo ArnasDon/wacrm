@@ -26,6 +26,14 @@ import type {
 
 type DB = SupabaseClient
 
+/** A failed read must not pass for a zero: the first error stops the whole block. */
+function assertLoaded(results: { error: unknown; count?: number | null }[], counted = false) {
+  for (const { error, count } of results) {
+    if (error) throw error
+    if (counted && count == null) throw new Error('The server did not return a count')
+  }
+}
+
 // --- 1. Metric cards ---------------------------------------------------
 
 export async function loadMetrics(db: DB): Promise<MetricsBundle> {
@@ -73,6 +81,11 @@ export async function loadMetrics(db: DB): Promise<MetricsBundle> {
       .gte('created_at', yesterdayStart)
       .lt('created_at', todayStart),
   ])
+
+  assertLoaded([openDeals])
+  assertLoaded([
+    openConvCur, newConvToday, newConvYesterday, newContactsToday, newContactsYesterday, messagesToday, messagesYesterday,
+  ], true)
 
   const openDealsRows = (openDeals.data ?? []) as { value: number | null }[]
   const openDealsValue = openDealsRows.reduce((sum, d) => sum + (d.value ?? 0), 0)
@@ -134,6 +147,8 @@ export async function loadPipelineDonut(db: DB): Promise<PipelineDonutData> {
     db.from('pipeline_stages').select('id, name, color, pipeline_id, position').order('position'),
     db.from('deals').select('stage_id, value, status').eq('status', 'open'),
   ])
+
+  assertLoaded([stagesRes, dealsRes])
 
   const stages =
     (stagesRes.data ?? []) as { id: string; name: string; color: string }[]
@@ -293,6 +308,8 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
       .limit(10),
   ])
 
+  assertLoaded([msgs, contacts, deals, broadcasts, autoLogs])
+
   const items: ActivityItem[] = []
 
   // PostgREST returns nested selections as arrays by default, even when
@@ -309,11 +326,11 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
   }>) {
     const conv = Array.isArray(m.conversations) ? m.conversations[0] : m.conversations
     const contact = Array.isArray(conv?.contacts) ? conv?.contacts[0] : conv?.contacts
-    const who = contact?.name || contact?.phone || 'Unknown'
     items.push({
       id: `msg-${m.id}`,
       kind: 'message',
-      text: `New message from ${who}`,
+      text: 'message',
+      values: { who: contact?.name || contact?.phone || null },
       at: m.created_at,
       href: `/inbox/${m.conversation_id}`,
     })
@@ -323,7 +340,8 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
     items.push({
       id: `contact-${c.id}`,
       kind: 'contact',
-      text: `New contact: ${c.name || c.phone}`,
+      text: 'contact',
+      values: { who: c.name || c.phone || null },
       at: c.created_at,
       href: '/contacts',
     })
@@ -339,9 +357,8 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
     items.push({
       id: `deal-${d.id}`,
       kind: 'deal',
-      text: stage?.name
-        ? `Deal "${d.title}" in ${stage.name}`
-        : `Deal "${d.title}" updated`,
+      text: stage?.name ? 'dealInStage' : 'deal',
+      values: { title: d.title, stage: stage?.name ?? null },
       at: d.updated_at,
       href: '/pipelines',
     })
@@ -354,14 +371,11 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
     total_recipients: number
     created_at: string
   }>) {
-    const label =
-      b.status === 'sent'
-        ? `sent to ${b.total_recipients} contacts`
-        : `${b.status} (${b.total_recipients} recipients)`
     items.push({
       id: `broadcast-${b.id}`,
       kind: 'broadcast',
-      text: `Broadcast "${b.name}" ${label}`,
+      text: 'broadcast',
+      values: { name: b.name, status: b.status, count: b.total_recipients },
       at: b.created_at,
       href: '/broadcasts',
     })
@@ -377,12 +391,11 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
   }>) {
     const automation = Array.isArray(l.automation) ? l.automation[0] : l.automation
     const contact = Array.isArray(l.contact) ? l.contact[0] : l.contact
-    const who = contact?.name || contact?.phone || 'a contact'
-    const autoName = automation?.name || 'Automation'
     items.push({
       id: `auto-${l.id}`,
       kind: 'automation',
-      text: `Automation "${autoName}" ${l.status === 'failed' ? 'failed for' : 'triggered for'} ${who}`,
+      text: l.status === 'failed' ? 'automationFailed' : 'automation',
+      values: { name: automation?.name || null, who: contact?.name || contact?.phone || null },
       at: l.created_at,
     })
   }

@@ -28,6 +28,8 @@ import type {
   ResponseTimeSummary,
 } from '@/lib/dashboard/types'
 
+import { EmptyState } from '@/components/dashboard/empty-state'
+import { LoadError } from '@/components/dashboard/load-error'
 import { MetricCard } from '@/components/dashboard/metric-card'
 import { SkeletonCard } from '@/components/dashboard/skeleton'
 import { QuickActions } from '@/components/dashboard/quick-actions'
@@ -39,6 +41,7 @@ import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { useTranslations } from 'next-intl'
 
 type RangeDays = 7 | 30 | 90
+type Widget = 'metrics' | 'series' | 'pipeline' | 'responseTime' | 'activity'
 
 export default function DashboardPage() {
   return (
@@ -75,45 +78,53 @@ function DashboardContent() {
   const [activity, setActivity] = useRememberedState<ActivityItem[] | null>('dashboard.activity', null)
   const [activityLoading, setActivityLoading] = useState(activity === null)
 
-  const loadAll = useCallback(() => {
+  // Which blocks could not be read last time. What was already on screen stays.
+  const [failed, setFailed] = useState<Partial<Record<Widget, boolean>>>({})
+  const settle = useCallback(<T,>(widget: Widget, load: Promise<T>, show: (value: T) => void) =>
+    load.then(
+      (value) => {
+        show(value)
+        setFailed((prev) => ({ ...prev, [widget]: false }))
+      },
+      (error) => {
+        console.error(`[dashboard] ${widget} failed:`, error)
+        setFailed((prev) => ({ ...prev, [widget]: true }))
+      },
+    ), [])
+
+  const loadAll = useCallback((shown: RangeDays) => {
     const db = createClient()
 
     // Kick everything off in parallel. Each block has its own
     // setState + finally so a slow query doesn't hold up faster
     // sections — each widget shows its own skeleton independently.
-    void loadMetrics(db)
-      .then((m) => setMetrics(m))
-      .catch((err) => console.error('[dashboard] metrics failed:', err))
-      .finally(() => setMetricsLoading(false))
+    void settle('metrics', loadMetrics(db), setMetrics).finally(() => setMetricsLoading(false))
 
-    const shown = firstRange.current
-    void loadConversationsSeries(db, shown)
-      .then((s) => setSeries((prev) => ({ ...prev, [shown]: s })))
-      .catch((err) => console.error('[dashboard] series failed:', err))
+    void settle('series', loadConversationsSeries(db, shown), (s) => setSeries((prev) => ({ ...prev, [shown]: s })))
       .finally(() => setSeriesLoading(false))
 
-    void loadPipelineDonut(db)
-      .then((p) => setPipeline(p))
-      .catch((err) => console.error('[dashboard] pipeline failed:', err))
-      .finally(() => setPipelineLoading(false))
+    void settle('pipeline', loadPipelineDonut(db), setPipeline).finally(() => setPipelineLoading(false))
 
-    void loadResponseTime(db)
-      .then((r) => setResponseTime(r))
-      .catch((err) => console.error('[dashboard] response time failed:', err))
-      .finally(() => setResponseTimeLoading(false))
+    void settle('responseTime', loadResponseTime(db), setResponseTime).finally(() => setResponseTimeLoading(false))
 
     // Fetch up to 50 so the biggest page-size option in the feed
     // (50 rows) is already in memory — switching sizes then becomes
     // a pure client-side slice with no extra round trip.
-    void loadActivity(db, 50)
-      .then((a) => setActivity(a))
-      .catch((err) => console.error('[dashboard] activity failed:', err))
-      .finally(() => setActivityLoading(false))
-  }, [setMetrics, setSeries, setPipeline, setResponseTime, setActivity])
+    void settle('activity', loadActivity(db, 50), setActivity).finally(() => setActivityLoading(false))
+  }, [setMetrics, setSeries, setPipeline, setResponseTime, setActivity, settle])
 
   useEffect(() => {
-    loadAll()
+    loadAll(firstRange.current)
   }, [loadAll])
+
+  function retry() {
+    setMetricsLoading(metrics === null)
+    setSeriesLoading(series[range] === null)
+    setPipelineLoading(pipeline === null)
+    setResponseTimeLoading(responseTime === null)
+    setActivityLoading(activity === null)
+    loadAll(range)
+  }
 
   // Range switch handler — kept in an event callback (not an effect)
   // so the setState calls stay out of the react-hooks/set-state-in-effect
@@ -123,12 +134,10 @@ function DashboardContent() {
       setRange(r)
       setSeriesLoading(series[r] === null)
       const db = createClient()
-      loadConversationsSeries(db, r)
-        .then((s) => setSeries((prev) => ({ ...prev, [r]: s })))
-        .catch((err) => console.error('[dashboard] series failed:', err))
+      void settle('series', loadConversationsSeries(db, r), (s) => setSeries((prev) => ({ ...prev, [r]: s })))
         .finally(() => setSeriesLoading(false))
     },
-    [series, setRange, setSeries],
+    [series, setRange, setSeries, settle],
   )
 
   return (
@@ -141,9 +150,15 @@ function DashboardContent() {
         </p>
       </div>
 
+      {Object.values(failed).some(Boolean) && (
+        <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={retry} />
+      )}
+
       {/* Metric cards */}
       <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
-        {metricsLoading || !metrics ? (
+        {failed.metrics && !metrics && !metricsLoading ? (
+          <EmptyState failed className="col-span-full min-h-28" />
+        ) : metricsLoading || !metrics ? (
           Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
         ) : (
           <>
@@ -222,6 +237,7 @@ function DashboardContent() {
           <ConversationsChart
             series={series}
             loading={seriesLoading}
+            failed={failed.series}
             range={range}
             onRangeChange={handleRangeChange}
           />
@@ -230,16 +246,17 @@ function DashboardContent() {
           <PipelineDonut
             data={pipeline}
             loading={pipelineLoading}
+            failed={failed.pipeline}
             currency={defaultCurrency}
           />
         </div>
       </div>
 
       {/* Response time */}
-      <ResponseTimeChart data={responseTime} loading={responseTimeLoading} />
+      <ResponseTimeChart data={responseTime} loading={responseTimeLoading} failed={failed.responseTime} />
 
       {/* Activity feed */}
-      <ActivityFeed items={activity} loading={activityLoading} />
+      <ActivityFeed items={activity} loading={activityLoading} failed={failed.activity} />
     </div>
   )
 }

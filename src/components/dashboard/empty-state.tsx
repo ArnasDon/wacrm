@@ -1,4 +1,4 @@
-import { BarChart3 } from 'lucide-react'
+import { BarChart3, TriangleAlert } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -13,16 +13,19 @@ import { useTranslations } from 'next-intl'
 export function EmptyState({
   title,
   hint,
-  icon: Icon = BarChart3,
+  failed = false,
+  icon: Icon = failed ? TriangleAlert : BarChart3,
   className,
 }: {
   title?: string
   hint?: string
+  /** The data did not arrive, which is not the same as having none. */
+  failed?: boolean
   icon?: ComponentType<{ className?: string }>
   className?: string
 }) {
   const t = useTranslations('Dashboard.emptyState')
-  const defaultTitle = t('title')
+  const defaultTitle = t(failed ? 'failed' : 'title')
   
   return (
     <div

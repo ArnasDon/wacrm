@@ -9,13 +9,14 @@ import { Skeleton } from './skeleton'
 interface PipelineDonutProps {
   data: PipelineDonutData | null
   loading: boolean
+  failed?: boolean
   /** Account default currency for the totals. */
   currency: string
 }
 
 import { useTranslations } from 'next-intl'
 
-export function PipelineDonut({ data, loading, currency }: PipelineDonutProps) {
+export function PipelineDonut({ data, loading, failed, currency }: PipelineDonutProps) {
   const t = useTranslations('Dashboard.pipelineDonut')
   return (
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
@@ -27,7 +28,9 @@ export function PipelineDonut({ data, loading, currency }: PipelineDonutProps) {
       </header>
 
       <div className="flex flex-1 flex-col p-5">
-        {loading || !data ? (
+        {failed && !data && !loading ? (
+          <EmptyState failed />
+        ) : loading || !data ? (
           <Skeleton className="h-56 w-full" />
         ) : data.stages.length === 0 ? (
           <EmptyState

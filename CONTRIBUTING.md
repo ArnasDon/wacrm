@@ -1,127 +1,64 @@
-# Using this template
+# Contribuir
 
-This is a **template repository**, not a collaborative product. The
-expected flow is:
+Gracias por querer mejorar WACRM. Este documento dice cómo se propone, se prueba y se formatea un
+cambio. Para preparar el entorno, [docs/desarrollo.md](./docs/desarrollo.md).
 
-1. **Fork** it to your own GitHub account or organisation.
-2. **Deploy** the fork — see [`docs/`](./docs/README.md).
-3. **Customise** your fork. Rebrand, add the features you need, remove
-   the ones you don't, swap hosting, change the schema.
+## Antes de empezar
 
-You **don't** need to send changes back upstream. The fact that your
-fork diverges is the whole point — the upstream is deliberately
-opinionated about stack, UX, and scope, and your fork is where those
-opinions become yours.
+- Para un cambio no trivial, abre antes una incidencia: así se comprueba que encaja.
+- **Problemas de seguridad: no uses incidencias públicas.** Sigue [.github/SECURITY.md](./.github/SECURITY.md).
+- Una incidencia de fallo lleva el commit, dónde corre (local, Coolify u otro) y los registros, sin
+  tokens.
 
-## Fork and run
+## Un cambio
 
 ```bash
-# 1. Fork on GitHub: https://github.com/ArnasDon/wacrm → Fork
-# 2. Clone your fork
-git clone https://github.com/<your-username>/wacrm.git
-cd wacrm
-
-# Node 24 (jsdom no arranca en Node 20)
-corepack enable && pnpm install --frozen-lockfile
-cp .env.local.example .env.local   # fill in Supabase + Meta creds
-pnpm run dev
+git checkout -b mi-cambio          # parte siempre de la última main
+pnpm dev:setup && pnpm dev         # entorno local
 ```
 
-Full setup (Supabase migrations, WhatsApp Business API, deploy) lives in
-[`docs/`](./docs/README.md).
+Antes de abrir el PR:
 
-## Keeping your fork up to date
+| Comando | Para qué |
+|---|---|
+| `pnpm typecheck` | Tipos (`tsc --noEmit`) |
+| `pnpm lint` | ESLint |
+| `pnpm format:changed` | Formatea **solo los archivos que cambias** |
+| `pnpm test:unit` | Pruebas sin base de datos |
+| `pnpm test:db` | Pruebas con base real, si tocas políticas, SQL o rutas ([guía](./docs/testing/db.md)) |
+| `pnpm build` | Build de producción |
+| `pnpm test:e2e` | Navegador, si tocas pantallas o la sesión ([guía](./docs/testing-e2e.md)) |
 
-Pull in upstream bug fixes and security patches periodically:
+Reglas:
 
-```bash
-git remote add upstream https://github.com/ArnasDon/wacrm.git  # once
-git fetch upstream
-git checkout main
-git merge upstream/main     # or: git rebase upstream/main
-# Resolve any conflicts (likely in areas you've customised), then push
-git push origin main
-```
+- **Primero la prueba**: un arreglo trae una prueba que falla sin él y comprueba el comportamiento,
+  no la implementación.
+- **Formato**: se formatea lo que cambias, no el repositorio entero (hay cientos de archivos
+  anteriores a la regla). No reformatees archivos que no tocas.
+- **Migraciones**: archivo nuevo en `supabase/migrations/` con el siguiente número, idempotente, en
+  una transacción y con su número en `schema_release`. Regenera los bundles
+  (`scripts/deploy/bundle-migrations.sh`, `pnpm check:bundles`) y los tipos (`pnpm gen:types`). Nunca
+  edites una migración que ya se aplicó. El orden respecto al despliegue está en
+  [docs/deploy/README.md](./docs/deploy/README.md).
+- **Rutas API**: cada una declara su rol o su alcance, y se registra en
+  `src/lib/api/route-access/cases.ts`.
+- **Dependencias**: justifica una nueva en el PR y ejecuta `pnpm licenses`.
+- **Textos de la interfaz**: van en `messages/es.json`, `en.json` y `ko.json`.
+- **Idioma**: documentos y pruebas nuevos, en español. No se traduce lo que ya existe.
+- **Commits**: convencionales (`fix(inbox): …`); la primera línea, en imperativo y breve; el cuerpo
+  explica el porqué. Un cambio lógico por PR.
+- **Repositorio público**: ni commits, ni comentarios ni pruebas explican cómo aprovechar un fallo;
+  describen la regla que se cumple. Nada de nombres de clientes, dominios de producción ni datos
+  personales.
 
-If you've made heavy local customisations, rebasing can surface
-conflicts every time you pull. Pinning to a specific upstream tag and
-updating on your schedule is a valid alternative.
+## Origen del proyecto
 
-## Reporting bugs in the upstream template
+WACRM parte de [ArnasDon/wacrm](https://github.com/ArnasDon/wacrm) (MIT). Un arreglo del original
+no se une con `git merge`: los dos han cambiado los mismos archivos y los números de migración
+significan cosas distintas. Se revisan cada semana los avisos
+(`pnpm audit:upstream`, [registro](./docs/security/upstream-advisories.md)) y los arreglos que
+convenga se portan a mano, con prueba, anotando el motivo.
 
-If you find a bug in the upstream code — not one you introduced in your
-fork — please file it using the
-[bug report](https://github.com/ArnasDon/wacrm/issues/new?template=bug_report.yml)
-template. Including the commit SHA, the runtime (Hostinger / Vercel /
-local / other), and logs will get to a fix fastest.
+## Licencia
 
-## Reporting security issues
-
-**Do not file security issues publicly.** Follow the private flow in
-[SECURITY.md](./.github/SECURITY.md).
-
-## Upstream pull requests
-
-Not the primary flow, but welcome in specific cases:
-
-- **Security fixes** — always welcome, please follow SECURITY.md first
-  for disclosure.
-- **Bug fixes** that match upstream intent (crash, correctness,
-  documentation errors, typos) — land quickly.
-- **Small improvements** (accessibility, obvious UX nits) — usually
-  welcome, open an issue first to check alignment.
-
-Less likely to land:
-
-- **New features.** The template's scope is intentionally narrow. A
-  "great idea for a CRM" is often a great idea for *your* CRM — i.e.
-  your fork — but would dilute the template for the next forker.
-- **Stack changes** (different ORM, different UI kit, different auth
-  provider). These belong in a fork, not upstream.
-- **Opinionated refactors** without a concrete correctness or
-  performance motivation.
-
-If you do send a PR, the usual rules apply:
-
-- Branch off the latest `main` (don't push to a merged branch — commits
-  end up orphaned).
-- Run `pnpm run typecheck` and `pnpm run format` locally first.
-- Fill in the PR template, especially the **Test plan**.
-- One logical change per PR.
-- Commit-message first line is imperative + terse; the body explains
-  the *why*, the diff shows the *what*.
-
-Expect a review within a few days. PRs opened without an issue may be
-closed — open the issue first to align.
-
-## If you maintain a public fork
-
-- Rebrand. The "CRM Template for WhatsApp" name, favicon, and
-  `wacrm.tech` URL belong to the upstream project; please swap them
-  for your own before putting your deployment in front of users.
-- Keep the MIT [`LICENSE`](./LICENSE) file — that's how the template's
-  permissions travel with the code. Attribution in a `README` section
-  is appreciated but not required.
-- You are free to re-license additions to your fork however you like.
-
-## Dev-loop reference
-
-Even if you never send a PR upstream, these are the scripts you'll use
-in your fork:
-
-| Command | What it does |
-| --- | --- |
-| `pnpm run dev` | Turbopack dev server on port 3000. |
-| `pnpm run build` | Production build. Next also runs its own typecheck here. |
-| `pnpm run typecheck` | `tsc --noEmit`. Fast TS-only pass. |
-| `pnpm run lint` | ESLint. |
-| `pnpm run format` | Prettier write. |
-| `pnpm run format:check` | Prettier in check-only mode. Useful in CI. |
-| `pnpm test` | All vitest projects, including `db`, which needs a local Supabase ([`docs/testing/db.md`](./docs/testing/db.md)). |
-| `pnpm run test:unit` | Unit and component tests only; no database needed. |
-
-## Licensing
-
-This template is MIT ([`LICENSE`](./LICENSE)). Anything you contribute
-upstream is assumed to be MIT too. Your fork's additions are yours to
-license however you like.
+MIT ([LICENSE](./LICENSE)). Lo que aportes se publica con la misma licencia.

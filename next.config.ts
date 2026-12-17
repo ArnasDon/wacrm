@@ -263,6 +263,18 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [...SECURITY_HEADERS],
       },
+      {
+        // What customers send is inert. It goes here, after the rule
+        // above, because a route handler cannot replace a header that
+        // this file already set.
+        source: "/api/whatsapp/media/:id",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'none'; sandbox",
+          },
+        ],
+      },
     ];
   },
 };

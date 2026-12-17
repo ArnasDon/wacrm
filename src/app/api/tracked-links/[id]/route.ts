@@ -7,6 +7,7 @@
 // URL from resolving to a new redirect going forward.
 // ============================================================
 
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 
@@ -17,6 +18,7 @@ export async function DELETE(
   try {
     const ctx = await requireRole('admin')
     const { id } = await params
+    if (!isUuid(id)) return NextResponse.json({ error: 'Tracked link not found' }, { status: 404 })
 
     const { error, count } = await ctx.supabase
       .from('tracked_links')

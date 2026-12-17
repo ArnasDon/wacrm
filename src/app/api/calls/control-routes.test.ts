@@ -22,7 +22,8 @@ import { POST as connected } from './[id]/connected/route'
 import { POST as hangup } from './[id]/hangup/route'
 
 const meta = { accountId: 'acc', phoneNumberId: 'line', waCallId: 'wacid' }
-const row = { id: 'call', phone_number_id: 'line', wa_call_id: 'wacid', answer_sdp: 'v=0 saved', contact_id: 'contact', transcription_skipped: false }
+const CALL_ID = '11111111-1111-4111-8111-111111111111'
+const row = { id: CALL_ID, phone_number_id: 'line', wa_call_id: 'wacid', answer_sdp: 'v=0 saved', contact_id: 'contact', transcription_skipped: false }
 
 function setup(answerQuery: (query: RecordedQuery) => unknown = () => row) {
   const db = fakeDb(answerQuery)
@@ -31,7 +32,7 @@ function setup(answerQuery: (query: RecordedQuery) => unknown = () => row) {
 }
 const run = (route: typeof answer, body?: object) => route(
   new Request('http://localhost/', { method: 'POST', body: body && JSON.stringify(body) }),
-  { params: Promise.resolve({ id: 'call' }) },
+  { params: Promise.resolve({ id: CALL_ID }) },
 )
 
 describe('call control routes', () => {
@@ -91,7 +92,7 @@ describe('call control routes', () => {
     vi.mocked(prepareCallTranscription).mockResolvedValue(transcription)
     const db = setup()
     expect((await run(connected)).status).toBe(200)
-    expect(prepareCallTranscription).toHaveBeenCalledWith('acc', 'call', 'contact', false)
+    expect(prepareCallTranscription).toHaveBeenCalledWith('acc', CALL_ID, 'contact', false)
     expect(acceptCall).toHaveBeenCalledWith({ ...meta, userSdp: 'v=0 saved', transcription })
     expect(writes(db.queries, 'call_sessions').at(-1)!.calls[0]).toEqual(['update', { status: 'connected', connected_at: expect.any(String) }])
   })

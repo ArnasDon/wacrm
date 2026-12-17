@@ -1,3 +1,4 @@
+import { isUuid } from '@/lib/http/uuid'
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account'
 import { assertStepPermissions } from '@/lib/automations/step-permissions'
@@ -23,6 +24,8 @@ export async function GET(
   } catch (err) {
     return toErrorResponse(err)
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const admin = supabaseAdmin()
   const { data: automation, error } = await admin
@@ -54,6 +57,8 @@ export async function PATCH(
   } catch (err) {
     return toErrorResponse(err)
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const body = await request.json().catch(() => null)
   if (!body) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
@@ -150,6 +155,8 @@ export async function DELETE(
   } catch (err) {
     return toErrorResponse(err)
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const { data: deleted, error } = await supabaseAdmin()
     .from('automations')

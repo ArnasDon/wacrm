@@ -14,6 +14,7 @@
 // and maps Postgres SQLSTATEs back to HTTP statuses.
 // ============================================================
 
+import { isUuid } from "@/lib/http/uuid"
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth/permissions-server";
 import type { PostgrestError } from "@supabase/supabase-js";
@@ -57,6 +58,7 @@ export async function PATCH(
     if (!limit.success) return rateLimitResponse(limit);
 
     const { userId } = await params;
+    if (!isUuid(userId)) return NextResponse.json({ error: "Member not found" }, { status: 404 });
 
     const body = (await request.json().catch(() => null)) as
       | { role?: unknown }
@@ -109,6 +111,7 @@ export async function DELETE(
     if (!limit.success) return rateLimitResponse(limit);
 
     const { userId } = await params;
+    if (!isUuid(userId)) return NextResponse.json({ error: "Member not found" }, { status: 404 });
 
     const { data, error } = await ctx.supabase.rpc("remove_account_member", {
       p_user_id: userId,

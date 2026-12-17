@@ -2,9 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin'
 
 export const callSettingsColumns = 'distribution_enabled, outbound_enabled, transcription_enabled, priority_seconds, callback_minutes, timezone, weekdays, work_start, work_end'
 
-export function isUuid(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
-}
+export { isUuid } from '@/lib/http/uuid'
 
 export async function connectedCallingLine(accountId: string) {
   const { data, error } = await supabaseAdmin().from('whatsapp_config')

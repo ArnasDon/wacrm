@@ -21,7 +21,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
-import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
+import { sanitizePhoneForMeta, isValidE164, phonesMatch } from '@/lib/whatsapp/phone-utils';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
 import type { Conversation } from '@/types';
@@ -92,7 +92,13 @@ export async function resolveConversationByPhone(
   const existing = await findExistingContact(db, accountId, sanitized);
   if (existing) {
     contactId = existing.id;
-    if (name && name !== existing.name) {
+    // Un nombre que la persona ya tiene no se pisa; solo se completa el que
+    // falta o el que es su propio teléfono (misma regla que el webhook).
+    const current = (existing.name ?? '').trim();
+    const hasOwnName =
+      current !== '' &&
+      !(/^[\d\s()+.-]+$/.test(current) && phonesMatch(current, existing.phone ?? ''));
+    if (name && !hasOwnName) {
       await db
         .from('contacts')
         .update({ name, updated_at: new Date().toISOString() })

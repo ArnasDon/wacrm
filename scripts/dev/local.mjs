@@ -43,7 +43,9 @@ export function parseEnv(text) {
 
 export function loadEnvFile(path) {
   if (!existsSync(path)) return;
-  for (const [key, value] of Object.entries(parseEnv(readFileSync(path, 'utf8')))) {
+  for (const [key, value] of Object.entries(
+    parseEnv(readFileSync(path, 'utf8'))
+  )) {
     if (process.env[key] === undefined) process.env[key] = value;
   }
 }

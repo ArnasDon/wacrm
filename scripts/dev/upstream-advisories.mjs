@@ -19,7 +19,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const UPSTREAM = 'ArnasDon/wacrm';
 export const REGISTER = resolve(ROOT, 'docs/security/upstream-advisories.md');
 const REVIEW_LINE = /^Ultima revision: (\d{4}-\d{2}-\d{2})/m;
-const SECURITY_COMMIT = /^(fix|security)(\(|:|!)|\b(security|vulnerab|ghsa|cve|ssrf|idor|xss|injection)\b/i;
+const SECURITY_COMMIT =
+  /^(fix|security)(\(|:|!)|\b(security|vulnerab|ghsa|cve|ssrf|idor|xss|injection)\b/i;
 
 /** Filas `| GHSA-... | ... | estado |` del registro: id -> estado. */
 export function parseRegister(text) {
@@ -46,14 +47,24 @@ export function unclassified(advisories, register) {
 
 /** Commits cuyo asunto suena a seguridad. */
 export function securityCommits(commits) {
-  return commits.filter((c) => SECURITY_COMMIT.test(c.commit.message.split('\n')[0]));
+  return commits.filter((c) =>
+    SECURITY_COMMIT.test(c.commit.message.split('\n')[0])
+  );
 }
 
 async function github(path) {
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'wacrm-upstream-review' };
-  if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const response = await fetch(`https://api.github.com/repos/${UPSTREAM}${path}`, { headers });
-  if (!response.ok) throw new Error(`GitHub respondio ${response.status} en ${path}`);
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'User-Agent': 'wacrm-upstream-review',
+  };
+  if (process.env.GITHUB_TOKEN)
+    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const response = await fetch(
+    `https://api.github.com/repos/${UPSTREAM}${path}`,
+    { headers }
+  );
+  if (!response.ok)
+    throw new Error(`GitHub respondio ${response.status} en ${path}`);
   return response.json();
 }
 
@@ -65,29 +76,45 @@ async function main() {
   const advisories = await github('/security-advisories?per_page=100');
   const pending = unclassified(advisories, parseRegister(register));
 
-  console.log(`Avisos publicados en ${UPSTREAM}: ${advisories.length}. Sin clasificar: ${pending.length}.`);
+  console.log(
+    `Avisos publicados en ${UPSTREAM}: ${advisories.length}. Sin clasificar: ${pending.length}.`
+  );
   for (const a of pending) {
-    console.log(`  ${a.ghsa_id}  ${a.severity}  ${a.published_at.slice(0, 10)}  ${a.summary}\n    ${a.html_url}`);
+    console.log(
+      `  ${a.ghsa_id}  ${a.severity}  ${a.published_at.slice(0, 10)}  ${a.summary}\n    ${a.html_url}`
+    );
   }
 
   if (since) {
-    const commits = securityCommits(await github(`/commits?since=${since}T00:00:00Z&per_page=100`));
-    console.log(`\nArreglos de seguridad en el original desde ${since}: ${commits.length}.`);
+    const commits = securityCommits(
+      await github(`/commits?since=${since}T00:00:00Z&per_page=100`)
+    );
+    console.log(
+      `\nArreglos de seguridad en el original desde ${since}: ${commits.length}.`
+    );
     for (const c of commits) {
       console.log(`  ${c.sha.slice(0, 7)}  ${c.commit.message.split('\n')[0]}`);
     }
-    console.log('Cada uno se anota como portado, descartado o no aplica, con su motivo, en el registro.');
+    console.log(
+      'Cada uno se anota como portado, descartado o no aplica, con su motivo, en el registro.'
+    );
   }
 
   if (args.includes('--mark-reviewed')) {
     const today = new Date().toISOString().slice(0, 10);
-    writeFileSync(REGISTER, register.replace(REVIEW_LINE, `Ultima revision: ${today}`));
+    writeFileSync(
+      REGISTER,
+      register.replace(REVIEW_LINE, `Ultima revision: ${today}`)
+    );
     console.log(`\nUltima revision: ${today}`);
   }
   if (args.includes('--strict') && pending.length > 0) process.exit(1);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch((error) => {
     console.error(error.message);
     process.exit(2);

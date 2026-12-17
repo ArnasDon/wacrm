@@ -101,15 +101,20 @@ necesitan en local si usas `pnpm dev:mock`.
 
 ## Formato
 
-Se formatea **lo que cambias**, no todo el repositorio (hay cientos de archivos anteriores a la
-regla, y reformatearlos de golpe complicaría traer arreglos del original).
+Regla: se formatea **el código que cambias**, no todo el repositorio. Hay cientos de archivos anteriores a
+la regla que no cumplen `.prettierrc`, y reformatearlos de golpe complicaría traer arreglos del
+original y ocultaría los cambios reales en la revisión.
 
 ```bash
-pnpm format:changed                 # formatea tus archivos cambiados respecto de origin/main
-pnpm format:changed -- --check      # solo comprueba (lo que corre CI en un PR, sin bloquear)
+pnpm format:changed                 # formatea tu código cambiados respecto de origin/main
+pnpm format:changed -- --check      # solo comprueba (lo que corre CI en un PR, sin bloquear por ahora)
 ```
 
-`pnpm format` y `pnpm format:check` actúan sobre todo el árbol: no los uses para preparar un cambio.
+- Cuenta el código (`ts`, `tsx`, `js`, `mjs`, `css`). Markdown, JSON y YAML conservan su
+  disposición manual, y los archivos generados (`src/types/database.ts`) están en `.prettierignore`.
+- Si formatear un archivo existente cambia mucho su aspecto, súbelo en un commit aparte para que la
+  revisión lea la lógica sin ruido.
+- `pnpm format` y `pnpm format:check` actúan sobre todo el árbol: no los uses para preparar un cambio.
 
 ## Dependencias y licencias
 

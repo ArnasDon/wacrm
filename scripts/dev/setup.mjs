@@ -65,40 +65,61 @@ function run(cmd, cmdArgs, options = {}) {
 function supabaseStatus() {
   const result = run('supabase', ['status', '-o', 'env']);
   if (result.error?.code === 'ENOENT') {
-    fail('No encuentro la CLI de Supabase. Instalala (https://supabase.com/docs/guides/cli) y vuelve a ejecutar.');
+    fail(
+      'No encuentro la CLI de Supabase. Instalala (https://supabase.com/docs/guides/cli) y vuelve a ejecutar.'
+    );
   }
   if (result.status !== 0) return null;
   const values = parseEnv(result.stdout);
-  return values.API_URL && values.ANON_KEY && values.SERVICE_ROLE_KEY ? values : null;
+  return values.API_URL && values.ANON_KEY && values.SERVICE_ROLE_KEY
+    ? values
+    : null;
 }
 
 function localValues() {
   if (has('--from-env')) {
-    const need = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'];
+    const need = [
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+      'SUPABASE_SERVICE_ROLE_KEY',
+    ];
     const missing = need.filter((key) => !process.env[key]);
     if (missing.length) fail(`Faltan en el entorno: ${missing.join(', ')}.`);
     return {
       NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      TEST_DB_URL: process.env.TEST_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+      TEST_DB_URL:
+        process.env.TEST_DB_URL ??
+        'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
     };
   }
   let status = supabaseStatus();
   if (!status && !has('--no-start')) {
-    console.log('Arrancando Supabase local (la primera vez descarga imagenes de Docker)...');
-    const started = run('pnpm', ['run', 'supabase:start:inbox:test'], { stdio: 'inherit' });
+    console.log(
+      'Arrancando Supabase local (la primera vez descarga imagenes de Docker)...'
+    );
+    const started = run('pnpm', ['run', 'supabase:start:inbox:test'], {
+      stdio: 'inherit',
+    });
     if (started.status !== 0) {
-      fail('Supabase no arranco. Comprueba que Docker esta abierto y mira el mensaje de arriba.');
+      fail(
+        'Supabase no arranco. Comprueba que Docker esta abierto y mira el mensaje de arriba.'
+      );
     }
     status = supabaseStatus();
   }
-  if (!status) fail('Supabase local no esta en marcha. Quita --no-start o ejecuta `pnpm supabase:start:inbox:test`.');
+  if (!status)
+    fail(
+      'Supabase local no esta en marcha. Quita --no-start o ejecuta `pnpm supabase:start:inbox:test`.'
+    );
   return {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: status.ANON_KEY,
     SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
-    TEST_DB_URL: status.DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
+    TEST_DB_URL:
+      status.DB_URL ??
+      'postgresql://postgres:postgres@127.0.0.1:54322/postgres',
   };
 }
 
@@ -106,9 +127,14 @@ function localValues() {
 async function ensureDevUser(admin) {
   let userId;
   for (let page = 1; !userId; page += 1) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+    const { data, error } = await admin.auth.admin.listUsers({
+      page,
+      perPage: 200,
+    });
     if (error) throw new Error(`No pude leer los usuarios: ${error.message}`);
-    userId = data.users.find((u) => u.email?.toLowerCase() === DEV_USER.email)?.id;
+    userId = data.users.find(
+      (u) => u.email?.toLowerCase() === DEV_USER.email
+    )?.id;
     if (data.users.length < 200) break;
   }
   if (userId) {
@@ -125,7 +151,8 @@ async function ensureDevUser(admin) {
     email_confirm: true,
     user_metadata: { full_name: DEV_USER.name },
   });
-  if (error || !data.user) throw new Error(`No pude crear el usuario: ${error?.message}`);
+  if (error || !data.user)
+    throw new Error(`No pude crear el usuario: ${error?.message}`);
   return data.user.id;
 }
 
@@ -145,7 +172,13 @@ async function seedSampleChat(admin, userId) {
     );
   }
   const accountId = profile.account_id;
-  check('empresa', await admin.from('accounts').update({ name: 'Cuenta de prueba' }).eq('id', accountId));
+  check(
+    'empresa',
+    await admin
+      .from('accounts')
+      .update({ name: 'Cuenta de prueba' })
+      .eq('id', accountId)
+  );
 
   const { data: line } = await admin
     .from('whatsapp_config')
@@ -161,10 +194,18 @@ async function seedSampleChat(admin, userId) {
 
   check(
     'contacto',
-    await admin.from('contacts').upsert(
-      { id: SAMPLE.contact, account_id: accountId, user_id: userId, phone: SAMPLE.phone, name: 'Cliente de ejemplo' },
-      { onConflict: 'id' }
-    )
+    await admin
+      .from('contacts')
+      .upsert(
+        {
+          id: SAMPLE.contact,
+          account_id: accountId,
+          user_id: userId,
+          phone: SAMPLE.phone,
+          name: 'Cliente de ejemplo',
+        },
+        { onConflict: 'id' }
+      )
   );
   check(
     'conversacion',
@@ -200,16 +241,27 @@ async function seedSampleChat(admin, userId) {
 
 async function main() {
   const major = Number(process.versions.node.split('.')[0]);
-  if (major < 22 || major > 25) fail(`Node ${process.versions.node}: el proyecto pide Node 22 a 25 (se recomienda 24).`);
-  if (!existsSync(resolve(ROOT, 'node_modules'))) fail('Faltan las dependencias: ejecuta `corepack enable && pnpm install --frozen-lockfile`.');
+  if (major < 22 || major > 25)
+    fail(
+      `Node ${process.versions.node}: el proyecto pide Node 22 a 25 (se recomienda 24).`
+    );
+  if (!existsSync(resolve(ROOT, 'node_modules')))
+    fail(
+      'Faltan las dependencias: ejecuta `corepack enable && pnpm install --frozen-lockfile`.'
+    );
 
   const envPath = resolve(ROOT, option('--out') ?? '.env.local');
-  const existing = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : null;
+  const existing = existsSync(envPath)
+    ? parseEnv(readFileSync(envPath, 'utf8'))
+    : null;
 
   // Si ya hay un .env.local, manda: ni se reescribe ni se siembra otra base.
   if (existing) {
     const url = existing.NEXT_PUBLIC_SUPABASE_URL;
-    if (!url) fail(`${envPath} existe pero no define NEXT_PUBLIC_SUPABASE_URL. Completalo a mano o borralo para generarlo de nuevo.`);
+    if (!url)
+      fail(
+        `${envPath} existe pero no define NEXT_PUBLIC_SUPABASE_URL. Completalo a mano o borralo para generarlo de nuevo.`
+      );
     try {
       assertLoopbackUrl(url, 'NEXT_PUBLIC_SUPABASE_URL de tu .env.local');
     } catch (error) {
@@ -227,17 +279,25 @@ async function main() {
       AUTOMATION_CRON_SECRET: randomBytes(24).toString('hex'),
       NEXT_PUBLIC_APP_LOCALE: 'es',
     });
-    if (!wrote) fail('Otro proceso creo el .env.local mientras tanto; no lo he tocado. Vuelve a ejecutar.');
-    Object.entries(local).forEach(([key, value]) => (process.env[key] ??= value));
+    if (!wrote)
+      fail(
+        'Otro proceso creo el .env.local mientras tanto; no lo he tocado. Vuelve a ejecutar.'
+      );
+    Object.entries(local).forEach(
+      ([key, value]) => (process.env[key] ??= value)
+    );
     console.log(`Creado ${envPath}`);
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey) fail('Falta SUPABASE_SERVICE_ROLE_KEY en el entorno de la base local.');
+  if (!serviceKey)
+    fail('Falta SUPABASE_SERVICE_ROLE_KEY en el entorno de la base local.');
   assertLoopbackUrl(url, 'Supabase');
 
-  const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const admin = createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
   try {
     const userId = await ensureDevUser(admin);
     await seedSampleChat(admin, userId);

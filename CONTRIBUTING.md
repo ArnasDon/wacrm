@@ -23,7 +23,7 @@ Antes de abrir el PR:
 |---|---|
 | `pnpm typecheck` | Tipos (`tsc --noEmit`) |
 | `pnpm lint` | ESLint |
-| `pnpm format:changed` | Formatea **solo los archivos que cambias** |
+| `pnpm format:changed` | Formatea **solo el código que cambias** |
 | `pnpm test:unit` | Pruebas sin base de datos |
 | `pnpm test:db` | Pruebas con base real, si tocas políticas, SQL o rutas ([guía](./docs/testing/db.md)) |
 | `pnpm build` | Build de producción |
@@ -33,8 +33,9 @@ Reglas:
 
 - **Primero la prueba**: un arreglo trae una prueba que falla sin él y comprueba el comportamiento,
   no la implementación.
-- **Formato**: se formatea lo que cambias, no el repositorio entero (hay cientos de archivos
-  anteriores a la regla). No reformatees archivos que no tocas.
+- **Formato**: se formatea el código que cambias (`pnpm format:changed`), no el repositorio entero
+  (hay cientos de archivos anteriores a la regla). No reformatees archivos que no tocas; si formatear uno
+  que sí tocas cambia mucho su aspecto, ponlo en un commit aparte.
 - **Migraciones**: archivo nuevo en `supabase/migrations/` con el siguiente número, idempotente, en
   una transacción y con su número en `schema_release`. Regenera los bundles
   (`scripts/deploy/bundle-migrations.sh`, `pnpm check:bundles`) y los tipos (`pnpm gen:types`). Nunca

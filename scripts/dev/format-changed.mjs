@@ -21,7 +21,8 @@ const baseFlag = args.indexOf('--base');
 const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const ok = (ref) => git('rev-parse', '--verify', '--quiet', ref).status === 0;
 
-const base = baseFlag !== -1 ? args[baseFlag + 1] : ['origin/main', 'main'].find(ok);
+const base =
+  baseFlag !== -1 ? args[baseFlag + 1] : ['origin/main', 'main'].find(ok);
 if (!base || !ok(base)) {
   console.error('No encuentro la rama base. Pasala con --base <rama>.');
   process.exit(2);
@@ -30,25 +31,38 @@ if (!base || !ok(base)) {
 const lines = (result) => result.stdout.split('\n').filter(Boolean);
 // `A...B` needs the common ancestor; a shallow CI checkout lacks it, and there
 // the merge commit already holds just the pull request's changes against the base.
-const range = git('merge-base', base, 'HEAD').status === 0 ? `${base}...HEAD` : `${base}..HEAD`;
+const range =
+  git('merge-base', base, 'HEAD').status === 0
+    ? `${base}...HEAD`
+    : `${base}..HEAD`;
 const files = new Set([
   ...lines(git('diff', '--name-only', '--diff-filter=ACMR', range)),
   ...lines(git('diff', '--name-only', '--diff-filter=ACMR', 'HEAD')),
   ...lines(git('ls-files', '--others', '--exclude-standard')),
 ]);
 
+// Code only. Markdown, JSON and YAML keep their hand-made layout (tables, aligned lists).
+const CODE = /\.(?:[cm]?[jt]sx?|css)$/;
+for (const file of [...files]) if (!CODE.test(file)) files.delete(file);
+
 if (files.size === 0) {
-  console.log('Ningun archivo cambiado respecto de la base.');
+  console.log('Ningun archivo de codigo cambiado respecto de la base.');
   process.exit(0);
 }
 
 const prettier = resolve(ROOT, 'node_modules/.bin/prettier');
 // `--ignore-unknown` salta lo que prettier no entiende y `.prettierignore` manda.
-const result = spawnSync(prettier, [check ? '--check' : '--write', '--ignore-unknown', ...files], {
-  cwd: ROOT,
-  stdio: 'inherit',
-});
+const result = spawnSync(
+  prettier,
+  [check ? '--check' : '--write', '--ignore-unknown', ...files],
+  {
+    cwd: ROOT,
+    stdio: 'inherit',
+  }
+);
 if (check && result.status !== 0) {
-  console.error('\nHay archivos de tu cambio sin formato. Ejecuta `pnpm format:changed`.');
+  console.error(
+    '\nHay archivos de tu cambio sin formato. Ejecuta `pnpm format:changed`.'
+  );
 }
 process.exit(result.status ?? 1);

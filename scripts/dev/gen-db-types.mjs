@@ -22,14 +22,42 @@ import { assertLoopbackUrl, loadEnvFile } from './local.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUTPUT = resolve(ROOT, 'src/types/database.ts');
-export const DEFAULT_DB_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+export const DEFAULT_DB_URL =
+  'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 const SCHEMA = 'public';
 
-const NUMBERS = new Set(['int2', 'int4', 'int8', 'float4', 'float8', 'numeric', 'oid']);
+const NUMBERS = new Set([
+  'int2',
+  'int4',
+  'int8',
+  'float4',
+  'float8',
+  'numeric',
+  'oid',
+]);
 const STRINGS = new Set([
-  'text', 'varchar', 'bpchar', 'char', 'name', 'citext', 'uuid', 'bytea', 'date', 'time',
-  'timetz', 'timestamp', 'timestamptz', 'interval', 'inet', 'cidr', 'macaddr', 'vector',
-  'tsvector', 'tsquery', 'xml', 'money',
+  'text',
+  'varchar',
+  'bpchar',
+  'char',
+  'name',
+  'citext',
+  'uuid',
+  'bytea',
+  'date',
+  'time',
+  'timetz',
+  'timestamp',
+  'timestamptz',
+  'interval',
+  'inet',
+  'cidr',
+  'macaddr',
+  'vector',
+  'tsvector',
+  'tsquery',
+  'xml',
+  'money',
 ]);
 
 async function loadCatalog(db) {
@@ -42,26 +70,36 @@ async function loadCatalog(db) {
         FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace`)
     ).map((row) => [row.oid, row])
   );
-  const enums = await q(`
+  const enums = await q(
+    `
     SELECT t.typname AS name, array_agg(e.enumlabel::text ORDER BY e.enumsortorder) AS labels
     FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid
     JOIN pg_namespace n ON n.oid = t.typnamespace
-    WHERE n.nspname = $1 GROUP BY t.typname ORDER BY t.typname`, [SCHEMA]);
-  const relations = await q(`
+    WHERE n.nspname = $1 GROUP BY t.typname ORDER BY t.typname`,
+    [SCHEMA]
+  );
+  const relations = await q(
+    `
     SELECT c.oid::int AS oid, c.relname AS name, c.relkind AS kind
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm')
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
-    ORDER BY c.relname`, [SCHEMA]);
-  const columns = await q(`
+    ORDER BY c.relname`,
+    [SCHEMA]
+  );
+  const columns = await q(
+    `
     SELECT a.attrelid::int AS rel, a.attname AS name, a.atttypid::int AS type,
            a.attnotnull AS notnull, a.atthasdef AS hasdef, a.attidentity AS identity,
            a.attgenerated AS generated
     FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = $1 AND a.attnum > 0 AND NOT a.attisdropped
-    ORDER BY a.attrelid, a.attnum`, [SCHEMA]);
-  const keys = await q(`
+    ORDER BY a.attrelid, a.attnum`,
+    [SCHEMA]
+  );
+  const keys = await q(
+    `
     SELECT con.conname AS name, con.conrelid::int AS rel, con.confrelid::int AS ref,
            (SELECT relname::text FROM pg_class WHERE oid = con.confrelid) AS ref_name,
            (SELECT array_agg(a.attname::text ORDER BY k.ord) FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
@@ -72,22 +110,28 @@ async function loadCatalog(db) {
                      AND u.conkey = con.conkey) AS one_to_one
     FROM pg_constraint con JOIN pg_namespace n ON n.oid = con.connamespace
     WHERE con.contype = 'f' AND n.nspname = $1
-    ORDER BY con.conname`, [SCHEMA]);
-  const functions = await q(`
+    ORDER BY con.conname`,
+    [SCHEMA]
+  );
+  const functions = await q(
+    `
     SELECT p.proname AS name, p.proretset AS setof, p.prorettype::int AS ret, p.pronargdefaults AS ndefaults,
            p.proargtypes::oid[]::int[] AS arg_types, p.proargnames AS arg_names, p.proargmodes::text[] AS arg_modes,
            p.proallargtypes::oid[]::int[] AS all_types, p.pronargs AS nargs, p.oid::int AS oid
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = $1 AND p.prokind = 'f'
       AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
-    ORDER BY p.proname, p.oid`, [SCHEMA]);
+    ORDER BY p.proname, p.oid`,
+    [SCHEMA]
+  );
   return { types, enums, relations, columns, keys, functions };
 }
 
 function typeOf(oid, catalog, enumNames) {
   const t = catalog.types.get(oid);
   if (!t) return 'unknown';
-  if (t.typcategory === 'A' && t.elem) return `${wrap(typeOf(t.elem, catalog, enumNames))}[]`;
+  if (t.typcategory === 'A' && t.elem)
+    return `${wrap(typeOf(t.elem, catalog, enumNames))}[]`;
   if (t.typtype === 'd') return typeOf(t.base, catalog, enumNames);
   if (t.typtype === 'e') {
     return t.schema === SCHEMA && enumNames.has(t.typname)
@@ -96,7 +140,9 @@ function typeOf(oid, catalog, enumNames) {
   }
   if (t.typtype === 'c') {
     const rel = catalog.relations.find((r) => r.oid === t.relid);
-    return rel && t.schema === SCHEMA ? `Database["${SCHEMA}"]["Tables"]["${rel.name}"]["Row"]` : 'Record<string, unknown>';
+    return rel && t.schema === SCHEMA
+      ? `Database["${SCHEMA}"]["Tables"]["${rel.name}"]["Row"]`
+      : 'Record<string, unknown>';
   }
   if (NUMBERS.has(t.typname)) return 'number';
   if (t.typname === 'bool') return 'boolean';
@@ -106,7 +152,8 @@ function typeOf(oid, catalog, enumNames) {
 }
 
 const wrap = (type) => (/[ |]/.test(type) ? `(${type})` : type);
-const key = (name) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : JSON.stringify(name));
+const key = (name) =>
+  /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : JSON.stringify(name);
 const pad = (n) => '  '.repeat(n);
 
 function tableBlock(rel, columns, relationships, catalog, enumNames) {
@@ -124,7 +171,9 @@ function tableBlock(rel, columns, relationships, catalog, enumNames) {
       continue;
     }
     const optional = !c.notnull || c.hasdef || c.identity === 'd';
-    insert.push(`${pad(5)}${key(c.name)}${optional ? '?' : ''}: ${type}${nullable}`);
+    insert.push(
+      `${pad(5)}${key(c.name)}${optional ? '?' : ''}: ${type}${nullable}`
+    );
     update.push(`${pad(5)}${key(c.name)}?: ${type}${nullable}`);
   }
   const rels = relationships.length
@@ -154,7 +203,10 @@ function relationshipBlock(k) {
 }
 
 function viewBlock(rel, columns, catalog, enumNames) {
-  const row = columns.map((c) => `${pad(5)}${key(c.name)}: ${typeOf(c.type, catalog, enumNames)} | null`);
+  const row = columns.map(
+    (c) =>
+      `${pad(5)}${key(c.name)}: ${typeOf(c.type, catalog, enumNames)} | null`
+  );
   return [
     `${pad(3)}${key(rel.name)}: {`,
     `${pad(4)}Row: {\n${row.join('\n')}\n${pad(4)}}`,
@@ -171,17 +223,24 @@ function functionSignature(fn, catalog, enumNames) {
   const outputs = [];
   types.forEach((oid, i) => {
     const mode = modes[i] ?? 'i';
-    const entry = { name: names[i] ?? '', type: typeOf(oid, catalog, enumNames) };
+    const entry = {
+      name: names[i] ?? '',
+      type: typeOf(oid, catalog, enumNames),
+    };
     if (mode === 'i' || mode === 'b' || mode === 'v') inputs.push(entry);
     if (mode === 'o' || mode === 'b' || mode === 't') outputs.push(entry);
   });
   // Los ultimos `ndefaults` argumentos de entrada pueden omitirse.
   const firstOptional = inputs.length - fn.ndefaults;
-  const args = inputs.length === 0
-    ? 'Record<PropertyKey, never>'
-    : `{ ${inputs
-        .map((a, i) => `${key(a.name || '')}${i >= firstOptional ? '?' : ''}: ${a.type}`)
-        .join('; ')} }`;
+  const args =
+    inputs.length === 0
+      ? 'Record<PropertyKey, never>'
+      : `{ ${inputs
+          .map(
+            (a, i) =>
+              `${key(a.name || '')}${i >= firstOptional ? '?' : ''}: ${a.type}`
+          )
+          .join('; ')} }`;
   const retType = catalog.types.get(fn.ret);
   let returns;
   if (outputs.length > 0 && modes.includes('t')) {
@@ -189,7 +248,9 @@ function functionSignature(fn, catalog, enumNames) {
   } else if (retType?.typname === 'void') {
     returns = 'undefined';
   } else if (retType?.typname === 'record') {
-    returns = fn.setof ? 'Record<string, unknown>[]' : 'Record<string, unknown>';
+    returns = fn.setof
+      ? 'Record<string, unknown>[]'
+      : 'Record<string, unknown>';
   } else {
     const base = typeOf(fn.ret, catalog, enumNames);
     returns = fn.setof ? `${wrap(base)}[]` : base;
@@ -198,12 +259,16 @@ function functionSignature(fn, catalog, enumNames) {
 }
 
 function functionBlock(name, signatures) {
-  const unique = [...new Map(signatures.map((s) => [`${s.args}|${s.returns}`, s])).values()];
+  const unique = [
+    ...new Map(signatures.map((s) => [`${s.args}|${s.returns}`, s])).values(),
+  ];
   if (unique.length === 1) {
     const [only] = unique;
     return `${pad(3)}${key(name)}: {\n${pad(4)}Args: ${only.args}\n${pad(4)}Returns: ${only.returns}\n${pad(3)}}`;
   }
-  const lines = unique.map((s) => `${pad(4)}| { Args: ${s.args}; Returns: ${s.returns} }`);
+  const lines = unique.map(
+    (s) => `${pad(4)}| { Args: ${s.args}; Returns: ${s.returns} }`
+  );
   return `${pad(3)}${key(name)}:\n${lines.join('\n')}`;
 }
 
@@ -216,20 +281,30 @@ export async function renderDatabaseTypes(db) {
     if (!byRel.has(c.rel)) byRel.set(c.rel, []);
     byRel.get(c.rel).push(c);
   }
-  const tables = catalog.relations.filter((r) => r.kind === 'r' || r.kind === 'p');
-  const views = catalog.relations.filter((r) => r.kind === 'v' || r.kind === 'm');
+  const tables = catalog.relations.filter(
+    (r) => r.kind === 'r' || r.kind === 'p'
+  );
+  const views = catalog.relations.filter(
+    (r) => r.kind === 'v' || r.kind === 'm'
+  );
 
   const fnByName = new Map();
   for (const fn of catalog.functions) {
     const returnType = catalog.types.get(fn.ret);
-    if (returnType?.typname === 'trigger' || returnType?.typname === 'event_trigger') continue;
+    if (
+      returnType?.typname === 'trigger' ||
+      returnType?.typname === 'event_trigger'
+    )
+      continue;
     if (!fnByName.has(fn.name)) fnByName.set(fn.name, []);
     fnByName.get(fn.name).push(functionSignature(fn, catalog, enumNames));
   }
 
-  const section = (items) => (items.length ? `\n${items.join('\n')}\n${pad(2)}` : ' [_ in never]: never ');
+  const section = (items) =>
+    items.length ? `\n${items.join('\n')}\n${pad(2)}` : ' [_ in never]: never ';
   const enums = catalog.enums.map(
-    (e) => `${pad(3)}${key(e.name)}: ${e.labels.map((l) => JSON.stringify(l)).join(' | ')}`
+    (e) =>
+      `${pad(3)}${key(e.name)}: ${e.labels.map((l) => JSON.stringify(l)).join(' | ')}`
   );
 
   const body = [
@@ -286,7 +361,9 @@ async function main() {
   try {
     await db.connect();
   } catch (error) {
-    console.error(`No hay base en ${url.replace(/:[^:@/]*@/, ':***@')}: ${error.message}\nArrancala con \`pnpm supabase:start:test\` o pasa --db-url.`);
+    console.error(
+      `No hay base en ${url.replace(/:[^:@/]*@/, ':***@')}: ${error.message}\nArrancala con \`pnpm supabase:start:test\` o pasa --db-url.`
+    );
     process.exit(1);
   }
   let text;
@@ -302,7 +379,9 @@ async function main() {
       current = readFileSync(OUTPUT, 'utf8');
     } catch {}
     if (current !== text) {
-      console.error('src/types/database.ts no esta al dia con el esquema. Ejecuta `pnpm gen:types`.');
+      console.error(
+        'src/types/database.ts no esta al dia con el esquema. Ejecuta `pnpm gen:types`.'
+      );
       process.exit(1);
     }
     console.log('src/types/database.ts esta al dia.');
@@ -312,6 +391,9 @@ async function main() {
   console.log(`Escrito ${OUTPUT.replace(`${ROOT}/`, '')}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   await main();
 }

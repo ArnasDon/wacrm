@@ -50,6 +50,7 @@
     "supabase:start:test": "supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,supavisor,storage-api,imgproxy,mailpit",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "test:e2e:dev-session": "E2E_PROD= playwright test e2e/auth-trace.spec.ts --project=desktop-chromium",
     "test:e2e:report": "playwright show-report",
     "audit:ci": "node scripts/security/audit.mjs",
     "supabase:start:inbox:test": "supabase start --exclude studio,postgres-meta,edge-runtime,logflare,vector,supavisor,imgproxy,mailpit"

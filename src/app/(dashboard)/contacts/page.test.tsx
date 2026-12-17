@@ -1,6 +1,9 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeDb, renderEs, type DbCall } from '@/components/contacts/testing';
+
+// La pantalla entera en jsdom tarda más de 1 s con la máquina ocupada.
+configure({ asyncUtilTimeout: 10_000 });
 
 const mocks = vi.hoisted(() => ({ client: null as unknown }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));

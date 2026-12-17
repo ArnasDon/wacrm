@@ -448,6 +448,33 @@ WITH checks AS (
     'supabase/migrations/077_notification_texts.sql'
   UNION ALL
   SELECT
+    '078 background jobs',
+    to_regclass('public.background_jobs') IS NOT NULL
+      AND to_regclass('public.account_job_settings') IS NOT NULL,
+    'supabase/migrations/078_background_jobs.sql'
+  UNION ALL
+  SELECT
+    '079 server campaigns',
+    to_regclass('public.broadcast_opt_outs') IS NOT NULL
+      AND to_regclass('public.send_requests') IS NOT NULL
+      AND to_regprocedure('public.claim_broadcast_recipient(uuid,uuid)') IS NOT NULL,
+    'supabase/migrations/079_server_campaigns.sql'
+  UNION ALL
+  SELECT
+    '080 engine integrity',
+    EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'accounts' AND column_name = 'timezone')
+      AND EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'automation_pending_executions' AND column_name = 'claim_token'),
+    'supabase/migrations/080_engine_integrity.sql'
+  UNION ALL
+  SELECT
+    '081 operations',
+    to_regclass('public.audit_log') IS NOT NULL
+      AND to_regprocedure('public.operations_snapshot()') IS NOT NULL,
+    'supabase/migrations/081_operations.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

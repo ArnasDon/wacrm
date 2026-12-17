@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useAiSummaryNote } from '@/hooks/use-ai-summary-note';
 import { CommercialMemory } from './commercial-memory';
 import { AiSummaryNoteCard } from './ai-summary-note';
+import { tagStyle } from './tag-style';
 import { cleanPhone, isUniqueViolation, phoneProblem } from '@/lib/contacts/dedupe';
 import { formatCurrency } from '@/lib/currency';
 import { useContactConversations } from '@/hooks/use-contact-conversations';
@@ -684,12 +685,9 @@ export function ContactDetailView({
                             className={`inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
                               selected
                                 ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'
-                                : 'opacity-50 hover:opacity-80'
+                                : 'hover:ring-1 hover:ring-border'
                             }`}
-                            style={{
-                              backgroundColor: tag.color + '20',
-                              color: tag.color,
-                            }}
+                            style={tagStyle(tag.color)}
                           >
                             {selected && <Check className="size-3 mr-1" />}
                             {tag.name}
@@ -845,10 +843,7 @@ export function ContactDetailView({
                           {deal.stage && (
                             <span
                               className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
-                              style={{
-                                backgroundColor: `${deal.stage.color}20`,
-                                color: deal.stage.color,
-                              }}
+                              style={tagStyle(deal.stage.color)}
                             >
                               {deal.stage.name}
                             </span>

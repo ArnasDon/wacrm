@@ -49,6 +49,7 @@ import {
 } from 'lucide-react';
 import { LoadError } from '@/components/dashboard/load-error';
 import { ContactForm } from '@/components/contacts/contact-form';
+import { tagStyle } from '@/components/contacts/tag-style';
 import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { ImportModal } from '@/components/contacts/import-modal';
 import { CustomFieldsManager } from '@/components/contacts/custom-fields-manager';
@@ -502,10 +503,7 @@ function ContactsContent() {
                 <span
                   key={id}
                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
-                  style={{
-                    backgroundColor: tag.color + '20',
-                    color: tag.color,
-                  }}
+                  style={tagStyle(tag.color)}
                 >
                   {tag.name}
                   <button
@@ -684,10 +682,7 @@ function ContactsContent() {
                           <span
                             key={tag.id}
                             className="inline-block max-w-32 truncate rounded-full px-2 py-0.5 text-[10px] font-medium"
-                            style={{
-                              backgroundColor: tag.color + '20',
-                              color: tag.color,
-                            }}
+                            style={tagStyle(tag.color)}
                           >
                             {tag.name}
                           </span>

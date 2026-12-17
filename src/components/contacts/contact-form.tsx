@@ -25,6 +25,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { tagStyle } from './tag-style';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -93,13 +94,11 @@ export function ContactForm({
   // Runs on blur so we don't query on every keystroke.
   async function checkDuplicate() {
     const value = cleanPhone(phone);
-    if (!value) {
+    if (phoneProblem(value)) {
       setDupMatch(null);
       return;
     }
-    const problem = phoneProblem(phone, contact?.phone);
-    setErrors((prev) => ({ ...prev, phone: problem }));
-    if (problem || isEdit || !accountId) return;
+    if (isEdit || !accountId) return;
     const existing = await findExistingContact(supabase, accountId, value);
     setDupMatch(
       existing
@@ -351,13 +350,9 @@ export function ContactForm({
                       className={`inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
                         selected
                           ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'
-                          : 'opacity-60 hover:opacity-100'
+                          : 'hover:ring-1 hover:ring-border'
                       }`}
-                      style={{
-                        backgroundColor: tag.color + '20',
-                        color: tag.color,
-                        borderColor: tag.color,
-                      }}
+                      style={tagStyle(tag.color)}
                     >
                       {tag.name}
                     </button>

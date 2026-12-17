@@ -12,6 +12,7 @@ import { TranscriptionConsent } from "@/components/calls/transcription-consent";
 import { useAiSummaryNote } from "@/hooks/use-ai-summary-note";
 import { CommercialMemory } from "@/components/contacts/commercial-memory";
 import { AiSummaryNoteCard } from "@/components/contacts/ai-summary-note";
+import { tagStyle } from "@/components/contacts/tag-style";
 import { cn } from "@/lib/utils";
 import type { Contact, Deal, ContactNote, Tag, ContactTask } from "@/types";
 import {
@@ -408,10 +409,7 @@ function ContactSidebarContent({
                       <span
                         key={tag.contact_tag_id}
                         className="max-w-full rounded-full px-2 py-0.5 text-[10px] font-medium wrap-anywhere"
-                        style={{
-                          backgroundColor: `${tag.color}20`,
-                          color: tag.color,
-                        }}
+                        style={tagStyle(tag.color)}
                       >
                         {tag.name}
                       </span>
@@ -462,10 +460,7 @@ function ContactSidebarContent({
                             {deal.stage && (
                               <span
                                 className="max-w-full rounded-full px-1.5 py-0.5 text-[10px] wrap-anywhere"
-                                style={{
-                                  backgroundColor: `${deal.stage.color}20`,
-                                  color: deal.stage.color,
-                                }}
+                                style={tagStyle(deal.stage.color)}
                               >
                                 {deal.stage.name}
                               </span>

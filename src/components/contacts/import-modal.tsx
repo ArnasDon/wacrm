@@ -22,6 +22,7 @@ import {
 import { downloadBlob } from '@/lib/export/csv';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { tagStyle } from './tag-style';
 import {
   Dialog,
   DialogContent,
@@ -99,8 +100,7 @@ function ImportPreviewTags({
             key={name}
             className="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none font-medium"
             style={{
-              backgroundColor: `${color}18`,
-              color,
+              ...tagStyle(color),
               border: `1px solid ${color}${isKnown ? '55' : '30'}`,
             }}
             title={isKnown ? name : t('willBeCreated', { name })}
@@ -657,7 +657,7 @@ export function ImportModal({
           )}
         </div>
 
-        <DialogFooter className="mt-0 shrink-0 gap-2 border-t border-border/80 bg-background/50 px-6 py-4 sm:justify-end">
+        <DialogFooter className="mx-0 mt-0 mb-0 shrink-0 gap-2 border-t border-border/80 bg-background/50 px-6 py-4 sm:justify-end">
           <Button
             type="button"
             variant="outline"

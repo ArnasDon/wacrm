@@ -957,7 +957,7 @@
       "toastImported": "{count, plural, one {# contacto importado} other {# contactos importados}}",
       "toastTagsSkipped": "Etiquetas desconocidas omitidas (créalas primero en Configuración): {sample}{more}",
       "toastError": "La importación falló",
-      "resultTotal": "{total, plural, one {# fila} other {# filas}}: {imported} importadas, {skipped} omitidas, {failed} con error",
+      "resultTotal": "{total, plural, one {# fila} other {# filas}} · importadas: {imported} · omitidas: {skipped} · con error: {failed}",
       "noPhoneColumn": "El archivo no tiene una columna de teléfono. La primera fila debe incluir el encabezado «{header}».",
       "noRows": "El archivo no tiene ninguna fila que se pueda importar.",
       "unreadable": "No se pudo leer el archivo.",

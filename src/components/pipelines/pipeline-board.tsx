@@ -99,16 +99,21 @@ export function PipelineBoard({
 
   const titleOf = (id: string | number) => deals.find((deal) => deal.id === id)?.title ?? "";
   const stageOf = (id: string | number | undefined) => sortedStages.find((stage) => stage.id === id)?.name ?? "";
+  const announcePicked = ({ active }: Pick<DragStartEvent, "active">) => {
+    const deal = deals.find((d) => d.id === active.id);
+    return t("dragPicked", { title: deal?.title ?? "", stage: stageOf(deal?.stage_id) });
+  };
   const accessibility = {
     screenReaderInstructions: { draggable: t("dragInstructions") },
     announcements: {
-      onDragStart: ({ active }: Pick<DragStartEvent, "active">) =>
-        t("dragPicked", {
-          title: titleOf(active.id),
-          stage: stageOf(deals.find((deal) => deal.id === active.id)?.stage_id),
-        }),
-      onDragOver: ({ over }: Pick<DragEndEvent, "over">) =>
-        over ? t("dragOver", { stage: stageOf(over.id) }) : undefined,
+      onDragStart: announcePicked,
+      onDragOver: ({ active, over }: Pick<DragEndEvent, "active" | "over">) => {
+        if (!over) return undefined;
+        // Its own column is also the first one it is over, right after the start.
+        return deals.find((d) => d.id === active.id)?.stage_id === over.id
+          ? announcePicked({ active })
+          : t("dragOver", { stage: stageOf(over.id) });
+      },
       onDragEnd: ({ active, over }: Pick<DragEndEvent, "active" | "over">) =>
         over
           ? t("dragDropped", { title: titleOf(active.id), stage: stageOf(over.id) })

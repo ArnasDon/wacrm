@@ -649,7 +649,7 @@
       "toastImported": "연락처 {count}개를 가져왔습니다",
       "toastTagsSkipped": "알 수 없는 태그를 건너뛰었습니다 (설정에서 먼저 만드세요): {sample}{more}",
       "toastError": "가져오기 실패",
-      "resultTotal": "전체 {total}개 행: 가져옴 {imported}, 건너뜀 {skipped}, 오류 {failed}",
+      "resultTotal": "전체 {total}개 행 · 가져옴 {imported} · 건너뜀 {skipped} · 오류 {failed}",
       "noPhoneColumn": "파일에 전화번호 열이 없습니다. 첫 행에 \"{header}\" 헤더가 있어야 합니다.",
       "noRows": "가져올 수 있는 행이 파일에 없습니다.",
       "unreadable": "파일을 읽을 수 없습니다.",

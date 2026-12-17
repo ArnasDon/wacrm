@@ -35,7 +35,7 @@ it('el total de filas coincide con importadas, omitidas y con error, cada una co
   fireEvent.click(await screen.findByRole('button', { name: 'Importar 4 contactos' }));
 
   const summary = await screen.findByRole('status');
-  expect(summary).toHaveTextContent('6 filas: 2 importadas, 2 omitidas, 2 con error');
+  expect(summary).toHaveTextContent('6 filas · importadas: 2 · omitidas: 2 · con error: 2');
   expect(within(summary).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     'Fila 3 Sin teléfono: no se importa.',
     'Fila 4 «abc» no es un teléfono válido: no se importa.',

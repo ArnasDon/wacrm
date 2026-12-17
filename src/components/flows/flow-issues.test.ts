@@ -10,7 +10,7 @@ import { cycleIssues } from './cycles';
 import { flowIssueCode, flowIssueText, type FlowIssue, type FlowIssueCode } from './flow-issues';
 import type { BuilderNode } from './shared';
 
-const bad = (node_type: BuilderNode['node_type'], config: Record<string, unknown> = {}, key = node_type): BuilderNode => ({
+const bad = (node_type: BuilderNode['node_type'], config: Record<string, unknown> = {}, key: string = node_type): BuilderNode => ({
   node_key: key, node_type, config,
 });
 

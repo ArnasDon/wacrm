@@ -320,7 +320,7 @@ export function MessageThread({
     loadOlder,
     loadingOlder,
     olderError,
-  } = useMessageSync(conversationId, messages, onMessagesLoaded, resyncToken, onOlderMessages);
+  } = useMessageSync(conversationId, messages, onMessagesLoaded, resyncToken, onOlderMessages, threadLoaded);
   const { scrollRef, onScroll, followOwnSend } = useMessageScroll(
     conversationId,
     messages,

@@ -1894,7 +1894,11 @@
       "removeDialogDesc": "Remove <bold>{name}</bold> from the account? They'll be signed out of this account and given a fresh personal account on their next sign-in. Their login isn't deleted.",
       "cancel": "Cancel",
       "removing": "Removing...",
-      "removeBtn": "Remove member"
+      "removeBtn": "Remove member",
+      "roleOf": "Role of {name}",
+      "removeNamed": "Remove {name}",
+      "revokeNamed": "Revoke the invitation “{name}”",
+      "removeEffects": "Removing someone revokes the API keys they created and leaves their conversations unassigned."
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -1922,7 +1926,8 @@
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
-      "whatsappMessage": "Join {accountName} on CRM using this link (valid for {expiresInDays} days): {url}"
+      "whatsappMessage": "Join {accountName} on CRM using this link (valid for {expiresInDays} days): {url}",
+      "defaultAccountName": "our CRM"
     },
     "addMember": {
       "dialogTitle": "Add a teammate directly",
@@ -1954,7 +1959,8 @@
       "saveNowHint": "This is the only time the password is shown. If it's lost, remove the member and add them again.",
       "sendViaWhatsApp": "Send via WhatsApp",
       "done": "Done",
-      "whatsappMessage": "You've been added to {accountName} on CRM. Email: {email} — Password: {password}"
+      "whatsappMessage": "You've been added to {accountName} on CRM. Email: {email} — Password: {password}",
+      "defaultAccountName": "our CRM"
     },
     "tagsAndFields": {
       "title": "Fields & tags",
@@ -2219,7 +2225,11 @@
         "clearing": "Reverting...",
         "clearConfirm": "This clears your App ID and App Secret and reverts this account to the deployment's shared Meta app. Continue?",
         "savedToast": "Meta app settings saved.",
-        "clearedToast": "Reverted to the shared Meta app."
+        "clearedToast": "Reverted to the shared Meta app.",
+        "webhookCopied": "Webhook URL copied to clipboard",
+        "showSecret": "Show the app secret",
+        "hideSecret": "Hide the app secret",
+        "copyWebhookUrl": "Copy this account's webhook URL"
       },
       "errors": {
         "missing_fields": "The phone number ID or the access token is missing.",

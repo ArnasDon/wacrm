@@ -567,7 +567,7 @@ export function WhatsAppConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Field label={t('phoneNumberId')} labelClassName="text-muted-foreground" className="space-y-2">
+            <Field label={t('phoneNumberId')} labelClassName="text-muted-foreground">
               {(control) => (
                 <Input
                   {...control}
@@ -580,7 +580,7 @@ export function WhatsAppConfig() {
               )}
             </Field>
 
-            <Field label={t('wabaId')} labelClassName="text-muted-foreground" className="space-y-2">
+            <Field label={t('wabaId')} labelClassName="text-muted-foreground">
               {(control) => (
                 <Input
                   {...control}
@@ -597,7 +597,6 @@ export function WhatsAppConfig() {
               label={t('accessToken')}
               hint={config && !tokenEdited ? t('tokenHidden') : undefined}
               labelClassName="text-muted-foreground"
-              className="space-y-2"
             >
               {(control) => (
               <div className="relative">
@@ -636,7 +635,6 @@ export function WhatsAppConfig() {
               label={t('webhookVerifyToken')}
               hint={t('webhookVerifyTokenHint')}
               labelClassName="text-muted-foreground"
-              className="space-y-2"
             >
               {(control) => (
                 <Input
@@ -684,7 +682,7 @@ export function WhatsAppConfig() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Field label={t('webhookUrl')} labelClassName="text-muted-foreground" className="space-y-2">
+            <Field label={t('webhookUrl')} labelClassName="text-muted-foreground">
               {(control) => (
                 <div className="flex gap-2">
                   <Input

@@ -1894,7 +1894,11 @@
       "removeDialogDesc": "¿Quitar a <bold>{name}</bold> de la cuenta? Se cerrará su sesión en esta cuenta y se le dará una cuenta personal nueva en su próximo inicio de sesión. Su acceso no se elimina.",
       "cancel": "Cancelar",
       "removing": "Quitando...",
-      "removeBtn": "Quitar miembro"
+      "removeBtn": "Quitar miembro",
+      "roleOf": "Rol de {name}",
+      "removeNamed": "Dar de baja a {name}",
+      "revokeNamed": "Revocar la invitación «{name}»",
+      "removeEffects": "Al dar de baja se revocan las claves API que creó esta persona y sus conversaciones quedan sin asignar."
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -1922,7 +1926,8 @@
       "labelTooLong": "La etiqueta debe tener {max} caracteres o menos",
       "copied": "Enlace de invitación copiado",
       "clipboardBlocked": "Portapapeles bloqueado — copia el enlace manualmente",
-      "whatsappMessage": "Únete a {accountName} en CRM con este enlace (válido por {expiresInDays} días): {url}"
+      "whatsappMessage": "Únete a {accountName} en CRM con este enlace (válido por {expiresInDays} días): {url}",
+      "defaultAccountName": "nuestro CRM"
     },
     "addMember": {
       "dialogTitle": "Agregar un compañero directamente",
@@ -1954,7 +1959,8 @@
       "saveNowHint": "Esta es la única vez que se muestra la contraseña. Si se pierde, quita al miembro y vuelve a agregarlo.",
       "sendViaWhatsApp": "Enviar por WhatsApp",
       "done": "Listo",
-      "whatsappMessage": "Te agregaron a {accountName} en CRM. Email: {email} — Contraseña: {password}"
+      "whatsappMessage": "Te agregaron a {accountName} en CRM. Email: {email} — Contraseña: {password}",
+      "defaultAccountName": "nuestro CRM"
     },
     "tagsAndFields": {
       "title": "Campos y etiquetas",
@@ -2219,7 +2225,11 @@
         "clearing": "Revirtiendo...",
         "clearConfirm": "Esto borra tu ID de app y Secreto de app, y esta cuenta vuelve a usar la app de Meta compartida del despliegue. ¿Continuar?",
         "savedToast": "Configuración de la app de Meta guardada.",
-        "clearedToast": "Se volvió a la app de Meta compartida."
+        "clearedToast": "Se volvió a la app de Meta compartida.",
+        "webhookCopied": "Dirección del webhook copiada al portapapeles",
+        "showSecret": "Mostrar el secreto de la app",
+        "hideSecret": "Ocultar el secreto de la app",
+        "copyWebhookUrl": "Copiar la dirección del webhook de esta cuenta"
       },
       "errors": {
         "missing_fields": "Faltan el ID del número de teléfono o el token de acceso.",

@@ -1486,7 +1486,11 @@
       "removeDialogDesc": "<bold>{name}</bold>을(를) 이 계정에서 제거하시겠습니까? 이 계정에서 로그아웃되며 다음 로그인 시 새로운 개인 계정이 발급됩니다. 로그인 정보 자체는 삭제되지 않습니다.",
       "cancel": "취소",
       "removing": "제거 중...",
-      "removeBtn": "멤버 제거"
+      "removeBtn": "멤버 제거",
+      "roleOf": "{name}의 역할",
+      "removeNamed": "{name} 제거",
+      "revokeNamed": "초대 “{name}” 취소",
+      "removeEffects": "멤버를 제거하면 그 사람이 만든 API 키가 취소되고 담당하던 대화는 담당자 없음 상태가 됩니다."
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
@@ -1514,7 +1518,8 @@
       "labelTooLong": "라벨은 {max}자 이하여야 합니다",
       "copied": "초대 링크가 복사되었습니다",
       "clipboardBlocked": "클립보드 접근이 차단되었습니다 — 링크를 직접 복사하세요",
-      "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 CRM의 {accountName}에 참여하세요: {url}"
+      "whatsappMessage": "이 링크(유효 기간 {expiresInDays}일)로 CRM의 {accountName}에 참여하세요: {url}",
+      "defaultAccountName": "우리 CRM"
     },
     "addMember": {
       "dialogTitle": "팀원 직접 추가",
@@ -1546,7 +1551,8 @@
       "saveNowHint": "비밀번호는 이번 한 번만 표시됩니다. 잃어버렸다면 멤버를 제거하고 다시 추가하세요.",
       "sendViaWhatsApp": "WhatsApp으로 보내기",
       "done": "완료",
-      "whatsappMessage": "CRM의 {accountName}에 추가되었습니다. 이메일: {email} — 비밀번호: {password}"
+      "whatsappMessage": "CRM의 {accountName}에 추가되었습니다. 이메일: {email} — 비밀번호: {password}",
+      "defaultAccountName": "우리 CRM"
     },
     "tagsAndFields": {
       "title": "필드 & 태그",
@@ -1789,7 +1795,11 @@
         "clearing": "되돌리는 중...",
         "clearConfirm": "앱 ID와 앱 시크릿을 지우고 이 계정을 배포의 공용 Meta 앱으로 되돌립니다. 계속할까요?",
         "savedToast": "Meta 앱 설정을 저장했습니다.",
-        "clearedToast": "공용 Meta 앱으로 되돌렸습니다."
+        "clearedToast": "공용 Meta 앱으로 되돌렸습니다.",
+        "webhookCopied": "웹훅 URL을 클립보드에 복사했습니다",
+        "showSecret": "앱 시크릿 표시",
+        "hideSecret": "앱 시크릿 숨기기",
+        "copyWebhookUrl": "이 계정의 웹훅 URL 복사"
       },
       "tokenCorruptedDesc": "저장된 토큰을 현재 암호화 키로 읽을 수 없습니다. 설정을 지우고 자격 증명을 다시 입력하세요.",
       "metaApiErrorDesc": "Meta가 자격 증명을 거부했습니다. “연결 테스트”를 누르거나 액세스 토큰을 다시 입력하세요.",

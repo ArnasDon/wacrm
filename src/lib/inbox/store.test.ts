@@ -265,6 +265,7 @@ describe('a thread read by pages (PERF-003)', () => {
 
   it('a late message from the part not loaded waits for its page, and is counted if unread', () => {
     const store = create();
+    store.addConversation(row('A', 9));
     store.openThread('A');
     store.setMessages('A', [8, 9].map((n) => message('A', n)), [], page);
     store.onMessageEvent({ eventType: 'INSERT', new: { ...message('A', 2), inbox_unread: true } });

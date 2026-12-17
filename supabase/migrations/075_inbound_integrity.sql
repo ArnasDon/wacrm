@@ -14,7 +14,7 @@
 -- escribiendo como hasta ahora. Idempotente. Ejecutar en una transacción.
 -- ============================================================
 
-SET LOCAL lock_timeout = '10s';
+SET LOCAL lock_timeout = '3s';
 
 -- ------------------------------------------------------------
 -- 1. Motivo del fallo. En campañas va a `error_message`, que ya existe.

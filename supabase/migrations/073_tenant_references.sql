@@ -15,7 +15,7 @@
 -- instalación anterior. Idempotente. Ejecutar en una transacción.
 -- ============================================================
 
-SET LOCAL lock_timeout = '10s';
+SET LOCAL lock_timeout = '3s';
 
 -- ------------------------------------------------------------
 -- 1. Referencias

@@ -9,7 +9,7 @@
 -- y no podrían guardarlo. Idempotente. Ejecutar en una transacción.
 -- ============================================================
 
-SET LOCAL lock_timeout = '10s';
+SET LOCAL lock_timeout = '3s';
 
 REVOKE INSERT, UPDATE, DELETE ON public.messages, public.whatsapp_config
   FROM PUBLIC, anon, authenticated;

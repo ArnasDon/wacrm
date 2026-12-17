@@ -409,6 +409,15 @@
       "continuesInOpen": "해당 채팅 열기"
     },
     "bubble": {
+      "ad": {
+        "kicker": "이 광고를 보고 문의",
+        "post": "이 게시물을 보고 문의",
+        "video": "동영상",
+        "image": "광고 이미지",
+        "reference": "참조 번호 {id}",
+        "open": "광고 보기",
+        "openPost": "게시물 보기"
+      },
       "photo": "사진",
       "video": "동영상",
       "audio": "오디오",

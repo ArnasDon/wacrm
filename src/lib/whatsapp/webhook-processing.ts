@@ -6,7 +6,9 @@ import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { dispatchInboundToAiReply } from '@/lib/ai/auto-reply'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import {
+  openedByAlbumNotice,
   recordReferralTouch,
+  referralToAttribution,
   type WhatsAppReferral,
 } from '@/lib/attribution/capture'
 import { captureTrackedLinkTouch } from '@/lib/attribution/tracked-links'
@@ -667,7 +669,7 @@ export async function storeMessage(
       subtype: typeof subtype === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(subtype) ? subtype : null,
       code: errorCode ?? null,
     })
-    if (isAlbumNotice && !message.referral) return null
+    if (isAlbumNotice && !referralToAttribution(message.referral)) return null
   }
 
   const sender = resolveSender(accountId, message, contact)
@@ -694,7 +696,8 @@ export async function storeMessage(
   // the reaction short-circuit so no referral is ever missed, and costs
   // nothing on ordinary messages: with no `referral` the helper returns
   // without a single query. Never throws — attribution is reporting
-  // metadata and must not cost the customer their message.
+  // metadata and must not cost the customer their message — except for an
+  // album notice, which brings nothing else.
   await recordReferralTouch({
     db: supabaseAdmin(),
     accountId,
@@ -703,7 +706,11 @@ export async function storeMessage(
     wamid: message.id,
     referral: message.referral,
     occurredAt: new Date(Number(message.timestamp) * 1000),
+    albumNotice: isAlbumNotice
+      ? { openedContact: isNew(contactRecord, contactOutcome.wasCreated) }
+      : undefined,
   }).catch((error) => {
+    if (isAlbumNotice) throw error
     log.error('attribution.failed', { error, code: 'referral' })
     return null
   })
@@ -925,12 +932,21 @@ export async function attendMessage(
     }
   }
   // new_contact_created fires only when the webhook just auto-created the
-  // contact row. first_inbound_message fires whenever this is the contact's
-  // first-ever customer-sent message — a superset that also catches
-  // manually-imported contacts sending for the first time. We dispatch both
-  // so users can pick whichever semantic they want; an automation that
-  // listens to only one trigger runs only when that trigger matches.
-  if (turn.contactCreated && (isFirstInboundMessage || !job)) automationTriggers.unshift('new_contact_created')
+  // contact row, for this message or for the album notice before it.
+  // first_inbound_message fires whenever this is the contact's first-ever
+  // customer-sent message — a superset that also catches manually-imported
+  // contacts sending for the first time. We dispatch both so users can pick
+  // whichever semantic they want; an automation that listens to only one
+  // trigger runs only when that trigger matches.
+  let contactCreated = turn.contactCreated && (isFirstInboundMessage || !job)
+  if (isFirstInboundMessage && !contactCreated) {
+    contactCreated = await openedByAlbumNotice(supabaseAdmin(), contactId).catch((error) => {
+      if (job) throw error
+      log.error('attribution.failed', { error, code: 'album_notice' })
+      return false
+    })
+  }
+  if (contactCreated) automationTriggers.unshift('new_contact_created')
   if (isFirstInboundMessage) automationTriggers.unshift('first_inbound_message')
   // The WhatsApp intake cannot change the sales pipeline in an account
   // using AI quoting, including when a deterministic responder runs first.

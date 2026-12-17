@@ -4,6 +4,7 @@ import { useState } from "react";
 import { TranscriptPanel } from "@/components/calls/transcript-panel";
 import { cn } from "@/lib/utils";
 import type { Message, MessageReaction } from "@/types";
+import type { ConversationAd } from "@/lib/attribution/conversation-ads";
 import {
   Clock,
   Check,
@@ -19,6 +20,7 @@ import {
   PhoneOff,
 } from "lucide-react";
 import { ReplyQuote } from "./reply-quote";
+import { MessageAd } from "./message-ad";
 import { MessageReactions } from "./message-reactions";
 import { InteractivePreview } from "@/components/interactive/interactive-preview";
 import { ImageLightbox } from "./image-lightbox";
@@ -35,6 +37,8 @@ interface MessageBubbleProps {
   author?: string;
   /** Pre-computed quote info for messages that reply to another. */
   reply?: { authorLabel: string; preview: string } | null;
+  /** The ad this message came from. */
+  ad?: ConversationAd;
   reactions?: MessageReaction[];
   currentUserId?: string;
   onToggleReaction?: (emoji: string) => void;
@@ -311,6 +315,7 @@ export function MessageBubble({
   message,
   author,
   reply,
+  ad,
   reactions,
   currentUserId,
   onToggleReaction,
@@ -389,6 +394,7 @@ export function MessageBubble({
         isAgent ? "items-end" : "items-start",
       )}
     >
+      {ad && <MessageAd ad={ad} id={`ad-${message.id}`} />}
       <div
         className={cn(
           "relative rounded-2xl px-3 py-2",

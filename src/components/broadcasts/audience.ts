@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { VariableContact } from './variables';
+
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
 export interface CustomFieldFilter {
@@ -114,6 +116,14 @@ async function readPhonelessContactIds(db: SupabaseClient): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
+/** Those who asked not to get campaigns. The server checks it again on sending. */
+async function readOptedOutContactIds(db: SupabaseClient): Promise<string[]> {
+  const rows = await readAll<{ id: string }>('campaign opt-outs', (afterId) =>
+    db.rpc('broadcast_opted_out_contacts').gt('id', afterId).order('id'),
+  );
+  return rows.map((row) => row.id);
+}
+
 /** False while the user still has to pick a tag, a field or a value. */
 export function isAudienceComplete(audience: AudienceConfig): boolean {
   if (audience.type === 'all') return true;
@@ -139,7 +149,22 @@ export async function resolveAudience(
         : await readCustomFieldContactIds(db, audience.customField!);
   const excluded = await readTaggedContactIds(db, audience.excludeTagIds ?? []);
   for (const id of await readPhonelessContactIds(db)) excluded.add(id);
+  for (const id of await readOptedOutContactIds(db)) excluded.add(id);
   return [...ids].filter((id) => !excluded.has(id));
+}
+
+/** Built-in fields of every contact, for the placeholders that use them. */
+export async function fetchVariableContacts(
+  db: SupabaseClient,
+): Promise<Map<string, VariableContact>> {
+  const rows = await readAll<{ id: string } & VariableContact>('contact fields', (afterId) =>
+    db
+      .from('contacts')
+      .select('id, name, phone, email, company')
+      .gt('id', afterId)
+      .order('id'),
+  );
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
 /** Values of the fields a broadcast uses, without an N+1 in the send loop. */

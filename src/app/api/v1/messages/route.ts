@@ -26,6 +26,9 @@
 //     "name": "Jane Doe"                     // optional, names a newly-created contact
 //   }
 //
+// Header `Idempotency-Key` (optional): repeating the request with the same key
+// returns the first response and sends nothing.
+//
 // Response (201):
 //   { "data": { "message_id", "whatsapp_message_id", "conversation_id",
 //               "contact_id", "contact_created" } }
@@ -39,8 +42,22 @@ import {
   sendMessageToConversation,
   validateSendMessageParams,
   SendMessageError,
+  type SendMessageResult,
 } from '@/lib/whatsapp/send-message';
+import {
+  findReplay,
+  hashRequest,
+  readIdempotencyKey,
+  type StoredResponse,
+} from '@/lib/whatsapp/send-message-request';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
+
+/** The answer given the first time, marked as a repeat. */
+function replayed({ status, body }: StoredResponse) {
+  const response = ok(body, status);
+  response.headers.set('Idempotent-Replayed', 'true');
+  return response;
+}
 
 export async function POST(request: Request) {
   try {
@@ -90,6 +107,11 @@ export async function POST(request: Request) {
       interactivePayload,
     });
 
+    const key = readIdempotencyKey(request);
+    const identity = { scope: 'api.message', key, hash: key && hashRequest(body) };
+    const earlier = await findReplay(ctx.accountId, identity);
+    if (earlier) return replayed(earlier);
+
     // Find-or-create the conversation for this phone, then send. Both
     // steps share `SendMessageError`, so one catch maps the whole
     // pipeline to the envelope.
@@ -100,6 +122,16 @@ export async function POST(request: Request) {
       typeof body.name === 'string' ? body.name : null
     );
 
+    const respond = (sent: SendMessageResult) => ({
+      status: 201,
+      body: {
+        message_id: sent.messageId,
+        whatsapp_message_id: sent.whatsappMessageId,
+        conversation_id: resolved.conversationId,
+        contact_id: resolved.contactId,
+        contact_created: resolved.contactCreated,
+      },
+    });
     const result = await sendMessageToConversation(
       ctx.supabase,
       ctx.accountId,
@@ -119,19 +151,12 @@ export async function POST(request: Request) {
           typeof body.reply_to_message_id === 'string'
             ? body.reply_to_message_id
             : null,
+        request: { ...identity, respond },
       }
     );
-
-    return ok(
-      {
-        message_id: result.messageId,
-        whatsapp_message_id: result.whatsappMessageId,
-        conversation_id: resolved.conversationId,
-        contact_id: resolved.contactId,
-        contact_created: resolved.contactCreated,
-      },
-      201
-    );
+    if (result.replay) return replayed(result.replay);
+    const { status, body: answer } = respond(result);
+    return ok(answer, status);
   } catch (err) {
     if (err instanceof SendMessageError) {
       return fail(err.code, err.message, err.status);

@@ -474,7 +474,13 @@ export function MessageThread({
         status: "sending",
         created_at: new Date().toISOString(),
         ...content,
-        request: { ...request, conversation_id: conversationId },
+        // Kept with the request: a retry carries the same key and cannot
+        // send the message twice.
+        request: {
+          ...request,
+          conversation_id: conversationId,
+          idempotency_key: crypto.randomUUID(),
+        },
         mediaPath,
         after: messages.findLast((row) => !isOutgoing(row))?.created_at ?? null,
         attemptedAt: Date.now(),

@@ -102,7 +102,7 @@ describe('etiquetas asociadas', () => {
     show(
       <Step4ScheduleSend
         name="" onNameChange={() => {}} template={template} audience={{ type: 'all' }}
-        onSend={() => {}} onBack={() => {}} isProcessing={false} progress={0}
+        onSend={() => {}} onBack={() => {}} isProcessing={false}
       />,
     );
     expect(screen.getByLabelText('Nombre de la difusión')).toBeRequired();

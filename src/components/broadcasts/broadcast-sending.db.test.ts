@@ -9,61 +9,52 @@ import { createElement } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import messages from "../../../messages/es.json";
+import { drainJobs } from "@/lib/jobs";
 import { admin, createCompany, dropCompany, must, provider, type Company } from "@/test/db/harness";
 import type { MessageTemplate } from "@/types";
 
-const session = vi.hoisted(() => ({ client: null as unknown, accountId: "" }));
+const session = vi.hoisted(() => ({ client: null as unknown }));
+const background = vi.hoisted(() => ({ tasks: [] as Array<() => Promise<unknown>> }));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  after: (task: () => Promise<unknown>) => void background.tasks.push(task),
+}));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => session.client }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => session.client }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ accountId: session.accountId }) }));
 
-import { POST } from "@/app/api/whatsapp/broadcast/route";
+import { POST as control } from "@/app/api/whatsapp/broadcast/campaigns/[id]/route";
+import { PATCH } from "@/app/api/whatsapp/broadcast/campaigns/[id]/route";
+import { POST } from "@/app/api/whatsapp/broadcast/campaigns/route";
 import { Step4ScheduleSend } from "@/components/broadcasts/step4-schedule-send";
 import { useBroadcastSending } from "@/hooks/use-broadcast-sending";
-import { __resetRateLimitForTests } from "@/lib/rate-limit";
+import { campaignPace, driveCampaign } from "@/lib/whatsapp/broadcast-core";
+import { MetaTimeoutError } from "@/lib/whatsapp/meta-api-request";
 
 const template = { name: "promo", language: "es" } as MessageTemplate;
-
-// ------------------------------------------------------------- reloj virtual
-// Las pausas del envío no se esperan: adelantan el reloj que ve el limitador.
-// Se reconocen porque su callback es el `resolve` nativo de una promesa; los
-// temporizadores de las librerías siguen siendo reales.
-const isPause = (fn: unknown, ms: number) => ms >= 1000 && /\[native code\]/.test(String(fn));
-const realNow = Date.now;
-const realSetTimeout = globalThis.setTimeout;
 const realFetch = globalThis.fetch;
-let skipped = 0;
-
-/** Sustituye la respuesta del lote n (desde 1); `undefined` deja pasar. */
-let onBatch: (n: number, run: () => Promise<Response>) => Promise<Response> | undefined;
-let batches = 0;
+const URL_BASE = "http://localhost/api/whatsapp/broadcast/campaigns";
 
 beforeEach(() => {
   provider.reset();
-  __resetRateLimitForTests();
-  onBatch = () => undefined;
-  batches = 0;
-  Date.now = () => realNow() + skipped;
-  globalThis.setTimeout = ((fn: () => void, ms = 0, ...args: []) => {
-    if (!isPause(fn, ms)) return realSetTimeout(fn, ms, ...args);
-    return realSetTimeout(() => {
-      skipped += ms;
-      fn();
-    }, 0);
-  }) as typeof setTimeout;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (input !== "/api/whatsapp/broadcast") return realFetch(input, init);
-    const run = () => POST(new Request("http://localhost/api/whatsapp/broadcast", init));
-    batches++;
-    return (await onBatch(batches, run)) ?? run();
-  }) as typeof fetch;
+  background.tasks = [];
+  // Sin ritmo: aquí se prueba a quién llega, no cuánto tarda.
+  Object.assign(campaignPace, { perSecond: 10_000, sliceSize: 50, sliceMs: 8_000 });
+  for (const level of ["log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    input === "/api/whatsapp/broadcast/campaigns"
+      ? POST(new Request(URL_BASE, init))
+      : realFetch(input, init)) as typeof fetch;
 });
 afterEach(() => {
   cleanup();
-  Date.now = realNow;
-  globalThis.setTimeout = realSetTimeout;
+  vi.restoreAllMocks();
   globalThis.fetch = realFetch;
 });
+
+/** Lo que el servidor sigue haciendo después de responder. */
+const runBackground = async () => {
+  while (background.tasks.length > 0) await background.tasks.shift()!();
+};
 
 // -------------------------------------------------------------------- datos
 async function inBlocks<T>(rows: T[], run: (block: T[]) => Promise<unknown>) {
@@ -119,10 +110,10 @@ async function addField(company: Company, name: string, values: { id: string; va
 
 type SendPayload = Parameters<ReturnType<typeof useBroadcastSending>["createAndSendBroadcast"]>[0];
 
-async function send(company: Company, payload: Partial<SendPayload>) {
+/** Lanza la campaña y cierra la pestaña: el servidor aún no ha enviado nada. */
+async function launch(company: Company, payload: Partial<SendPayload> = {}): Promise<string> {
   session.client = company.members.admin.client;
-  session.accountId = company.accountId;
-  const { result } = renderHook(() => useBroadcastSending());
+  const { result, unmount } = renderHook(() => useBroadcastSending());
   let id = "";
   await act(async () => {
     id = await result.current.createAndSendBroadcast({
@@ -133,10 +124,35 @@ async function send(company: Company, payload: Partial<SendPayload>) {
       ...payload,
     });
   });
-  return must(
-    admin.from("broadcasts").select("id, status, total_recipients, sent_count, failed_count").eq("id", id).single(),
-  );
+  unmount();
+  return id;
 }
+
+const read = (id: string) =>
+  must(
+    admin.from("broadcasts").select("id, status, total_recipients, sent_count, failed_count, pause_reason").eq("id", id).single(),
+  );
+
+async function send(company: Company, payload: Partial<SendPayload>) {
+  const id = await launch(company, payload);
+  await runBackground();
+  return read(id);
+}
+
+const change = async (company: Company, id: string, action: string) => {
+  session.client = company.members.admin.client;
+  return (
+    await PATCH(new Request(`${URL_BASE}/${id}`, { method: "PATCH", body: JSON.stringify({ action }) }), {
+      params: Promise.resolve({ id }),
+    })
+  ).status;
+};
+const byStatus = async (id: string) => {
+  const rows = await must(admin.from("broadcast_recipients").select("status, outcome_code").eq("broadcast_id", id));
+  const tally: Record<string, number> = {};
+  for (const row of rows) tally[row.status] = (tally[row.status] ?? 0) + 1;
+  return tally;
+};
 
 const countBroadcasts = async (company: Company) =>
   (await must(admin.from("broadcasts").select("id").eq("account_id", company.accountId))).length;
@@ -159,35 +175,117 @@ describe("120 contactos", () => {
     expect(messagedPhones().sort()).toEqual(contacts.map((c) => c.phone).sort());
   });
 
-  test("un rechazo puntual anterior a Meta se repite sin perder ni duplicar a nadie", async () => {
-    let outage = true;
-    provider.dbFail = (url) => outage && batches === 4 && url.includes("/whatsapp_config");
-    onBatch = (n) => {
-      if (n === 2) return Promise.resolve(Response.json({ error: "Unauthorized" }, { status: 401 }));
-      if (n === 3) {
-        return Promise.resolve(
-          Response.json({ error: "Rate limit exceeded" }, { status: 429, headers: { "Retry-After": "5" } }),
-        );
-      }
-      if (n > 4) outage = false;
+  test("la lista se guarda entera antes de responder y sin enviar nada todavía", async () => {
+    const id = await launch(company);
+    expect(await read(id)).toMatchObject({ status: "sending", total_recipients: 120, sent_count: 0 });
+    expect(await byStatus(id)).toEqual({ pending: 120 });
+    expect(messagedPhones()).toEqual([]);
+    await runBackground();
+    expect(await byStatus(id)).toEqual({ sent: 120 });
+  });
+
+  // El proceso muere con el mensaje 60 en manos de Meta: ni su respuesta ni lo
+  // que venía detrás llegan a ejecutarse.
+  test("si el proceso muere a mitad, otro continúa y nadie recibe dos mensajes", async () => {
+    const id = await launch(company);
+    background.tasks = [];
+    let dead = false;
+    let died: () => void = () => {};
+    const death = new Promise<void>((resolve) => (died = resolve));
+    provider.meta = () => {
+      if (messagedPhones().length < 60) return undefined;
+      dead = true;
+      died();
+      return new Promise<Response>(() => {});
+    };
+    void driveCampaign(company.accountId, id);
+    await death;
+    expect(dead).toBe(true);
+    provider.meta = undefined;
+
+    // Caduca la reserva del proceso muerto y lo retoma el siguiente.
+    await must(
+      admin.from("background_jobs").update({ lease_until: new Date(0).toISOString() })
+        .eq("account_id", company.accountId).eq("status", "running").select("id"),
+    );
+    await drainJobs({ kinds: ["campaign.send"] });
+
+    expect(messagedPhones()).toHaveLength(120);
+    expect(new Set(messagedPhones()).size).toBe(120);
+    expect(await byStatus(id)).toEqual({ sent: 119, unconfirmed: 1 });
+    expect(await read(id)).toMatchObject({ status: "sent", sent_count: 119, failed_count: 0 });
+  });
+
+  test("dos procesos a la vez no repiten a nadie", async () => {
+    const id = await launch(company);
+    background.tasks = [];
+    const drain = () => drainJobs({ kinds: ["campaign.send"] });
+    await Promise.all([drain(), drain(), drain()]);
+    expect(messagedPhones()).toHaveLength(120);
+    expect(new Set(messagedPhones()).size).toBe(120);
+    expect(await read(id)).toMatchObject({ status: "sent", sent_count: 120 });
+  });
+
+  test("en pausa no sale nada más; al reanudar solo van los pendientes", async () => {
+    const id = await launch(company);
+    provider.meta = async () => {
+      if (messagedPhones().length === 30) expect(await change(company, id, "pause")).toBe(200);
+      return undefined;
+    };
+    await runBackground();
+    expect(messagedPhones()).toHaveLength(30);
+    expect(await byStatus(id)).toEqual({ sent: 30, pending: 90 });
+    expect(await read(id)).toMatchObject({ status: "paused", pause_reason: "user" });
+
+    expect(await change(company, id, "resume")).toBe(200);
+    await runBackground();
+    expect(new Set(messagedPhones()).size).toBe(120);
+    expect(messagedPhones()).toHaveLength(120);
+    expect(await read(id)).toMatchObject({ status: "sent", sent_count: 120 });
+    expect(await change(company, id, "resume")).toBe(409);
+  });
+
+  test("cancelada, los pendientes no la reciben y no se puede reanudar", async () => {
+    const id = await launch(company);
+    provider.meta = async () => {
+      if (messagedPhones().length === 10) await change(company, id, "cancel");
+      return undefined;
+    };
+    await runBackground();
+    expect(messagedPhones()).toHaveLength(10);
+    expect(await byStatus(id)).toEqual({ sent: 10, skipped: 110 });
+    expect(await change(company, id, "resume")).toBe(409);
+    expect(await read(id)).toMatchObject({ status: "cancelled" });
+  });
+
+  test("un envío sin respuesta queda sin confirmar y no se repite", async () => {
+    provider.meta = () => {
+      if (messagedPhones().length === 5) throw new MetaTimeoutError("send", 15);
       return undefined;
     };
     const broadcast = await send(company, {});
-    expect(broadcast).toMatchObject({ sent_count: 120, failed_count: 0 });
-    expect(new Set(messagedPhones()).size).toBe(120);
+    expect(await byStatus(broadcast.id)).toEqual({ sent: 119, unconfirmed: 1 });
     expect(messagedPhones()).toHaveLength(120);
   });
 
-  test("un lote de resultado incierto no se repite", async () => {
-    onBatch = (n, run) =>
-      n === 2
-        ? run().then(() => {
-            throw new TypeError("Failed to fetch");
-          })
+  test("si Meta bloquea la línea, se detiene sin dar por fallidos a los demás", async () => {
+    provider.meta = () =>
+      messagedPhones().length > 20
+        ? Response.json({ error: { message: "Invalid OAuth access token", code: 190 } }, { status: 401 })
         : undefined;
     const broadcast = await send(company, {});
-    expect(broadcast).toMatchObject({ sent_count: 110, failed_count: 10 });
-    expect(messagedPhones()).toHaveLength(120);
+    expect(broadcast).toMatchObject({ status: "paused", pause_reason: "meta_blocked", failed_count: 0 });
+    expect(await byStatus(broadcast.id)).toEqual({ sent: 20, pending: 100 });
+  });
+
+  test("quien mira una campaña parada por un reinicio la pone en marcha", async () => {
+    const id = await launch(company);
+    background.tasks = [];
+    await must(admin.from("background_jobs").delete().eq("account_id", company.accountId).select("id"));
+    session.client = company.members.viewer.client;
+    await control(new Request(`${URL_BASE}/${id}`, { method: "POST" }), { params: Promise.resolve({ id }) });
+    await runBackground();
+    expect(await read(id)).toMatchObject({ status: "sent", sent_count: 120 });
   });
 
   test("anotar el resultado no pisa un estado de entrega que llegó antes", async () => {
@@ -199,7 +297,7 @@ describe("120 contactos", () => {
         .select("id, contacts!inner(phone, account_id)")
         .eq("contacts.account_id", company.accountId)
         .eq("contacts.phone", early)
-        .eq("status", "pending")
+        .eq("status", "sending")
         .single();
       await admin.from("broadcast_recipients").update({ status: "delivered" }).eq("id", recipient!.id);
       return undefined;
@@ -214,7 +312,7 @@ describe("120 contactos", () => {
   test("un fallo al anotar el resultado no deja destinatarios pendientes", async () => {
     let failures = 2;
     provider.dbFail = (url, init) =>
-      url.includes("/broadcast_recipients") && init?.method === "PATCH" && failures-- > 0;
+      url.includes("/broadcast_recipients") && String(init?.body).includes('"sent"') && failures-- > 0;
     const broadcast = await send(company, {});
     expect(broadcast).toMatchObject({ sent_count: 120, failed_count: 0 });
     const pending = await must(
@@ -304,7 +402,7 @@ describe("1.202 contactos", () => {
         NextIntlClientProvider,
         { locale: "es", timeZone: "UTC", messages } as never,
         createElement(Step4ScheduleSend, {
-          name: "Campaña", template, audience, isProcessing: false, progress: 0,
+          name: "Campaña", template, audience, isProcessing: false,
           onNameChange: noop, onSend: noop, onBack: noop,
         }),
       ),
@@ -328,8 +426,8 @@ describe("1.202 contactos", () => {
     expect(await confirmed(audience())).toBe(expected);
     cleanup();
     // Basta con crear la campaña: el envío completo ya se prueba arriba.
-    provider.dbFail = (url) => url.includes("/broadcast_recipients");
-    await expect(send(company, { audience: audience() })).rejects.toThrow();
+    await launch(company, { audience: audience() });
+    background.tasks = [];
     const created = await must(
       admin
         .from("broadcasts")
@@ -346,7 +444,7 @@ describe("1.202 contactos", () => {
     const before = await countBroadcasts(company);
     await expect(
       send(company, { audience: { type: "all", excludeTagIds: [doNotContact] }, confirmedRecipients: 101 }),
-    ).rejects.toThrow(/changed/);
+    ).rejects.toThrow(/changed/i);
     expect(await countBroadcasts(company)).toBe(before);
     expect(messagedPhones()).toEqual([]);
   });

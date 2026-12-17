@@ -30,7 +30,6 @@ interface Step4Props {
   onSaveDraft?: () => void;
   onBack: () => void;
   isProcessing: boolean;
-  progress: number;
 }
 
 export function Step4ScheduleSend({
@@ -42,7 +41,6 @@ export function Step4ScheduleSend({
   onSaveDraft,
   onBack,
   isProcessing,
-  progress,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
   const [showConfirm, setShowConfirm] = useState(false);
@@ -121,22 +119,10 @@ export function Step4ScheduleSend({
         )}
       </div>
 
-      {/* Processing overlay */}
       {isProcessing && (
-        <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <p className="text-sm font-medium text-foreground">{t('scheduleSend.sending')}</p>
-            </div>
-            <span className="text-xs font-medium text-primary">{progress}%</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-muted">
-            <div
-              className="h-1.5 rounded-full bg-primary transition-all duration-300"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <p className="text-sm font-medium text-foreground">{t('scheduleSend.sending')}</p>
         </div>
       )}
 

@@ -1424,7 +1424,11 @@
       "delivered": "Delivered",
       "read": "Read",
       "replied": "Replied",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "paused": "Paused",
+      "cancelled": "Cancelled",
+      "unconfirmed": "Unconfirmed",
+      "skipped": "Not sent"
     },
     "detail": {
       "backToBroadcasts": "Back to Broadcasts",
@@ -1482,7 +1486,8 @@
       "toastFailedDraft": "The draft could not be saved. Try again.",
       "toastDraftSaved": "Draft saved",
       "toastAudienceChanged": "The audience changed since you confirmed it. Check the number and send again.",
-      "toastSendFailed": "The broadcast could not be sent. Check the WhatsApp connection and try again."
+      "toastSendFailed": "The broadcast could not be sent. Check the WhatsApp connection and try again.",
+      "draftNotLoaded": "The draft could not be opened. Try again."
     },
     "wizard": {
       "next": "Next",
@@ -1582,7 +1587,7 @@
         "variablesMapped": "{count} mapped",
         "saveDraft": "Save as Draft",
         "sendNow": "Send Broadcast",
-        "sending": "Sending...",
+        "sending": "Preparing the broadcast…",
         "preparing": "Preparing...",
         "progressDesc": "Processing {current} of {total} recipients...",
         "toastFailedPreview": "Failed to load preview data",
@@ -1598,6 +1603,60 @@
         "error": "Could not calculate the audience.",
         "retry": "Retry"
       }
+    },
+    "controls": {
+      "sending": "The broadcast goes on even if you close this page.",
+      "fromBrowser": "This broadcast was being sent from a browser tab. If that tab was closed, it is no longer moving: cancel it to close it. It cannot be resumed because some of the pending contacts may have received it.",
+      "draft": "Draft, not sent yet.",
+      "continueDraft": "Continue",
+      "pause": "Pause",
+      "resume": "Resume",
+      "cancel": "Cancel broadcast",
+      "cancelPrompt": "Pending contacts will not get it and it cannot be resumed.",
+      "cancelConfirm": "Yes, cancel",
+      "keep": "Go back",
+      "changed": "The broadcast had already changed.",
+      "failed": "The change could not be made. Try again.",
+      "done": {
+        "pause": "Broadcast paused",
+        "resume": "Broadcast resumed",
+        "cancel": "Broadcast cancelled"
+      },
+      "reason": {
+        "user": "Paused. Resuming only sends to the pending contacts.",
+        "creating": "It was not fully prepared and nobody received it. Cancel it and create it again.",
+        "not_configured": "Paused: WhatsApp is not connected. Connect it in Settings and resume.",
+        "template": "Paused: the stored template is damaged. Sync it in Settings and resume.",
+        "meta_blocked": "Paused: Meta is not letting this line send. Check the connection, the payment method or the notices in your WhatsApp account, and resume.",
+        "error": "Paused after a repeated failure. Resume to continue with the pending contacts."
+      }
+    },
+    "outcome": {
+      "no_answer": "WhatsApp did not confirm the send. It may have arrived, so it is not repeated.",
+      "interrupted": "The send was interrupted at this contact. It may have arrived, so it is not repeated.",
+      "opted_out": "Asked not to get broadcasts",
+      "no_phone": "Contact without a phone number",
+      "contact_deleted": "The contact no longer exists",
+      "cancelled": "The broadcast was cancelled first"
+    },
+    "optOut": {
+      "button": "Opt-outs",
+      "title": "Broadcast opt-outs",
+      "description": "Anyone who sends one of these messages stops getting broadcasts. Chats and replies do not change.",
+      "words": "Opt-out messages",
+      "wordsHint": "One per line. It only counts when it is the whole message; capitals, accents and punctuation do not matter.",
+      "useDefaults": "Use the default ones",
+      "save": "Save",
+      "saved": "Opt-outs saved",
+      "failed": "It could not be saved. Try again.",
+      "loadFailed": "The words could not be loaded.",
+      "loading": "Loading",
+      "stateIn": "Gets broadcasts",
+      "stateOut": "Does not get broadcasts",
+      "optOut": "Opt out",
+      "optIn": "Include again",
+      "optedOut": "Will not get more broadcasts",
+      "optedIn": "Will get broadcasts again"
     }
   },
   "Automations": {

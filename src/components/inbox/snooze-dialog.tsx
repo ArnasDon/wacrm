@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MOBILE_DIALOG_SHEET } from "@/components/layout/mobile-sheet";
 import { useBackToClose } from "@/lib/inbox/back-layers";
+import { fromWallTime } from "@/lib/i18n/time-zone";
 import { createClient } from "@/lib/supabase/client";
 
 interface Props {
@@ -25,7 +26,7 @@ export function SnoozeDialog({ conversationId, accountId, onClose, onScheduled }
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    const date = new Date(value);
+    const date = fromWallTime(value);
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
       toast.error(t("futureDate"));
       return;

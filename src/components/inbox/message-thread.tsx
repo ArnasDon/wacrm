@@ -68,10 +68,10 @@ import {
   UserRound,
   Zap,
 } from "lucide-react";
-import { format, isToday, isYesterday } from "date-fns";
-import type { Locale } from "date-fns/locale";
-import { useLocale, useTranslations } from "next-intl";
-import { dateFnsLocale } from "@/lib/i18n/date-locale";
+import { useFormatter, useTranslations } from "next-intl";
+import { CLOCK } from "@/lib/i18n/date-locale";
+import { dayKey } from "@/lib/i18n/time-zone";
+import { daysAgoStart } from "@/lib/dashboard/date-utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -186,15 +186,13 @@ interface MessageThreadProps {
 function formatDateSeparator(
   dateStr: string,
   t: ReturnType<typeof useTranslations>,
-  locale: Locale,
+  format: ReturnType<typeof useFormatter>,
 ): string {
   const date = new Date(dateStr);
-  if (isToday(date)) return t("today");
-  if (isYesterday(date)) return t("yesterday");
-  // `PPP` is the localized long-date token: "10 de agosto de 2026" in
-  // Spanish, "August 10th, 2026" in English. A literal "MMMM d, yyyy"
-  // is English word order no matter which locale is active.
-  return format(date, "PPP", { locale });
+  const day = dayKey(date);
+  if (day === dayKey(new Date())) return t("today");
+  if (day === dayKey(daysAgoStart(1))) return t("yesterday");
+  return format.dateTime(date, { dateStyle: "long" });
 }
 
 type TimelineItem = { at: string; message: Message } | { at: string; note: ContactNote };
@@ -207,7 +205,7 @@ type TimelineItem = { at: string; message: Message } | { at: string; note: Conta
 function groupTimelineByDate(messages: Message[], notes: ContactNote[]) {
   const groups: { day: string; date: string; items: TimelineItem[]; notesOnly: boolean }[] = [];
   const push = (item: TimelineItem) => {
-    const day = format(new Date(item.at), "yyyy-MM-dd");
+    const day = dayKey(new Date(item.at));
     let group = groups.at(-1);
     if (group?.day !== day) {
       group = { day, date: item.at, items: [], notesOnly: true };
@@ -278,7 +276,7 @@ export function MessageThread({
   onToggleContactPanel,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
-  const dateLocale = dateFnsLocale(useLocale());
+  const format = useFormatter();
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
@@ -830,7 +828,7 @@ export function MessageThread({
         {/* Date separator */}
         <div className="mb-4 flex items-center justify-center">
           <span className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-[10px] font-medium">
-            {formatDateSeparator(group.date, t, dateLocale)}
+            {formatDateSeparator(group.date, t, format)}
           </span>
         </div>
         {/* Messages */}
@@ -864,7 +862,7 @@ export function MessageThread({
         </div>
       </div>
     ));
-  }, [messages, notes, hasOlder, focusedId, t, dateLocale, quoted, authorOf, contact, reactions, user?.id,
+  }, [messages, notes, hasOlder, focusedId, t, format, quoted, authorOf, contact, reactions, user?.id,
     handleStartReply, react, canReply, retrySend, editSend, discardSend]);
 
   /** One Tab stop for the thread: up and down between messages, sideways
@@ -1179,7 +1177,7 @@ export function MessageThread({
               </div>
             ) : conversation.created_at && (
               <p className="text-muted-foreground text-center text-[10.5px] lg:hidden">
-                {mobile("conversationStarted", { date: format(new Date(conversation.created_at), "PP", { locale: dateLocale }) })}
+                {mobile("conversationStarted", { date: format.dateTime(new Date(conversation.created_at), { dateStyle: "medium" }) })}
               </p>
             )}
             {timeline}
@@ -1367,11 +1365,12 @@ const MessageRow = memo(function MessageRow({
 /** A contact note in the mobile timeline. Styled apart from messages: it never left the team. */
 function InlineNote({ note }: { note: ContactNote }) {
   const t = useTranslations("Mobile");
+  const format = useFormatter();
   return (
     <div data-testid="inline-note" className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-sm lg:hidden">
       <p className="break-words whitespace-pre-wrap">{note.note_text}</p>
       <p className="text-muted-foreground mt-1 flex items-center justify-end gap-1 text-[10px]">
-        <StickyNote className="size-3" /> {t("internalNote")} · {format(new Date(note.created_at), "HH:mm")}
+        <StickyNote className="size-3" /> {t("internalNote")} · {format.dateTime(new Date(note.created_at), CLOCK)}
       </p>
     </div>
   );

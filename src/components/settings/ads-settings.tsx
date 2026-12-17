@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useTimeZone, useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
@@ -42,15 +42,6 @@ interface AdAccount {
   status: 'connected' | 'disconnected' | 'error';
   last_error: string | null;
   last_synced_at: string | null;
-}
-
-/** The operator's own zone, to compare against the ad account's. */
-function browserTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return '';
-  }
 }
 
 /**
@@ -202,7 +193,8 @@ export function AdsSettings() {
   }
 
   const hasGoogle = accounts.some((a) => a.platform === 'google');
-  const localZone = browserTimezone();
+  // The zone /campaigns cuts its days in, to compare against the ad account's.
+  const localZone = useTimeZone() ?? '';
 
   return (
     <section className="max-w-2xl animate-in fade-in-50 duration-200 space-y-6">

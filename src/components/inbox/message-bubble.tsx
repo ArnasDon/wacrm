@@ -18,13 +18,13 @@ import {
   PhoneMissed,
   PhoneOff,
 } from "lucide-react";
-import { format } from "date-fns";
 import { ReplyQuote } from "./reply-quote";
 import { MessageReactions } from "./message-reactions";
 import { InteractivePreview } from "@/components/interactive/interactive-preview";
 import { ImageLightbox } from "./image-lightbox";
 import { DocumentAttachment } from "./document-attachment";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
+import { CLOCK } from "@/lib/i18n/date-locale";
 import { failureReason } from "@/lib/inbox/failure-reason";
 import { isOutgoing } from "@/lib/inbox/outgoing";
 
@@ -319,9 +319,10 @@ export function MessageBubble({
   onDiscard,
 }: MessageBubbleProps) {
   const t = useTranslations("Inbox.bubble");
+  const format = useFormatter();
 
   const isAgent = message.sender_type === "agent" || message.sender_type === "bot";
-  const time = format(new Date(message.created_at), "HH:mm");
+  const time = format.dateTime(new Date(message.created_at), CLOCK);
 
   if (message.content_type === "call") {
     const outcome = message.call_outcome || "missed";

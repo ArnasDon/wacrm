@@ -52,3 +52,17 @@ export function formatMonthDay(date: Date, locale: string): string {
     day: 'numeric',
   }).format(date);
 }
+
+/** Hour and minute on a 24-hour clock in every language, for `useFormatter`. */
+export const CLOCK = {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+} as const;
+
+/** Date and time of something that happened, for `useFormatter`. */
+export const DATE_AND_TIME = {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  hourCycle: 'h23',
+} as const;

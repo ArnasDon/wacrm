@@ -182,7 +182,7 @@ function FlowNodeCard({ data, selected }: NodeProps) {
           ? 'border-[var(--nc)]'
           : 'border-border hover:border-[var(--nc-ring)]',
         // Flash overrides hover/selected colors briefly. Tailwind's
-        // built-in `animate-pulse` is too gentle; a ring with the
+        // built-in pulse animation is too gentle; a ring with the
         // amber accent matches the list view's flash semantics.
         isFlashed && '!border-warning ring-2 ring-warning/60'
       )}

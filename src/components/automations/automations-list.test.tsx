@@ -130,3 +130,33 @@ describe('textos de cada fila', () => {
     expect(dot.querySelector('.motion-ping')).not.toBeNull();
   });
 });
+
+describe('quién puede abrir el editor', () => {
+  const roleState = vi.hoisted(() => ({ role: 'agent' as string, replace: vi.fn() }));
+
+  it.each([['agent', true], ['viewer', false]])('como %s', async (role, allowed) => {
+    vi.resetModules();
+    vi.doMock('@/hooks/use-auth', () => ({ useAuth: () => ({ profileLoading: false, accountRole: role }) }));
+    vi.doMock('next/navigation', () => ({
+      useRouter: () => ({ push: vi.fn(), replace: roleState.replace }),
+      useSearchParams: () => new URLSearchParams(),
+    }));
+    vi.doMock('@/components/automations/automation-builder', () => ({
+      AutomationBuilder: () => <p>editor</p>,
+      fromServerSteps: () => [],
+    }));
+    roleState.replace.mockClear();
+    const { default: NewAutomationPage } = await import('@/app/(dashboard)/automations/new/page');
+    render(
+      <NextIntlClientProvider locale="es" timeZone="UTC" messages={messages}>
+        <NewAutomationPage />
+      </NextIntlClientProvider>,
+    );
+    expect(Boolean(screen.queryByText('editor'))).toBe(allowed);
+    expect(roleState.replace).toHaveBeenCalledTimes(allowed ? 0 : 1);
+    if (!allowed) expect(roleState.replace).toHaveBeenCalledWith('/dashboard');
+    vi.doUnmock('@/hooks/use-auth');
+    vi.doUnmock('next/navigation');
+    vi.doUnmock('@/components/automations/automation-builder');
+  });
+});

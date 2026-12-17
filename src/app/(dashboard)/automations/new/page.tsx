@@ -2,6 +2,8 @@
 
 import { Suspense, useMemo } from "react"
 import { useTranslations } from "next-intl"
+
+import { useRequireRole } from "@/hooks/use-require-role"
 import { useSearchParams } from "next/navigation"
 
 import {
@@ -26,6 +28,8 @@ export default function NewAutomationPage() {
 function NewAutomationPageInner() {
   const params = useSearchParams()
   const template = params.get("template") as TemplateSlug | null
+  // Whoever cannot save one is told before they start, not after.
+  const allowed = useRequireRole("agent")
   const tTemplates = useTranslations("Automations.templates")
 
   const initial: BuilderInitial = useMemo(() => {
@@ -59,6 +63,7 @@ function NewAutomationPageInner() {
     }
   }, [template, tTemplates])
 
+  if (!allowed) return null
   return <AutomationBuilder initial={initial} />
 }
 

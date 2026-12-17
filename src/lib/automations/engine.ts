@@ -236,8 +236,10 @@ async function resume(row: PendingExecution, claim?: PendingClaim): Promise<bool
   }
 
   let last: AutomationStep | undefined
+  let lost = 'the automation was changed during the wait, and this run cannot tell where to go on'
   if (pending.resume_after_step_id) {
     last = steps.find((step) => step.id === pending.resume_after_step_id)
+    if (!last) lost = 'the step this run was waiting on was removed'
     // Moved out of the branch it must not leave: what follows may have run.
     if (last && run.stopAt && !conditionsAbove(steps, last).some((step) => step.id === run.stopAt)) last = undefined
   } else {
@@ -246,7 +248,7 @@ async function resume(row: PendingExecution, claim?: PendingClaim): Promise<bool
   }
   if (!last) {
     await closePending(pending.id, 'failed')
-    await finalizeLog(pending.log_id, 'partial', 'the automation was changed during the wait, and this run cannot tell where to go on')
+    await finalizeLog(pending.log_id, 'partial', lost)
     return true
   }
 

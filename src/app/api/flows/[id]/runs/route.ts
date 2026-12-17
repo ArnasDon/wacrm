@@ -25,14 +25,11 @@ export const GET = withRoute(
 
     // Confirm flow exists + caller owns it (RLS does this) before doing
     // the run query — gives us a clean 404 instead of empty array.
-    const { data: flow, error: flowErr } = await supabase
+    const { data: flow } = await supabase
       .from('flows')
       .select('id, name')
       .eq('id', id)
       .maybeSingle();
-    if (flowErr) {
-      return NextResponse.json({ error: flowErr.message }, { status: 500 });
-    }
     if (!flow) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }

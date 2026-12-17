@@ -234,9 +234,15 @@ test('history beyond the REST row cap is loaded and acknowledged without omissio
     expect((await fixture.state()).unread_count).toBe(1001);
     await loginAs(page, 'acmeAgent');
     await page.goto(`/inbox/${fixture.id}`);
-    await expect(
-      page.getByTestId('message-thread').locator('[data-message-id]')
-    ).toHaveCount(1001, { timeout: 30_000 });
+    // The thread opens with the newest page; going up brings the rest.
+    const rows = page
+      .getByTestId('message-thread')
+      .locator('[data-message-id]');
+    await expect(rows.first()).toBeVisible();
+    await expect(async () => {
+      await rows.first().scrollIntoViewIfNeeded();
+      expect(await rows.count()).toBe(1001);
+    }).toPass({ timeout: 45_000, intervals: [200] });
     await expect
       .poll(async () => (await fixture.state()).unread_count, {
         timeout: 30_000,

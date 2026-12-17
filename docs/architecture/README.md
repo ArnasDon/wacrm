@@ -1,6 +1,6 @@
 # Arquitectura de WACRM
 
-Cómo funciona la aplicación: piezas, recorridos de datos y dónde está cada cosa. Describe la rama de remediación `remediation/pr-5` con sus migraciones 001 a 086 (17 de diciembre de 2026).
+Cómo funciona la aplicación: piezas, recorridos de datos y dónde está cada cosa. Describe `main`, con las migraciones 001 a 088 (17 de diciembre de 2026).
 
 ## Qué es
 
@@ -109,8 +109,8 @@ Borrar el acceso de una persona no borra datos de la empresa: su autoría pasa a
 | Embudos | `src/app/(dashboard)/pipelines/`, `src/components/pipelines/` |
 | Automatizaciones | `src/lib/automations/`, `src/components/automations/` |
 | Flujos visuales | `src/lib/flows/`, `src/components/flows/` |
-| IA | `src/lib/ai/`: respuesta, contexto, conocimiento, adjuntos, resúmenes y memoria |
-| Anuncios y atribución | `src/lib/ads/`, `src/lib/attribution/`, enlaces `/l/[slug]` |
+| IA | `src/lib/ai/`: respuesta, contexto, conocimiento, adjuntos, resúmenes (automáticos y a petición, con «Generar notas») y memoria |
+| Anuncios y atribución | `src/lib/ads/`, `src/lib/attribution/`, enlaces `/l/[slug]`; tarjeta del anuncio en el chat: `src/components/inbox/message-ad.tsx` |
 | Llamadas | `src/lib/calls/`, `src/lib/whatsapp/call-webhook.ts` |
 | API pública | `src/app/api/v1/`, [docs/public-api.md](../public-api.md) |
 | Webhooks salientes | `src/lib/webhooks/` |

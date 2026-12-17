@@ -9,6 +9,51 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## 2026-12-17
+
+Entrega por partes: PR [#15](https://github.com/lrojascode/wacrm/pull/15) a
+[#24](https://github.com/lrojascode/wacrm/pull/24).
+
+> **Requiere migraciones:** 070 a 088, en el orden de
+> [docs/deploy](docs/deploy/README.md). La 074 se aplica solo cuando ninguna
+> versión anterior use la misma base.
+
+### Añadido
+
+- **Difusiones desde el servidor:** siguen aunque se cierre la pestaña, se
+  pausan y se reanudan. Un contacto puede darse de baja.
+- **Tarjeta del anuncio** dentro del chat que empezó en él.
+- **«Generar notas»:** crea los resúmenes de IA que faltan y actualiza los
+  atrasados.
+- **Colas en escritorio** («Mías», «Sin asignar», «Sin responder») y crear un
+  negocio desde el chat.
+- **Clientes que ocultan su número:** se les puede contestar.
+- Cola de trabajos opcional por empresa, registro de auditoría, estado del
+  servicio en `/api/health` y alertas de tareas detenidas.
+
+### Cambiado
+
+- Los resúmenes de IA envían la nota anterior y lo nuevo, no el chat completo.
+- El panel y los embudos suman en la base, por moneda y en la zona horaria de la
+  empresa. La bandeja carga primero lo reciente.
+- Las reglas de acceso por empresa, rol y permiso se aplican igual en la
+  interfaz, la API y la base.
+- La instalación se hace con pnpm y Node 22 a 25.
+
+### Corregido
+
+- Difusiones de más de 50 contactos y audiencias de más de 1.000.
+- Primera conexión de WhatsApp de una empresa nueva.
+- Respuestas a botones de plantilla, álbumes, y audios y vídeos en Safari.
+- Estados de entrega que retrocedían y envíos que podían repetirse.
+- Manejo con teclado, contraste y textos en español, inglés y coreano.
+- Barras de desplazamiento según el modo de la app, y avatares de nombres con
+  emojis.
+
+### Retirado
+
+- Disparadores de automatización que no llegaban a ejecutarse.
+
 ## [0.8.1] — 2026-07-10
 
 Fixes inbound chats fragmenting into multiple threads for the same

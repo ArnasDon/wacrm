@@ -1002,7 +1002,7 @@ Ante una incidencia en un módulo, la primera acción es **apagar ese módulo po
 - Migrar la cola a Redis/SQS. PostgreSQL es suficiente para 3–20 agentes; revisar solo si la profundidad de cola lo justifica.
 - Reescribir el motor de automations o el builder de flows. P2-FLOW-01 es unificación de producto, no reingeniería.
 - Rediseño visual completo. El rebranding es de marca, no de sistema de diseño.
-- WhatsApp Calling más allá de ocultarlo tras un flag (`docs/whatsapp-calling-viability.md` ya recoge el análisis).
+- WhatsApp Calling más allá de ocultarlo tras un flag.
 - Multi-región y alta disponibilidad activo-activo.
 - Facturación y gestión de suscripciones.
 - Apps móviles nativas. El requisito es que la web funcione en viewport móvil.

@@ -376,7 +376,6 @@
       }
     },
     "tryAgain": "Try again",
-    "createAccountInstead": "Create a new account instead",
     "signIn": "Sign in",
     "invitedTo": "You're invited to <account>{name}</account>",
     "joinAs": "You'll join as",

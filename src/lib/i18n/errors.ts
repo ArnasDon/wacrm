@@ -22,6 +22,7 @@ export function statusErrorKey(status: number | null | undefined): ErrorKey {
 }
 
 interface AuthLike {
+  name?: string | null;
   code?: string | null;
   status?: number | null;
   message?: string | null;
@@ -64,6 +65,8 @@ const BY_TEXT: [RegExp, ErrorKey][] = [
 /** Un error del proveedor de acceso (Supabase Auth), sin enseñar su texto. */
 export function authErrorKey(error: AuthLike | null | undefined): ErrorKey {
   if (!error) return 'unknown';
+  // El proveedor no llegó a contestar: la red, no la persona.
+  if (error.status === 0 || error.name === 'AuthRetryableFetchError') return 'network';
   if (error.code && BY_CODE[error.code]) return BY_CODE[error.code];
   const known = BY_TEXT.find(([pattern]) => pattern.test(error.message ?? ''));
   if (known) return known[1];

@@ -2584,7 +2584,6 @@
       }
     },
     "tryAgain": "다시 시도",
-    "createAccountInstead": "대신 새 계정 만들기",
     "signIn": "로그인",
     "invitedTo": "<account>{name}</account>에 초대되었습니다",
     "joinAs": "다음 역할로 합류합니다",

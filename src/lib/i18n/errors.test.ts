@@ -30,6 +30,10 @@ describe('authErrorKey', () => {
     expect(authErrorKey({ message: 'New password should be different from the old password.' })).toBe('samePassword');
   });
 
+  it('sin respuesta del proveedor es la red', () => {
+    expect(authErrorKey({ name: 'AuthRetryableFetchError', message: 'Failed to fetch', status: 0 })).toBe('network');
+  });
+
   it('un error desconocido no filtra su texto', () => {
     expect(authErrorKey({ message: 'new row violates row-level security policy for table "x"' })).toBe('unknown');
     expect(authErrorKey({ message: 'x', status: 500 })).toBe('server');

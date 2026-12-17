@@ -81,3 +81,10 @@ describe('textos fuera de los componentes', () => {
     expect(offenders(file)).toEqual([]);
   });
 });
+
+// UI-008: fechas y números con el idioma de la pantalla, no con uno fijo.
+describe('formatos', () => {
+  it.each(files.map((file) => [relative(SRC, file), file]))('%s no fija el idioma de una fecha', (_name, file) => {
+    expect(readFileSync(file, 'utf8').match(/toLocale(Date|Time)?String\(\s*(['"][a-z]{2}(-[A-Z]{2})?['"]|undefined)/g) ?? []).toEqual([]);
+  });
+});

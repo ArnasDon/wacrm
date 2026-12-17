@@ -106,7 +106,7 @@ la regla que no cumplen `.prettierrc`, y reformatearlos de golpe complicaría tr
 original y ocultaría los cambios reales en la revisión.
 
 ```bash
-pnpm format:changed                 # formatea tu código cambiados respecto de origin/main
+pnpm format:changed                 # formatea el código que cambiaste respecto de origin/main
 pnpm format:changed -- --check      # solo comprueba (lo que corre CI en un PR, sin bloquear por ahora)
 ```
 

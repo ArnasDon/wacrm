@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { insightsWindowDays } from './sync'
+import { insightsWindowDays } from '@/lib/ads/sync'
 
 const now = new Date('2026-12-16T09:00:00Z')
 const days = (ago: number) => insightsWindowDays(new Date(+now - ago * 86_400_000).toISOString(), now)

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encrypt } from '@/lib/whatsapp/encryption'
-import { GET } from '@/app/api/ads/sync/route'
+import { GET } from './route'
 import { admin, createChat, createCompany, dropCompany, must, provider, type Company } from '@/test/db/harness'
-import { syncAllAdAccounts } from './sync'
+import { syncAllAdAccounts } from '@/lib/ads/sync'
 
 const realFetch = globalThis.fetch
 let company: Company

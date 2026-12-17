@@ -59,6 +59,8 @@ export interface WhatsAppMessage {
   from_user_id?: string
   timestamp: string
   type: string
+  unsupported?: { type?: string }
+  errors?: { code?: number }[]
   text?: { body: string }
   image?: { id: string; mime_type: string; caption?: string }
   video?: { id: string; mime_type: string; caption?: string }
@@ -649,6 +651,25 @@ export async function storeMessage(
     return null
   }
 
+  // WhatsApp sends the photos and videos of an album as separate messages.
+  // Its notice is not a message: nothing is stored and nobody answers it. Only
+  // a referral in it is kept, below.
+  const isUnsupported = message.type === 'unsupported' || message.type === 'unknown'
+  const subtype = message.unsupported?.type
+  const isAlbumNotice = isUnsupported && subtype === 'album'
+  if (isUnsupported) {
+    const errorCode = Array.isArray(message.errors)
+      ? message.errors.find((error) => Number.isSafeInteger(error?.code))?.code
+      : undefined
+    log.event('message.unsupported', {
+      accountId,
+      wamid: message.id,
+      subtype: typeof subtype === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(subtype) ? subtype : null,
+      code: errorCode ?? null,
+    })
+    if (isAlbumNotice && !message.referral) return null
+  }
+
   const sender = resolveSender(accountId, message, contact)
   if (!sender.phone && !sender.userId) {
     // Nothing says who wrote. The message is kept in a chat of its own;
@@ -717,6 +738,8 @@ export async function storeMessage(
       contact_id: contactRecord.id,
     }, job && { key: conversation.id })
   }
+
+  if (isAlbumNotice) return null
 
   // Reactions short-circuit here — they aren't messages. We never insert
   // into `messages`, never bump unread_count, never update last_message_text.

@@ -1,19 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-
-// ---------------------------------------------------------------------------
-// Only the entry-authorization gate is under test here — the actual
-// message/contact/conversation pipeline downstream of it is exercised in
-// production traffic and has no unit coverage of its own to preserve; this
-// file is scoped to the one new piece of logic migration 044 added:
-// `processWebhook` must never touch a change entry's owning account before
-// `isEntryAuthorized` (when provided) has cleared it. See
-// src/app/api/whatsapp/webhook/[token]/route.test.ts for what constructs
-// that hook and decides true/false.
-// ---------------------------------------------------------------------------
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WhatsAppMessage } from './webhook-processing'
 
 const fromCalls: string[] = []
+const tableRows = new Map<string, unknown[]>()
+const insertedMessages: unknown[] = []
+const { recordReferralTouch } = vi.hoisted(() => ({ recordReferralTouch: vi.fn(async () => null) }))
 
-function chainable(result: { data: unknown; error: unknown }) {
+function chainable(table: string, result: { data: unknown; error: unknown }) {
   // Minimal stand-in for a supabase-js PostgrestFilterBuilder: chainable,
   // and awaitable (thenable) at any point in the chain, matching how the
   // real query builder is used without a trailing `.maybeSingle()`.
@@ -23,11 +16,16 @@ function chainable(result: { data: unknown; error: unknown }) {
       resolve(result)
     },
   }
-  for (const m of ['select', 'eq', 'order', 'limit', 'in', 'update', 'insert', 'delete']) {
+  for (const m of ['select', 'eq', 'order', 'limit', 'in', 'like', 'not', 'update', 'delete']) {
     obj[m] = () => obj
   }
-  obj.maybeSingle = async () => result
-  obj.single = async () => result
+  obj.insert = (row: unknown) => {
+    if (table === 'messages') insertedMessages.push(row)
+    return obj
+  }
+  const one = async () => (Array.isArray(result.data) && result.data.length ? { ...result, data: result.data[0] } : result)
+  obj.maybeSingle = one
+  obj.single = one
   return obj
 }
 
@@ -35,19 +33,45 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from(table: string) {
       fromCalls.push(table)
-      // Empty result for every table — enough for `whatsapp_config` to hit
-      // the pipeline's own "no config found" branch and return, which is
-      // as far as this test needs to go.
-      return chainable({ data: [], error: null })
+      return chainable(table, { data: tableRows.get(table) ?? [], error: null })
+    },
+    async rpc(name: string, args: Record<string, unknown>) {
+      if (name === 'record_inbound_message') {
+        insertedMessages.push({
+          conversation_id: args.p_conversation,
+          message_id: args.p_wamid,
+          content_type: args.p_content_type,
+          content_text: args.p_content_text,
+          media_url: args.p_media_url,
+        })
+      }
+      return { data: false, error: null }
     },
   }),
 }))
+
+vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: () => 'test-token' }))
+vi.mock('@/lib/whatsapp/meta-api', () => ({ getMediaUrl: vi.fn(async () => ({})) }))
+vi.mock('@/lib/attribution/capture', () => ({ recordReferralTouch }))
+vi.mock('@/lib/attribution/tracked-links', () => ({ captureTrackedLinkTouch: vi.fn(async () => null) }))
+vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: vi.fn(async () => ({ consumed: false })) }))
+vi.mock('@/lib/automations/engine', () => ({ runAutomationsForTrigger: vi.fn(async () => {}) }))
+vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: vi.fn(async () => {}) }))
+vi.mock('@/lib/ai/commercial-intake', () => ({ isCommercialIntake: vi.fn(async () => false) }))
+vi.mock('@/lib/push/deliver', () => ({ sendAccountPush: vi.fn(async () => {}) }))
+vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: vi.fn(async () => {}) }))
 
 const { processWebhook, matchContactForMessage } = await import(
   './webhook-processing'
 )
 
-function messageEntryBody(phoneNumberId: string) {
+function messageEntryBody(phoneNumberId: string, messages: WhatsAppMessage[] = [{
+  id: 'wamid.1',
+  from: '15550001111',
+  timestamp: '1700000000',
+  type: 'text',
+  text: { body: 'hi' },
+}]) {
   return {
     entry: [
       {
@@ -59,15 +83,7 @@ function messageEntryBody(phoneNumberId: string) {
               messaging_product: 'whatsapp',
               metadata: { display_phone_number: '+1', phone_number_id: phoneNumberId },
               contacts: [{ profile: { name: 'Test' }, wa_id: '15550001111' }],
-              messages: [
-                {
-                  id: 'wamid.1',
-                  from: '15550001111',
-                  timestamp: '1700000000',
-                  type: 'text',
-                  text: { body: 'hi' },
-                },
-              ],
+              messages,
             },
           },
         ],
@@ -78,7 +94,12 @@ function messageEntryBody(phoneNumberId: string) {
 
 beforeEach(() => {
   fromCalls.length = 0
+  insertedMessages.length = 0
+  tableRows.clear()
+  recordReferralTouch.mockClear()
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('processWebhook — entry authorization gate', () => {
   it('never resolves the entry’s whatsapp_config when isEntryAuthorized rejects it', async () => {
@@ -113,6 +134,72 @@ describe('processWebhook — entry authorization gate', () => {
     await processWebhook(body)
 
     expect(fromCalls).toContain('whatsapp_config')
+  })
+})
+
+describe('processWebhook — unsupported WhatsApp messages', () => {
+  const notice: WhatsAppMessage = {
+    id: 'wamid.notice',
+    from: '15550001111',
+    timestamp: '1700000000',
+    type: 'unsupported',
+    unsupported: { type: 'album' },
+    errors: [{ code: 131051 }],
+  }
+
+  beforeEach(() => {
+    tableRows.set('whatsapp_config', [{ account_id: 'account-1', user_id: 'owner-1', access_token: 'encrypted' }])
+    tableRows.set('contacts', [{ id: 'contact-1', phone: notice.from, name: 'Test' }])
+    tableRows.set('conversations', [{ id: 'conversation-1' }])
+  })
+
+  it('records the diagnostic and inserts the attached images as independent messages', async () => {
+    const logger = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const images: WhatsAppMessage[] = ['first', 'second'].map((id) => ({
+      id: `wamid.${id}`, from: notice.from, timestamp: '1700000001',
+      type: 'image', image: { id, mime_type: 'image/jpeg' },
+    }))
+
+    await processWebhook(messageEntryBody('PNID-A', [notice, ...images]))
+
+    expect(logger).toHaveBeenCalledExactlyOnceWith('[webhook] Meta unsupported message', {
+      accountId: 'account-1',
+      messageRef: expect.stringMatching(/^[a-f0-9]{16}$/),
+      subtype: 'album',
+      errorCode: 131051,
+    })
+    expect(insertedMessages).toEqual(images.map((image) => expect.objectContaining({
+      conversation_id: 'conversation-1',
+      message_id: image.id,
+      content_type: 'image',
+      media_url: `/api/whatsapp/media/${image.image?.id}`,
+    })))
+  })
+
+  it('keeps the existing unsupported notice when Meta gives no subtype', async () => {
+    const logger = vi.spyOn(console, 'info').mockImplementation(() => {})
+
+    await processWebhook(messageEntryBody('PNID-A', [{ ...notice, unsupported: undefined }]))
+
+    expect(logger).toHaveBeenCalledWith('[webhook] Meta unsupported message', expect.objectContaining({
+      subtype: null, errorCode: 131051,
+    }))
+    expect(insertedMessages).toEqual([expect.objectContaining({
+      message_id: notice.id,
+      content_text: '[Unsupported message type: unsupported]',
+    })])
+  })
+
+  it('captures a referral on an album notice without inserting a message', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {})
+    const referral = { source_type: 'ad', source_id: '123' }
+
+    await processWebhook(messageEntryBody('PNID-A', [{ ...notice, referral }]))
+
+    expect(recordReferralTouch).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: 'account-1', contactId: 'contact-1', wamid: notice.id, referral,
+    }))
+    expect(insertedMessages).toEqual([])
   })
 })
 

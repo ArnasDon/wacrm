@@ -200,6 +200,17 @@ describe('a long thread (PERF-003)', () => {
     expect(ids.toSorted()).toEqual(Array.from({ length: 30 }, (_, n) => `m${n}`).toSorted());
   });
 
+  it('reads them too when they were brought on screen before the end was read', async () => {
+    await open(Array.from({ length: 130 }, (_, n) => row(n, { inbox_unread: true })));
+    const newest = rendered() as string[];
+    fireEvent.scroll(screen.getByTestId('message-thread'));
+    await waitFor(() => expect(rendered()).toHaveLength(130));
+    db.queue.add.mockClear();
+    act(() => store.acknowledgeMessages('A', newest));
+    expect((db.queue.add.mock.calls.at(-1)![1] as string[]).toSorted())
+      .toEqual(Array.from({ length: 30 }, (_, n) => `m${n}`).toSorted());
+  });
+
   it('knows the 24-hour window even if the customer wrote before the page', async () => {
     await open([row(0), ...Array.from({ length: 120 }, (_, n) => row(n + 1, { sender_type: 'agent' }))]);
     expect(field()).toBeEnabled();

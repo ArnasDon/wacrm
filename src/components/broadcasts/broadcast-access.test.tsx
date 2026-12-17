@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: state.replace }),
   useParams: () => ({ id: 'b1' }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ accountId: 'a1', accountRole: state.role as AccountRole, profileLoading: false }),

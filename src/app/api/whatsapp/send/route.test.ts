@@ -158,7 +158,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from: (table: string) => {
-      if (table === 'whatsapp_config' || table === 'messages') return supabaseMock.from(table);
+      if (['whatsapp_config', 'messages', 'send_requests'].includes(table)) return supabaseMock.from(table);
       const b: Record<string, unknown> = {}
       const chain = () => b
       for (const m of ['update', 'eq', 'select']) b[m] = vi.fn(chain)

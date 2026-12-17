@@ -317,7 +317,7 @@ function ContactSidebarContent({
 
   return (
     <div className="flex h-full w-70 flex-col border-l border-border bg-card">
-      <ScrollArea className="flex-1">
+      <ScrollArea className="min-h-0 flex-1">
       <div className="px-4 pt-3"><TranscriptionConsent contactId={contact.id} /></div>
         <div className="p-4">
           {/* Contact Info */}

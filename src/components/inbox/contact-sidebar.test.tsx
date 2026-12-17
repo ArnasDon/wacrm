@@ -13,7 +13,17 @@ vi.mock('next-intl', () => ({
   useFormatter: () => ({ dateTime: () => '14 oct 2026' }),
 }));
 vi.mock('@/components/ui/scroll-area', () => ({
-  ScrollArea: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ScrollArea: ({
+    children,
+    className,
+  }: {
+    children: ReactNode;
+    className?: string;
+  }) => (
+    <div data-testid="contact-scroll" className={className}>
+      {children}
+    </div>
+  ),
 }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ accountId: 'account', isViewer: false }),
@@ -111,7 +121,11 @@ it('removes loaded notes and note drafts immediately when selecting a different 
 it('shows the protected summary beside manual notes and names an unreadable PDF', async () => {
   const updated_at = '2026-10-14T12:00:00Z';
   mocks.summary.mockReturnValue({
-    note: { note_text: 'Acordaron diez unidades.', unreadable_attachments: ['cotización.pdf'], updated_at },
+    note: {
+      note_text: 'Acordaron diez unidades.',
+      unreadable_attachments: ['cotización.pdf'],
+      updated_at,
+    },
     loading: false,
   });
   mocks.query.mockImplementation(async (table: string, id: string) => ({
@@ -124,4 +138,13 @@ it('shows the protected summary beside manual notes and names an unreadable PDF'
   expect(within(card).getByText('cotización.pdf')).toBeVisible();
   expect(within(card).queryByRole('button')).toBeNull();
   expect(screen.getByText('Nota A')).toBeVisible();
+});
+
+it('deja que el panel haga scroll cuando su contenido no cabe', async () => {
+  mocks.query.mockResolvedValue({ data: [], error: null });
+  render(<ContactSidebar contact={contact('A')} conversationId="A" />);
+  // En una columna flex, sin min-h-0 la zona crece con el contenido y no
+  // aparece la barra: un resumen largo dejaba fuera de vista lo de abajo.
+  expect(screen.getByTestId('contact-scroll')).toHaveClass('min-h-0', 'flex-1');
+  await act(async () => {});
 });

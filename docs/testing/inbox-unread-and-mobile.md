@@ -1,9 +1,7 @@
 # Lectura compartida y compositor del Inbox
 
-Implementación del 2026-10-21. La investigación anterior está en
-`docs/inbox-unread-investigation.md`; sus observaciones corresponden al código
-anterior al arreglo, no al estado actual. La evidencia de las cuatro regresiones
-antes del arreglo está en `evidence/inbox-before.txt`.
+Implementación del 2026-10-21. La investigación previa y las capturas de
+aquella ejecución se retiraron en diciembre de 2026; siguen en el historial de git.
 
 ## Contrato
 
@@ -95,9 +93,6 @@ la operación antigua de read-modify-write sobre PostgreSQL. No se presenta como
 una reproducción extremo a extremo de la entrega de Meta anterior al arreglo.
 
 ## Evidencia automatizada
-
-Resultado de la ejecución final, métricas y capturas conservadas:
-[evidence/inbox-2026-10-21/README.md](evidence/inbox-2026-10-21/README.md).
 
 Los specs nuevos verifican separadamente estado persistido y DOM, dos sesiones
 con el mismo agente y con agentes distintos, lista/URL, historial retenido,

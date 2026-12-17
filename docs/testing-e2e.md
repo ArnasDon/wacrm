@@ -147,7 +147,7 @@ autenticación, así que esa prueba se omite en producción y el workflow la eje
 
 Las llamadas con audio solo corren en Chromium (WebKit no ofrece micrófono sintético); en todos los
 proyectos se comprueba que una llamada suena, se rechaza y se cierra. El audio de iPhone sigue en
-la prueba manual de [acceptance-wacrm-next.md](testing/acceptance-wacrm-next.md).
+la prueba manual de [calls.md](testing/calls.md).
 
 
 La validación de lectura y compositor, el transporte local de Meta/IA y la pasada

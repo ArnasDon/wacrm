@@ -16,7 +16,14 @@ describe("push subscriptions", () => {
     expect(isSupportedPushEndpoint("https://updates.push.services.mozilla.com/wpush/v2/token")).toBe(true);
   });
 
+  it("accepts Edge on Windows, whose subdomain changes (COV-011)", () => {
+    expect(isSupportedPushEndpoint("https://wns2-bl2p.notify.windows.com/w/?token=abc")).toBe(true);
+    expect(isSupportedPushEndpoint("https://db5p.notify.windows.com/w/?token=abc")).toBe(true);
+  });
+
   it.each([
+    "https://notify.windows.com.evil.invalid/w/?token=abc",
+    "https://evilnotify.windows.com/w/?token=abc",
     "https://fcm.googleapis.com.evil.invalid/token",
     "https://fcm.googleapis.com@localhost/token",
     "https://fcm.googleapis.com:444/token",

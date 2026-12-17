@@ -23,6 +23,7 @@ import {
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { ActionSheet, SheetOptions } from "@/components/layout/mobile-sheet";
+import { useBackToClose } from "@/lib/inbox/back-layers";
 import { shortTimeAgo } from "@/lib/inbox/short-time";
 import { ContactAvatar, contactInitials } from "./contact-avatar";
 import { useLocale, useTranslations } from "next-intl";
@@ -40,6 +41,8 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -49,20 +52,23 @@ interface ConversationListProps {
   /** Newest first. */
   conversations: Conversation[];
   activeConversationId: string | null;
-  onSelect: (conversation: Conversation) => void;
+  onSelect: (conversation: Conversation, byKeyboard?: boolean) => void;
   /** Only for who may delete. Omitted, the menu is not rendered. */
   onRequestDelete?: (conversation: Conversation) => void;
 }
 
 const STATUS_COLORS: Record<ConversationStatus, string> = {
   open: "bg-primary",
-  pending: "bg-amber-500",
+  pending: "bg-warning",
   closed: "bg-muted-foreground",
 };
 
+const STATUS_LABELS = { open: "statusOpen", pending: "statusPending", closed: "statusClosed" } as const;
+
 type InboxFilter = ConversationStatus | "all" | "unread" | "snoozed";
-const MOBILE_QUEUES = ["all", "mine", "unassigned", "ai", "team"] as const satisfies readonly InboxQueue[];
+const QUEUES = ["all", "mine", "unassigned", "ai", "team"] as const satisfies readonly InboxQueue[];
 const QUEUE_ICON = { all: Inbox, mine: UserRound, unassigned: UserRoundPlus, ai: Bot, team: Users } satisfies Record<InboxQueue, typeof Inbox>;
+const PHONE_FILTERS: readonly InboxFilter[] = ["all", "open", "closed", "snoozed"];
 const QUEUE_LINK = "flex min-h-12 items-center gap-3 border-b px-2 text-sm";
 
 export const ConversationList = memo(function ConversationList({
@@ -104,6 +110,7 @@ export const ConversationList = memo(function ConversationList({
   const [sortOpen, setSortOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  useBackToClose(queueOpen, () => setQueueOpen(false));
   const searchRef = useRef<HTMLInputElement>(null);
   const readPipeline = can("pipeline.read");
   // The relative times on screen age even when nothing else changes.
@@ -172,6 +179,12 @@ export const ConversationList = memo(function ConversationList({
     if (selected === "ai") return hasAi && !c.assigned_agent_id && !c.ai_autoreply_disabled && c.status === "open";
     return Boolean(c.assigned_agent_id && c.assigned_agent_id !== user?.id);
   }, [hasAi, user?.id]);
+  const queueCounts = useMemo(() => {
+    const counts = { all: 0, mine: 0, unassigned: 0, ai: 0, team: 0 };
+    for (const c of conversations)
+      for (const option of QUEUES) if (inQueue(c, option)) counts[option] += 1;
+    return counts;
+  }, [conversations, inQueue]);
   const visibleConversations = useMemo(() => {
     let result = filtered.filter((c) => inQueue(c, queue) && (!unreplied || c.last_inbox_sender === "customer"));
     if (oldestFirst) result = result.toReversed();
@@ -192,6 +205,8 @@ export const ConversationList = memo(function ConversationList({
     selectedTagIds.length > 0 || selectedCompany !== null;
 
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
+  // One chosen on a wide screen must not go on hiding chats unseen.
+  const phoneFilters = PHONE_FILTERS.includes(filter) ? PHONE_FILTERS : [...PHONE_FILTERS, filter];
 
   return (
     // w-full on mobile so the list occupies the whole viewport when it's
@@ -206,27 +221,53 @@ export const ConversationList = memo(function ConversationList({
         <button type="button" className={cn("grid size-11 place-items-center", oldestFirst ? "text-primary" : "text-muted-foreground")} onClick={() => setSortOpen(true)} aria-haspopup="menu" aria-label={mobile("sort")}><ArrowDownUp className="size-5" /></button>
       </header>
       {/* Search + Filter */}
-      <div className="border-border space-y-2.5 p-3 pt-1 pb-2.5 lg:space-y-2 lg:border-b lg:pt-3 lg:pb-3">
-        <div className="relative">
+      <div className="border-border space-y-2.5 p-3 pt-1 pb-2.5 short:landscape:max-lg:flex short:landscape:max-lg:items-center short:landscape:max-lg:gap-2 short:landscape:max-lg:space-y-0 short:landscape:max-lg:py-1 lg:space-y-2 lg:border-b lg:pt-3 lg:pb-3">
+        <div className="relative short:landscape:max-lg:w-64 short:landscape:max-lg:shrink-0">
           <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
             ref={searchRef}
             value={search}
             onChange={(e) => setView({ search: e.target.value })}
             placeholder={t("searchPlaceholder")}
-            className="h-10 text-base lg:h-9 border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 pl-9 text-sm"
+            aria-label={t("searchPlaceholder")}
+            // 16 px wherever there is a touch keyboard: iPhone zooms into less.
+            className="bg-muted h-10 pl-9 text-base md:text-base lg:h-9 lg:pointer-fine:text-sm"
           />
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto lg:hidden">
-          {(["all", "open", "closed", "snoozed"] as const).map((option) => (
+          {phoneFilters.map((option) => (
             <button key={option} type="button" onClick={() => setView({ filter: option })} aria-pressed={filter === option}
-              className={cn("min-h-9 shrink-0 rounded-md px-3 text-xs font-semibold", filter === option ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground")}>
-              {option === "snoozed" ? mobile("snoozed") : FILTER_OPTIONS.find(({ value }) => value === option)?.label}
+              className={cn("min-h-9 shrink-0 rounded-md px-3 pointer-coarse:min-h-11 text-xs font-semibold", filter === option ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground")}>
+              {FILTER_OPTIONS.find(({ value }) => value === option)?.label}
             </button>
           ))}
         </div>
         <div className="hidden flex-wrap items-center gap-1 lg:flex">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`${mobile("queues")}: ${mobile(`queue.${queue}`)} ${queueCounts[queue]}`}
+              className={cn("hover:bg-muted inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium", queue === "all" ? "text-foreground" : "text-primary")}
+            >
+              {mobile(`queue.${queue}`)}{" "}
+              <span className="text-muted-foreground font-normal">{queueCounts[queue]}</span>
+              <ChevronDown aria-hidden className="h-3 w-3" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="border-border bg-popover w-52">
+              <DropdownMenuRadioGroup value={queue} onValueChange={(value) => setView({ queue: value as InboxQueue })}>
+                {QUEUES.map((option) => {
+                  const QueueIcon = QUEUE_ICON[option];
+                  return (
+                    <DropdownMenuRadioItem key={option} value={option} closeOnClick className="text-sm">
+                      <QueueIcon aria-hidden className="size-4" />
+                      {mobile(`queue.${option}`)}
+                      <span className="text-muted-foreground ml-auto text-xs">{queueCounts[option]}</span>
+                    </DropdownMenuRadioItem>
+                  );
+                })}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs">
               {activeFilter?.label ?? t("filterAll")}
@@ -352,7 +393,7 @@ export const ConversationList = memo(function ConversationList({
                 <button
                   key={id}
                   onClick={() => toggleTag(id)}
-                  className="bg-muted text-foreground hover:bg-muted/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
+                  className="bg-muted text-foreground hover:bg-muted/70 inline-flex min-h-6 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] pointer-coarse:min-h-11"
                 >
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -370,7 +411,7 @@ export const ConversationList = memo(function ConversationList({
             {selectedCompany && (
               <button
                 onClick={() => setView({ selectedCompany: null })}
-                className="bg-muted text-foreground hover:bg-muted/70 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]"
+                className="bg-muted text-foreground hover:bg-muted/70 inline-flex min-h-6 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] pointer-coarse:min-h-11"
               >
                 <span className="max-w-24 truncate">{selectedCompany}</span>
                 <X className="h-3 w-3" />
@@ -378,7 +419,7 @@ export const ConversationList = memo(function ConversationList({
             )}
             <button
               onClick={clearContactFilters}
-              className="text-muted-foreground hover:text-foreground px-1 text-[11px]"
+              className="text-muted-foreground hover:text-foreground min-h-6 px-1 text-[11px] pointer-coarse:min-h-11"
             >
               {t("clearAll")}
             </button>
@@ -419,7 +460,7 @@ export const ConversationList = memo(function ConversationList({
                 isActive={conv.id === activeConversationId}
                 onSelect={onSelect}
                 onRequestDelete={onRequestDelete}
-                agentName={conv.assigned_agent_id ? agents.get(conv.assigned_agent_id) : undefined}
+                agentName={conv.assigned_agent_id ? agents.get(conv.assigned_agent_id) || t("unknown") : undefined}
                 stageLabel={readPipeline ? stages.get(conv.contact_id) : undefined}
                 showAi={hasAi && !conv.assigned_agent_id && !conv.ai_autoreply_disabled}
                 minute={minute}
@@ -429,11 +470,15 @@ export const ConversationList = memo(function ConversationList({
         )}
       </ScrollArea>
 
-      <div className="text-muted-foreground flex min-h-10 shrink-0 items-center justify-between gap-2 border-t px-3 text-xs lg:hidden">
-        <span>{mobile(complete ? "conversationCount" : "conversationCountPartial", { count: visibleConversations.length })}</span>
-        <button type="button" role="switch" aria-checked={unreplied} onClick={() => setView({ unreplied: !unreplied })} className="flex min-h-10 items-center gap-2">
-          <span className={cn("inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150", unreplied ? "bg-primary" : "bg-muted-foreground/50")}><span className={cn("size-3 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none", unreplied && "translate-x-3")} /></span>
+      <div className="text-muted-foreground flex min-h-10 shrink-0 items-center justify-between gap-2 border-t px-3 text-xs short:landscape:max-lg:hidden">
+        <span className="min-w-0 truncate lg:hidden">{mobile(complete ? "conversationCount" : "conversationCountPartial", { count: visibleConversations.length })}</span>
+        <button type="button" role="switch" aria-checked={unreplied} onClick={() => setView({ unreplied: !unreplied })} className={cn("flex min-h-10 shrink-0 items-center gap-2 pointer-coarse:min-h-11", unreplied && "text-foreground")}>
+          <span className={cn("inline-flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150", unreplied ? "bg-control-on" : "bg-control")}><span className={cn("size-3 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none", unreplied && "translate-x-3")} /></span>
           {mobile("unreplied")}
+        </button>
+        <button type="button" aria-pressed={oldestFirst} title={mobile("sort")} onClick={() => setView({ oldestFirst: !oldestFirst })}
+          className={cn("hover:bg-muted hidden h-7 shrink-0 items-center gap-1 rounded-md px-1.5 lg:flex", oldestFirst && "text-primary")}>
+          <ArrowDownUp aria-hidden className="size-3.5" />{mobile(oldestFirst ? "oldest" : "newest")}
         </button>
       </div>
       <ActionSheet title={mobile("sort")} open={sortOpen} onOpenChange={setSortOpen}>
@@ -441,17 +486,17 @@ export const ConversationList = memo(function ConversationList({
           options={(["newest", "oldest"] as const).map((value) => ({ value, label: mobile(value), icon: ArrowDownUp }))} />
       </ActionSheet>
       <Dialog open={queueOpen} onOpenChange={setQueueOpen}>
-        <DialogContent className="bg-background left-0 top-0 flex h-dvh w-[85vw] max-w-sm translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(16_19_27/0.35)] lg:hidden data-open:zoom-in-100 data-open:slide-in-from-left data-closed:zoom-out-100 data-closed:slide-out-to-left">
+        <DialogContent className="bg-background left-0 top-0 flex h-dvh w-[85vw] max-w-sm translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_0_0_100vmax_rgb(16_19_27/0.35)] lg:hidden data-open:zoom-in-100 data-open:slide-in-from-left data-closed:zoom-out-100 data-closed:slide-out-to-left">
           <DialogHeader><DialogTitle className="truncate py-2 pr-8 text-[17px] font-semibold">{account?.brand_name || account?.name || "WACRM"}</DialogTitle></DialogHeader>
           <h2 className="text-muted-foreground mt-3 mb-1.5 text-[11px] font-semibold tracking-wide uppercase">{mobile("inboxes")}</h2>
-          {MOBILE_QUEUES.map((option) => {
+          {QUEUES.map((option) => {
             const QueueIcon = QUEUE_ICON[option];
             return (
               <button key={option} type="button" aria-pressed={queue === option} onClick={() => { setView({ queue: option }); setQueueOpen(false); }}
                 className={cn(QUEUE_LINK, "shrink-0 text-left", queue === option && "rounded-md border-transparent bg-primary-soft text-primary")}>
                 <QueueIcon className={cn("size-5", queue === option ? "text-primary" : "text-muted-foreground")} />
                 {mobile(`queue.${option}`)}
-                <span className="text-muted-foreground ml-auto text-xs">{conversations.filter((c) => inQueue(c, option)).length}</span>
+                <span className="text-muted-foreground ml-auto text-xs">{queueCounts[option]}</span>
               </button>
             );
           })}
@@ -476,7 +521,7 @@ export const ConversationList = memo(function ConversationList({
 interface ConversationItemProps {
   conversation: Conversation;
   isActive: boolean;
-  onSelect: (conversation: Conversation) => void;
+  onSelect: (conversation: Conversation, byKeyboard?: boolean) => void;
   /** Owner-only. Omitted for everyone else, which hides the menu entirely. */
   onRequestDelete?: (conversation: Conversation) => void;
   /** Not read: a new value makes the relative time render again. */
@@ -497,13 +542,15 @@ const ConversationItem = memo(function ConversationItem({
 }: ConversationItemProps) {
   const t = useTranslations("Inbox.conversationList");
   const tCalls = useTranslations("Calls");
+  const thread = useTranslations("Inbox.messageThread");
   const locale = useLocale();
   const contact = conversation.contact;
-  const displayName = contact?.name || contact?.phone || t("unknown");
+  const displayName = contact?.name || contact?.phone || (contact ? thread("noPhone") : t("unknown"));
   const initials = displayName.charAt(0).toUpperCase();
 
-  const handleClick = useCallback(() => {
-    onSelect(conversation);
+  const handleClick = useCallback((event: React.MouseEvent) => {
+    // A click made with the keyboard counts no presses of the mouse.
+    onSelect(conversation, event.detail === 0);
   }, [onSelect, conversation]);
 
   const timeAgo = conversation.last_message_at
@@ -556,8 +603,9 @@ const ConversationItem = memo(function ConversationItem({
         ref={rowRef}
         onClick={handleClick}
         data-conversation-id={conversation.id}
+        aria-current={isActive ? "true" : undefined}
         className={cn(
-          "hover:bg-muted/50 active:bg-muted flex w-full items-start gap-3 px-1.5 py-3 text-left transition-colors lg:px-3",
+          "hover:bg-muted/50 active:bg-muted focus-visible:ring-ring flex w-full items-start outline-none focus-visible:ring-2 focus-visible:ring-inset gap-3 px-1.5 py-3 text-left transition-colors lg:px-3",
           "min-h-[82px] border-b border-border lg:min-h-0 lg:border-b-0",
           conversation.unread_count > 0 && "max-lg:mb-[3px] max-lg:rounded-lg max-lg:border-transparent max-lg:bg-primary-soft",
           isActive && "border-primary bg-muted/70 border-l-2",
@@ -593,7 +641,7 @@ const ConversationItem = memo(function ConversationItem({
           <div className="mt-0.5 flex items-center justify-between gap-2">
             <p className="text-muted-foreground min-w-0 flex-1 truncate text-xs max-lg:text-[13px]">
               {conversation.last_inbox_sender === "customer"
-                ? <ArrowDownLeft className="text-amber-600 mr-0.5 inline size-3 lg:hidden" />
+                ? <ArrowDownLeft className="text-warning mr-0.5 inline size-3 lg:hidden" />
                 : conversation.last_inbox_sender && <ArrowUpRight className="text-primary mr-0.5 inline size-3 lg:hidden" />}
               {lastMessagePreview}
             </p>
@@ -606,19 +654,29 @@ const ConversationItem = memo(function ConversationItem({
                   {conversation.unread_count}
                 </span>
               )}
+              {/* Who has it. Phones show it on the line below. */}
+              {agentName && (
+                <span role="img" aria-label={t("assignedTo", { name: agentName })} title={t("assignedTo", { name: agentName })}
+                  className="bg-primary-soft text-primary grid size-5 place-items-center rounded-full text-[9px] font-bold max-lg:hidden">
+                  {contactInitials(agentName)}
+                </span>
+              )}
               <span
                 className={cn(
                   "h-2 w-2 rounded-full",
                   STATUS_COLORS[conversation.status],
                 )}
-                title={conversation.status}
+                role="img"
+                data-status={conversation.status}
+                aria-label={thread(STATUS_LABELS[conversation.status])}
+                title={thread(STATUS_LABELS[conversation.status])}
               />
             </div>
           </div>
           <div className="mt-1.5 flex items-center justify-between lg:hidden">
-            {(stageLabel || contact?.tags?.[0]) && <span className="bg-muted flex max-w-[80%] items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px]"><span className="size-1.5 shrink-0 rounded-full bg-amber-500" /><span className="truncate">{stageLabel || contact?.tags?.[0]?.name}</span></span>}
+            {(stageLabel || contact?.tags?.[0]) && <span className="bg-muted flex max-w-[80%] items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px]"><span className="size-1.5 shrink-0 rounded-full bg-warning" /><span className="truncate">{stageLabel || contact?.tags?.[0]?.name}</span></span>}
             {showAi ? <Bot aria-hidden className="text-primary ml-auto size-4" />
-              : agentName ? <span title={agentName} className="bg-muted text-muted-foreground ml-auto grid size-5 place-items-center rounded-full border text-[9px] font-bold">{contactInitials(agentName).slice(0, 1)}</span>
+              : agentName ? <span role="img" aria-label={t("assignedTo", { name: agentName })} title={agentName} className="bg-muted text-muted-foreground ml-auto grid size-5 place-items-center rounded-full border text-[9px] font-bold">{contactInitials(agentName).slice(0, 1)}</span>
                 : <UserRoundPlus aria-hidden className="text-muted-foreground ml-auto size-4" />}
           </div>
         </div>
@@ -627,7 +685,7 @@ const ConversationItem = memo(function ConversationItem({
       {onRequestDelete && (
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label={t("moreActions")}
+            aria-label={t("moreActionsFor", { name: displayName })}
             className={cn(
               "text-muted-foreground absolute top-2 right-1.5 hidden h-6 w-6 items-center justify-center rounded-md transition-opacity lg:flex",
               // Below lg there is no hover to reveal it: deleting lives in

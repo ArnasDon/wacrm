@@ -269,7 +269,8 @@
     "page": {
       "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요.",
       "conversationUnavailable": "이 대화를 더 이상 사용할 수 없습니다. 삭제되었거나 접근 권한이 없을 수 있습니다.",
-      "conversationDeleted": "이 대화가 삭제되었습니다."
+      "conversationDeleted": "이 대화가 삭제되었습니다.",
+      "offline": "오프라인 상태입니다. 이미 연 대화는 볼 수 있고 작성한 내용은 보관됩니다."
     },
     "conversationList": {
       "loadFailed": "대화를 불러오지 못했습니다.",
@@ -294,7 +295,9 @@
       "deleteConfirm": "삭제",
       "deleteCancel": "취소",
       "deleteSuccess": "대화가 삭제되었습니다",
-      "deleteError": "대화를 삭제하지 못했습니다"
+      "deleteError": "대화를 삭제하지 못했습니다",
+      "assignedTo": "{name}님에게 배정됨",
+      "moreActionsFor": "{name} 추가 작업"
     },
     "messageThread": {
       "loadingConversation": "대화 불러오는 중…",
@@ -321,13 +324,28 @@
       "selectConversation": "대화를 선택하세요",
       "selectConversationHint": "왼쪽에서 대화를 선택해 메시지를 시작하세요",
       "today": "오늘",
-      "yesterday": "어제"
+      "yesterday": "어제",
+      "noPhone": "전화번호 없음",
+      "customer": "고객",
+      "automation": "자동화",
+      "teammate": "팀원",
+      "threadLabel": "{name}님과의 대화",
+      "goToReply": "답장으로 이동",
+      "newMessages": "새 메시지",
+      "loadOlder": "이전 메시지 보기",
+      "loadingOlder": "이전 메시지 불러오는 중…",
+      "olderError": "불러오지 못했습니다. 다시 시도",
+      "sendFailed": "메시지를 보내지 못했습니다.",
+      "sendOffline": "오프라인 상태라 메시지를 보내지 못했습니다.",
+      "sendUnconfirmed": "WhatsApp에서 메시지를 확인하지 않았습니다. 다시 보내기 전에 도착했는지 확인하세요.",
+      "sendWasStored": "이미 전송된 메시지라 다시 보내지 않았습니다."
     },
     "sessionTimer": {
       "expired": "만료됨",
       "xhRemaining": "{hours}시간 남음",
       "xmRemaining": "{minutes}분 남음",
-      "noCustomerMessages": "고객 메시지 없음"
+      "noCustomerMessages": "고객 메시지 없음",
+      "title": "24시간 응대 창"
     },
     "composer": {
       "draftHint": "✨를 눌러 AI로 답장 초안을 작성하세요 — 보내기 전에 수정할 수 있습니다",
@@ -364,7 +382,8 @@
       "draftEmpty": "어시스턴트가 답장을 반환하지 않았습니다.",
       "fileTooLarge": "파일 크기는 {size}MB이며 제한은 {max}MB입니다.",
       "recordingTooLarge": "녹음이 너무 깁니다(16MB 초과).",
-      "uploadFailed": "파일을 업로드하지 못했습니다."
+      "uploadFailed": "파일을 업로드하지 못했습니다.",
+      "noPhoneHint": "이 연락처에는 아직 전화번호가 없어 답장할 수 없습니다."
     },
     "bubble": {
       "photo": "사진",
@@ -388,7 +407,31 @@
       "aiBadge": "AI",
       "aiBadgeTitle": "AI 어시스턴트가 자동으로 전송함",
       "download": "다운로드",
-      "close": "닫기"
+      "close": "닫기",
+      "status": {
+        "sending": "보내는 중",
+        "sent": "보냄",
+        "delivered": "전달됨",
+        "read": "읽음",
+        "failed": "전달 안 됨"
+      },
+      "unconfirmed": "확인 안 됨",
+      "unconfirmedHint": "확인되지 않았습니다. 다시 보내기 전에 도착했는지 확인하세요.",
+      "reasons": {
+        "131026": "이 번호는 메시지를 받을 수 없습니다. WhatsApp을 사용하지 않거나 이전 버전일 수 있습니다",
+        "131047": "마지막 메시지 이후 24시간이 지났습니다. 템플릿을 사용하세요",
+        "131049": "WhatsApp이 이 연락처의 마케팅 메시지를 제한했습니다. 나중에 다시 시도하세요",
+        "offline": "연결이 없었습니다",
+        "noAnswer": "연결이 끊겼습니다"
+      },
+      "retry": "다시 시도",
+      "edit": "수정",
+      "discard": "삭제",
+      "callAccepted": "통화",
+      "callFailed": "응답 없는 통화",
+      "callMissed": "부재중 전화",
+      "callRejected": "거절된 통화",
+      "callRespond": "답장"
     },
     "actions": {
       "reply": "답장",
@@ -398,7 +441,10 @@
       "reactWith": "{emoji}(으)로 반응하기",
       "nothingToCopy": "복사할 내용이 없습니다",
       "copied": "복사됨",
-      "copyFailed": "복사 실패"
+      "copyFailed": "복사 실패",
+      "toolbar": "메시지 작업",
+      "reactionWait": "메시지 전송이 끝날 때까지 기다리세요.",
+      "reactionFailed": "반응을 저장하지 못했습니다."
     },
     "replyQuote": {
       "photo": "[사진]",
@@ -409,7 +455,8 @@
       "location": "[위치]",
       "template": "[템플릿]",
       "message": "[메시지]",
-      "cancelReply": "답장 취소"
+      "cancelReply": "답장 취소",
+      "call": "[통화]"
     },
     "templatePicker": {
       "sendTemplate": "템플릿 보내기",
@@ -424,7 +471,10 @@
       "finalUrl": "최종 URL: {url}",
       "back": "뒤로",
       "cancel": "취소",
-      "send": "템플릿 보내기"
+      "send": "템플릿 보내기",
+      "headerLabel": "머리글 {val}",
+      "bodyLabel": "본문 {val}",
+      "urlLabel": "버튼 “{button}”: {val} 값"
     },
     "sidebar": {
       "contactInfo": "연락처 정보",
@@ -444,7 +494,14 @@
       "loadFailed": "연락처 데이터를 불러오지 못했습니다.",
       "retry": "다시 시도",
       "dealWon": "성사",
-      "dealLost": "실패"
+      "dealLost": "실패",
+      "addTaskPlaceholder": "작업 제목...",
+      "dueAt": "마감 날짜 및 시간",
+      "noNotes": "메모 없음",
+      "noTasks": "예정된 작업이 없습니다",
+      "taskCreateError": "작업을 만들지 못했습니다",
+      "taskUpdateError": "작업을 업데이트하지 못했습니다",
+      "tasks": "작업"
     },
     "aiBanner": {
       "pausedTitle": "이 대화에서 AI 어시스턴트가 일시 중지됨",
@@ -455,6 +512,12 @@
       "resumed": "AI가 재개되었습니다.",
       "updateError": "AI 어시스턴트를 업데이트하지 못했습니다.",
       "networkError": "서버에 연결할 수 없습니다."
+    },
+    "presence": {
+      "online": "온라인",
+      "away": "자리 비움",
+      "offline": "오프라인",
+      "lastSeen": "오프라인, 마지막 접속 {time}"
     }
   },
   "Contacts": {
@@ -2105,7 +2168,13 @@
     "recordGrant": "동의 기록",
     "recordRevocation": "철회 기록",
     "saved": "저장되었습니다.",
-    "saveFailed": "저장하지 못했습니다."
+    "saveFailed": "저장하지 못했습니다.",
+    "retained": "{count, plural, other {이전 통화의 기록 #건이 보관되어 있습니다.}}",
+    "retainedNoPermission": "삭제 여부는 계정 관리자에게 문의하세요.",
+    "deleteRetained": "{count, plural, other {기록 #건 삭제}}",
+    "keepRetained": "보관",
+    "retainedDeleted": "기록을 삭제했습니다.",
+    "retainedLeft": "{count, plural, other {기록 #건을 삭제하지 못했습니다.}}"
   },
   "AiCommercial": {
     "approvedNotIndexed": "승인되었습니다. 키워드로 검색할 수 있으며, 지식 베이스에서 재색인하면 완료됩니다.",

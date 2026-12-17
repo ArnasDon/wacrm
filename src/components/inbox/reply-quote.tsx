@@ -37,7 +37,8 @@ export function ReplyQuote({
         isChip
           ? "rounded-md bg-muted/80"
           : onPrimary
-            ? "mb-1.5 rounded-md bg-primary-foreground/15"
+            ? // No tint: over the accent it costs the text its contrast.
+              "mb-1.5"
             : "mb-1.5 rounded-md bg-background/20",
       )}
     >
@@ -57,7 +58,7 @@ export function ReplyQuote({
          *  layout wider, shoving the contact sidebar off-screen.
          *  `break-words` also wraps long URLs that have no whitespace
          *  to break on. Issue #165. */}
-        <div className="whitespace-pre-wrap break-words text-xs text-foreground/80">
+        <div className={cn("whitespace-pre-wrap break-words text-xs", onPrimary ? "text-primary-foreground" : "text-foreground")}>
           {preview}
         </div>
       </div>
@@ -66,7 +67,7 @@ export function ReplyQuote({
           type="button"
           onClick={onDismiss}
           aria-label={t("cancelReply")}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex size-6 shrink-0 items-center justify-center rounded pointer-coarse:size-11 text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X className="h-3.5 w-3.5" />
         </button>

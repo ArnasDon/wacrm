@@ -43,8 +43,8 @@ export function IncomingCallOverlay({
         <div className="flex items-start gap-4">
           {/* Pulsing Ring & Circular Countdown Progress Arc */}
           <div className="relative flex-shrink-0">
-            <span className="absolute -inset-1.5 animate-ping rounded-full bg-emerald-500/30 opacity-75" />
-            <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600/10 text-emerald-600 dark:text-emerald-400">
+            <span className="absolute -inset-1.5 motion-ping rounded-full bg-success/30" />
+            <div className="relative flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success">
               <svg className="absolute inset-0 h-14 w-14 -rotate-90 transform" viewBox="0 0 48 48">
                 <circle
                   cx="24"
@@ -58,7 +58,7 @@ export function IncomingCallOverlay({
                   cx="24"
                   cy="24"
                   r="20"
-                  className="stroke-emerald-500 transition-all duration-1000 ease-linear"
+                  className="stroke-success transition-all duration-1000 ease-linear"
                   strokeWidth="3"
                   strokeDasharray="125.6"
                   strokeDashoffset={strokeDashoffset}
@@ -81,8 +81,8 @@ export function IncomingCallOverlay({
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-success">
+                <span className="h-2 w-2 rounded-full bg-success motion-waiting" />
                 {t("incomingCall")}
               </span>
               <span className="text-xs font-mono text-muted-foreground">{formattedSeconds}</span>
@@ -98,14 +98,14 @@ export function IncomingCallOverlay({
             {/* Context line — last message or thread topic */}
             {contextLine && (
               <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
-                <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground/80" />
+                <MessageSquare className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
                 <span className="truncate italic">&quot;{contextLine}&quot;</span>
               </div>
             )}
           </div>
         </div>
 
-        <label className="mt-3 flex items-center gap-2 text-xs">
+        <label className="mt-3 flex min-h-6 items-center gap-2 text-xs pointer-coarse:min-h-11">
           <input type="checkbox" checked={skipTranscription} onChange={(event) => setSkipTranscription(event.target.checked)} />
           {t("skipTranscription")}
         </label>
@@ -125,7 +125,7 @@ export function IncomingCallOverlay({
             size="sm"
             onClick={() => onAnswer(skipTranscription)}
             disabled={secondsLeft === 0}
-            className="min-h-11 flex-1 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
+            className="min-h-11 flex-1 bg-success text-success-foreground hover:bg-success/90 shadow-md"
           >
             <Phone className="mr-1.5 h-4 w-4" />
             {t("answer")}

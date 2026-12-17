@@ -1,14 +1,28 @@
+"use client";
+
+import { formatDistance } from "date-fns";
+import { useLocale, useTranslations } from "next-intl";
+import { dateFnsLocale } from "@/lib/i18n/date-locale";
 import { cn } from "@/lib/utils";
 import type { PresenceStatus } from "@/lib/presence";
 
-// Single source of truth for presence colours. Semantic accents
-// (emerald / amber / muted), mirroring the role-chip palette already
-// used across settings, so they're intentionally not tokenized.
+/** Single source of truth for presence colours. */
 export const PRESENCE_DOT_CLASS: Record<PresenceStatus, string> = {
-  online: "bg-emerald-500",
-  away: "bg-amber-500",
-  offline: "bg-muted-foreground/50",
+  online: "bg-success",
+  away: "bg-warning",
+  offline: "bg-muted-foreground",
 };
+
+/** "En línea", "Ausente" or when the person was last seen. */
+export function usePresenceLabel() {
+  const t = useTranslations("Inbox.presence");
+  const locale = dateFnsLocale(useLocale());
+  return (status: PresenceStatus, lastSeenAt: string | null | undefined, now: number) => {
+    const last = lastSeenAt ? new Date(lastSeenAt) : null;
+    if (status !== "offline" || !last || Number.isNaN(last.getTime())) return t(status);
+    return t("lastSeen", { time: formatDistance(last, now, { addSuffix: true, locale }) });
+  };
+}
 
 /**
  * A small presence dot. Used inline (e.g. the inbox Assign dropdown)

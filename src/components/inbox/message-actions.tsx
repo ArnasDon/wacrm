@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { Menu } from "@base-ui/react/menu";
 import { CornerUpLeft, Copy, SmilePlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -9,8 +10,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ActionSheet, SheetItem } from "@/components/layout/mobile-sheet";
 import type { Message } from "@/types";
 import { useTranslations } from "next-intl";
+import { useLongPress } from "./use-long-press";
 
 // WhatsApp's own quick-reaction bar starts with these six. Picking the same
 // set keeps the affordance familiar without pulling in a 300KB emoji library.
@@ -22,8 +25,15 @@ interface MessageActionsProps {
   onReact: (emoji: string) => void;
   /** Author avatar, mobile only. */
   avatar?: ReactNode;
+  /** The one message Tab stops at; arrow keys reach the others. */
+  tabStop?: boolean;
+  /** Read when the message gets the focus. */
+  labelledBy?: string;
   children: ReactNode;
 }
+
+const TOOL =
+  "flex size-6 items-center justify-center rounded-full text-popover-foreground hover:bg-muted hover:text-foreground";
 
 /**
  * Hover/long-press toolbar wrapper around a `<MessageBubble>`. The bubble
@@ -35,14 +45,19 @@ export function MessageActions({
   onReply,
   onReact,
   avatar,
+  tabStop,
+  labelledBy,
   children,
 }: MessageActionsProps) {
   const t = useTranslations("Inbox.actions");
 
-  // Touch devices have no hover. Long-press fires `contextmenu`; we capture
-  // it, suppress the native menu, and pin the toolbar open until the user
-  // interacts elsewhere.
-  const [touchOpen, setTouchOpen] = useState(false);
+  // Right click pins the toolbar open until the user interacts elsewhere.
+  const [pinned, setPinned] = useState(false);
+  // Touch has no hover: holding the message opens a sheet. Null until the
+  // first time, so a long thread does not mount one per message.
+  const [sheetOpen, setSheetOpen] = useState<boolean | null>(null);
+  const byTouch = useRef(false);
+  const longPress = useLongPress(() => setSheetOpen(true));
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // Only what comes in while the chat is open, or was just sent from here.
@@ -61,12 +76,14 @@ export function MessageActions({
     // ...except over media. This handler sits on the whole row, so
     // suppressing the native menu here also killed "Save image as" on
     // every photo in the thread. Media elements keep the browser menu;
-    // the long-press toolbar still works everywhere else in the bubble.
+    // the toolbar still works everywhere else in the bubble.
     if (e.target instanceof Element && e.target.closest("img, video, audio")) {
       return;
     }
     e.preventDefault();
-    setTouchOpen(true);
+    // Android fires this on a long press as well, and the sheet is on it.
+    if (byTouch.current) setSheetOpen(true);
+    else setPinned(true);
   };
 
   const handleCopy = async () => {
@@ -81,18 +98,18 @@ export function MessageActions({
     } catch {
       toast.error(t("copyFailed"));
     }
-    setTouchOpen(false);
+    setPinned(false);
   };
 
   const handlePickEmoji = (emoji: string) => {
     onReact(emoji);
     setPickerOpen(false);
-    setTouchOpen(false);
+    setPinned(false);
   };
 
   const handleReply = () => {
     onReply();
-    setTouchOpen(false);
+    setPinned(false);
   };
 
   // Row alignment lives here (not in MessageBubble) so the `group/actions`
@@ -101,14 +118,17 @@ export function MessageActions({
   return (
     <div
       data-message-id={message.id}
+      role="article"
+      aria-labelledby={labelledBy}
+      tabIndex={tabStop ? 0 : -1}
       className={cn(
-        "flex w-full",
+        "group/row flex w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring",
         arrived && "motion-message",
         isAgent ? "justify-end" : "justify-start",
         avatar && "max-lg:items-end max-lg:gap-1.5",
       )}
       onContextMenu={handleContextMenu}
-      onBlur={() => setTouchOpen(false)}
+      onBlur={() => setPinned(false)}
     >
       {avatar && !isAgent && <div className="lg:hidden">{avatar}</div>}
       {/* `min-w-0` lets this flex child actually respect the 75% cap.
@@ -116,20 +136,35 @@ export function MessageActions({
        *  an unbroken URL) push past the cap and shove the row past
        *  100%, which used to bleed across into the contact-sidebar
        *  area. See issue #165. */}
-      <div className="group/actions relative min-w-0 max-w-[75%]">
-        {children}
       <div
-        data-touch-open={touchOpen || pickerOpen ? "true" : undefined}
+        {...longPress}
+        onPointerDown={(event) => {
+          byTouch.current = event.pointerType !== "mouse";
+          longPress.onPointerDown(event);
+        }}
+        className="group/actions relative min-w-0 max-w-[75%] [-webkit-touch-callout:none] pointer-coarse:select-none"
+      >
+        {children}
+      {/* Hidden means out of reach too: an invisible button still takes taps. */}
+      <div
+        role="toolbar"
+        aria-label={t("toolbar")}
+        data-message-toolbar
+        data-open={pinned || pickerOpen ? "true" : undefined}
         className={cn(
-          "absolute -top-3 z-10 flex h-7 items-center gap-0.5 rounded-full border border-border bg-popover/95 px-1 shadow-md backdrop-blur-sm transition-opacity",
-          "opacity-0 group-hover/actions:opacity-100 group-focus-within/actions:opacity-100",
-          "data-[touch-open=true]:opacity-100",
+          "absolute -top-4 z-10 flex h-8 items-center gap-1 rounded-full border border-border bg-popover/95 px-1 shadow-md backdrop-blur-sm transition-opacity",
+          "pointer-events-none opacity-0",
+          "group-hover/actions:pointer-events-auto group-hover/actions:opacity-100",
+          "group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100",
+          "group-focus-visible/row:pointer-events-auto group-focus-visible/row:opacity-100",
+          "data-[open=true]:pointer-events-auto data-[open=true]:opacity-100",
           isAgent ? "right-3" : "left-3",
         )}
       >
         <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
           <PopoverTrigger
-            className="flex h-5 w-5 items-center justify-center rounded-full text-popover-foreground hover:bg-muted hover:text-foreground"
+            tabIndex={-1}
+            className={TOOL}
             aria-label={t("react")}
           >
             <SmilePlus className="h-3.5 w-3.5" />
@@ -153,16 +188,18 @@ export function MessageActions({
         </Popover>
         <button
           type="button"
+          tabIndex={-1}
           onClick={handleReply}
-          className="flex h-5 w-5 items-center justify-center rounded-full text-popover-foreground hover:bg-muted hover:text-foreground"
+          className={TOOL}
           aria-label={t("reply")}
         >
           <CornerUpLeft className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
+          tabIndex={-1}
           onClick={handleCopy}
-          className="flex h-5 w-5 items-center justify-center rounded-full text-popover-foreground hover:bg-muted hover:text-foreground"
+          className={TOOL}
           aria-label={t("copyText")}
         >
           <Copy className="h-3.5 w-3.5" />
@@ -170,6 +207,24 @@ export function MessageActions({
       </div>
       </div>
       {avatar && isAgent && <div className="lg:hidden">{avatar}</div>}
+      {sheetOpen !== null && (
+        <ActionSheet title={t("toolbar")} open={sheetOpen} onOpenChange={setSheetOpen}>
+          <div role="group" aria-label={t("react")} className="flex justify-between border-b pb-2">
+            {QUICK_EMOJIS.map((emoji) => (
+              <Menu.Item
+                key={emoji}
+                onClick={() => onReact(emoji)}
+                aria-label={t("reactWith", { emoji })}
+                className="data-highlighted:bg-muted grid size-11 place-items-center rounded-full text-2xl outline-none select-none"
+              >
+                {emoji}
+              </Menu.Item>
+            ))}
+          </div>
+          <SheetItem icon={CornerUpLeft} onClick={onReply}>{t("reply")}</SheetItem>
+          <SheetItem icon={Copy} onClick={() => void handleCopy()}>{t("copyText")}</SheetItem>
+        </ActionSheet>
+      )}
     </div>
   );
 }

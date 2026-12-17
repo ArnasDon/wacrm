@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { useBackToClose } from "@/lib/inbox/back-layers";
 import {
   Dialog,
   DialogClose,
@@ -51,6 +52,7 @@ export function ImageLightbox({
   alt,
 }: ImageLightboxProps) {
   const t = useTranslations("Inbox.bubble");
+  useBackToClose(open, () => onOpenChange(false));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

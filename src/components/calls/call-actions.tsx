@@ -61,7 +61,7 @@ export function CallActions({ conversationId, contactId }: { conversationId: str
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogTitle>{t("outbound")}</DialogTitle>
-          <label className="flex items-center gap-2 rounded-md border p-3 text-sm">
+          <label className="flex min-h-11 items-center gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" checked={skip} onChange={(event) => setSkip(event.target.checked)} />
             {t("skipTranscription")}
           </label>

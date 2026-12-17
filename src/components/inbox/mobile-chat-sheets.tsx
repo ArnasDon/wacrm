@@ -13,8 +13,11 @@ import type { ConversationStatus, Profile } from "@/types";
 
 export type ChatSheet = "menu" | "quick" | "assign" | "stage" | null;
 
-/** Who is expected to answer: a teammate, the AI or nobody. */
-export type ChatOwner = { kind: "agent"; userId: string } | { kind: "ai" } | { kind: "none" };
+/**
+ * Who is expected to answer: a teammate, the AI or nobody. `ai-silenced` is
+ * nobody too, but the chat would go back to the AI: it is not paused here.
+ */
+export type ChatOwner = { kind: "agent"; userId: string } | { kind: "ai" } | { kind: "ai-silenced" } | { kind: "none" };
 
 interface MobileChatSheetsProps {
   sheet: ChatSheet;
@@ -85,7 +88,8 @@ export function MobileChatSheets(props: MobileChatSheetsProps) {
 
       <ActionSheet title={t("assignTitle")} {...control("assign")}>
         <SheetOptions
-          value={owner.kind === "agent" ? owner.userId : owner.kind}
+          // Silenced, none is marked: "unassigned" can still be chosen to pause it.
+          value={owner.kind === "agent" ? owner.userId : owner.kind === "ai-silenced" ? null : owner.kind}
           onSelect={(value) => props.onAssign(value === "ai" ? { kind: "ai" } : value === "none" ? { kind: "none" } : { kind: "agent", userId: value })}
           options={[
             ...teammates.map((profile) => ({

@@ -16,14 +16,9 @@ const mocks = vi.hoisted(() => ({
   reset: vi.fn(),
   onMessage: vi.fn(),
   onConversation: vi.fn(),
-  push: vi.fn(),
   translate: (key: string) => key,
 }));
 vi.mock('next/navigation', () => ({
-  useParams: () => ({
-    conversationId: mocks.routeId ? [mocks.routeId] : undefined,
-  }),
-  useRouter: () => ({ push: mocks.push, replace: vi.fn() }),
   usePathname: () => (mocks.routeId ? `/inbox/${mocks.routeId}` : '/inbox'),
 }));
 vi.mock('next-intl', () => ({

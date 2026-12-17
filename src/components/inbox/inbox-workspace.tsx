@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -11,6 +11,7 @@ import {
 import type { InboxStore } from "@/lib/inbox/store";
 import type { UnreadState } from "@/lib/inbox/unread";
 import { INBOX_SNAPSHOT_EVENT } from "@/lib/inbox/read-queue";
+import { chatIdFromPath, closeChat, leaveChat, openChat } from "@/lib/inbox/navigation";
 import { toast } from "sonner";
 import type { Conversation, ConversationStatus } from "@/types";
 import { useInboxReadQueue } from "./inbox-read-provider";
@@ -20,8 +21,9 @@ import { ConversationList } from "@/components/inbox/conversation-list";
 import { MessageThread } from "@/components/inbox/message-thread";
 import { ContactSidebar } from "@/components/inbox/contact-sidebar";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
+import { useOnline } from "./use-online";
 import { useCan } from "@/hooks/use-can";
-import { WifiOff } from "lucide-react";
+import { AlertTriangle, WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Remembers the agent's show/hide choice for the desktop contact panel
@@ -33,19 +35,17 @@ const CONTACT_PANEL_STORAGE_KEY = "wacrm:inbox:contact-panel-open";
 export function InboxWorkspace({ store }: { store: InboxStore }) {
   const t = useTranslations("Inbox.page");
   const readQueue = useInboxReadQueue();
-  const router = useRouter();
-  const params = useParams<{ conversationId?: string[] }>();
   /**
    * The open conversation, taken from the URL rather than held only in
    * state. The URL is the source of truth: back/forward, a refresh and
    * a pasted link all go through this one value.
    *
-   * The segment is an optional catch-all, so `params.conversationId` is
-   * `undefined` on `/inbox` and `["<id>"]` on `/inbox/<id>`. Anything
-   * deeper is somebody hand-editing the URL; take the first segment and
-   * ignore the rest.
+   * Read from the path, not from the route params: opening a chat changes
+   * the URL without a navigation (see navigation.ts), and only the path
+   * follows that.
    */
-  const routeConvId = params?.conversationId?.[0] ?? null;
+  const routeConvId = chatIdFromPath(usePathname());
+  const online = useOnline();
 
   const conversations = useInboxSlice(store, (state) => state.conversations);
   const loaded = useInboxSlice(store, (state) => state.loaded);
@@ -72,9 +72,14 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
   const {
     messages,
     messagesLoaded,
+    hasOlder,
+    olderUnread,
+    lastCustomerAt,
     onMessagesLoaded: handleMessagesLoaded,
+    onOlderMessages,
     onNewMessage: handleNewMessage,
     onUpdateMessage: handleUpdateMessage,
+    onRemoveMessage,
     draft,
     onDraftChange,
     readingPositions,
@@ -82,12 +87,14 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
   const visibleHistory = useRef({
     id: routeConvId,
     messages,
+    olderUnread,
     loaded: messagesLoaded,
   });
   useEffect(() => {
     visibleHistory.current = {
       id: routeConvId,
       messages,
+      olderUnread,
       loaded: messagesLoaded,
     };
   });
@@ -126,12 +133,9 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
         // Someone else deleted the thread the user was reading. Say so
         // rather than silently emptying the pane.
         if (!own) toast.error(t("conversationDeleted"));
-        // `replace`, not `push`: the deleted thread must not stay in
-        // history, or Back would walk the user straight back into a
-        // conversation that no longer exists.
-        router.replace("/inbox", { scroll: false });
+        leaveChat();
       }),
-    [store, routeConvId, router, t],
+    [store, routeConvId, t],
   );
 
   /**
@@ -160,7 +164,7 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
     // load.
     if (!looksLikeConversationId(routeConvId)) {
       toast.error(t("conversationUnavailable"));
-      router.replace("/inbox", { scroll: false });
+      leaveChat();
       return;
     }
 
@@ -198,7 +202,7 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
       // Deleted, or belonging to another account. RLS makes those
       // indistinguishable on purpose — see resolve-conversation.ts.
       toast.error(t("conversationUnavailable"));
-      router.replace("/inbox", { scroll: false });
+      leaveChat();
     })();
 
     return () => {
@@ -209,7 +213,6 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
     routeConvId,
     loaded,
     activeConversation?.id,
-    router,
     store,
     t,
     resyncToken,
@@ -234,7 +237,8 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
             .every((message) => typeof message.inbox_unread === "boolean") &&
           current &&
           current.unread_count >
-            history.messages.filter((message) => message.inbox_unread).length
+            history.messages.filter((message) => message.inbox_unread).length +
+              history.olderUnread.length
         ) {
           store.resyncThread();
         }
@@ -257,30 +261,29 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
     store.resync("full");
   }, [readQueue, store]);
 
+  const focusThread = useRef(false);
   const handleSelectConversation = useCallback(
-    (conv: Conversation) => {
+    (conv: Conversation, byKeyboard = false) => {
       // Re-clicking the open conversation would push a duplicate history
       // entry, so Back would appear to do nothing once per extra click.
       if (routeConvId === conv.id) return;
-      // `push`, not `replace` — this is the fix for defect C. Every
-      // selection used to overwrite the same history entry, so after
-      // opening a few conversations the stack still held only whatever
-      // preceded /inbox. Pressing Back therefore left the inbox
-      // entirely and landed on the dashboard, which is the third
-      // symptom in the bug report and happens deterministically, with
-      // no auth involved at all.
-      router.push(`/inbox/${conv.id}`, { scroll: false });
+      focusThread.current = byKeyboard;
+      // A new history entry per chat — this is the fix for defect C. Every
+      // selection used to overwrite the same one, so after opening a few
+      // conversations the stack still held only whatever preceded /inbox.
+      // Pressing Back therefore left the inbox entirely and landed on the
+      // dashboard.
+      openChat(conv.id, routeConvId === null);
     },
-    [routeConvId, router],
+    [routeConvId],
   );
-
-  // The thread's close / back control. Goes to the inbox list, never
-  // to whatever happens to be behind this page in history — using
-  // `router.back()` here would land on the dashboard whenever the user
-  // arrived from there, which is precisely the reported complaint.
-  const handleCloseConversation = useCallback(() => {
-    router.push("/inbox", { scroll: false });
-  }, [router]);
+  // Opened with the keyboard, the focus goes along: otherwise the rest of
+  // the list stands between the chat and who wants to read it.
+  useEffect(() => {
+    if (!routeConvId || !focusThread.current) return;
+    focusThread.current = false;
+    document.querySelector<HTMLElement>('[data-testid="message-thread"]')?.focus();
+  }, [routeConvId]);
 
   const handleStatusChange = useCallback(
     (conversationId: string, status: ConversationStatus, snoozedUntil?: string | null) => {
@@ -322,11 +325,20 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
       {/* WhatsApp connection banner — in the flex column, not absolute,
           so it pushes the panels down instead of overlapping them. */}
       {whatsappConnected === false && (
-        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-400" />
-          <p className="text-xs text-amber-400">{t("whatsappNotConnected")}</p>
+        <div className="border-warning/30 bg-warning/10 text-warning flex shrink-0 items-center justify-center gap-2 border-b px-4 py-2 short:landscape:max-lg:hidden">
+          <AlertTriangle aria-hidden className="size-4 shrink-0" />
+          <p className="text-xs">{t("whatsappNotConnected")}</p>
         </div>
       )}
+      {/* Always mounted, so that going offline is announced. */}
+      <div role="status" className="shrink-0">
+        {!online && (
+          <p className="bg-muted text-foreground flex items-center justify-center gap-2 border-b px-4 py-1.5 text-xs">
+            <WifiOff aria-hidden className="size-4 shrink-0" />
+            {t("offline")}
+          </p>
+        )}
+      </div>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
@@ -374,12 +386,17 @@ export function InboxWorkspace({ store }: { store: InboxStore }) {
             contact={activeContact}
             messages={messages}
             messagesLoaded={messagesLoaded}
+            hasOlder={hasOlder}
+            olderUnread={olderUnread}
+            lastCustomerAt={lastCustomerAt}
             onMessagesLoaded={handleMessagesLoaded}
+            onOlderMessages={onOlderMessages}
             onNewMessage={handleNewMessage}
             onUpdateMessage={handleUpdateMessage}
+            onRemoveMessage={onRemoveMessage}
             onStatusChange={handleStatusChange}
             onAssignChange={handleAssignChange}
-            onBack={handleCloseConversation}
+            onBack={closeChat}
             onDelete={canDelete && activeConversation ? () => setPendingDelete(activeConversation) : undefined}
             resyncToken={resyncToken}
             onRefresh={handleManualRefresh}

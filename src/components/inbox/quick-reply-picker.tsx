@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { MOBILE_DIALOG_SHEET } from "@/components/layout/mobile-sheet";
+import { useBackToClose } from "@/lib/inbox/back-layers";
 import { cn } from "@/lib/utils";
 import type { QuickReply } from "@/types";
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive";
@@ -34,6 +35,7 @@ export function QuickReplyPicker({
   const t = useTranslations("Inbox.composer");
   const [items, setItems] = useState<QuickReply[]>([]);
   const [loading, setLoading] = useState(false);
+  useBackToClose(open, () => onOpenChange(false));
 
   useEffect(() => {
     if (!open) return;

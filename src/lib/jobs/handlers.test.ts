@@ -6,6 +6,7 @@ import './handlers'
 import { registeredHandlers } from './registry'
 
 const EXPECTED = [
+  'attribution.image',
   'campaign.send',
   'message.save',
   'storage.delete',

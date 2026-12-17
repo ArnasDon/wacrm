@@ -296,6 +296,35 @@ describe("el historial no muestra éxitos falsos (OBS-003)", () => {
   });
 });
 
+describe("un mensaje atendido otra vez no repite lo ya lanzado", () => {
+  const again = (contactId: string, sourceId?: string) =>
+    runAutomationsForTrigger({
+      accountId: a.accountId, triggerType: "new_message_received", contactId, sourceId, context: {},
+    });
+
+  test("solo corre la automatización que no había empezado", async () => {
+    const first = await automation([say("UNO")]);
+    const { contactId, phone } = await createChat(a);
+    await again(contactId, "wamid.A");
+    // El corte llegó antes de la segunda: en el otro intento es la única nueva.
+    await automation([say("DOS")]);
+    await again(contactId, "wamid.A");
+    expect(texts(phone)).toEqual(["UNO", "DOS"]);
+    expect(await logsOf(first.id)).toMatchObject([{ status: "success", source_id: "wamid.A" }]);
+  });
+
+  test("a la vez tampoco, y otro mensaje o uno sin identificador sí cuenta", async () => {
+    await automation([say("HOLA")]);
+    const { contactId, phone } = await createChat(a);
+    await Promise.all([again(contactId, "wamid.B"), again(contactId, "wamid.B")]);
+    expect(texts(phone)).toHaveLength(1);
+    await again(contactId, "wamid.C");
+    await again(contactId);
+    await again(contactId);
+    expect(texts(phone)).toHaveLength(4);
+  });
+});
+
 test("la condición por hora usa la zona de la empresa (BIZ-009)", async () => {
   const hour = (zone: string) =>
     Number(new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", hourCycle: "h23" }).format());

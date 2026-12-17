@@ -63,6 +63,11 @@ export interface DispatchInput {
   triggerType: AutomationTriggerType
   contactId?: string | null
   context?: AutomationContext
+  /**
+   * What set this off, e.g. the id of the inbound message. Each automation
+   * takes it once: dispatching it again runs only those that had not begun.
+   */
+  sourceId?: string
 }
 
 /**
@@ -332,6 +337,7 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
       user_id: automation.user_id,
       contact_id: input.contactId ?? null,
       trigger_event: input.triggerType,
+      source_id: input.sourceId ?? null,
       steps_executed: [],
       // Becomes success only once everything is done.
       status: 'running',
@@ -339,6 +345,12 @@ async function executeAutomation(automation: Automation, input: DispatchInput) {
     .select()
     .single()
 
+  if (logErr?.code === '23505') {
+    log.warn('automation.not_repeated', {
+      accountId: automation.account_id, automation_id: automation.id, code: 'already_begun',
+    })
+    return
+  }
   if (logErr || !created) {
     log.error('automation.log_not_created', { error: logErr })
     return

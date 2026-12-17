@@ -199,6 +199,14 @@ ALTER TABLE public.automation_logs ADD CONSTRAINT automation_logs_status_check
 CREATE INDEX IF NOT EXISTS idx_automation_logs_running
   ON public.automation_logs (created_at) WHERE status = 'running';
 
+-- Un mensaje entrante puede atenderse dos veces si el proceso muere a medias:
+-- cada automatización lo toma una sola vez.
+ALTER TABLE public.automation_logs ADD COLUMN IF NOT EXISTS source_id text;
+COMMENT ON COLUMN public.automation_logs.source_id IS
+  'Qué la disparó, p. ej. el id del mensaje entrante. Nulo: sin control de repetición.';
+CREATE UNIQUE INDEX IF NOT EXISTS automation_logs_one_per_source
+  ON public.automation_logs (automation_id, source_id) WHERE source_id IS NOT NULL;
+
 ALTER TABLE public.automations
   ADD COLUMN IF NOT EXISTS updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL;
 COMMENT ON COLUMN public.automations.updated_by IS

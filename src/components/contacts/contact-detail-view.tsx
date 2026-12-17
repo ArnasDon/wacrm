@@ -353,24 +353,29 @@ export function ContactDetailView({
     setSavingCustom(true);
 
     try {
-      // Delete existing values and re-insert
-      await supabase
-        .from('contact_custom_values')
-        .delete()
-        .eq('contact_id', contactId);
-
-      const rows = Object.entries(customValues)
+      const entries = Object.entries(customValues);
+      const rows = entries
         .filter(([, val]) => val.trim())
         .map(([fieldId, val]) => ({
           contact_id: contactId,
           custom_field_id: fieldId,
           value: val.trim(),
         }));
+      const emptied = entries.filter(([, val]) => !val.trim()).map(([fieldId]) => fieldId);
 
+      // Saved before anything is removed: a failure never loses a value.
       if (rows.length > 0) {
         const { error } = await supabase
           .from('contact_custom_values')
-          .insert(rows);
+          .upsert(rows, { onConflict: 'contact_id,custom_field_id' });
+        if (error) throw error;
+      }
+      if (emptied.length > 0) {
+        const { error } = await supabase
+          .from('contact_custom_values')
+          .delete()
+          .eq('contact_id', contactId)
+          .in('custom_field_id', emptied);
         if (error) throw error;
       }
 

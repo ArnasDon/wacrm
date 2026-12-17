@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  memo,
   useState,
   useEffect,
   useCallback,
   useMemo,
+  useRef,
+  type KeyboardEvent,
   type RefObject,
 } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -13,6 +16,7 @@ import { ContactAvatar, contactInitials } from "./contact-avatar";
 import { MobileChatSheets, type ChatOwner, type ChatSheet } from "./mobile-chat-sheets";
 import { MobileContactProfile } from "./mobile-contact-profile";
 import { useAiAutoReply } from "@/hooks/use-ai-auto-reply";
+import { useAiStatus } from "@/hooks/use-ai-status";
 import { useContactDeal } from "@/hooks/use-contact-deal";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { SnoozeDialog } from "./snooze-dialog";
@@ -24,8 +28,16 @@ import { ThreadSkeleton } from "./thread-skeleton";
 import type { ReadingPosition } from "@/hooks/use-message-scroll";
 import { usePresentedInboxMessages } from "@/hooks/use-presented-inbox-messages";
 import { useMessageScroll } from "@/hooks/use-message-scroll";
-import { PresenceDot } from "@/components/presence/presence-dot";
-import { presenceLabel } from "@/lib/presence";
+import { PresenceDot, usePresenceLabel } from "@/components/presence/presence-dot";
+import {
+  findStored,
+  isOutgoing,
+  postMessage,
+  type OutgoingMessage,
+  type SendRequest,
+} from "@/lib/inbox/outgoing";
+import { sessionWindow } from "@/lib/inbox/session-window";
+import type { ThreadPage } from "@/lib/inbox/store";
 import { hasMinRole } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 import type {
@@ -56,11 +68,10 @@ import {
   UserRound,
   Zap,
 } from "lucide-react";
-import { format, isToday, isYesterday, differenceInHours } from "date-fns";
+import { format, isToday, isYesterday } from "date-fns";
 import type { Locale } from "date-fns/locale";
 import { useLocale, useTranslations } from "next-intl";
 import { dateFnsLocale } from "@/lib/i18n/date-locale";
-import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,10 +89,15 @@ import {
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
+import { useInboxReadQueue } from "./inbox-read-provider";
+import { useContactNotes } from "./use-contact-notes";
+import { useMessageReactions } from "./use-message-reactions";
+import { useQuotedMessages } from "./use-quoted-messages";
 import { buildReplyPreview } from "./reply-quote";
 import { toast } from "sonner";
 
-const NO_NOTES: ContactNote[] = [];
+/** Start reading the earlier page before the reader reaches the top. */
+const OLDER_AHEAD_PX = 800;
 
 interface ReplyDraft {
   id: string;
@@ -106,17 +122,24 @@ interface MessageThreadProps {
   contact: Contact | null;
   messages: Message[];
   messagesLoaded: boolean;
+  /** Earlier messages exist; `onOlderMessages` receives them when read. */
+  hasOlder?: boolean;
+  olderUnread?: string[];
+  lastCustomerAt?: string | null;
   onMessagesLoaded: (
     conversationId: string,
     messages: Message[],
     baseline: Message[],
+    page?: ThreadPage,
   ) => void;
+  onOlderMessages?: (conversationId: string, messages: Message[], hasOlder: boolean) => void;
   onNewMessage: (message: Message) => void;
   onUpdateMessage: (
     id: string,
-    updates: Partial<Message>,
+    updates: Partial<OutgoingMessage>,
     conversationId?: string,
   ) => void;
+  onRemoveMessage?: (conversationId: string, id: string) => void;
   onStatusChange: (conversationId: string, status: ConversationStatus, snoozedUntil?: string | null) => void;
   onAssignChange: (
     conversationId: string,
@@ -211,7 +234,7 @@ const STATUS_OPTIONS: {
   color: string;
 }[] = [
   { label: "Open", value: "open", color: "text-primary" },
-  { label: "Pending", value: "pending", color: "text-amber-400" },
+  { label: "Pending", value: "pending", color: "text-warning" },
   { label: "Closed", value: "closed", color: "text-muted-foreground" },
 ];
 
@@ -237,9 +260,14 @@ export function MessageThread({
   contact,
   messages,
   messagesLoaded: threadLoaded,
+  hasOlder = false,
+  olderUnread,
+  lastCustomerAt = null,
   onMessagesLoaded,
+  onOlderMessages,
   onNewMessage,
   onUpdateMessage,
+  onRemoveMessage,
   onStatusChange,
   onAssignChange,
   onBack,
@@ -264,6 +292,7 @@ export function MessageThread({
   const [sheet, setSheet] = useState<ChatSheet>(null);
   const isMobile = useMediaQuery("(max-width: 63.99rem)");
   const aiAvailable = useAiAutoReply(accountId);
+  const presenceLabel = usePresenceLabel();
   const canReadPipeline = can("pipeline.read");
   const contactDeal = useContactDeal(contact?.id, isMobile && canReadPipeline);
   const { getPresence, getRow, now } = usePresence();
@@ -281,7 +310,7 @@ export function MessageThread({
   const conversationId = hasSelection ? conversation.id : undefined;
   const messagesLoaded = threadLoaded && !!resolvedConversation;
   const updateCurrentMessage = useCallback(
-    (id: string, updates: Partial<Message>) => {
+    (id: string, updates: Partial<OutgoingMessage>) => {
       onUpdateMessage(id, updates, conversationId);
     },
     [onUpdateMessage, conversationId],
@@ -290,7 +319,10 @@ export function MessageThread({
     syncing,
     error: loadError,
     retry,
-  } = useMessageSync(conversationId, messages, onMessagesLoaded, resyncToken);
+    loadOlder,
+    loadingOlder,
+    olderError,
+  } = useMessageSync(conversationId, messages, onMessagesLoaded, resyncToken, onOlderMessages);
   const { scrollRef, onScroll, followOwnSend } = useMessageScroll(
     conversationId,
     messages,
@@ -303,6 +335,19 @@ export function MessageThread({
     messagesLoaded,
     scrollRef,
   );
+  // The screen shows the newest messages. Once those are read, so are the
+  // unread ones before them, as when the whole thread was on screen.
+  const readQueue = useInboxReadQueue();
+  useEffect(() => {
+    if (!readQueue || !conversationId || !olderUnread?.length) return;
+    if (!messages.some((message) => message.inbox_unread === true))
+      readQueue.add(conversationId, olderUnread);
+  }, [readQueue, conversationId, olderUnread, messages]);
+  const handleThreadScroll = () => {
+    onScroll();
+    const element = scrollRef.current;
+    if (hasOlder && !olderError && element && element.scrollTop < OLDER_AHEAD_PX) void loadOlder();
+  };
   const handleOwnMessage = useCallback(
     (message: Message) => {
       followOwnSend();
@@ -312,47 +357,22 @@ export function MessageThread({
   );
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [reactionState, setReactionState] = useState<{
-    id?: string;
-    generation: number;
-    rows: MessageReaction[];
-  }>({ id: conversationId, generation: 0, rows: [] });
-  const reactions = reactionState.rows;
-  const reactionGeneration = reactionState.generation;
-  const setReactions = useCallback(
-    (
-      value:
-        MessageReaction[] | ((rows: MessageReaction[]) => MessageReaction[]),
-    ) => {
-      setReactionState((current) =>
-        current.id !== conversationId ||
-        current.generation !== reactionGeneration
-          ? current
-          : {
-              ...current,
-              rows: typeof value === "function" ? value(current.rows) : value,
-            },
-      );
-    },
-    [conversationId, reactionGeneration],
-  );
+  const { reactions, react } = useMessageReactions(conversationId, user?.id, resyncToken);
   const handleRefreshClick = useCallback(() => {
     if (syncing) return;
     if (onRefresh) onRefresh();
     else retry();
   }, [syncing, onRefresh, retry]);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
+  // The message the arrow keys are on; the last one until then.
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const [localConversationId, setLocalConversationId] =
     useState(conversationId);
   if (localConversationId !== conversationId) {
     setLocalConversationId(conversationId);
     setReplyTo(null);
     setTemplateModalOpen(false);
-    setReactionState((previous) => ({
-      id: conversationId,
-      rows: [],
-      generation: previous.generation + 1,
-    }));
+    setFocusedId(null);
   }
 
   // Profiles are bounded by RLS to rows the current user is allowed to
@@ -380,394 +400,183 @@ export function MessageThread({
 
   // Internal notes shown inline on mobile, where the composer writes them.
   const notesFor = isMobile && canViewContact ? contact?.id : undefined;
-  const [noteState, setNoteState] = useState<{ contactId?: string; rows: ContactNote[] }>({ rows: [] });
-  const notes = noteState.contactId === notesFor ? noteState.rows : NO_NOTES;
-  useEffect(() => {
-    if (!notesFor) return;
-    let cancelled = false;
-    createClient()
-      .from("contact_notes")
-      .select("*")
-      .eq("contact_id", notesFor)
-      .order("created_at", { ascending: true })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) console.error("Failed to fetch contact notes:", error.message);
-        else setNoteState({ contactId: notesFor, rows: (data as ContactNote[]) ?? [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-    // The profile can add notes too, so closing it refreshes the thread.
-  }, [notesFor, resyncToken, profileOpen]);
+  // The profile can add notes too, so closing it refreshes the thread.
+  const { notes, addNote } = useContactNotes(notesFor, accountId, user?.id, `${resyncToken}:${profileOpen}`);
 
   const handleSaveNote = useCallback(
     async (text: string) => {
-      if (!contact || !accountId || !user?.id) return false;
-      const { data, error } = await createClient()
-        .from("contact_notes")
-        .insert({ contact_id: contact.id, account_id: accountId, user_id: user.id, note_text: text })
-        .select()
-        .single();
-      if (error || !data) {
+      if (!(await addNote(text))) {
         toast.error(mobile("noteError"));
         return false;
       }
-      setNoteState((current) => ({
-        contactId: contact.id,
-        rows: current.contactId === contact.id ? [...current.rows, data as ContactNote] : [data as ContactNote],
-      }));
       requestAnimationFrame(() => {
         const thread = scrollRef.current;
         if (thread) thread.scrollTop = thread.scrollHeight;
       });
       return true;
     },
-    [contact, accountId, user?.id, mobile, scrollRef],
+    [addNote, mobile, scrollRef],
   );
 
-  // 24-hour session timer
-  const sessionInfo = useMemo(() => {
-    if (!messages.length) return { expired: false, remaining: "" };
+  // 24-hour window. `now` moves on its own, so it also closes on screen.
+  const session = sessionWindow(messages, lastCustomerAt, now);
+  const sessionExpired = session.state === "never" || session.state === "expired";
+  const sessionLabel = session.state === "open"
+    ? session.hours >= 1
+      ? tTimer("xhRemaining", { hours: session.hours })
+      : tTimer("xmRemaining", { minutes: session.minutes })
+    : session.state === "never" ? tTimer("noCustomerMessages")
+      : session.state === "expired" ? tTimer("expired") : "";
+  const sessionTimer = sessionLabel && (
+    <span data-testid="session-timer" title={tTimer("title")}
+      className={cn("inline-flex shrink-0 items-center gap-1 whitespace-nowrap",
+        sessionExpired ? "text-destructive" : session.state === "open" && session.soon ? "text-warning font-semibold" : "text-muted-foreground")}>
+      <Clock aria-hidden className="size-3" />
+      <span className="sr-only">{tTimer("title")}: </span>{sessionLabel}
+    </span>
+  );
 
-    // Find last customer message
-    const lastCustomerMsg = [...messages]
-      .reverse()
-      .find((m) => m.sender_type === "customer");
-
-    if (!lastCustomerMsg)
-      return { expired: true, remaining: "No customer messages" };
-
-    const hoursSince = differenceInHours(
-      new Date(),
-      new Date(lastCustomerMsg.created_at),
-    );
-    const expired = hoursSince >= 24;
-
-    if (expired) {
-      return { expired: true, remaining: tTimer("expired") };
-    }
-
-    const hoursLeft = 24 - hoursSince;
-    const remaining =
-      hoursLeft >= 1
-        ? tTimer("xhRemaining", { hours: Math.floor(hoursLeft) })
-        : tTimer("xmRemaining", { minutes: Math.floor(hoursLeft * 60) });
-
-    return { expired, remaining };
-  }, [messages, tTimer]);
-
-  // Reactions fetch — pulls the current state from the DB. Kept separate
-  // from the channel subscription below so a `resyncToken` bump just
-  // refetches the rows without also tearing down and rebuilding the
-  // realtime channel.
-  useEffect(() => {
-    if (!conversationId) {
-      setReactions([]);
-      return;
-    }
-    const supabase = createClient();
-    let cancelled = false;
-
-    (async () => {
-      const { data, error } = await supabase
-        .from("message_reactions")
-        .select("*")
-        .eq("conversation_id", conversationId);
-      if (cancelled) return;
-      if (error) {
-        console.error("Failed to fetch reactions:", error);
+  const deliver = useCallback(
+    async (message: OutgoingMessage) => {
+      if (!message.request) return;
+      const result = await postMessage(message.request);
+      if (result.ok) {
+        // The realtime INSERT may have brought the stored row already; then
+        // this only removes the temporary one.
+        updateCurrentMessage(message.id, { status: "sent", id: result.id ?? message.id });
         return;
       }
-      setReactions((data as MessageReaction[]) ?? []);
-    })();
+      console.error("Failed to send message:", result.failure, result.detail);
+      updateCurrentMessage(message.id, {
+        status: "failed",
+        failure: result.failure,
+        failureDetail: result.detail,
+      });
+      if (result.failure === "unconfirmed") toast.warning(t("sendUnconfirmed"));
+      else toast.error(t(result.failure === "offline" ? "sendOffline" : "sendFailed"));
+    },
+    [updateCurrentMessage, t],
+  );
 
-    return () => {
-      cancelled = true;
-    };
-  }, [conversationId, resyncToken, setReactions]);
-
-  // Reactions realtime subscription per conversation. Subscribing here
-  // (not at the page level) keeps the channel scoped to the visible
-  // conversation and avoids cross-conversation chatter on a busy inbox.
-  useEffect(() => {
-    if (!conversationId) return;
-    const supabase = createClient();
-
-    const channel = supabase
-      .channel(`reactions:${conversationId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const row = payload.new as MessageReaction;
-          setReactions((prev) => {
-            if (prev.some((r) => r.id === row.id)) return prev;
-            // Swap any matching optimistic temp row for the real one so
-            // the pill doesn't double up after a successful POST.
-            const tempIdx = prev.findIndex(
-              (r) =>
-                r.id.startsWith("temp-") &&
-                r.message_id === row.message_id &&
-                r.actor_type === row.actor_type &&
-                r.actor_id === row.actor_id,
-            );
-            if (tempIdx >= 0) {
-              const copy = prev.slice();
-              copy[tempIdx] = row;
-              return copy;
-            }
-            return [...prev, row];
-          });
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const row = payload.new as MessageReaction;
-          setReactions((prev) => prev.map((r) => (r.id === row.id ? row : r)));
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const old = payload.old as Partial<MessageReaction>;
-          if (!old?.id) return;
-          setReactions((prev) => prev.filter((r) => r.id !== old.id));
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [conversationId, setReactions]);
-
-  const handleSend = useCallback(
-    async (text: string, replyToId?: string) => {
-      if (!hasSelection || !messagesLoaded) return;
-
-      const tempId = `temp-${crypto.randomUUID()}`;
-
-      // Optimistic update — shows the message immediately with "sending" status
-      const optimisticMsg: Message = {
-        id: tempId,
-        conversation_id: conversation.id,
+  /** Show the message at once, then send it. */
+  const send = useCallback(
+    (
+      content: Pick<Message, "content_type"> & Partial<Message>,
+      request: Omit<SendRequest, "conversation_id">,
+      mediaPath?: string,
+    ) => {
+      if (!conversationId || !messagesLoaded) return;
+      const message: OutgoingMessage = {
+        id: `temp-${crypto.randomUUID()}`,
+        conversation_id: conversationId,
         sender_type: "agent",
-        content_type: "text",
-        content_text: text,
+        sender_id: user?.id,
         status: "sending",
         created_at: new Date().toISOString(),
-        reply_to_message_id: replyToId,
+        ...content,
+        request: { ...request, conversation_id: conversationId },
+        mediaPath,
+        after: messages.findLast((row) => !isOutgoing(row))?.created_at ?? null,
+        attemptedAt: Date.now(),
       };
-      handleOwnMessage(optimisticMsg);
+      handleOwnMessage(message);
       setReplyTo(null);
+      void deliver(message);
+    },
+    [conversationId, messagesLoaded, user?.id, messages, handleOwnMessage, deliver],
+  );
 
-      try {
-        const res = await fetch("/api/whatsapp/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            conversation_id: conversation.id,
-            message_type: "text",
-            content_text: text,
-            reply_to_message_id: replyToId,
-          }),
-        });
-
-        const payload = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-          const reason = payload?.error || `HTTP ${res.status}`;
-          console.error("Failed to send message:", reason);
-          toast.error(`Failed to send: ${reason}`);
-          // Mark the optimistic bubble as failed so the user sees what happened
-          updateCurrentMessage(tempId, { status: "failed" });
+  const retrySend = useCallback(
+    async (message: OutgoingMessage) => {
+      updateCurrentMessage(message.id, { status: "sending" });
+      if (message.failure === "no_answer") {
+        try {
+          const stored = await findStored(createClient(), message);
+          if (stored) {
+            updateCurrentMessage(message.id, stored);
+            toast.success(t("sendWasStored"));
+            return;
+          }
+        } catch {
+          updateCurrentMessage(message.id, { status: "failed" });
+          toast.error(t("sendOffline"));
           return;
         }
-
-        // Success — the realtime INSERT event will replace the temp bubble
-        // with the real DB row. If realtime hasn't arrived yet, at least
-        // flip status to 'sent' so the UI stops showing "sending".
-        updateCurrentMessage(tempId, {
-          status: "sent",
-          id:
-            typeof payload.message_id === "string"
-              ? payload.message_id
-              : tempId,
-        });
-      } catch (err) {
-        console.error("Failed to send message:", err);
-        const reason = err instanceof Error ? err.message : "network error";
-        toast.error(`Failed to send: ${reason}`);
-        updateCurrentMessage(tempId, { status: "failed" });
       }
+      updateCurrentMessage(message.id, {
+        attemptedAt: Date.now(),
+        failure: undefined,
+        failureDetail: undefined,
+      });
+      await deliver(message);
     },
-    [
-      hasSelection,
-      messagesLoaded,
-      conversation,
-      handleOwnMessage,
-      updateCurrentMessage,
-    ],
+    [updateCurrentMessage, deliver, t],
+  );
+
+  const discardSend = useCallback(
+    (message: OutgoingMessage) => {
+      onRemoveMessage?.(message.conversation_id, message.id);
+      // Only when nobody can have received it: otherwise the file is in use.
+      if (message.mediaPath && (message.failure === "rejected" || message.failure === "offline"))
+        void deleteAccountMedia(CHAT_MEDIA_BUCKET, message.mediaPath).catch(() => {});
+    },
+    [onRemoveMessage],
+  );
+
+  const handleSend = useCallback(
+    (text: string, replyToId?: string) =>
+      send(
+        { content_type: "text", content_text: text, reply_to_message_id: replyToId },
+        { message_type: "text", content_text: text, reply_to_message_id: replyToId },
+      ),
+    [send],
   );
 
   const handleSendMedia = useCallback(
-    async (payload: SendMediaPayload) => {
-      if (!hasSelection || !messagesLoaded) return;
-
+    (payload: SendMediaPayload) => {
       // Documents show their filename in our own bubble (and to the
       // recipient as the Meta caption when no caption was typed); other
       // kinds use the caption as-is. Audio carries no caption.
       const contentText =
         payload.kind === "document"
-          ? payload.caption || payload.filename || "Document"
+          ? payload.caption || payload.filename || tQuote("document")
           : payload.caption;
-
-      const tempId = `temp-${crypto.randomUUID()}`;
-      const optimisticMsg: Message = {
-        id: tempId,
-        conversation_id: conversation.id,
-        sender_type: "agent",
-        content_type: payload.kind,
-        content_text: contentText,
-        media_url: payload.mediaUrl,
-        status: "sending",
-        created_at: new Date().toISOString(),
-        reply_to_message_id: payload.replyToId,
-      };
-      handleOwnMessage(optimisticMsg);
-      setReplyTo(null);
-
-      try {
-        const res = await fetch("/api/whatsapp/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            conversation_id: conversation.id,
-            message_type: payload.kind,
-            media_url: payload.mediaUrl,
-            content_text: contentText,
-            filename: payload.filename,
-            reply_to_message_id: payload.replyToId,
-          }),
-        });
-
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-          const reason = data?.error || `HTTP ${res.status}`;
-          console.error("Failed to send media:", reason);
-          toast.error(`Failed to send: ${reason}`);
-          updateCurrentMessage(tempId, { status: "failed" });
-          // The upload never reached the recipient — GC the orphaned
-          // object rather than leaving it in the public bucket forever.
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {},
-          );
-          return;
-        }
-
-        updateCurrentMessage(tempId, {
-          status: "sent",
-          id: typeof data.message_id === "string" ? data.message_id : tempId,
-        });
-      } catch (err) {
-        console.error("Failed to send media:", err);
-        const reason = err instanceof Error ? err.message : "network error";
-        toast.error(`Failed to send: ${reason}`);
-        updateCurrentMessage(tempId, { status: "failed" });
-        void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-          () => {},
-        );
-      }
+      send(
+        {
+          content_type: payload.kind,
+          content_text: contentText,
+          media_url: payload.mediaUrl,
+          reply_to_message_id: payload.replyToId,
+        },
+        {
+          message_type: payload.kind,
+          media_url: payload.mediaUrl,
+          content_text: contentText,
+          filename: payload.filename,
+          reply_to_message_id: payload.replyToId,
+        },
+        payload.path,
+      );
     },
-    [
-      hasSelection,
-      messagesLoaded,
-      conversation,
-      handleOwnMessage,
-      updateCurrentMessage,
-    ],
+    [send, tQuote],
   );
 
   const handleSendInteractive = useCallback(
-    async (payload: InteractiveMessagePayload, replyToId?: string) => {
-      if (!hasSelection || !messagesLoaded) return;
-
-      const tempId = `temp-${crypto.randomUUID()}`;
-      // Optimistic bubble — renders the buttons/list immediately via the
-      // interactive_payload, same as the persisted row will.
-      const optimisticMsg: Message = {
-        id: tempId,
-        conversation_id: conversation.id,
-        sender_type: "agent",
-        content_type: "interactive",
-        content_text: payload.body,
-        interactive_payload: payload,
-        status: "sending",
-        created_at: new Date().toISOString(),
-        reply_to_message_id: replyToId,
-      };
-      handleOwnMessage(optimisticMsg);
-
-      try {
-        const res = await fetch("/api/whatsapp/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            conversation_id: conversation.id,
-            message_type: "interactive",
-            interactive_payload: payload,
-            reply_to_message_id: replyToId,
-          }),
-        });
-
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-          const reason = data?.error || `HTTP ${res.status}`;
-          console.error("Failed to send interactive message:", reason);
-          toast.error(`Failed to send: ${reason}`);
-          updateCurrentMessage(tempId, { status: "failed" });
-          return;
-        }
-
-        updateCurrentMessage(tempId, {
-          status: "sent",
-          id: typeof data.message_id === "string" ? data.message_id : tempId,
-        });
-      } catch (err) {
-        console.error("Failed to send interactive message:", err);
-        const reason = err instanceof Error ? err.message : "network error";
-        toast.error(`Failed to send: ${reason}`);
-        updateCurrentMessage(tempId, { status: "failed" });
-      }
-    },
-    [
-      hasSelection,
-      messagesLoaded,
-      conversation,
-      handleOwnMessage,
-      updateCurrentMessage,
-    ],
+    (payload: InteractiveMessagePayload, replyToId?: string) =>
+      send(
+        {
+          content_type: "interactive",
+          content_text: payload.body,
+          interactive_payload: payload,
+          reply_to_message_id: replyToId,
+        },
+        {
+          message_type: "interactive",
+          interactive_payload: payload,
+          reply_to_message_id: replyToId,
+        },
+      ),
+    [send],
   );
 
   const handleStatusChange = useCallback(
@@ -791,7 +600,7 @@ export function MessageThread({
   }, [messagesLoaded]);
 
   const handleSendTemplate = useCallback(
-    async (
+    (
       template: MessageTemplate,
       values: {
         body: string[];
@@ -799,184 +608,108 @@ export function MessageThread({
         buttonParams?: Record<number, string>;
       },
     ) => {
-      if (!hasSelection || !messagesLoaded) return;
-
       const renderedBody = renderTemplateBody(template.body_text, values.body);
-      const tempId = `temp-${crypto.randomUUID()}`;
-
-      const optimisticMsg: Message = {
-        id: tempId,
-        conversation_id: conversation.id,
-        sender_type: "agent",
-        content_type: "template",
-        content_text: renderedBody,
-        template_name: template.name,
-        status: "sending",
-        created_at: new Date().toISOString(),
-      };
-      handleOwnMessage(optimisticMsg);
-
-      try {
-        const res = await fetch("/api/whatsapp/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            conversation_id: conversation.id,
-            message_type: "template",
-            template_name: template.name,
-            template_language: template.language,
-            // Structured params drive the new send-builder path
-            // (header media + URL button substitution). Body values
-            // are mirrored under both shapes so the route can fall
-            // back if the template row isn't found locally.
-            template_message_params: {
-              body: values.body,
-              headerText: values.headerText,
-              buttonParams: values.buttonParams,
-            },
-            template_params: values.body,
-            content_text: renderedBody,
-          }),
-        });
-
-        const payload = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-          const reason = payload?.error || `HTTP ${res.status}`;
-          console.error("Failed to send template:", reason);
-          toast.error(`Failed to send template: ${reason}`);
-          updateCurrentMessage(tempId, { status: "failed" });
-          return;
-        }
-
-        updateCurrentMessage(tempId, {
-          status: "sent",
-          id:
-            typeof payload.message_id === "string"
-              ? payload.message_id
-              : tempId,
-        });
-      } catch (err) {
-        console.error("Failed to send template:", err);
-        const reason = err instanceof Error ? err.message : "network error";
-        toast.error(`Failed to send template: ${reason}`);
-        updateCurrentMessage(tempId, { status: "failed" });
-      }
+      send(
+        { content_type: "template", content_text: renderedBody, template_name: template.name },
+        {
+          message_type: "template",
+          template_name: template.name,
+          template_language: template.language,
+          // Structured params drive the new send-builder path
+          // (header media + URL button substitution). Body values
+          // are mirrored under both shapes so the route can fall
+          // back if the template row isn't found locally.
+          template_message_params: {
+            body: values.body,
+            headerText: values.headerText,
+            buttonParams: values.buttonParams,
+          },
+          template_params: values.body,
+          content_text: renderedBody,
+        },
+      );
     },
-    [
-      hasSelection,
-      messagesLoaded,
-      conversation,
-      handleOwnMessage,
-      updateCurrentMessage,
-    ],
+    [send],
   );
 
-  // Build a quick id → Message map so reply quotes can be rendered without
-  // an extra fetch — the thread already holds the full conversation.
-  const messagesById = useMemo(() => {
-    const map = new Map<string, Message>();
-    for (const m of messages) map.set(m.id, m);
-    return map;
-  }, [messages]);
+  const quoted = useQuotedMessages(conversationId, messages, hasOlder);
 
-  // Bucket reactions by their target message_id for O(1) per-bubble lookup.
-  const reactionsByMessageId = useMemo(() => {
-    const map = new Map<string, MessageReaction[]>();
-    for (const r of reactions) {
-      const bucket = map.get(r.message_id);
-      if (bucket) bucket.push(r);
-      else map.set(r.message_id, [r]);
-    }
-    return map;
-  }, [reactions]);
+  const contactName = contact?.name || contact?.phone || (contact ? t("noPhone") : "");
 
-  const contactDisplayName = contact?.name || contact?.phone || "Customer";
-
-  // Author label for a quoted message: "You" when we sent the parent,
-  // contact name when the customer sent it.
-  const authorLabelFor = useCallback(
-    (m: Message): string => {
-      const isAgentMsg = m.sender_type === "agent" || m.sender_type === "bot";
-      return isAgentMsg ? "You" : contactDisplayName;
+  /** Whose message it is, for quotes and for whoever listens to the chat. */
+  const authorOf = useCallback(
+    (message: Message): string => {
+      if (message.sender_type === "customer") return contactName || t("customer");
+      if (message.ai_generated) return mobile("aiAssistant");
+      if (message.sender_type === "bot") return t("automation");
+      if (!message.sender_id || message.sender_id === user?.id) return mobile("me");
+      return profiles.find((profile) => profile.user_id === message.sender_id)?.full_name || t("teammate");
     },
-    [contactDisplayName],
+    [contactName, profiles, user?.id, mobile, t],
   );
 
   const handleStartReply = useCallback(
     (msg: Message) => {
       setReplyTo({
         id: msg.id,
-        authorLabel: authorLabelFor(msg),
+        authorLabel: authorOf(msg),
         preview: buildReplyPreview(msg, tQuote),
       });
     },
-    [authorLabelFor, tQuote],
+    [authorOf, tQuote],
   );
 
-  // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
-  // The "toggle" semantic (pill click) is computed at the call site where the
-  // current reactions for the bubble are already in scope — keeps this
-  // function dependency-free w.r.t. the reaction list.
-  const postReaction = useCallback(
-    async (messageId: string, emoji: string) => {
-      if (!user?.id || !conversation) {
-        console.warn("[reactions] missing user or conversation");
-        return;
-      }
-      if (messageId.startsWith("temp-")) {
-        toast.error("Wait for the message to finish sending");
-        return;
-      }
+  const focusComposer = useCallback(() => {
+    // Closed to free text, templates are what is left.
+    const target = document.querySelector<HTMLElement>("[data-composer-input]:not(:disabled)")
+      ?? document.querySelector<HTMLElement>("[data-composer] button:not(:disabled)");
+    target?.focus();
+  }, []);
 
-      const convId = conversation.id;
-      const userId = user.id;
-      let snapshot: MessageReaction[] = [];
-
-      // Functional updater — captures the freshest reactions list, never a
-      // stale closure. Snapshot stored for rollback on POST failure.
-      setReactions((prev) => {
-        snapshot = prev;
-        const own = prev.find(
-          (r) =>
-            r.message_id === messageId &&
-            r.actor_type === "agent" &&
-            r.actor_id === userId,
-        );
-        if (emoji === "") return own ? prev.filter((r) => r !== own) : prev;
-        if (own) return prev.map((r) => (r === own ? { ...own, emoji } : r));
-        return [
-          ...prev,
-          {
-            id: `temp-${crypto.randomUUID()}`,
-            message_id: messageId,
-            conversation_id: convId,
-            actor_type: "agent",
-            actor_id: userId,
-            emoji,
-            created_at: new Date().toISOString(),
-          },
-        ];
-      });
-
-      try {
-        const res = await fetch("/api/whatsapp/react", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message_id: messageId, emoji }),
-        });
-        if (!res.ok) {
-          const payload = await res.json().catch(() => ({}));
-          throw new Error(payload?.error || `HTTP ${res.status}`);
-        }
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : "network error";
-        toast.error(`Reaction failed: ${reason}`);
-        setReactions(snapshot);
-      }
+  // Read when it is used, so that typing does not make new handlers.
+  const latest = useRef({ draft, quoted });
+  useEffect(() => {
+    latest.current = { draft, quoted };
+  });
+  /** The text goes back to the field, above what was being written. */
+  const editSend = useCallback(
+    (message: OutgoingMessage) => {
+      const written = latest.current.draft;
+      const text = message.content_text ?? "";
+      onDraftChange?.(written ? `${text}\n${written}` : text);
+      const parent = message.reply_to_message_id && latest.current.quoted.get(message.reply_to_message_id);
+      if (parent) handleStartReply(parent);
+      discardSend(message);
+      requestAnimationFrame(focusComposer);
     },
-    [conversation, user?.id, setReactions],
+    [onDraftChange, handleStartReply, discardSend, focusComposer],
   );
+
+  // Say what comes in while the chat is open, once. The thread itself is not
+  // a live region: it would read the history again when it loads.
+  const log = useRef<HTMLDivElement>(null);
+  const heard = useRef<{ id?: string; at: number }>({ at: 0 });
+  useEffect(() => {
+    if (!conversationId || !messagesLoaded) return;
+    const before = heard.current;
+    const same = before.id === conversationId;
+    const stored = messages.filter((message) => !isOutgoing(message));
+    const newest = stored.length ? Date.parse(stored[stored.length - 1].created_at) : 0;
+    heard.current = { id: conversationId, at: same ? Math.max(before.at, newest) : newest };
+    if (!same) {
+      log.current?.replaceChildren();
+      return;
+    }
+    const fresh = stored.filter((message) =>
+      Date.parse(message.created_at) > before.at &&
+      !(message.sender_type === "agent" && message.sender_id === user?.id));
+    for (const message of fresh.slice(-3)) {
+      const line = document.createElement("p");
+      line.textContent = `${authorOf(message)}: ${buildReplyPreview(message, tQuote)}`;
+      log.current?.append(line);
+    }
+    while (log.current && log.current.childElementCount > 5) log.current.firstElementChild?.remove();
+  }, [conversationId, messagesLoaded, messages, authorOf, tQuote, user?.id]);
 
   const handleAssignChange = useCallback(
     async (agentId: string | null): Promise<boolean> => {
@@ -1012,6 +745,13 @@ export function MessageThread({
   );
 
   const aiDisabled = conversation.ai_autoreply_disabled ?? false;
+  // What the server says about the AI here. An active automation keeps it
+  // quiet in every chat without pausing any.
+  const aiStatus = useAiStatus(
+    aiAvailable && messagesLoaded ? conversationId : null,
+    `${aiDisabled}:${conversation.assigned_agent_id ?? ""}`,
+  );
+  const aiSilenced = !aiStatus || aiStatus.state === "off" || Boolean(aiStatus.automation);
   const handleOwnerChange = useCallback(
     async (next: ChatOwner) => {
       if (!canWrite || !messagesLoaded) return;
@@ -1040,18 +780,19 @@ export function MessageThread({
   const emptyState = (
     <div className="flex h-full flex-col items-center justify-center">
       <MessageSquare className="text-muted-foreground h-8 w-8" />
-      <h3 className="text-muted-foreground mt-4 text-sm font-medium">
+      <h2 className="text-muted-foreground mt-4 text-sm font-medium">
         {t("selectConversation")}
-      </h3>
+      </h2>
       <p className="text-muted-foreground mt-1 text-xs">
         {t("selectConversationHint")}
       </p>
     </div>
   );
 
-  const displayName =
-    contact?.name || contact?.phone || t("loadingConversation");
-  const timeline = groupTimelineByDate(messages, notes);
+  const displayName = contactName || t("loadingConversation");
+  // On phones the chat is the whole screen, and this its title.
+  const Title = isMobile ? "h1" : "h2";
+  const noPhone = Boolean(contact) && !contact?.phone;
   const currentStatus = STATUS_OPTIONS.find(
     (s) => s.value === conversation.status,
   );
@@ -1065,7 +806,7 @@ export function MessageThread({
   const owner: ChatOwner = assignedAgentId
     ? { kind: "agent", userId: assignedAgentId }
     : aiAvailable && !aiDisabled
-      ? { kind: "ai" }
+      ? { kind: aiSilenced ? "ai-silenced" : "ai" }
       : { kind: "none" };
   const ownerLabel =
     owner.kind === "agent"
@@ -1075,16 +816,79 @@ export function MessageThread({
       : mobile(owner.kind === "ai" ? "aiAssistant" : "unassigned");
   const OwnerIcon = owner.kind === "ai" ? Bot : UserRound;
 
-  /** Small avatar next to each bubble: who wrote it. */
-  const messageAvatar = (message: Message) => {
-    if (message.content_type === "call") return undefined;
-    if (message.sender_type === "customer")
-      return <ContactAvatar contact={contact} name={displayName} channel={false} className="size-6 text-[9px]" />;
-    return (
-      <span aria-hidden className="bg-primary-soft text-primary grid size-6 shrink-0 place-items-center rounded-full text-[9px] font-bold">
-        {message.sender_type === "bot" || message.ai_generated ? <Bot className="size-4" /> : contactInitials(profiles.find((p) => p.user_id === message.sender_id)?.full_name ?? mobile("me"))}
-      </span>
-    );
+  const canReply = canWrite;
+  // Typing renders this component: the thread must not follow.
+  const timeline = useMemo(() => {
+    const first = messages.find((message) => !isOutgoing(message));
+    const visibleNotes = hasOlder && first
+      ? notes.filter((note) => new Date(note.created_at) >= new Date(first.created_at))
+      : notes;
+    const lastId = messages.at(-1)?.id;
+    const tabStop = messages.some((message) => message.id === focusedId) ? focusedId : lastId;
+    return groupTimelineByDate(messages, visibleNotes).map((group) => (
+      <div key={group.day} className={cn(group.notesOnly && "lg:hidden")}>
+        {/* Date separator */}
+        <div className="mb-4 flex items-center justify-center">
+          <span className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-[10px] font-medium">
+            {formatDateSeparator(group.date, t, dateLocale)}
+          </span>
+        </div>
+        {/* Messages */}
+        <div className="space-y-2">
+          {group.items.map((item) => {
+            if ("note" in item) return <InlineNote key={`note:${item.note.id}`} note={item.note} />;
+            const { message } = item;
+            const parent = message.reply_to_message_id
+              ? quoted.get(message.reply_to_message_id)
+              : undefined;
+            const author = authorOf(message);
+            return (
+              <MessageRow
+                key={message.id}
+                message={message}
+                author={author}
+                contact={contact}
+                parent={parent}
+                parentAuthor={parent && authorOf(parent)}
+                reactions={reactions.get(message.id)}
+                userId={user?.id}
+                tabStop={message.id === tabStop}
+                onReply={handleStartReply}
+                onReact={react}
+                onRetry={canReply ? retrySend : undefined}
+                onEdit={canReply ? editSend : undefined}
+                onDiscard={discardSend}
+              />
+            );
+          })}
+        </div>
+      </div>
+    ));
+  }, [messages, notes, hasOlder, focusedId, t, dateLocale, quoted, authorOf, contact, reactions, user?.id,
+    handleStartReply, react, canReply, retrySend, editSend, discardSend]);
+
+  /** One Tab stop for the thread: up and down between messages, sideways
+   *  through the actions of one. */
+  const handleThreadKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLElement) || event.ctrlKey || event.metaKey || event.altKey) return;
+    const current = event.target.closest<HTMLElement>("[data-message-id]");
+    if (!current || (event.target !== current && !event.target.closest("[data-message-toolbar]"))) return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-message-id]")];
+    const stops = [current, ...current.querySelectorAll<HTMLElement>("[data-message-toolbar] button")];
+    const row = rows.indexOf(current);
+    const stop = stops.indexOf(event.target);
+    const next = {
+      ArrowUp: rows[row - 1],
+      ArrowDown: rows[row + 1],
+      Home: rows[0],
+      End: rows.at(-1),
+      ArrowRight: stops[stop + 1],
+      ArrowLeft: stops[stop - 1],
+      Escape: stop > 0 ? current : undefined,
+    }[event.key];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
   };
 
   return (
@@ -1100,8 +904,8 @@ export function MessageThread({
       {/* Header — solid card surface sits on top of the doodle so the
           name/avatar/dropdowns stay legible. */}
       {hasSelection && (
-        <div className="border-border bg-background flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-1 sm:px-4 lg:h-16 lg:flex-nowrap lg:bg-card lg:py-3">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3 max-lg:flex-1">
+        <div className="border-border bg-background flex min-h-12 shrink-0 flex-wrap items-center justify-between border-b px-1 py-1 sm:px-2 lg:h-16 lg:flex-nowrap lg:gap-2 lg:bg-card lg:px-4 lg:py-3 short:landscape:max-lg:flex-nowrap short:landscape:max-lg:py-0">
+          <div className="flex min-w-0 items-center sm:gap-1 lg:gap-3 max-lg:flex-1">
             {/* Back-to-list button — mobile only. Hidden on lg+ where the
               conversation list is always visible next to the thread. */}
             {onBack && (
@@ -1109,7 +913,7 @@ export function MessageThread({
                 type="button"
                 onClick={onBack}
                 aria-label={t("backToConversations")}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md lg:hidden"
+                className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-11 flex-shrink-0 items-center justify-center rounded-md lg:hidden"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
@@ -1120,39 +924,30 @@ export function MessageThread({
               </div>
               <ContactAvatar contact={contact} name={displayName} channel={false} className="size-[34px] text-[11px] lg:hidden" />
               <div className="min-w-0">
-                <h2 className="text-foreground truncate text-sm font-semibold">{displayName}</h2>
-                <p className="text-muted-foreground truncate text-xs max-lg:hidden">{contact?.phone ?? "\u00a0"}</p>
-                <p className="text-muted-foreground flex items-center gap-1 text-[10px] lg:hidden"><span className="text-emerald-600">●</span> WhatsApp</p>
+                <Title className="text-foreground truncate text-sm font-semibold">{displayName}</Title>
+                <p className="text-muted-foreground truncate text-xs max-lg:hidden">{noPhone ? t("noPhone") : (contact?.phone ?? "\u00a0")}</p>
+                <p className="text-muted-foreground flex items-center gap-1 text-[10px] lg:hidden short:landscape:hidden"><span aria-hidden className="text-success">●</span> {noPhone ? t("noPhone") : "WhatsApp"}</p>
               </div>
-              {canViewContact && contact && <button type="button" onClick={() => setProfileOpen(true)} aria-label={mobile("contactProfile")} className="absolute inset-0 rounded-md lg:hidden" />}
+              {canViewContact && contact && <button type="button" onClick={() => setProfileOpen(true)} aria-label={mobile("contactProfile")} className="absolute -inset-y-1 inset-x-0 rounded-md lg:hidden" />}
             </div>
-            {/* Keep the contact name visible on phones and compact desktop
-                panels; the timer fits on tablets and wider desktops. */}
-            <Badge
-              variant="outline"
-              className={cn(
-                "border-border ml-1 hidden gap-1 text-[10px] sm:ml-2 sm:inline-flex lg:hidden 2xl:inline-flex",
-                sessionInfo.expired ? "text-red-400" : "text-primary",
-              )}
-            >
-              <Clock className="h-3 w-3" />
-              {sessionInfo.remaining}
-            </Badge>
+            {/* Its usual place is next to the field, which has no room for it
+                with the phone on its side. */}
+            <span className="ml-2 hidden text-[11px] short:landscape:max-lg:inline-flex">{sessionTimer}</span>
           </div>
 
           {(canWrite || canReadPipeline) && contact && (
             <button type="button" disabled={!messagesLoaded} aria-label={mobile("quickActions")} onClick={() => setSheet("quick")}
-              className="text-muted-foreground grid size-9 shrink-0 place-items-center disabled:opacity-40 lg:hidden"><Zap className="size-5" /></button>
+              className="text-muted-foreground grid size-11 shrink-0 place-items-center disabled:opacity-40 max-[359px]:hidden lg:hidden"><Zap className="size-5" /></button>
           )}
           <CallActions conversationId={conversation.id} contactId={contact?.id ?? null} />
           {canWrite && (
             <button type="button" disabled={!messagesLoaded} aria-label={mobile(conversation.status === "closed" ? "reopen" : "resolve")}
-              className={cn("grid size-9 shrink-0 place-items-center lg:hidden", conversation.status === "closed" ? "text-primary" : "text-muted-foreground")}
+              className={cn("grid size-11 shrink-0 place-items-center disabled:opacity-40 lg:hidden", conversation.status === "closed" ? "text-primary" : "text-muted-foreground")}
               onClick={() => void handleStatusChange(conversation.status === "closed" ? "open" : "closed")}><CircleCheck className="size-5" /></button>
           )}
           <button type="button" disabled={!messagesLoaded} aria-label={mobile("chatActions")} aria-haspopup="menu" onClick={() => setSheet("menu")}
-            className="text-muted-foreground grid size-9 shrink-0 place-items-center disabled:opacity-40 lg:hidden"><MoreHorizontal className="size-5" /></button>
-          <div className="flex items-center gap-2 max-lg:order-last max-lg:w-full max-lg:flex-row-reverse max-lg:justify-between max-lg:border-t max-lg:pt-1">
+            className="text-muted-foreground grid size-11 shrink-0 place-items-center disabled:opacity-40 lg:hidden"><MoreHorizontal className="size-5" /></button>
+          <div className="flex items-center gap-2 max-lg:order-last max-lg:w-full max-lg:flex-row-reverse max-lg:justify-between max-lg:border-t max-lg:px-2 max-lg:pt-1 short:landscape:max-lg:order-none short:landscape:max-lg:w-auto short:landscape:max-lg:border-t-0 short:landscape:max-lg:p-0">
             {/* Contact-panel toggle — desktop only. The contact sidebar
               eats a chunk of horizontal width that crowds the thread on
               smaller laptops; this lets agents reclaim it when they just
@@ -1209,7 +1004,7 @@ export function MessageThread({
               <DropdownMenuTrigger
                 disabled={!messagesLoaded || !canWrite}
                 className={cn(
-                  "hover:bg-muted inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs",
+                  "hover:bg-muted inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs whitespace-nowrap pointer-coarse:min-h-11",
                   currentStatus?.color ?? "text-muted-foreground",
                 )}
               >
@@ -1237,9 +1032,9 @@ export function MessageThread({
 
             {/* Who answers — opens the assignment sheet on mobile. */}
             <button type="button" disabled={!messagesLoaded || !canWrite} aria-haspopup="menu" onClick={() => setSheet("assign")}
-              className={cn("flex min-h-9 min-w-0 items-center gap-1.5 px-1 text-xs disabled:opacity-60 lg:hidden", owner.kind === "ai" ? "text-primary" : "text-muted-foreground")}>
+              className={cn("flex min-h-9 min-w-0 items-center gap-1.5 px-1 text-xs pointer-coarse:min-h-11 disabled:opacity-60 lg:hidden", owner.kind === "ai" ? "text-primary" : "text-muted-foreground")}>
               <OwnerIcon className="size-4 shrink-0" />
-              <span className="truncate">{ownerLabel}</span>
+              <span className="truncate short:landscape:max-w-28">{ownerLabel}</span>
               <ChevronDown className="size-3.5 shrink-0" />
             </button>
 
@@ -1248,7 +1043,7 @@ export function MessageThread({
               <DropdownMenuTrigger
                 disabled={!messagesLoaded || !canWrite}
                 className={cn(
-                  "hover:bg-muted hidden h-7 items-center justify-center gap-1 rounded-md px-2 text-xs lg:inline-flex",
+                  "hover:bg-muted hidden h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2 text-xs lg:inline-flex",
                   assignedAgentId ? "text-primary" : "text-muted-foreground",
                 )}
               >
@@ -1324,13 +1119,22 @@ export function MessageThread({
           one they mean. */}
       <div
         ref={scrollRef}
-        onScroll={onScroll}
+        onScroll={handleThreadScroll}
+        tabIndex={-1}
+        role="region"
+        aria-label={hasSelection ? t("threadLabel", { name: displayName }) : t("selectConversation")}
         style={{ overflowAnchor: "none" }}
         data-testid="message-thread"
         data-conversation-id={conversationId ?? ""}
         aria-busy={hasSelection && !messagesLoaded}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring short:landscape:max-lg:py-1"
       >
+        {hasSelection && messagesLoaded && canWrite && (
+          <button type="button" onClick={focusComposer}
+            className="bg-primary text-primary-foreground sr-only z-20 rounded-md px-3 py-2 text-sm font-medium focus-visible:not-sr-only focus-visible:absolute">
+            {t("goToReply")}
+          </button>
+        )}
         {!hasSelection ? (
           emptyState
         ) : !messagesLoaded && (loadError || initialLookupError) ? (
@@ -1342,7 +1146,7 @@ export function MessageThread({
               type="button"
               onClick={handleRefreshClick}
               disabled={syncing}
-              className="text-primary text-sm hover:underline"
+              className="text-primary min-h-11 px-4 text-sm hover:underline"
             >
               {t("retryLoadMessages")}
             </button>
@@ -1359,80 +1163,38 @@ export function MessageThread({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {conversation.created_at && (
+          <div className="space-y-4" onKeyDown={handleThreadKeys}
+            onFocus={(event) => {
+              const row = event.target.closest<HTMLElement>("[data-message-id]");
+              if (row?.dataset.messageId) setFocusedId(row.dataset.messageId);
+            }}>
+            {hasOlder ? (
+              // Scrolling up loads them by itself; this is for the keyboard
+              // and for when that failed.
+              <div className="flex justify-center">
+                <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder}
+                  className="text-primary min-h-9 px-3 text-xs hover:underline disabled:text-muted-foreground disabled:no-underline pointer-coarse:min-h-11">
+                  {t(loadingOlder ? "loadingOlder" : olderError ? "olderError" : "loadOlder")}
+                </button>
+              </div>
+            ) : conversation.created_at && (
               <p className="text-muted-foreground text-center text-[10.5px] lg:hidden">
                 {mobile("conversationStarted", { date: format(new Date(conversation.created_at), "PP", { locale: dateLocale }) })}
               </p>
             )}
-            {timeline.map((group) => (
-              <div key={group.day} className={cn(group.notesOnly && "lg:hidden")}>
-                {/* Date separator */}
-                <div className="mb-4 flex items-center justify-center">
-                  <span className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-[10px] font-medium">
-                    {formatDateSeparator(group.date, t, dateLocale)}
-                  </span>
-                </div>
-                {/* Messages */}
-                <div className="space-y-2">
-                  {group.items.map((item) => {
-                    if ("note" in item) return <InlineNote key={`note:${item.note.id}`} note={item.note} />;
-                    const msg = item.message;
-                    const parent = msg.reply_to_message_id
-                      ? messagesById.get(msg.reply_to_message_id)
-                      : null;
-                    const reply = parent
-                      ? {
-                          authorLabel:
-                            parent.sender_type === "agent" ||
-                            parent.sender_type === "bot"
-                              ? t("me")
-                              : contact?.name || contact?.phone || "Unknown",
-                          preview: buildReplyPreview(parent, tQuote),
-                        }
-                      : null;
-                    const msgReactions = reactionsByMessageId.get(msg.id);
-                    // Toggle is computed at the call site — `msgReactions`
-                    // and `user?.id` are already in scope, no extra hook.
-                    const handlePillToggle = (emoji: string) => {
-                      const own = msgReactions?.find(
-                        (r) =>
-                          r.actor_type === "agent" && r.actor_id === user?.id,
-                      );
-                      const next = own?.emoji === emoji ? "" : emoji;
-                      void postReaction(msg.id, next);
-                    };
-                    return (
-                      <MessageActions
-                        key={msg.id}
-                        message={msg}
-                        avatar={messageAvatar(msg)}
-                        onReply={() => handleStartReply(msg)}
-                        onReact={(emoji) => {
-                          if (emoji) void postReaction(msg.id, emoji);
-                        }}
-                      >
-                        <MessageBubble
-                          message={msg}
-                          reply={reply}
-                          reactions={msgReactions}
-                          currentUserId={user?.id}
-                          onToggleReaction={handlePillToggle}
-                        />
-                      </MessageActions>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+            {timeline}
           </div>
         )}
       </div>
+
+      {/* New messages, for screen readers. */}
+      <div ref={log} role="log" aria-label={t("newMessages")} className="sr-only" data-testid="message-log" />
 
       {/* AI auto-reply banner — take over an active bot, or resume it
           after a handoff. Renders nothing unless the account has
           auto-reply configured. */}
       {hasSelection && messagesLoaded && (
+        <div className="short:landscape:max-lg:hidden">
         <AiThreadBanner
           key={`ai:${conversation.id}`}
           conversationId={conversation.id}
@@ -1448,6 +1210,7 @@ export function MessageThread({
             }
           }}
         />
+        </div>
       )}
 
       {/* Composer */}
@@ -1459,7 +1222,9 @@ export function MessageThread({
           draftText={draft}
           onDraftChange={onDraftChange}
           conversationId={conversation.id}
-          sessionExpired={sessionInfo.expired}
+          sessionExpired={sessionExpired}
+          sessionTimer={sessionTimer}
+          noPhone={noPhone}
           onSend={handleSend}
           onSendMedia={handleSendMedia}
           onSendInteractive={handleSendInteractive}
@@ -1484,7 +1249,7 @@ export function MessageThread({
           profiles={assignable}
           currentUserId={user?.id}
           getPresence={getPresence}
-          aiAvailable={aiAvailable}
+          aiAvailable={aiAvailable && !aiStatus?.automation}
           canWrite={canWrite}
           canViewContact={canViewContact && Boolean(contact)}
           canReadPipeline={canReadPipeline && Boolean(contact)}
@@ -1524,11 +1289,86 @@ export function MessageThread({
   );
 }
 
+interface MessageRowProps {
+  message: Message;
+  author: string;
+  contact: Contact | null;
+  parent?: Message;
+  parentAuthor?: string;
+  reactions?: MessageReaction[];
+  userId?: string;
+  tabStop: boolean;
+  onReply: (message: Message) => void;
+  onReact: (messageId: string, emoji: string) => void;
+  onRetry?: (message: OutgoingMessage) => void;
+  onEdit?: (message: OutgoingMessage) => void;
+  onDiscard: (message: OutgoingMessage) => void;
+}
+
+/** One message. It renders again only when something of its own changes. */
+const MessageRow = memo(function MessageRow({
+  message,
+  author,
+  contact,
+  parent,
+  parentAuthor,
+  reactions,
+  userId,
+  tabStop,
+  onReply,
+  onReact,
+  onRetry,
+  onEdit,
+  onDiscard,
+}: MessageRowProps) {
+  const tQuote = useTranslations("Inbox.replyQuote");
+  const unsent = isOutgoing(message) && message.request ? message : null;
+  // Who wrote it, small and only on phones. Calls belong to nobody.
+  const avatar =
+    message.content_type === "call" ? undefined
+      : message.sender_type === "customer" ? (
+        <ContactAvatar contact={contact} name={author} channel={false} className="size-6 text-[9px]" />
+      ) : (
+        <span aria-hidden className="bg-primary-soft text-primary grid size-6 shrink-0 place-items-center rounded-full text-[9px] font-bold">
+          {message.sender_type === "bot" || message.ai_generated ? <Bot className="size-4" /> : contactInitials(author)}
+        </span>
+      );
+  return (
+    <MessageActions
+      message={message}
+      avatar={avatar}
+      tabStop={tabStop}
+      labelledBy={`author-${message.id} content-${message.id}`}
+      onReply={() => onReply(message)}
+      onReact={(emoji) => {
+        if (emoji) onReact(message.id, emoji);
+      }}
+    >
+      <MessageBubble
+        message={message}
+        author={author}
+        reply={parent ? { authorLabel: parentAuthor ?? "", preview: buildReplyPreview(parent, tQuote) } : null}
+        reactions={reactions}
+        currentUserId={userId}
+        onToggleReaction={(emoji) => {
+          const own = reactions?.find(
+            (reaction) => reaction.actor_type === "agent" && reaction.actor_id === userId,
+          );
+          onReact(message.id, own?.emoji === emoji ? "" : emoji);
+        }}
+        onRetry={unsent && onRetry ? () => onRetry(unsent) : undefined}
+        onEdit={unsent && onEdit && message.content_type === "text" ? () => onEdit(unsent) : undefined}
+        onDiscard={unsent ? () => onDiscard(unsent) : undefined}
+      />
+    </MessageActions>
+  );
+});
+
 /** A contact note in the mobile timeline. Styled apart from messages: it never left the team. */
 function InlineNote({ note }: { note: ContactNote }) {
   const t = useTranslations("Mobile");
   return (
-    <div data-testid="inline-note" className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-sm lg:hidden">
+    <div data-testid="inline-note" className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-sm lg:hidden">
       <p className="break-words whitespace-pre-wrap">{note.note_text}</p>
       <p className="text-muted-foreground mt-1 flex items-center justify-end gap-1 text-[10px]">
         <StickyNote className="size-3" /> {t("internalNote")} · {format(new Date(note.created_at), "HH:mm")}

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MOBILE_DIALOG_SHEET } from "@/components/layout/mobile-sheet";
+import { useBackToClose } from "@/lib/inbox/back-layers";
 import { createClient } from "@/lib/supabase/client";
 
 interface Props {
@@ -20,6 +21,7 @@ export function SnoozeDialog({ conversationId, accountId, onClose, onScheduled }
   const t = useTranslations("Mobile");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  useBackToClose(true, onClose);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();

@@ -42,7 +42,7 @@ export function DeleteConversationDialog({ conversation, onClose, onDeleted }: D
       onClose();
     } catch (err) {
       console.error(err);
-      toast.error(err instanceof Error ? err.message : t("deleteError"));
+      toast.error(t("deleteError"));
     } finally {
       setDeleting(false);
     }
@@ -59,7 +59,7 @@ export function DeleteConversationDialog({ conversation, onClose, onDeleted }: D
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle className="size-4 text-amber-400" />
+            <AlertTriangle className="size-4 text-warning" />
             {t("deleteTitle")}
           </DialogTitle>
           <DialogDescription>
@@ -72,7 +72,7 @@ export function DeleteConversationDialog({ conversation, onClose, onDeleted }: D
           <Button variant="outline" disabled={deleting} onClick={onClose}>
             {t("deleteCancel")}
           </Button>
-          <Button className="bg-red-600 text-white hover:bg-red-700" disabled={deleting} onClick={handleConfirm}>
+          <Button className="bg-destructive text-destructive-foreground hover:bg-destructive-hover" disabled={deleting} onClick={handleConfirm}>
             {deleting && <Loader2 className="size-4 animate-spin" />}
             {t("deleteConfirm")}
           </Button>

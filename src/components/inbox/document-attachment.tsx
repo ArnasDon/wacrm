@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { FileText, LoaderCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useBackToClose } from "@/lib/inbox/back-layers";
 import {
   Dialog,
   DialogClose,
@@ -89,6 +90,7 @@ export function DocumentAttachment({ url, label }: { url: string; label: string 
   const t = useTranslations("Inbox.bubble");
   const kind = useDocumentKind(url, label);
   const [open, setOpen] = useState(false);
+  useBackToClose(open, () => setOpen(false));
   const file = (
     <>
       <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -6,14 +6,11 @@ import type { Conversation, Message } from '@/types';
 
 const mocks = vi.hoisted(() => ({
   routeId: 'A',
-  push: vi.fn(),
-  replace: vi.fn(),
   resolve: vi.fn(),
   translate: (key: string) => key,
 }));
 vi.mock('next/navigation', () => ({
-  useParams: () => ({ conversationId: [mocks.routeId] }),
-  useRouter: () => mocks,
+  usePathname: () => `/inbox/${mocks.routeId}`,
 }));
 vi.mock('@/lib/inbox/resolve-conversation', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/inbox/resolve-conversation')>(),
@@ -118,6 +115,7 @@ let store: InstanceType<typeof InboxStore>;
 const InboxPage = () => <InboxWorkspace store={store} />;
 beforeEach(async () => {
   mocks.routeId = 'A';
+  window.history.replaceState(null, '', '/inbox/A');
   store = new InboxStore('account', {} as SupabaseClient);
   await store.refresh();
 });
@@ -128,9 +126,8 @@ it.each(['select B', 'close'])(
     render(<InboxPage />);
     expect(await screen.findByText('message A')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: action }));
-    expect(mocks.push).toHaveBeenCalledWith(
-      action === 'close' ? '/inbox' : '/inbox/B',
-      { scroll: false }
+    expect(window.location.pathname).toBe(
+      action === 'close' ? '/inbox' : '/inbox/B'
     );
     expect(screen.getByText('message A')).toBeVisible();
     expect(screen.queryByText('initial loading')).toBeNull();
@@ -189,4 +186,24 @@ it('shows the same list and thread at once after leaving the inbox and returning
   expect(screen.getByText('message A')).toBeVisible();
   expect(screen.getByText('while away')).toBeVisible();
   expect(screen.queryByText('initial loading')).toBeNull();
+});
+
+it('opens a chat without asking the server, and says when there is no connection (MOB-002)', async () => {
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  const request = vi.fn();
+  vi.stubGlobal('fetch', request);
+  render(<InboxPage />);
+  await screen.findByText('message A');
+  expect(screen.queryByText('offline')).toBeNull();
+  online.mockReturnValue(false);
+  act(() => void window.dispatchEvent(new Event('offline')));
+  expect(screen.getByText('offline')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'select B' }));
+  expect(window.location.pathname).toBe('/inbox/B');
+  expect(request).not.toHaveBeenCalled();
+  online.mockReturnValue(true);
+  act(() => void window.dispatchEvent(new Event('online')));
+  expect(screen.queryByText('offline')).toBeNull();
+  vi.unstubAllGlobals();
+  online.mockRestore();
 });

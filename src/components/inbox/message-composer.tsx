@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   Send,
@@ -44,7 +45,8 @@ import {
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { ActionSheet, SheetItem } from "@/components/layout/mobile-sheet";
+import { ActionSheet, MOBILE_DIALOG_SHEET, SheetItem } from "@/components/layout/mobile-sheet";
+import { useBackToClose } from "@/lib/inbox/back-layers";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -128,6 +130,10 @@ interface MessageComposerProps {
   draftText?: string;
   onDraftChange?: (text: string) => void;
   sessionExpired: boolean;
+  /** What is left of the 24-hour window, always in sight of who writes. */
+  sessionTimer?: ReactNode;
+  /** The contact has no number yet, so a reply cannot be delivered. */
+  noPhone?: boolean;
   onSend: (text: string, replyToId?: string) => void;
   onSendMedia: (payload: SendMediaPayload) => void;
   onSendInteractive: (
@@ -179,6 +185,8 @@ export function MessageComposer({
   draftText,
   onDraftChange,
   sessionExpired,
+  sessionTimer,
+  noPhone = false,
   onSend,
   onSendMedia,
   onSendInteractive,
@@ -218,6 +226,7 @@ export function MessageComposer({
     useState<InteractiveMessagePayload>(blankButtonsPayload);
   const [savingQuickReply, setSavingQuickReply] = useState(false);
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
+  useBackToClose(interactiveOpen, () => setInteractiveOpen(false));
 
   // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
   // attachment; `busy` covers the upload/transcode window.
@@ -289,10 +298,11 @@ export function MessageComposer({
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, []);
 
-  // The two drafts differ in length, so refit when the mode changes.
+  // The text also changes from outside: a suggestion, a quick reply, a
+  // message that comes back to be edited.
   useEffect(() => {
     adjustHeight();
-  }, [noteMode, adjustHeight]);
+  }, [noteMode, text, noteText, adjustHeight]);
 
   const toggleNote = useCallback(() => {
     setComposingNote((current) => !current);
@@ -307,12 +317,11 @@ export function MessageComposer({
       if (await onSaveNote(note)) {
         // Keep anything typed while the request was in flight.
         setNoteText((current) => (current.trim() === note ? "" : current));
-        requestAnimationFrame(adjustHeight);
       }
     } finally {
       setSavingNote(false);
     }
-  }, [noteText, savingNote, onSaveNote, adjustHeight]);
+  }, [noteText, savingNote, onSaveNote]);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
@@ -322,9 +331,6 @@ export function MessageComposer({
     try {
       onSend(trimmed, replyTo?.id);
       setText("");
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto";
-      }
     } finally {
       setSending(false);
     }
@@ -345,9 +351,8 @@ export function MessageComposer({
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       if (noteMode) setNoteText(e.target.value);
       else setText(e.target.value);
-      adjustHeight();
     },
-    [adjustHeight, noteMode, setText],
+    [noteMode, setText],
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -378,10 +383,8 @@ export function MessageComposer({
       }
       if (!mountedRef.current) return;
       setText(draftText);
-      // Let the textarea grow to fit and drop the cursor at the end so
-      // the agent can tweak immediately.
+      // Drop the cursor at the end so the agent can tweak immediately.
       requestAnimationFrame(() => {
-        adjustHeight();
         const el = textareaRef.current;
         if (el) {
           el.focus();
@@ -393,7 +396,7 @@ export function MessageComposer({
     } finally {
       setDrafting(false);
     }
-  }, [drafting, inputsDisabled, conversationId, adjustHeight, setText, t]);
+  }, [drafting, inputsDisabled, conversationId, setText, t]);
 
   // ---- Interactive message + quick replies --------------------------
 
@@ -472,7 +475,6 @@ export function MessageComposer({
         prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
       );
       requestAnimationFrame(() => {
-        adjustHeight();
         const el = textareaRef.current;
         if (el) {
           el.focus();
@@ -480,7 +482,7 @@ export function MessageComposer({
         }
       });
     },
-    [openInteractiveBuilder, adjustHeight, setText],
+    [openInteractiveBuilder, setText],
   );
 
   // Upload a captured file to chat-media and stage it as a draft.
@@ -683,14 +685,15 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="border-border bg-card min-w-0 shrink-0 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 max-lg:bg-background">
+    <div data-composer className="border-border bg-card min-w-0 shrink-0 border-t p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 max-lg:bg-background short:landscape:max-lg:py-1">
       {!draft && !recording && (
-        <div className="text-muted-foreground -mt-1 mb-1 flex min-h-9 items-center justify-between px-1 text-[11px] lg:hidden">
-          <span className="flex items-center gap-1.5"><Phone className="size-3.5 text-emerald-600" /> WhatsApp Business</span>
+        <div className="text-muted-foreground -mt-1 mb-1 flex min-h-9 items-center justify-between gap-2 px-1 text-[11px] lg:hidden short:landscape:hidden">
+          <span className="flex min-w-0 items-center gap-1.5"><Phone aria-hidden className="text-success size-3.5 shrink-0" /> <span className="truncate">WhatsApp</span>{sessionTimer && <> · {sessionTimer}</>}</span>
           {onSaveNote && !loading && (
-            <button type="button" onClick={toggleNote} aria-label={mobile(noteMode ? "switchToMessage" : "switchToNote")}
-              className="text-primary flex min-h-9 items-center gap-1 pl-4 font-semibold">
-              {mobile(noteMode ? "internalNote" : "message")} <ChevronDown className="size-3.5" />
+            // Named by what it shows as well, for who asks for it aloud.
+            <button type="button" onClick={toggleNote}
+              className="text-primary flex min-h-9 shrink-0 items-center gap-1 pl-4 font-semibold pointer-coarse:min-h-11">
+              {mobile(noteMode ? "internalNote" : "message")}<span className="sr-only">. {mobile(noteMode ? "switchToMessage" : "switchToNote")}</span> <ChevronDown aria-hidden className="size-3.5" />
             </button>
           )}
         </div>
@@ -704,13 +707,16 @@ export function MessageComposer({
           />
         </div>
       )}
+      {noPhone && !loading && !noteMode && (
+        <p id="composer-no-phone" className="text-warning bg-warning/10 mb-1.5 rounded-lg px-3 py-1.5 text-xs">{t("noPhoneHint")}</p>
+      )}
       {sessionExpired && !noteMode && (
-        <div className="mb-2 flex items-center justify-between rounded-lg bg-amber-500/10 px-3 py-2">
-          <p className="text-xs text-amber-400">{t("sessionExpiredHint")}</p>
+        <div className="bg-warning/10 mb-2 flex items-center justify-between gap-2 rounded-lg px-3 py-2">
+          <p className="text-warning text-xs">{t("sessionExpiredHint")}</p>
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 text-xs text-amber-400 hover:text-amber-300"
+            className="text-warning h-7 text-xs"
             disabled={loading}
             onClick={onOpenTemplates}
           >
@@ -770,7 +776,7 @@ export function MessageComposer({
       ) : recording ? (
         // Recording bar — replaces the composer while the mic is live.
         <div className="border-border bg-muted flex items-center gap-3 rounded-xl border px-4 py-2.5">
-          <span className="flex h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
+          <span className="flex h-2.5 w-2.5 shrink-0 motion-waiting bg-destructive rounded-full" />
           <span className="text-foreground flex-1 text-sm">
             {t("recording", {
               current: formatDuration(recordSeconds),
@@ -780,7 +786,7 @@ export function MessageComposer({
           <button
             type="button"
             onClick={cancelRecording}
-            className="text-muted-foreground hover:bg-card hover:text-foreground rounded-md px-2 py-1 text-xs"
+            className="text-muted-foreground hover:bg-card hover:text-foreground rounded-md px-2 py-1 text-xs pointer-coarse:min-h-11"
           >
             {t("cancel")}
           </button>
@@ -789,6 +795,7 @@ export function MessageComposer({
             onClick={stopRecording}
             className="bg-primary hover:bg-primary/90 h-9 w-9 shrink-0 p-0"
             title={t("stopAndAttach")}
+            aria-label={t("stopAndAttach")}
           >
             <Square className="h-4 w-4" />
           </Button>
@@ -966,11 +973,14 @@ export function MessageComposer({
               // wrapping pattern doesn't apply to non-button inputs.
               // The placeholder text also surfaces the read-only state.
               title={readOnly && !noteMode ? t("readOnlyTitle") : undefined}
+              aria-describedby={noPhone && !noteMode ? "composer-no-phone" : undefined}
+              aria-label={mobile(noteMode ? "internalNote" : "message")}
               className={cn(
-                "border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 min-h-11 min-w-0 flex-1 resize-none rounded-xl border px-3 py-2.5 text-base leading-6 transition-colors outline-none sm:min-h-0 sm:px-4 sm:text-sm sm:leading-5",
+                // 16 px wherever there is a touch keyboard: iPhone zooms into less.
+                "border-input bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 min-h-11 min-w-0 flex-1 resize-none rounded-xl border px-3 py-2.5 text-base leading-6 transition-colors outline-none sm:px-4 lg:min-h-0 lg:pointer-fine:text-sm lg:pointer-fine:leading-5 short:landscape:max-lg:py-2",
                 compact && !noteMode && "bg-background rounded-lg pr-10",
                 noteMode
-                  ? "border-amber-500/60 bg-amber-500/15"
+                  ? "border-warning bg-warning/15"
                   : (sessionExpired || readOnly) && "cursor-not-allowed opacity-50",
               )}
             />
@@ -988,7 +998,7 @@ export function MessageComposer({
               disabled={!noteText.trim() || savingNote}
               aria-label={mobile("saveNote")}
               onClick={() => void handleSaveNote()}
-              className="h-11 w-11 shrink-0 bg-amber-500 p-0 text-black hover:bg-amber-500/90 disabled:opacity-40"
+              className="h-11 w-11 shrink-0 bg-warning p-0 text-warning-foreground hover:bg-warning/90 disabled:opacity-40"
             >
               {savingNote ? <Loader2 className="size-4 animate-spin" /> : <StickyNote className="size-4" />}
             </Button>
@@ -1009,7 +1019,7 @@ export function MessageComposer({
       )}
 
       {!draft && !recording && (
-        <div className="text-muted-foreground flex min-h-10 items-center gap-1 sm:hidden [&>button]:grid [&>button]:size-10 [&>button]:place-items-center [&>button]:rounded-lg [&>button:disabled]:opacity-40">
+        <div className="text-muted-foreground flex min-h-11 items-center gap-1 sm:hidden short:landscape:hidden [&>button]:grid [&>button]:size-11 [&>button]:place-items-center [&>button]:rounded-lg [&>button:disabled]:opacity-40">
           {noteMode ? <span className="px-1 text-xs">{mobile("noteHint")}</span> : <>
             <button type="button" aria-label={t("document")} disabled={inputsDisabled || busy} onClick={() => documentInputRef.current?.click()}><Paperclip className="size-[18px]" /></button>
             <button type="button" aria-label={t("voiceNote")} disabled={inputsDisabled || busy} onClick={() => void startRecording()}><Mic className="size-[18px]" /></button>
@@ -1026,14 +1036,15 @@ export function MessageComposer({
           `items-end` buttons below the textarea. Indented to line up
           under the textarea left edge. */}
       {!draft && !recording && !noteMode && (
-        <p className="text-muted-foreground mt-1 hidden pl-[5.5rem] text-[10px] sm:block">
+        <p className="text-muted-foreground mt-1 hidden justify-between gap-3 pl-[5.5rem] text-[11px] sm:flex short:landscape:max-lg:hidden">
           {t("draftHint")}
+          <span className="max-lg:hidden">{sessionTimer}</span>
         </p>
       )}
 
       {/* Interactive-message builder dialog. */}
       <Dialog open={interactiveOpen} onOpenChange={setInteractiveOpen}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className={cn("sm:max-w-2xl", MOBILE_DIALOG_SHEET)}>
           <DialogHeader>
             <DialogTitle>{t("interactiveMessage")}</DialogTitle>
           </DialogHeader>
@@ -1130,7 +1141,7 @@ function MediaDraftPreview({
           type="button"
           onClick={onDiscard}
           aria-label={t("removeAttachment")}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground rounded p-1"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground grid size-6 place-items-center rounded pointer-coarse:size-11"
         >
           <X className="h-4 w-4" />
         </button>
@@ -1149,7 +1160,8 @@ function MediaDraftPreview({
               }
             }}
             placeholder={t("addCaption")}
-            className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 flex-1 rounded-xl border px-4 py-2.5 text-sm transition-colors outline-none"
+            aria-label={t("addCaption")}
+            className="border-input bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 min-w-0 flex-1 rounded-xl border px-4 py-2.5 text-base transition-colors outline-none lg:pointer-fine:text-sm"
           />
         )}
         <GatedButton

@@ -21,6 +21,9 @@ import {
   LayoutTemplate,
   Loader2,
 } from "lucide-react";
+import { MOBILE_DIALOG_SHEET } from "@/components/layout/mobile-sheet";
+import { useBackToClose } from "@/lib/inbox/back-layers";
+import { cn } from "@/lib/utils";
 import { extractVariableIndices } from "@/lib/whatsapp/template-validators";
 import { useTranslations } from "next-intl";
 
@@ -144,6 +147,8 @@ export function TemplatePicker({
     onOpenChange(next);
   }
 
+  useBackToClose(open, () => handleOpenChange(false));
+
   function pickTemplate(template: MessageTemplate) {
     const slots = collectVariableSlots(template);
     const noInputsNeeded =
@@ -189,7 +194,7 @@ export function TemplatePicker({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="border-border bg-popover sm:max-w-lg">
+      <DialogContent className={cn("border-border bg-popover sm:max-w-lg", MOBILE_DIALOG_SHEET)}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-popover-foreground">
             <LayoutTemplate className="h-4 w-4 text-primary" />
@@ -263,21 +268,23 @@ export function TemplatePicker({
             </div>
             {slots && slots.headerVarCount > 0 && (
               <div className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {`Header {{1}}`}
+                <Label htmlFor="template-header" className="text-xs text-popover-foreground">
+                  {t("headerLabel", { val: "{{1}}" })}
                 </Label>
                 <Input
+                  id="template-header"
                   value={headerText}
                   onChange={(e) => setHeaderText(e.target.value)}
                   placeholder={t("headerValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className="bg-muted"
                 />
               </div>
             )}
             {slots?.bodyVars.map((v, i) => (
               <div key={v} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">{`Body {{${v}}}`}</Label>
+                <Label htmlFor={`template-body-${v}`} className="text-xs text-popover-foreground">{t("bodyLabel", { val: `{{${v}}}` })}</Label>
                 <Input
+                  id={`template-body-${v}`}
                   value={params[i] ?? ""}
                   onChange={(e) => {
                     const next = [...params];
@@ -285,16 +292,17 @@ export function TemplatePicker({
                     setParams(next);
                   }}
                   placeholder={t("bodyValuePlaceholder", { val: `{{${v}}}` })}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className="bg-muted"
                 />
               </div>
             ))}
             {slots?.urlButtonSlots.map((slot) => (
               <div key={slot.index} className="space-y-1">
-                <Label className="text-xs text-popover-foreground">
-                  {`URL button "${slot.text}" — value for `}{`{{1}}`}
+                <Label htmlFor={`template-url-${slot.index}`} className="text-xs text-popover-foreground">
+                  {t("urlLabel", { button: slot.text, val: "{{1}}" })}
                 </Label>
                 <Input
+                  id={`template-url-${slot.index}`}
                   value={buttonParams[slot.index] ?? ""}
                   onChange={(e) =>
                     setButtonParams((prev) => ({
@@ -303,7 +311,7 @@ export function TemplatePicker({
                     }))
                   }
                   placeholder={t("urlSuffixValuePlaceholder")}
-                  className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
+                  className="bg-muted"
                 />
                 <p className="text-[10px] text-muted-foreground break-all">
                   {t("finalUrl", { url: slot.url.replace(/\{\{1\}\}/g, buttonParams[slot.index] || "{{1}}") })}

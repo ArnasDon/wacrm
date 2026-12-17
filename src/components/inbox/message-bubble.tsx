@@ -25,31 +25,87 @@ import { InteractivePreview } from "@/components/interactive/interactive-preview
 import { ImageLightbox } from "./image-lightbox";
 import { DocumentAttachment } from "./document-attachment";
 import { useTranslations } from "next-intl";
+import { failureReason } from "@/lib/inbox/failure-reason";
+import { isOutgoing } from "@/lib/inbox/outgoing";
 
 interface MessageBubbleProps {
   message: Message;
+  /** Who wrote it. Read aloud; on screen the side and colour tell. */
+  author?: string;
   /** Pre-computed quote info for messages that reply to another. */
   reply?: { authorLabel: string; preview: string } | null;
   reactions?: MessageReaction[];
   currentUserId?: string;
   onToggleReaction?: (emoji: string) => void;
+  /** For a message that did not go out. Absent, there is nothing to do. */
+  onRetry?: () => void;
+  onEdit?: () => void;
+  onDiscard?: () => void;
 }
 
-function StatusIcon({ status }: { status: Message["status"] }) {
-  switch (status) {
-    case "sending":
-      return <Clock className="h-3 w-3 text-muted-foreground" />;
-    case "sent":
-      return <Check className="h-3 w-3 text-muted-foreground" />;
-    case "delivered":
-      return <CheckCheck className="h-3 w-3 text-muted-foreground" />;
-    case "read":
-      return <CheckCheck className="h-3 w-3 text-blue-400" />;
-    case "failed":
-      return <XCircle className="h-3 w-3 text-red-400" />;
-    default:
-      return null;
-  }
+const STATUS_ICON = { sending: Clock, sent: Check, delivered: CheckCheck, read: CheckCheck, failed: XCircle };
+
+/** Delivered and read share the ticks: read has them on a filled background. */
+function StatusIcon({ message, t }: { message: Message; t: ReturnType<typeof useTranslations> }) {
+  const Icon = STATUS_ICON[message.status];
+  if (!Icon) return null;
+  const label = t(isUnconfirmed(message) ? "unconfirmed" : `status.${message.status}`);
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-status={message.status}
+      className={cn(
+        "text-primary-foreground inline-flex",
+        message.status === "read" && "bg-primary-foreground rounded-full px-0.5 text-[var(--primary)] max-lg:text-background",
+      )}
+    >
+      <Icon aria-hidden className="h-3 w-3" />
+    </span>
+  );
+}
+
+const isUnconfirmed = (message: Message) => isOutgoing(message) && message.failure === "unconfirmed";
+
+/** Below the bubble: what happened to a message that did not go out, and what to do. */
+function SendFailure({ message, t, onRetry, onEdit, onDiscard }: {
+  message: Message;
+  t: ReturnType<typeof useTranslations>;
+} & Pick<MessageBubbleProps, "onRetry" | "onEdit" | "onDiscard">) {
+  const failure = isOutgoing(message) ? message.failure : undefined;
+  const { known, text } = failureReason(message);
+  const reason = known ? t(`reasons.${known}`)
+    : failure === "offline" ? t("reasons.offline")
+      : failure === "no_answer" ? t("reasons.noAnswer")
+        : text;
+  const actions = [
+    // Not for an unconfirmed one: it may have been delivered.
+    { label: t("retry"), act: failure === "unconfirmed" ? undefined : onRetry },
+    { label: t("edit"), act: onEdit },
+    { label: t("discard"), act: onDiscard },
+  ].filter(({ act }) => act);
+  return (
+    <div className="mt-1 max-w-full text-right text-xs">
+      {failure === "unconfirmed" ? (
+        <p className="text-warning">{t("unconfirmedHint")}</p>
+      ) : (
+        <p className="text-destructive break-words">
+          <span className="font-semibold">{t("status.failed")}</span>{reason && <> · {reason}</>}
+        </p>
+      )}
+      {actions.length > 0 && (
+        <div className="flex flex-wrap justify-end gap-x-1">
+          {actions.map(({ label, act }) => (
+            <button key={label} type="button" onClick={act}
+              className="text-foreground min-h-6 rounded px-1.5 font-semibold underline underline-offset-2 pointer-coarse:min-h-11 pointer-coarse:px-2.5">
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function MediaUnavailable({ label, t }: { label: string, t: ReturnType<typeof useTranslations> }) {
@@ -135,7 +191,7 @@ function MessageContent({ message, t }: { message: Message, t: ReturnType<typeof
       return (
         <div>
           {message.media_url ? (
-            <MediaImage url={message.media_url} alt="Shared image" />
+            <MediaImage url={message.media_url} alt={message.content_text || t("photo")} />
           ) : (
             <MediaUnavailable label={t("photo")} t={t} />
           )}
@@ -253,10 +309,14 @@ function MessageContent({ message, t }: { message: Message, t: ReturnType<typeof
 
 export function MessageBubble({
   message,
+  author,
   reply,
   reactions,
   currentUserId,
   onToggleReaction,
+  onRetry,
+  onEdit,
+  onDiscard,
 }: MessageBubbleProps) {
   const t = useTranslations("Inbox.bubble");
 
@@ -273,7 +333,7 @@ export function MessageBubble({
     const isMissed = outcome === "missed";
 
     const handleFocusComposer = () => {
-      const textarea = document.querySelector("textarea");
+      const textarea = document.querySelector<HTMLTextAreaElement>("[data-composer-input]");
       if (textarea) {
         textarea.focus();
       }
@@ -283,14 +343,14 @@ export function MessageBubble({
       <div className="my-2 flex flex-col items-center w-full">
         <div className="inline-flex items-center gap-2 rounded-full bg-muted/60 px-3.5 py-1 text-xs text-muted-foreground shadow-xs border border-border/40">
           {isMissed ? (
-            <PhoneMissed className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+            <PhoneMissed className="h-3.5 w-3.5 text-destructive shrink-0" />
           ) : outcome === "accepted" ? (
-            <Phone className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+            <Phone className="h-3.5 w-3.5 text-success shrink-0" />
           ) : (
             <PhoneOff className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
           )}
 
-          <span className={cn("font-medium", isMissed && "text-rose-500 dark:text-rose-400")}>
+          <span className={cn("font-medium", isMissed && "text-destructive")}>
             {isMissed
               ? t("callMissed")
               : outcome === "accepted"
@@ -300,13 +360,13 @@ export function MessageBubble({
                   : t("callFailed")}
           </span>
 
-          <span className="text-[10px] opacity-75">{time}</span>
+          <span className="text-[10px]">{time}</span>
 
           {isMissed && (
             <button
               type="button"
               onClick={handleFocusComposer}
-              className="ml-1 text-[11px] font-semibold text-primary underline underline-offset-2 hover:opacity-80 transition-opacity"
+              className="ml-1 text-[11px] font-semibold text-primary underline underline-offset-2"
             >
               {t("callRespond")}
             </button>
@@ -341,6 +401,8 @@ export function MessageBubble({
           isAgent ? "max-lg:rounded-br-[3px]" : "max-lg:rounded-bl-[3px]",
         )}
       >
+        {author && <span id={`author-${message.id}`} className="sr-only">{author}: </span>}
+        <div id={`content-${message.id}`}>
         {reply && (
           <ReplyQuote
             authorLabel={reply.authorLabel}
@@ -349,6 +411,7 @@ export function MessageBubble({
           />
         )}
         <MessageContent message={message} t={t} />
+        </div>
         <div
           className={cn(
             "mt-1 flex items-center gap-1",
@@ -375,14 +438,17 @@ export function MessageBubble({
               // timestamp must read against that (not the neutral
               // foreground) — otherwise it goes low-contrast in light
               // mode. Inbound bubbles use the muted surface.
-              isAgent ? "text-primary-foreground/70" : "text-muted-foreground",
+              isAgent ? "text-primary-foreground" : "text-muted-foreground",
             )}
           >
             {time}
           </span>
-          {isAgent && <StatusIcon status={message.status} />}
+          {isAgent && <StatusIcon message={message} t={t} />}
         </div>
       </div>
+      {isAgent && message.status === "failed" && (
+        <SendFailure message={message} t={t} onRetry={onRetry} onEdit={onEdit} onDiscard={onDiscard} />
+      )}
       {reactions && reactions.length > 0 && onToggleReaction && (
         <MessageReactions
           reactions={reactions}

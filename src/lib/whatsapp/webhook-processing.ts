@@ -697,7 +697,8 @@ export async function storeMessage(
   // nothing on ordinary messages: with no `referral` the helper returns
   // without a single query. Never throws — attribution is reporting
   // metadata and must not cost the customer their message — except for an
-  // album notice, which brings nothing else.
+  // album notice, which brings nothing else. Its photos wait behind it in the
+  // queue, so it only insists for some seconds.
   await recordReferralTouch({
     db: supabaseAdmin(),
     accountId,
@@ -710,7 +711,7 @@ export async function storeMessage(
       ? { openedContact: isNew(contactRecord, contactOutcome.wasCreated) }
       : undefined,
   }).catch((error) => {
-    if (isAlbumNotice) throw error
+    if (isAlbumNotice && (!job || job.attempt < 3)) throw error
     log.error('attribution.failed', { error, code: 'referral' })
     return null
   })
@@ -940,7 +941,7 @@ export async function attendMessage(
   // trigger runs only when that trigger matches.
   let contactCreated = turn.contactCreated && (isFirstInboundMessage || !job)
   if (isFirstInboundMessage && !contactCreated) {
-    contactCreated = await openedByAlbumNotice(supabaseAdmin(), contactId).catch((error) => {
+    contactCreated = await openedByAlbumNotice(supabaseAdmin(), contactId, conversationId).catch((error) => {
       if (job) throw error
       log.error('attribution.failed', { error, code: 'album_notice' })
       return false

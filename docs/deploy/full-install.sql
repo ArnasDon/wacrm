@@ -15021,9 +15021,12 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  -- Si se borra la empresa entera, su cola se va con ella.
+  -- Aunque `image_path` sea nulo: la copia pudo subirse y no quedar anotada, y
+  -- borrar un archivo que no existe no es un error. Si se borra la empresa
+  -- entera, su cola se va con ella.
   INSERT INTO public.background_jobs (account_id, kind, payload)
-    SELECT id, 'storage.delete', jsonb_build_object('paths', jsonb_build_array(OLD.image_path))
+    SELECT id, 'storage.delete',
+      jsonb_build_object('paths', jsonb_build_array('account-' || OLD.account_id || '/ads/' || OLD.id))
     FROM public.accounts WHERE id = OLD.account_id;
   RETURN NULL;
 END;
@@ -15031,8 +15034,7 @@ $$;
 
 CREATE OR REPLACE TRIGGER release_conversation_ad
   AFTER DELETE ON public.conversation_ads
-  FOR EACH ROW WHEN (OLD.image_path IS NOT NULL)
-  EXECUTE FUNCTION public.release_conversation_ad();
+  FOR EACH ROW EXECUTE FUNCTION public.release_conversation_ad();
 
 -- ------------------------------------------------------------
 -- 4. Los que ya estaban guardados

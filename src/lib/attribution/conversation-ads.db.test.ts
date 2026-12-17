@@ -219,6 +219,16 @@ describe('la copia de la imagen', () => {
     }
   })
 
+  test('también si la copia se subió y no llegó a anotarse', async () => {
+    const card = await arrive()
+    const { conversation_id } = await must(
+      admin.from('conversation_ads').update({ image_path: null }).eq('id', card.id).select('conversation_id').single(),
+    )
+    await must(admin.from('conversations').delete().eq('id', conversation_id).select('id'))
+    await drainJobs()
+    expect(files.size).toBe(0)
+  })
+
   test('si el contacto se borra durante la descarga, no queda el archivo', async () => {
     answer = async () => {
       await must(admin.from('contacts').delete().eq('account_id', a.accountId).eq('name', 'Se va').select('id'))
@@ -285,6 +295,16 @@ describe.each([['apagada', false], ['encendida', true]])('un álbum con la cola 
     expect(sent(number)).toEqual(['BIENVENIDA'])
   })
 
+  test('si después se borra el chat, al volver a escribir ya no es un contacto nuevo', async () => {
+    await setup()
+    const number = phone()
+    await receive(a, notice(number, { referral: referral() }), photo(number, 'F1'))
+    await must(admin.from('conversations').delete().eq('id', (await chatOf(a, number)).id).select('id'))
+    provider.reset()
+    await receive(a, textMessage(number, 'hola otra vez'))
+    expect(sent(number)).toEqual(['BIENVENIDA'])
+  })
+
   test('un aviso cuyo origen no dice nada no crea contacto', async () => {
     await setup()
     const number = phone()
@@ -292,6 +312,33 @@ describe.each([['apagada', false], ['encendida', true]])('un álbum con la cola 
     expect(await must(admin.from('contacts').select('id').eq('account_id', a.accountId).eq('phone', number))).toEqual([])
     await receive(a, photo(number, 'F1'))
     expect(sent(number)).toEqual(['BIENVENIDA', 'CONTACTO NUEVO'])
+  })
+})
+
+describe('si no se puede guardar el origen del aviso, con la cola encendida', () => {
+  const now = () =>
+    must(admin.from('background_jobs').update({ run_at: new Date(0).toISOString() })
+      .eq('account_id', a.accountId).eq('status', 'pending').select('id'))
+  const failing = async (times: number) => {
+    await must(admin.from('account_job_settings').upsert({ account_id: a.accountId, queue_enabled: true }).select())
+    const number = phone()
+    let failures = times
+    provider.dbFail = (url, init) =>
+      url.includes('/attribution_events') && init?.method === 'POST' && failures-- > 0
+    await receive(a, notice(number, { referral: referral() }), photo(number, 'F1'))
+    for (let i = 0; i < 3; i++) {
+      await now()
+      await drainJobs()
+    }
+    return number
+  }
+
+  test('un fallo pasajero no pierde el anuncio', async () => {
+    expect(await shown(a, await failing(1))).toEqual(['Suculentas de verano'])
+  })
+
+  test('uno que dura no retiene las fotos', async () => {
+    expect(await shown(a, await failing(Infinity))).toEqual([null])
   })
 })
 

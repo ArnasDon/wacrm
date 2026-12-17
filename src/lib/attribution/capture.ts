@@ -214,7 +214,18 @@ async function recordAttributionTouch({
     // A webhook retry replaying the same message id. The first
     // delivery already recorded this touch — stop here so we don't
     // re-stamp the contact either.
-    if (isUniqueViolation(error)) return attribution;
+    if (isUniqueViolation(error)) {
+      // Of two deliveries at once, the one that opened the contact says so.
+      if (albumNotice?.openedContact) {
+        const { error: updateError } = await db
+          .from('attribution_events')
+          .update({ opened_contact: true })
+          .eq('account_id', accountId)
+          .eq('wamid', wamid);
+        if (updateError) throw updateError;
+      }
+      return attribution;
+    }
     // Nothing else is kept from a notice: its caller has to try again.
     if (albumNotice) throw error;
     console.error('[attribution] failed to log event:', error);
@@ -271,15 +282,20 @@ export async function recordReferralTouch({
   });
 }
 
-/** Whether this contact was opened by the notice of an album, before any message. */
+/**
+ * Whether the notice of an album opened this contact with this chat, before any
+ * message. In another chat, after deleting the first, they are no longer new.
+ */
 export async function openedByAlbumNotice(
   db: DB,
   contactId: string,
+  conversationId: string,
 ): Promise<boolean> {
   const { data, error } = await db
     .from('attribution_events')
     .select('id')
     .eq('contact_id', contactId)
+    .eq('conversation_id', conversationId)
     .eq('opened_contact', true)
     .limit(1);
   if (error) throw error;

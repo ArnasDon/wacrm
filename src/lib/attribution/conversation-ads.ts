@@ -34,9 +34,19 @@ export function adsByMessage(
   if (ads.length === 0) return result;
   const byWamid = new Map(messages.map((message) => [message.message_id, message.id]));
   for (const ad of ads) {
-    const id = ad.album ? firstPhoto(ad, messages, hasOlder) : byWamid.get(ad.wamid);
+    const id = ad.album ? undefined : byWamid.get(ad.wamid);
+    if (id) result.set(id, ad);
+  }
+  const albums = ads
+    .filter((ad) => ad.album)
+    .sort((one, other) => Date.parse(one.occurred_at) - Date.parse(other.occurred_at));
+  const taken = new Set<string>();
+  for (const ad of albums) {
+    const id = firstPhoto(ad, messages, hasOlder, taken);
+    if (!id) continue;
+    taken.add(id);
     // A photo that also brought its own ad keeps that one.
-    if (id && !(ad.album && result.has(id))) result.set(id, ad);
+    if (!result.has(id)) result.set(id, ad);
   }
   return result;
 }
@@ -44,19 +54,31 @@ export function adsByMessage(
 function firstPhoto(
   ad: ConversationAd,
   messages: Message[],
-  hasOlder: boolean
+  hasOlder: boolean,
+  /** Photos that are already the first of another album. */
+  taken: Set<string>
 ): string | undefined {
-  const from = Date.parse(ad.occurred_at) - EARLY_MS;
+  const notice = Date.parse(ad.occurred_at);
   // The album may begin in the part not loaded: better no card than on
   // another photo.
-  if (hasOlder && messages[0] && Date.parse(messages[0].created_at) >= from) return undefined;
-  return messages.find((message) => {
-    const at = Date.parse(message.created_at);
-    return (
-      message.sender_type === 'customer' &&
-      (message.content_type === 'image' || message.content_type === 'video') &&
-      at >= from &&
-      at <= from + EARLY_MS + ALBUM_MS
-    );
-  })?.id;
+  const loadedSince = (time: number) =>
+    !hasOlder || !messages[0] || Date.parse(messages[0].created_at) < time;
+  const photoBetween = (from: number, to: number) =>
+    messages.find((message) => {
+      const at = Date.parse(message.created_at);
+      return (
+        message.sender_type === 'customer' &&
+        (message.content_type === 'image' || message.content_type === 'video') &&
+        !taken.has(message.id) &&
+        at >= from &&
+        at <= to
+      );
+    })?.id;
+
+  if (!loadedSince(notice)) return undefined;
+  // One from just before may be of something else: only when there is no other.
+  return (
+    photoBetween(notice, notice + ALBUM_MS) ??
+    (loadedSince(notice - EARLY_MS) ? photoBetween(notice - EARLY_MS, notice) : undefined)
+  );
 }

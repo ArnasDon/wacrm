@@ -42,6 +42,17 @@ describe('an ad that came in the notice of an album', () => {
     expect(ids(adsByMessage([album], [message('first', 28)], false))).toEqual([['first', '1']]);
   });
 
+  it('rather on one after its notice than on one from just before', () => {
+    expect(ids(adsByMessage([album], [message('other', 24), message('first', 31)], false))).toEqual([['first', '1']]);
+  });
+
+  it('two albums in a row keep a card each', () => {
+    const next = ad('2', 'wamid.next', { album: true, occurred_at: at(37) });
+    const messages = [message('one', 31), message('two', 32), message('three', 38)];
+    for (const ads of [[album, next], [next, album]])
+      expect(ids(adsByMessage(ads, messages, false))).toEqual([['one', '1'], ['three', '2']]);
+  });
+
   it('not on a photo of another time', () => {
     expect(adsByMessage([album], [message('late', 30 + 3601)], false).size).toBe(0);
   });

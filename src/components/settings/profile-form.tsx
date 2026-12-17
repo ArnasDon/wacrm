@@ -15,7 +15,8 @@ import {
   AvatarImage,
 } from '@/components/ui/avatar';
 import { Card, CardContent } from '@/components/ui/card';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
+import { authErrorKey, dbErrorKey } from '@/lib/i18n/errors';
 import { SettingsPanelHead } from './settings-panel-head';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -31,9 +32,19 @@ const ALLOWED_MIME = new Set([
 // just want to stop obvious typos before making a network call.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** A failure whose text is already translated and safe to show. */
+class SaveFailed extends Error {
+  constructor(readonly shown: string) {
+    super(shown);
+  }
+}
+
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
-  const { user, profile, refreshProfile } = useAuth();
+  const tErrors = useTranslations('Ui.errors');
+  const tRoles = useTranslations('Settings.roles');
+  const format = useFormatter();
+  const { user, profile, accountRole, refreshProfile } = useAuth();
   const supabase = createClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -129,7 +140,7 @@ export function ProfileForm() {
             contentType: pendingAvatar.type,
           });
         if (uploadError) {
-          throw new Error(t('uploadFailed', { message: uploadError.message }));
+          throw new SaveFailed(t('uploadFailed', { message: tErrors(dbErrorKey(uploadError as { statusCode?: string })) }));
         }
         const {
           data: { publicUrl },
@@ -148,7 +159,7 @@ export function ProfileForm() {
         })
         .eq('user_id', user.id);
       if (updateError) {
-        throw new Error(t('saveFailed', { message: updateError.message }));
+        throw new SaveFailed(t('saveFailed', { message: tErrors(dbErrorKey(updateError)) }));
       }
 
       // Email change goes through Supabase Auth, which emails a
@@ -164,7 +175,7 @@ export function ProfileForm() {
         if (emailError) {
           // Partial success: name/avatar saved but email didn't.
           toast.success(t('profileSaved'));
-          toast.error(t('emailChangeFailed', { message: emailError.message }));
+          toast.error(t('emailChangeFailed', { message: tErrors(authErrorKey(emailError)) }));
           setSaving(false);
           await refreshProfile();
           return;
@@ -184,8 +195,7 @@ export function ProfileForm() {
           : t('profileSaved'),
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      toast.error(msg);
+      toast.error(err instanceof SaveFailed ? err.shown : tErrors('unknown'));
     } finally {
       setSaving(false);
     }
@@ -199,7 +209,7 @@ export function ProfileForm() {
       removeAvatar);
 
   const joined = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, {
+    ? format.dateTime(new Date(user.created_at), {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -291,7 +301,7 @@ export function ProfileForm() {
               required
             />
             {emailChangePending && (
-              <p className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
                 <Mail className="mt-0.5 size-3.5 shrink-0" />
                 <span>
                   {t.rich('emailChangeHint', { 
@@ -312,8 +322,8 @@ export function ProfileForm() {
             <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-muted-foreground">{t('role')}</dt>
-                <dd className="mt-0.5 font-mono text-foreground">
-                  {profile?.role ?? 'user'}
+                <dd className="mt-0.5 text-foreground">
+                  {accountRole ? tRoles(accountRole) : '—'}
                 </dd>
               </div>
               <div>

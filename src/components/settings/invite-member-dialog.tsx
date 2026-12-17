@@ -28,7 +28,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import {
   Select,
   SelectContent,
@@ -81,6 +82,7 @@ export function InviteMemberDialog({
 }: InviteMemberDialogProps) {
   const t = useTranslations('Settings.invite');
   const tRoles = useTranslations('Settings.roles');
+  const tErrors = useTranslations('Ui.errors');
   const { account, accountRole } = useAuth();
   const [role, setRole] = useState<InviteRole>('agent');
   const [expiry, setExpiry] = useState<string>('7');
@@ -121,8 +123,7 @@ export function InviteMemberDialog({
       });
 
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to create invitation');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
 
@@ -140,12 +141,12 @@ export function InviteMemberDialog({
         // string if `account` hasn't loaded yet (shouldn't happen
         // — the dialog requires admin+ which requires a loaded
         // profile — but stay safe).
-        accountName: account?.name ?? 'our CRM account',
+        accountName: account?.name ?? t('defaultAccountName'),
       });
       onCreated();
     } catch (err) {
       console.error('[InviteMemberDialog] create error:', err);
-      toast.error('Could not reach the server. Try again?');
+      toast.error(tErrors('network'));
     } finally {
       setSubmitting(false);
     }
@@ -203,9 +204,11 @@ export function InviteMemberDialog({
             </DialogHeader>
 
             <div className="space-y-3 py-2">
-              <Label className="text-muted-foreground">{t('inviteLink')}</Label>
+              <Field label={t('inviteLink')} labelClassName="text-muted-foreground" className="gap-2">
+                {(control) => (
               <div className="flex gap-2">
                 <Input
+                  {...control}
                   readOnly
                   value={result.url}
                   className="bg-muted border-border text-foreground font-mono text-xs"
@@ -220,14 +223,16 @@ export function InviteMemberDialog({
                   {t('copy')}
                 </Button>
               </div>
+                )}
+              </Field>
 
               {/* Higher-contrast amber than the original 10% / amber-200.
                   Reviewed against slate-900 to meet WCAG AAA for body
                   text (target ratio 7:1). Border bumped to /50, bg to
                   /15, foreground promoted to amber-100 for the strong
                   intro, amber-200 for the body. */}
-              <div className="rounded-md border border-amber-500/50 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
-                <strong className="font-semibold text-amber-100">
+              <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+                <strong className="font-semibold text-warning">
                   {t('saveLinkNow')}
                 </strong>{' '}
                 {t('saveLinkHint')}
@@ -272,63 +277,66 @@ export function InviteMemberDialog({
             </DialogHeader>
 
             <div className="space-y-4 py-2">
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('roleLabel')}</Label>
-                <Select
-                  value={role}
-                  onValueChange={(v) => v && setRole(v as InviteRole)}
-                >
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ASSIGNABLE_ROLES.filter((r) => accountRole && roleRank(r) < roleRank(accountRole)).map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {tRoles(r)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  {tRoles(`${role}Hint` as 'adminHint' | 'supervisorHint' | 'agentHint' | 'viewerHint')}
-                </p>
-              </div>
+              <Field
+                label={t('roleLabel')}
+                hint={tRoles(`${role}Hint` as 'adminHint' | 'supervisorHint' | 'agentHint' | 'viewerHint')}
+                labelClassName="text-muted-foreground"
+              >
+                {(control) => (
+                  <Select
+                    value={role}
+                    onValueChange={(v) => v && setRole(v as InviteRole)}
+                  >
+                    <SelectTrigger {...control} className="w-full bg-muted border-border text-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ASSIGNABLE_ROLES.filter((r) => accountRole && roleRank(r) < roleRank(accountRole)).map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {tRoles(r)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('validForLabel')}</Label>
-                <Select
-                  value={expiry}
-                  onValueChange={(v) => v && setExpiry(v)}
-                >
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {EXPIRY_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {t(opt.labelKey as Parameters<typeof t>[0])}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              <Field label={t('validForLabel')} labelClassName="text-muted-foreground">
+                {(control) => (
+                  <Select
+                    value={expiry}
+                    onValueChange={(v) => v && setExpiry(v)}
+                  >
+                    <SelectTrigger {...control} className="w-full bg-muted border-border text-foreground">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {EXPIRY_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {t(opt.labelKey as Parameters<typeof t>[0])}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              </Field>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">
-                  {t('labelTitle')}{' '}
-                  <span className="text-xs text-muted-foreground">{t('optional')}</span>
-                </Label>
-                <Input
-                  placeholder={t('labelPlaceholder')}
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  maxLength={MAX_LABEL_LEN}
-                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-                />
-                <p className="text-xs text-muted-foreground">
-                  {t('labelHint')}
-                </p>
-              </div>
+              <Field
+                label={<>{t('labelTitle')}{' '}<span className="text-xs text-muted-foreground">{t('optional')}</span></>}
+                hint={t('labelHint')}
+                labelClassName="text-muted-foreground"
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    placeholder={t('labelPlaceholder')}
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    maxLength={MAX_LABEL_LEN}
+                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                  />
+                )}
+              </Field>
             </div>
 
             <DialogFooter className="bg-popover border-border">

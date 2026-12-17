@@ -32,15 +32,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
-import {
-  API_SCOPES,
-  SCOPE_DESCRIPTIONS,
-  type ApiScope,
-} from '@/lib/api-keys/scopes';
-import { useTranslations } from 'next-intl';
+import { API_SCOPES, type ApiScope } from '@/lib/api-keys/scopes';
+import { useFormatter, useTranslations } from 'next-intl';
 import { SettingsPanelHead } from './settings-panel-head';
 
 interface ApiKey {
@@ -54,13 +51,8 @@ interface ApiKey {
   created_at: string;
 }
 
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
+/** `messages:send` → key `messages_send` in `scopeDescriptions`. */
+const scopeKey = (scope: string) => scope.replace(':', '_');
 
 function keyStatus(k: ApiKey): 'active' | 'revoked' | 'expired' {
   if (k.revoked_at) return 'revoked';
@@ -72,6 +64,10 @@ function keyStatus(k: ApiKey): 'active' | 'revoked' | 'expired' {
 export function ApiKeysSettings() {
   const { canEditSettings } = useAuth();
   const t = useTranslations('Settings.apiKeys');
+  const tErrors = useTranslations('Ui.errors');
+  const format = useFormatter();
+  const fmtDate = (iso: string) =>
+    format.dateTime(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,8 +78,7 @@ export function ApiKeysSettings() {
     try {
       const res = await fetch('/api/account/api-keys', { cache: 'no-store' });
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || t('loadFailed'));
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       const data = (await res.json()) as { keys: ApiKey[] };
@@ -94,7 +89,7 @@ export function ApiKeysSettings() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t, tErrors]);
 
   useEffect(() => {
     void load();
@@ -107,8 +102,7 @@ export function ApiKeysSettings() {
         method: 'DELETE',
       });
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || t('revokeFailed'));
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       toast.success(t('revokeSuccess', { name: key.name }));
@@ -248,7 +242,8 @@ export function ApiKeysSettings() {
                           size="sm"
                           onClick={() => handleRevoke(k)}
                           disabled={revoking === k.id}
-                          className="self-start border-red-500/40 bg-red-500/10 text-red-300 hover:border-red-500/60 hover:bg-red-500/20 hover:text-red-200 sm:self-auto"
+                          aria-label={t('revokeNamed', { name: k.name })}
+                          className="self-start border-destructive/30 bg-destructive/10 text-destructive hover:border-destructive/50 hover:bg-destructive/20 sm:self-auto"
                         >
                           {revoking === k.id ? (
                             <Loader2 className="size-4 animate-spin" />
@@ -290,6 +285,7 @@ function CreateKeyDialog({
   onCreated: () => void;
 }) {
   const t = useTranslations('Settings.apiKeys');
+  const tErrors = useTranslations('Ui.errors');
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<ApiScope[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -324,7 +320,7 @@ function CreateKeyDialog({
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(payload.error || t('createError'));
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       setCreatedKey(payload.plaintext as string);
@@ -367,10 +363,11 @@ function CreateKeyDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-1.5">
-              <Label className="text-muted-foreground">{t('apiKeyLabel')}</Label>
+            <Field label={t('apiKeyLabel')} labelClassName="text-muted-foreground" className="gap-1.5">
+              {(control) => (
               <div className="flex gap-2">
                 <Input
+                  {...control}
                   readOnly
                   value={createdKey}
                   className="font-mono text-xs"
@@ -381,7 +378,8 @@ function CreateKeyDialog({
                   {t('copy')}
                 </Button>
               </div>
-            </div>
+              )}
+            </Field>
 
             <DialogFooter>
               <Button
@@ -406,22 +404,21 @@ function CreateKeyDialog({
             </DialogHeader>
 
             <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="api-key-name" className="text-muted-foreground">
-                  {t('nameLabel')}
-                </Label>
-                <Input
-                  id="api-key-name"
-                  value={name}
-                  maxLength={80}
-                  placeholder={t('namePlaceholder')}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </div>
+              <Field label={t('nameLabel')} labelClassName="text-muted-foreground" className="gap-1.5">
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={name}
+                    maxLength={80}
+                    placeholder={t('namePlaceholder')}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                )}
+              </Field>
 
               <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('scopesLabel')}</Label>
-                <div className="border-border space-y-2 rounded-md border p-3">
+                <p id="api-key-scopes" className="text-sm font-medium text-muted-foreground">{t('scopesLabel')}</p>
+                <div role="group" aria-labelledby="api-key-scopes" className="border-border space-y-2 rounded-md border p-3">
                   {API_SCOPES.map((scope) => (
                     <label
                       key={scope}
@@ -439,7 +436,7 @@ function CreateKeyDialog({
                           {scope}
                         </span>
                         <span className="text-muted-foreground block text-xs">
-                          {SCOPE_DESCRIPTIONS[scope]}
+                          {t(`scopeDescriptions.${scopeKey(scope)}` as 'scopeDescriptions.messages_send')}
                         </span>
                       </span>
                     </label>

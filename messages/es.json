@@ -39,6 +39,26 @@
         "name": "Rosa",
         "tagline": "Atrevido y moderno, para marcas de consumo."
       }
+    },
+    "errors": {
+      "network": "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+      "unauthorized": "Tu sesión caducó. Inicia sesión de nuevo.",
+      "forbidden": "Tu rol no tiene permiso para hacer esto.",
+      "notFound": "No encontramos lo que buscas. Puede que ya no exista.",
+      "invalid": "Revisa los datos e inténtalo de nuevo.",
+      "conflict": "Eso ya cambió. Actualiza la pantalla e inténtalo de nuevo.",
+      "tooMany": "Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.",
+      "server": "Algo falló de nuestro lado. Inténtalo de nuevo en un momento.",
+      "unknown": "No se pudo completar la acción. Inténtalo de nuevo.",
+      "invalidCredentials": "El correo o la contraseña no son correctos.",
+      "emailNotConfirmed": "Confirma tu correo antes de iniciar sesión. Revisa tu bandeja de entrada.",
+      "userExists": "Ya existe una cuenta con ese correo.",
+      "weakPassword": "La contraseña es demasiado débil. Usa al menos 8 caracteres.",
+      "samePassword": "La nueva contraseña debe ser distinta de la actual.",
+      "linkExpired": "El enlace caducó o ya se usó. Pide uno nuevo.",
+      "codeInvalid": "El código no es correcto o caducó. Inténtalo de nuevo.",
+      "signupClosed": "Esta plataforma solo admite cuentas por invitación.",
+      "reauthRequired": "Vuelve a iniciar sesión para continuar."
     }
   },
   "Mobile": {
@@ -262,7 +282,23 @@
     "noAccount": "¿No tienes una cuenta?",
     "createAccount": "Crear cuenta",
     "verifyEmailNotice": "Verifica tu correo electrónico antes de entrar. Revisa tu bandeja de entrada.",
-    "inviteOnlyNote": "El acceso es solo por invitación. Pide un enlace a quien administra tu cuenta."
+    "inviteOnlyNote": "El acceso es solo por invitación. Pide un enlace a quien administra tu cuenta.",
+    "mfa": {
+      "enrollTitle": "Activar verificación en dos pasos",
+      "challengeTitle": "Introduce tu código",
+      "enrollDesc": "Escanea el código con tu app de autenticación. Podrás desactivarla cuando quieras desde Ajustes.",
+      "challengeDesc": "Abre tu app de autenticación y escribe el código de seis dígitos.",
+      "qrAlt": "Código QR para la app de autenticación",
+      "noScan": "¿No puedes escanear? Introduce la clave a mano",
+      "codeLabel": "Código de seis dígitos",
+      "checking": "Comprobando…",
+      "activate": "Activar",
+      "continue": "Continuar",
+      "notNow": "Ahora no",
+      "signOut": "Cerrar sesión",
+      "noFactor": "No hay ningún factor con el que continuar.",
+      "enrollFailed": "No se pudo iniciar la inscripción. Inténtalo de nuevo."
+    }
   },
   "ForgotPasswordPage": {
     "title": "Restablecer contraseña",
@@ -273,7 +309,23 @@
     "sendLink": "Enviar enlace",
     "backToSignIn": "Volver a iniciar sesión",
     "sentTitle": "Revisa tu correo",
-    "sentDesc": "Enviamos un enlace para restablecer tu contraseña a <bold>{email}</bold>. Revisa tu bandeja de entrada."
+    "sentDesc": "Enviamos un enlace para restablecer tu contraseña a <bold>{email}</bold>. Revisa tu bandeja de entrada.",
+    "reset": {
+      "title": "Elige una contraseña nueva",
+      "description": "Escribe tu contraseña nueva para terminar el cambio.",
+      "invalidTitle": "Enlace no válido",
+      "invalidDesc": "Este enlace caducó, ya se usó o no es válido. Pide uno nuevo para continuar.",
+      "requestNew": "Pedir un enlace nuevo",
+      "newPassword": "Contraseña nueva",
+      "passwordPlaceholder": "Al menos {min} caracteres",
+      "confirmPassword": "Confirmar contraseña",
+      "confirmPlaceholder": "Repite tu contraseña nueva",
+      "passwordTooShort": "La contraseña debe tener al menos {min} caracteres",
+      "passwordMismatch": "Las contraseñas no coinciden",
+      "save": "Guardar contraseña",
+      "saving": "Guardando...",
+      "updated": "Contraseña actualizada"
+    }
   },
   "SignupPage": {
     "title": "Crear cuenta",
@@ -285,7 +337,7 @@
     "emailLabel": "Correo electrónico",
     "emailPlaceholder": "tu@ejemplo.com",
     "passwordLabel": "Contraseña",
-    "passwordPlaceholder": "Al menos 6 caracteres",
+    "passwordPlaceholder": "Al menos 8 caracteres",
     "confirmPasswordLabel": "Confirmar contraseña",
     "confirmPasswordPlaceholder": "Repite tu contraseña",
     "creatingAccount": "Creando cuenta...",
@@ -296,7 +348,6 @@
     "sentDesc": "Enviamos un enlace de confirmación a <bold>{email}</bold>. Revisa tu bandeja de entrada y haz clic en el enlace para verificar tu cuenta.",
     "backToSignIn": "Volver a iniciar sesión",
     "errorPasswordMismatch": "Las contraseñas no coinciden",
-    "errorPasswordShort": "La contraseña debe tener al menos 6 caracteres",
     "inviteOnlyTitle": "Solo por invitación",
     "inviteOnlyDesc": "Esta plataforma no admite registro abierto. Pide a la persona que administra tu cuenta que te envíe un enlace de invitación.",
     "errorPasswordShort8": "La contraseña debe tener al menos 8 caracteres",
@@ -325,7 +376,6 @@
       }
     },
     "tryAgain": "Intentar de nuevo",
-    "createAccountInstead": "Crear una cuenta nueva",
     "signIn": "Iniciar sesión",
     "invitedTo": "Te invitaron a <account>{name}</account>",
     "joinAs": "Te unirás como",
@@ -2210,7 +2260,7 @@
   },
   "Settings": {
     "pageTitle": "Configuración",
-    "pageDesc": "Todo en un solo lugar — tu cuenta y tu espacio de trabajo. Elige una sección para gestionarla.",
+    "pageDesc": "Todo en un solo lugar: tu cuenta y tu empresa. Elige una sección para gestionarla.",
     "overview": {
       "notSetup": "Aún no configurado",
       "connected": "Conectado",
@@ -2230,7 +2280,7 @@
     },
     "members": {
       "title": "Miembros del equipo",
-      "description": "Personas con acceso a esta cuenta. Los roles controlan lo que cada miembro puede hacer.",
+      "description": "Personas con acceso a esta empresa. Los roles controlan lo que cada miembro puede hacer.",
       "addMember": "Agregar miembro",
       "inviteMember": "Invitar miembro",
       "online": "en línea",
@@ -2255,21 +2305,25 @@
       "revoke": "Revocar",
       "revokedToast": "Invitación revocada",
       "removeDialogTitle": "Quitar miembro",
-      "removeDialogDesc": "¿Quitar a <bold>{name}</bold> de la cuenta? Se cerrará su sesión en esta cuenta y se le dará una cuenta personal nueva en su próximo inicio de sesión. Su acceso no se elimina.",
+      "removeDialogDesc": "¿Quitar a <bold>{name}</bold> de la empresa? Se cerrará su sesión en esta empresa y se le dará una cuenta personal nueva en su próximo inicio de sesión. Su acceso no se elimina.",
       "cancel": "Cancelar",
       "removing": "Quitando...",
-      "removeBtn": "Quitar miembro"
+      "removeBtn": "Quitar miembro",
+      "roleOf": "Rol de {name}",
+      "removeNamed": "Dar de baja a {name}",
+      "revokeNamed": "Revocar la invitación «{name}»",
+      "removeEffects": "Al dar de baja se revocan las claves API que creó esta persona y sus conversaciones quedan sin asignar."
     },
     "invite": {
       "inviteCreated": "Invitación creada",
-      "inviteCreatedDesc": "Comparte este enlace con tu nuevo compañero. Podrá registrarse (o iniciar sesión) y unirse a la cuenta como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
+      "inviteCreatedDesc": "Comparte este enlace con la nueva persona del equipo. Podrá registrarse (o iniciar sesión) y unirse a la empresa como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
       "inviteLink": "Enlace de invitación",
       "copy": "Copiar",
       "saveLinkNow": "Guarda este enlace ahora.",
       "saveLinkHint": "Nunca guardamos el texto plano — una vez que cierres este diálogo, la URL desaparece. Para volver a compartir, revoca esta invitación y crea una nueva.",
       "sendViaWhatsApp": "Enviar por WhatsApp",
       "done": "Listo",
-      "dialogTitle": "Invitar a un compañero",
+      "dialogTitle": "Invitar a un miembro",
       "dialogDesc": "Genera un enlace de invitación de un solo uso. Compártelo por WhatsApp, Slack o el canal que prefieras — no requiere servicio de correo.",
       "roleLabel": "Rol",
       "validForLabel": "Enlace válido por",
@@ -2286,16 +2340,17 @@
       "labelTooLong": "La etiqueta debe tener {max} caracteres o menos",
       "copied": "Enlace de invitación copiado",
       "clipboardBlocked": "Portapapeles bloqueado — copia el enlace manualmente",
-      "whatsappMessage": "Únete a {accountName} en CRM con este enlace (válido por {expiresInDays} días): {url}"
+      "whatsappMessage": "Únete a {accountName} en CRM con este enlace (válido por {expiresInDays} días): {url}",
+      "defaultAccountName": "nuestro CRM"
     },
     "addMember": {
-      "dialogTitle": "Agregar un compañero directamente",
-      "dialogDesc": "Define un email y una contraseña vos mismo — podrá iniciar sesión de inmediato, sin enlace de invitación ni verificación de correo.",
+      "dialogTitle": "Agregar un miembro directamente",
+      "dialogDesc": "Define tú mismo un email y una contraseña: la persona podrá iniciar sesión de inmediato, sin enlace de invitación ni verificación de correo.",
       "nameLabel": "Nombre",
       "optional": "(opcional)",
       "namePlaceholder": "p. ej. Sara",
       "emailLabel": "Email",
-      "emailPlaceholder": "compañero@ejemplo.com",
+      "emailPlaceholder": "miembro@ejemplo.com",
       "passwordLabel": "Contraseña",
       "passwordPlaceholder": "Al menos 8 caracteres",
       "passwordHint": "Al menos {min} caracteres. Esta cuenta se salta la verificación de correo, así que una contraseña fuerte importa más acá.",
@@ -2309,16 +2364,17 @@
       "nameTooLong": "El nombre debe tener {max} caracteres o menos",
       "passwordTooShort": "La contraseña debe tener al menos {min} caracteres",
       "memberCreated": "Miembro creado",
-      "memberCreatedDesc": "La cuenta ya está activa y se unió como <bold>{role}</bold>. Compartí estas credenciales con tu compañero ahora — no guardamos la contraseña en texto plano.",
+      "memberCreatedDesc": "La cuenta ya está activa y se unió como <bold>{role}</bold>. Comparte ahora estas credenciales con el nuevo miembro: no guardamos la contraseña en texto plano.",
       "copyCredentials": "Copiar credenciales",
       "credentialsText": "Email: {email}\nContraseña: {password}",
       "copied": "Credenciales copiadas",
-      "clipboardBlocked": "Portapapeles bloqueado — copiá las credenciales manualmente",
-      "saveNow": "Guardá estas credenciales ahora.",
-      "saveNowHint": "Esta es la única vez que se muestra la contraseña. Si se pierde, quitá al miembro y agregalo de nuevo.",
+      "clipboardBlocked": "Portapapeles bloqueado: copia las credenciales manualmente",
+      "saveNow": "Guarda estas credenciales ahora.",
+      "saveNowHint": "Esta es la única vez que se muestra la contraseña. Si se pierde, quita al miembro y vuelve a agregarlo.",
       "sendViaWhatsApp": "Enviar por WhatsApp",
       "done": "Listo",
-      "whatsappMessage": "Te agregaron a {accountName} en CRM. Email: {email} — Contraseña: {password}"
+      "whatsappMessage": "Te agregaron a {accountName} en CRM. Email: {email} — Contraseña: {password}",
+      "defaultAccountName": "nuestro CRM"
     },
     "tagsAndFields": {
       "title": "Campos y etiquetas",
@@ -2449,7 +2505,29 @@
       "toastInvalidImage": "La imagen del encabezado debe ser JPEG o PNG.",
       "toastImageTooLarge": "La imagen pesa {size} MB — el límite de Meta es 5 MB.",
       "toastUploadSuccess": "Imagen subida.",
-      "toastUploadFailed": "La subida falló."
+      "toastUploadFailed": "La subida falló.",
+      "categories": {
+        "Marketing": "Marketing",
+        "Utility": "Utilidad",
+        "Authentication": "Autenticación"
+      },
+      "status": {
+        "DRAFT": "Borrador",
+        "PENDING": "Pendiente",
+        "APPROVED": "Aprobada",
+        "REJECTED": "Rechazada",
+        "PAUSED": "Pausada",
+        "DISABLED": "Desactivada",
+        "IN_APPEAL": "En apelación",
+        "PENDING_DELETION": "Pendiente de eliminar"
+      },
+      "qualityScore": "Calidad según Meta",
+      "headerTextAria": "Texto del encabezado",
+      "headerImageAlt": "Imagen de muestra del encabezado",
+      "toastSyncMore": ", y {count} más",
+      "btnTypeAria": "Tipo del botón {n}",
+      "btnLabelAria": "Texto del botón {n}",
+      "removeButtonAria": "Quitar el botón {n}"
     },
     "permissions": {
       "title": "Permisos por rol",
@@ -2484,7 +2562,8 @@
         "learning_propose": "Proponer cambios al conocimiento",
         "learning_approve": "Aprobar cambios al conocimiento",
         "memory_write": "Editar la memoria de contactos"
-      }
+      },
+      "ownerDelegates": "Solo el propietario puede delegar este permiso."
     },
     "roles": {
       "supervisor": "Supervisor",
@@ -2583,7 +2662,11 @@
         "clearing": "Revirtiendo...",
         "clearConfirm": "Esto borra tu ID de app y Secreto de app, y esta cuenta vuelve a usar la app de Meta compartida del despliegue. ¿Continuar?",
         "savedToast": "Configuración de la app de Meta guardada.",
-        "clearedToast": "Se volvió a la app de Meta compartida."
+        "clearedToast": "Se volvió a la app de Meta compartida.",
+        "webhookCopied": "Dirección del webhook copiada al portapapeles",
+        "showSecret": "Mostrar el secreto de la app",
+        "hideSecret": "Ocultar el secreto de la app",
+        "copyWebhookUrl": "Copiar la dirección del webhook de esta cuenta"
       },
       "errors": {
         "missing_fields": "Faltan el ID del número de teléfono o el token de acceso.",
@@ -2597,6 +2680,33 @@
         "server": "No se pudo guardar por un error nuestro (código {detail}). Tus credenciales no son el problema: inténtalo de nuevo o avisa a soporte.",
         "registration": "Credenciales guardadas, pero Meta no pudo registrar el número: {detail}",
         "network": "No hubo respuesta del servidor. Revisa tu conexión e inténtalo de nuevo."
+      },
+      "tokenCorruptedDesc": "El token guardado no se puede leer con la clave de cifrado actual. Borra la configuración y vuelve a introducir tus credenciales.",
+      "metaApiErrorDesc": "Meta rechazó las credenciales. Pulsa «Probar conexión» o vuelve a introducir el token de acceso.",
+      "phoneNumberIdPlaceholder": "Ej.: 100234567890123",
+      "wabaIdPlaceholder": "Ej.: 100234567890456",
+      "showToken": "Mostrar el token de acceso",
+      "hideToken": "Ocultar el token de acceso",
+      "copyWebhookUrl": "Copiar la dirección del webhook",
+      "toasts": {
+        "loadFailed": "No se pudo cargar la configuración de WhatsApp",
+        "phoneRequired": "El ID del número de teléfono es obligatorio",
+        "tokenRequired": "El token de acceso es obligatorio en la primera configuración",
+        "reenterToken": "Vuelve a introducir el token de acceso para guardar los cambios",
+        "savedNoPin": "Credenciales guardadas y verificadas. Se omitió el registro de mensajes entrantes (sin PIN): mira el estado del registro más abajo.",
+        "live": "En vivo: {name} ya puede recibir eventos.",
+        "connected": "WhatsApp conectado. Los eventos empezarán a llegar en un minuto.",
+        "connectedTo": "Conectado a {name}",
+        "apiOk": "Conexión con la API correcta",
+        "apiFailed": "La conexión con la API falló",
+        "testFailed": "La prueba de conexión falló. Revisa tu red e inténtalo de nuevo.",
+        "probeLive": "El número está bien conectado: Meta entrega los eventos.",
+        "probeNotLive": "El número no está registrado del todo. Revisa abajo qué paso falló.",
+        "probeUnreachable": "No se pudo llegar al servicio de verificación.",
+        "resetConfirm": "Esto borrará la configuración actual de WhatsApp para que puedas introducirla de nuevo. ¿Continuar?",
+        "resetDone": "Configuración borrada. Ya puedes introducir tus credenciales de nuevo.",
+        "resetFailed": "No se pudo restablecer la configuración",
+        "webhookCopied": "Dirección del webhook copiada al portapapeles"
       }
     },
     "sections": {
@@ -2619,11 +2729,11 @@
     },
     "groups": {
       "account": "Cuenta",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Empresa"
     },
     "profile": {
       "title": "Tu perfil",
-      "description": "Cómo apareces en toda la app. Tu avatar y nombre aparecen en el encabezado, la barra lateral y donde sea que tus compañeros te vean.",
+      "description": "Cómo apareces en toda la app. Tu avatar y nombre aparecen en el encabezado, la barra lateral y donde sea que los demás miembros te vean.",
       "changePhoto": "Cambiar foto",
       "uploadPhoto": "Subir foto",
       "remove": "Quitar",
@@ -2678,12 +2788,16 @@
       "descriptionMember": "El modo y el color de acento que se usan en toda la app. El propietario de la cuenta controla esto para todos.",
       "readOnlyNote": "Solo el propietario de la cuenta puede cambiar la apariencia para todo el equipo.",
       "saveError": "No se pudo guardar para tu equipo. ¿Intentar de nuevo?",
-      "saveErrorMigration": "A esta base de datos le faltan las columnas de apariencia. Aplicá docs/deploy/account-appearance.sql (migración 051) en el editor SQL de Supabase y volvé a intentar.",
+      "saveErrorMigration": "A esta base de datos le faltan las columnas de apariencia. Aplica docs/deploy/account-appearance.sql (migración 051) en el editor SQL de Supabase y vuelve a intentarlo.",
       "mode": "Modo",
-      "useMode": "Usar modo {mode}",
+      "useMode": "Usar el modo «{mode}»",
       "active": "Activo",
       "accentColor": "Color de acento",
-      "useTheme": "Usar tema {name}"
+      "useTheme": "Usar tema {name}",
+      "modes": {
+        "light": "Claro",
+        "dark": "Oscuro"
+      }
     },
     "brand": {
       "title": "Marca",
@@ -2708,7 +2822,7 @@
       "namePlaceholder": "El nombre de tu empresa",
       "nameDesc": "Se muestra arriba en el menú lateral, en la pestaña del navegador y en las invitaciones. Dejalo vacío para volver al nombre por defecto.",
       "adminOnlyHint": "Solo los administradores de la cuenta pueden cambiar la marca.",
-      "unsupportedImage": "Ese tipo de imagen no está permitido. Usá PNG, JPG o WebP.",
+      "unsupportedImage": "Ese tipo de imagen no está permitido. Usa PNG, JPG o WebP.",
       "imageTooLarge": "Esa imagen pesa demasiado. El límite es 5 MB.",
       "save": "Guardar",
       "saving": "Guardando...",
@@ -2730,11 +2844,23 @@
     },
     "security": {
       "title": "Inicio de sesión y seguridad",
-      "description": "Cambia tu contraseña y cierra sesión en tus dispositivos. Esto mantiene tu cuenta segura."
+      "description": "Cambia tu contraseña y cierra sesión en tus dispositivos. Esto mantiene tu cuenta segura.",
+      "mfaCard": {
+        "title": "Verificación en dos pasos",
+        "enabledDesc": "Activada. Al iniciar sesión te pediremos el código de tu app de autenticación.",
+        "disabledDesc": "Opcional. Añade un código de un solo uso además de tu contraseña.",
+        "enable": "Activar",
+        "disable": "Desactivar",
+        "disabling": "Desactivando…",
+        "cancel": "Cancelar",
+        "confirmTitle": "¿Desactivar la verificación en dos pasos?",
+        "confirmDesc": "Tu cuenta volverá a estar protegida solo por la contraseña. Puedes volver a activarla cuando quieras.",
+        "disabledToast": "Verificación en dos pasos desactivada"
+      }
     },
     "apiKeys": {
       "title": "Claves de API",
-      "description": "Las claves autentican la API REST pública (<apiCode>/api/v1</apiCode>) para que puedas crear tus propias automatizaciones. Envíalas como <headerCode>Authorization: Bearer &lt;key&gt;</headerCode>.",
+      "description": "Las claves autentican la API REST pública (<apiCode>/api/v1</apiCode>) para que puedas crear tus propias automatizaciones. Envíalas como <headerCode>Authorization: Bearer '<'key'>'</headerCode>.",
       "newApiKey": "Nueva clave de API",
       "noApiKeys": "Aún no hay claves de API.",
       "createOneHint": "Haz clic en <bold>Nueva clave de API</bold> para crear una.",
@@ -2768,7 +2894,18 @@
       "newKeyTitle": "Nueva clave de API",
       "newKeyDesc": "Nómbrala según la integración que la usará, y otórgale solo los alcances que necesita.",
       "done": "Listo",
-      "networkError": "No se pudo conectar con el servidor"
+      "networkError": "No se pudo conectar con el servidor",
+      "revokeNamed": "Revocar la clave «{name}»",
+      "scopeDescriptions": {
+        "messages_send": "Enviar mensajes de WhatsApp",
+        "messages_read": "Leer mensajes y su estado de entrega",
+        "contacts_read": "Listar y leer contactos",
+        "contacts_write": "Crear y actualizar contactos",
+        "conversations_read": "Listar y leer conversaciones",
+        "broadcasts_read": "Consultar el estado y los totales de las difusiones, sin poder enviarlas",
+        "broadcasts_send": "Lanzar difusiones (incluye consultar su estado)",
+        "webhooks_manage": "Registrar y gestionar los webhooks de eventos salientes"
+      }
     },
     "deals": {
       "title": "Negocios y moneda",
@@ -2821,43 +2958,45 @@
       "setupTitle": "Cómo conectar cada plataforma",
       "setupDesc": "Paso a paso para que el CRM lea tus anuncios y puedas medir el costo por lead y el ROI.",
       "metaGuideTitle": "Meta Ads (Facebook e Instagram)",
-      "metaStep1": "Abrí o creá tu app en Meta for Developers",
-      "metaStep1_1": "Entrá a developers.facebook.com con la cuenta que administra tu Business Manager.",
-      "metaStep1_2": "Si todavía no tenés una app, creá una de tipo «Business».",
-      "metaStep1_3": "Agregá el producto «Marketing API» a esa app.",
-      "metaStep2": "Generá un token que no caduque",
+      "metaStep1": "Abre o crea tu app en Meta for Developers",
+      "metaStep1_1": "Entra en developers.facebook.com con la cuenta que administra tu Business Manager.",
+      "metaStep1_2": "Si aún no tienes una app, crea una de tipo «Business».",
+      "metaStep1_3": "Agrega el producto «Marketing API» a esa app.",
+      "metaStep2": "Genera un token que no caduque",
       "metaStep2_1": "El permiso que necesitás es solamente ads_read: el CRM únicamente lee, nunca crea ni modifica anuncios.",
       "metaStep2_2": "Importante: el token del Explorador de la API Graph caduca en unas horas. Si usás ese, la sincronización va a empezar a fallar el mismo día.",
-      "metaStep2_3": "Para producción generá un token de «usuario del sistema» en Business Manager → Configuración del negocio → Usuarios del sistema, y dale acceso a la cuenta publicitaria. Ese no caduca.",
-      "metaStep3": "Copiá el ID de tu cuenta publicitaria",
+      "metaStep2_3": "Para producción, genera un token de «usuario del sistema» en Business Manager → Configuración del negocio → Usuarios del sistema, y dale acceso a la cuenta publicitaria. Ese no caduca.",
+      "metaStep3": "Copia el ID de tu cuenta publicitaria",
       "metaStep3_1": "Está en el Administrador de Anuncios, arriba a la izquierda, o en la URL como act=123456789.",
       "metaStep3_2": "Acá se ingresa con el prefijo, así: act_123456789.",
-      "metaStep4": "Pegá los datos y sincronizá",
-      "metaStep4_1": "Completá los dos campos de arriba y guardá. El CRM valida contra Meta antes de guardar nada, así que si algo está mal lo ves al instante.",
-      "metaStep4_2": "Tocá «Sincronizar ahora» y revisá la página Campañas: deberías ver gasto, leads y costo por lead.",
+      "metaStep4": "Pega los datos y sincroniza",
+      "metaStep4_1": "Completa los dos campos de arriba y guarda. El CRM valida contra Meta antes de guardar nada, así que si algo está mal lo verás al instante.",
+      "metaStep4_2": "Pulsa «Sincronizar ahora» y revisa la página Campañas: deberías ver gasto, leads y costo por lead.",
       "metaStep4_3": "Para que se actualice solo, programá una llamada diaria a /api/ads/sync con el secreto del cron.",
       "googleGuideTitle": "Google Ads (y cualquier otra plataforma)",
       "googleGuideWhyManual": "Google exige un «developer token» que ellos aprueban y demora semanas, así que no hay conexión automática. El gasto se carga a mano y la atribución se hace con enlaces rastreables — el resultado en el CRM es el mismo: costo por lead y ROI.",
-      "googleStep1": "Activá Google Ads acá",
-      "googleStep1_1": "Usá el botón «Activar Google Ads» de arriba. No pide ninguna credencial; solo deja la plataforma visible en esta lista.",
-      "googleStep2": "Creá la campaña en la página Campañas",
-      "googleStep2_1": "Andá a Campañas → «Agregar campaña manual», elegí Google Ads y ponele el mismo nombre que usás en Google, para poder compararlas.",
-      "googleStep2_2": "Podés cargar el gasto inicial ahí mismo, con su fecha.",
-      "googleStep3": "Creá el enlace rastreable",
-      "googleStep3_1": "En Campañas → «Enlaces rastreables» → «Nuevo enlace», elegí tu número de WhatsApp y asociá el enlace a la campaña que acabás de crear.",
+      "googleStep1": "Activa Google Ads aquí",
+      "googleStep1_1": "Usa el botón «Activar Google Ads» de arriba. No pide ninguna credencial; solo deja la plataforma visible en esta lista.",
+      "googleStep2": "Crea la campaña en la página Campañas",
+      "googleStep2_1": "Ve a Campañas → «Agregar campaña manual», elige Google Ads y ponle el mismo nombre que usas en Google, para poder compararlas.",
+      "googleStep2_2": "Puedes cargar el gasto inicial ahí mismo, con su fecha.",
+      "googleStep3": "Crea el enlace rastreable",
+      "googleStep3_1": "En Campañas → «Enlaces rastreables» → «Nuevo enlace», elige tu número de WhatsApp y asocia el enlace a la campaña que acabas de crear.",
       "googleStep3_2": "El enlace abre WhatsApp con un mensaje ya escrito que lleva un código corto al final; ese código es lo que ata la respuesta del cliente a esta campaña.",
-      "googleStep3_3": "Tené en cuenta que el cliente ve ese código antes de enviar. Si lo borra a mano, ese lead queda sin atribuir.",
-      "googleStep4": "Pegá el enlace en tu anuncio de Google",
-      "googleStep4_1": "En Google Ads, usá esa URL como URL final del anuncio (o en la bio de Instagram, en un QR impreso, donde sea).",
+      "googleStep3_3": "Ten en cuenta que el cliente ve ese código antes de enviar. Si lo borra a mano, ese lead queda sin atribuir.",
+      "googleStep4": "Pega el enlace en tu anuncio de Google",
+      "googleStep4_1": "En Google Ads, usa esa URL como URL final del anuncio (o en la bio de Instagram, en un QR impreso, donde sea).",
       "googleStep4_2": "Desde ese momento, cada persona que llegue por ahí entra al CRM marcada como Google Ads.",
-      "googleStep5": "Cargá el gasto cada tanto",
+      "googleStep5": "Carga el gasto cada cierto tiempo",
       "googleStep5_1": "Cuando revises el panel de Google, anotá el gasto en el CRM con la fecha que corresponde (ícono de lápiz en la fila de la campaña).",
       "googleStep5_2": "Cada fecha guarda un monto propio, así el ROI de «últimos 7 días» compara el gasto y las ventas del mismo periodo.",
-      "metaDocs": "Documentación de la Marketing API de Meta"
+      "metaDocs": "Documentación de la Marketing API de Meta",
+      "lastSyncError": "La última sincronización falló. Comprueba que el token siga vigente y tenga permiso sobre esta cuenta publicitaria.",
+      "disconnectNamed": "Desconectar la cuenta publicitaria {name}"
     },
     "aiConfig": {
       "title": "Configuración del agente",
-      "description": "Usa tu propia clave de OpenAI o Anthropic. CRM llama al proveedor directamente con tu clave — sin tarifas de IA por usuario, y tus datos siguen siendo tuyos. Esto impulsa las respuestas redactadas por IA en la bandeja de entrada, el bot de respuesta automática y el Playground.",
+      "description": "Usa tu propia clave de OpenAI o Anthropic. CRM llama al proveedor directamente con tu clave — sin tarifas de IA por usuario, y tus datos siguen siendo tuyos. Esto impulsa las respuestas redactadas por IA en la bandeja de entrada, el bot de respuesta automática y el simulador.",
       "adminOnlyConfig": "Solo los administradores y propietarios pueden cambiar la configuración de la IA.",
       "loadFailed": "No se pudo cargar la configuración de la IA",
       "providerAndKey": "Proveedor y clave",
@@ -2909,7 +3048,46 @@
       "saveSuccess": "Asistente de IA guardado.",
       "saveFailed": "No se pudo guardar.",
       "removeSuccess": "Configuración de IA eliminada.",
-      "removeFailed": "No se pudo eliminar."
+      "removeFailed": "No se pudo eliminar.",
+      "page": {
+        "title": "Agentes de IA",
+        "description": "Tu agente de IA con tu propia clave: configúralo y pruébalo en el simulador antes de que responda a los clientes en la bandeja.",
+        "playground": "Simulador",
+        "setup": "Configuración",
+        "usage": "Consumo"
+      },
+      "playground": {
+        "title": "Simulador",
+        "subtitle": "— prueba las respuestas como si fueras un cliente",
+        "reset": "Reiniciar",
+        "transcript": "Conversación de prueba",
+        "emptyTitle": "Escribe un mensaje para ver cómo respondería tu agente.",
+        "emptyHint": "Usa tu base de conocimiento y se comporta igual que el bot de respuesta automática, incluida la derivación a una persona.",
+        "goToSetup": "¿Aún no lo configuraste? Ve a Configuración",
+        "handoff": "Aquí lo derivaría a una persona",
+        "thinking": "Pensando…",
+        "placeholder": "Escribe un mensaje de cliente…",
+        "send": "Enviar mensaje de prueba",
+        "notConfigured": "Aún no hay un agente configurado: termina la configuración primero."
+      },
+      "usage": {
+        "title": "Consumo de tokens",
+        "description": "Tokens de borradores, respuestas automáticas y resúmenes de conversación que se cobran a la clave de tu proveedor.",
+        "windowLabel": "Periodo",
+        "lastDays": "Últimos {count} días",
+        "empty": "Aún no hay consumo de IA en los últimos {count} días.",
+        "emptyHint": "Aquí aparecerán los borradores, las respuestas automáticas y los resúmenes.",
+        "totalTokens": "Tokens totales",
+        "calls": "Llamadas al modelo",
+        "autoReply": "Respuesta automática",
+        "drafts": "Borradores",
+        "summaries": "Resúmenes",
+        "perDay": "Tokens por día",
+        "tokensSeries": "Tokens",
+        "byModel": "Por modelo",
+        "modelLine": "{tokens} tokens · {calls, plural, =1 {# llamada} other {# llamadas}}",
+        "truncated": "Se muestra una ventana parcial: el consumo es tan alto que aquí solo se resumen los registros más recientes."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "No se pudo cargar la base de conocimiento",
@@ -2975,6 +3153,26 @@
       "save": "Guardar",
       "saved": "Guardado.",
       "saveFailed": "No se pudo guardar."
+    },
+    "quickReplies": {
+      "title": "Respuestas rápidas",
+      "description": "Fragmentos reutilizables —texto simple o un mensaje interactivo guardado— que el equipo puede insertar desde el redactor de la bandeja.",
+      "new": "Nueva respuesta rápida",
+      "editTitle": "Editar respuesta rápida",
+      "empty": "Aún no hay respuestas rápidas. Crea una para reutilizarla en tus conversaciones.",
+      "editNamed": "Editar la respuesta rápida «{name}»",
+      "deleteNamed": "Eliminar la respuesta rápida «{name}»",
+      "name": "Nombre",
+      "namePlaceholder": "Ej.: Horario de atención",
+      "kindText": "Texto",
+      "kindInteractive": "Interactivo",
+      "textPlaceholder": "El texto del mensaje que se insertará",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "nameRequired": "Ponle un nombre a la respuesta rápida.",
+      "created": "Respuesta rápida creada.",
+      "updated": "Respuesta rápida actualizada.",
+      "deleteConfirm": "¿Eliminar esta respuesta rápida?"
     }
   },
   "Interactive": {

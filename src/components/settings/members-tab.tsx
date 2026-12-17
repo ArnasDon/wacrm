@@ -63,7 +63,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
+import { IconButton } from '@/components/ui/icon-button';
+import { fetchErrorKey, statusErrorKey } from '@/lib/i18n/errors';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
 import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
@@ -116,16 +118,6 @@ function roleOptionsFor(current: AccountRole): AccountRole[] {
 // drift. The colour scale runs amber (owner — scarce, immutable) →
 // primary (admin) → muted (agent / viewer).
 
-function fmtDate(iso: string): string {
-  // Match the rest of the dashboard's locale-light formatting.
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, string | number>) => string): string {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return t('expired');
@@ -138,6 +130,10 @@ function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, stri
 export function MembersTab() {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
+  const tErrors = useTranslations('Ui.errors');
+  const format = useFormatter();
+  const fmtDate = (iso: string) =>
+    format.dateTime(new Date(iso), { year: 'numeric', month: 'short', day: 'numeric' });
   const { user, accountRole, isOwner } = useAuth();
   const { can } = useWorkspacePermissions();
   const canManageMembers = can('members.manage');
@@ -164,8 +160,7 @@ export function MembersTab() {
       ]);
 
       if (!mres.ok) {
-        const payload = await mres.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to load members');
+        toast.error(tErrors(statusErrorKey(mres.status)));
         return;
       }
       const mdata = (await mres.json()) as { members: Member[] };
@@ -173,8 +168,7 @@ export function MembersTab() {
 
       if (ires) {
         if (!ires.ok) {
-          const payload = await ires.json().catch(() => ({}));
-          toast.error(payload.error || 'Failed to load invitations');
+          toast.error(tErrors(statusErrorKey(ires.status)));
           return;
         }
         const idata = (await ires.json()) as { invitations: Invitation[] };
@@ -184,11 +178,11 @@ export function MembersTab() {
       }
     } catch (err) {
       console.error('[MembersTab] load error:', err);
-      toast.error('Could not reach the server');
+      toast.error(tErrors(fetchErrorKey(null)));
     } finally {
       setLoading(false);
     }
-  }, [canManageMembers]);
+  }, [canManageMembers, tErrors]);
 
   useEffect(() => {
     void loadEverything();
@@ -223,8 +217,7 @@ export function MembersTab() {
             m.user_id === member.user_id ? { ...m, role: previousRole } : m,
           ),
         );
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to update role');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       toast.success(t('updatedToast', { name: member.full_name || t('unnamed'), role: tRoles(nextRole) }));
@@ -236,7 +229,7 @@ export function MembersTab() {
         ),
       );
       console.error('[MembersTab] role change error:', err);
-      toast.error('Could not reach the server');
+      toast.error(tErrors(fetchErrorKey(null)));
     } finally {
       setPendingMemberAction(null);
     }
@@ -251,8 +244,7 @@ export function MembersTab() {
         { method: 'DELETE' },
       );
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to remove member');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       toast.success(t('removedToast', { name: removingMember.full_name || t('unnamed') }));
@@ -262,7 +254,7 @@ export function MembersTab() {
       setRemovingMember(null);
     } catch (err) {
       console.error('[MembersTab] remove error:', err);
-      toast.error('Could not reach the server');
+      toast.error(tErrors(fetchErrorKey(null)));
     } finally {
       setPendingMemberAction(null);
     }
@@ -274,15 +266,14 @@ export function MembersTab() {
         method: 'DELETE',
       });
       if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        toast.error(payload.error || 'Failed to revoke invitation');
+        toast.error(tErrors(statusErrorKey(res.status)));
         return;
       }
       toast.success(t('revokedToast'));
       setInvitations((prev) => prev.filter((i) => i.id !== invite.id));
     } catch (err) {
       console.error('[MembersTab] revoke error:', err);
-      toast.error('Could not reach the server');
+      toast.error(tErrors(fetchErrorKey(null)));
     }
   }
 
@@ -338,7 +329,7 @@ export function MembersTab() {
                 <PresenceDot status="offline" />
                 {counts.offline} {t('offline')}
               </span>
-              <span className="text-muted-foreground/70">
+              <span className="text-muted-foreground">
                 · {t('memberCount', { count: members.length })}
               </span>
             </div>
@@ -381,7 +372,7 @@ export function MembersTab() {
                             {member.avatar_url ? (
                               <AvatarImage
                                 src={member.avatar_url}
-                                alt={member.full_name || 'Member'}
+                                alt={member.full_name || t('unnamed')}
                               />
                             ) : null}
                             <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
@@ -449,7 +440,8 @@ export function MembersTab() {
                         }
                       >
                         <SelectTrigger
-                          className="w-32 bg-muted border-border text-foreground"
+                          aria-label={t('roleOf', { name: member.full_name || t('unnamed') })}
+                          className="w-auto min-w-32 bg-muted border-border text-foreground"
                           disabled={isBusy}
                         >
                           <SelectValue />
@@ -479,15 +471,16 @@ export function MembersTab() {
                         state with a darker shade on hover so the
                         affordance reads at-a-glance. */}
                     {canManageMembers && manageableRole && !isSelf && (
-                      <Button
+                      <IconButton
+                        label={t('removeNamed', { name: member.full_name || t('unnamed') })}
                         variant="outline"
                         size="sm"
                         onClick={() => setRemovingMember(member)}
                         disabled={isBusy}
-                        className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
+                        className="border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:border-destructive/50"
                       >
                         <Trash2 className="size-4" />
-                      </Button>
+                      </IconButton>
                     )}
                   </div>
                 </li>
@@ -569,7 +562,8 @@ export function MembersTab() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleRevoke(inv)}
-                        className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
+                        aria-label={t('revokeNamed', { name: inv.label || t('untitledInvite') })}
+                        className="border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:border-destructive/50"
                       >
                         <MailX className="size-4" />
                         {t('revoke')}
@@ -605,7 +599,7 @@ export function MembersTab() {
         <DialogContent className="bg-popover border-border sm:max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-popover-foreground">
-              <AlertTriangle className="size-4 text-amber-400" />
+              <AlertTriangle className="size-4 text-warning" />
               {t('removeDialogTitle')}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
@@ -614,6 +608,10 @@ export function MembersTab() {
                 bold: (chunks: React.ReactNode) => <strong>{chunks}</strong>
               })}
             </DialogDescription>
+            {/* 071: what removing someone also does, said before confirming. */}
+            <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
+              {t('removeEffects')}
+            </p>
           </DialogHeader>
           <DialogFooter className="bg-popover border-border">
             <Button
@@ -626,7 +624,7 @@ export function MembersTab() {
             <Button
               onClick={handleRemove}
               disabled={!!pendingMemberAction}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive-hover"
             >
               {pendingMemberAction ? (
                 <>

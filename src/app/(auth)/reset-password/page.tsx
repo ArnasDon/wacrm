@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { KeyRound, Loader2, MailX } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { createClient } from "@/lib/supabase/client";
+import { authErrorKey } from "@/lib/i18n/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +37,8 @@ const MIN_PASSWORD = 8;
  * show than "this link isn't valid."
  */
 export default function ResetPasswordPage() {
+  const t = useTranslations("ForgotPasswordPage.reset");
+  const tErrors = useTranslations("Ui.errors");
   const router = useRouter();
   const supabase = createClient();
 
@@ -62,11 +66,11 @@ export default function ResetPasswordPage() {
     setError(null);
 
     if (password.length < MIN_PASSWORD) {
-      setError(`Password must be at least ${MIN_PASSWORD} characters`);
+      setError(t("passwordTooShort", { min: MIN_PASSWORD }));
       return;
     }
     if (password !== confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("passwordMismatch"));
       return;
     }
 
@@ -76,12 +80,12 @@ export default function ResetPasswordPage() {
     });
 
     if (updateError) {
-      setError(updateError.message);
+      setError(tErrors(authErrorKey(updateError)));
       setSaving(false);
       return;
     }
 
-    toast.success("Password updated");
+    toast.success(t("updated"));
     // A real session already exists post-recovery — no reason to make
     // the user log in again with the password they just set.
     router.push("/dashboard");
@@ -100,21 +104,20 @@ export default function ResetPasswordPage() {
       <div className="flex min-h-screen items-center justify-center bg-background px-4">
         <Card className="w-full max-w-md border-border bg-card">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10">
-              <MailX className="h-6 w-6 text-red-400" />
+            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-destructive/10">
+              <MailX className="h-6 w-6 text-destructive" />
             </div>
             <CardTitle level={1} className="text-xl text-foreground">
-              Link not valid
+              {t("invalidTitle")}
             </CardTitle>
             <CardDescription className="text-muted-foreground">
-              This reset link has expired, was already used, or isn&apos;t
-              valid. Request a new one to continue.
+              {t("invalidDesc")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Link href="/forgot-password">
               <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                Request a new link
+                {t("requestNew")}
               </Button>
             </Link>
           </CardContent>
@@ -131,28 +134,34 @@ export default function ResetPasswordPage() {
             <KeyRound className="h-6 w-6 text-primary" />
           </div>
           <CardTitle level={1} className="text-xl text-foreground">
-            Choose a new password
+            {t("title")}
           </CardTitle>
           <CardDescription className="text-muted-foreground">
-            Enter your new password to finish resetting it.
+            {t("description")}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+              <div
+                id="reset-error"
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
                 {error}
               </div>
             )}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="password" className="text-muted-foreground">
-                New password
+                {t("newPassword")}
               </Label>
               <Input
                 id="password"
                 type="password"
-                placeholder={`At least ${MIN_PASSWORD} characters`}
+                placeholder={t("passwordPlaceholder", { min: MIN_PASSWORD })}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "reset-error" : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="new-password"
@@ -164,12 +173,14 @@ export default function ResetPasswordPage() {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="confirmPassword" className="text-muted-foreground">
-                Confirm password
+                {t("confirmPassword")}
               </Label>
               <Input
                 id="confirmPassword"
                 type="password"
-                placeholder="Repeat your new password"
+                placeholder={t("confirmPlaceholder")}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "reset-error" : undefined}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 autoComplete="new-password"
@@ -184,7 +195,7 @@ export default function ResetPasswordPage() {
               disabled={saving}
               className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
-              {saving ? "Saving..." : "Save password"}
+              {saving ? t("saving") : t("save")}
             </Button>
           </form>
         </CardContent>

@@ -17,11 +17,13 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { useTranslations } from 'next-intl';
+import { authErrorKey } from '@/lib/i18n/errors';
 
 const MIN_PASSWORD = 8;
 
 export function PasswordForm() {
   const t = useTranslations('Settings.profile');
+  const tErrors = useTranslations('Ui.errors');
   const { profile } = useAuth();
   const supabase = createClient();
 
@@ -66,7 +68,7 @@ export function PasswordForm() {
         password: next,
       });
       if (updateError) {
-        toast.error(t('passwordUpdateFailed', { message: updateError.message }));
+        toast.error(t('passwordUpdateFailed', { message: tErrors(authErrorKey(updateError)) }));
         return;
       }
 
@@ -75,8 +77,8 @@ export function PasswordForm() {
       setConfirm('');
       toast.success(t('passwordUpdated'));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      toast.error(msg);
+      console.error('Password update error:', err);
+      toast.error(tErrors('unknown'));
     } finally {
       setSaving(false);
     }

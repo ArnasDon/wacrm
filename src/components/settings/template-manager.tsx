@@ -48,6 +48,9 @@ import type {
   TemplateSampleValues,
 } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
+import { statusErrorKey } from '@/lib/i18n/errors';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
 import {
   extractVariableIndices,
   TEMPLATE_LIMITS,
@@ -58,9 +61,9 @@ type HeaderFormat = 'none' | 'text' | 'image' | 'video' | 'document';
 const HEADER_FORMATS: HeaderFormat[] = ['none', 'text', 'image', 'video', 'document'];
 
 const categoryColors: Record<string, string> = {
-  Marketing: 'bg-purple-600/20 text-purple-400 border-purple-600/30',
-  Utility: 'bg-blue-600/20 text-blue-400 border-blue-600/30',
-  Authentication: 'bg-amber-600/20 text-amber-400 border-amber-600/30',
+  Marketing: 'bg-purple-600/20 text-purple-700 dark:text-purple-300 border-purple-600/30',
+  Utility: 'bg-info/10 text-info border-info/30',
+  Authentication: 'bg-warning/10 text-warning border-warning/40',
 };
 
 interface TemplateFormData {
@@ -124,10 +127,20 @@ function emptyButton(type: TemplateButton['type']): TemplateButton {
   }
 }
 
+/** A failed request: only its status travels, never the server's text. */
+class RequestFailed extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
+
 export function TemplateManager() {
   const t = useTranslations('Settings.templates');
+  const tErrors = useTranslations('Ui.errors');
   const supabase = createClient();
   const { accountId, loading: authLoading, profileLoading } = useAuth();
+  const failure = (err: unknown, fallback: string) =>
+    err instanceof RequestFailed ? tErrors(statusErrorKey(err.status)) : fallback;
 
   const [loading, setLoading] = useState(true);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -274,9 +287,7 @@ export function TemplateManager() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(
-          data?.error || `${isEdit ? 'Edit' : 'Submit'} failed (HTTP ${res.status})`,
-        );
+        throw new RequestFailed(res.status);
       }
       // Refresh first, then close — re-opening the dialog
       // immediately should not show a stale list.
@@ -295,7 +306,7 @@ export function TemplateManager() {
       setEditingId(null);
     } catch (err) {
       console.error('Submit error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastSubmitFailed'));
+      toast.error(failure(err, t('toastSubmitFailed')));
     } finally {
       setSubmitting(false);
     }
@@ -308,7 +319,7 @@ export function TemplateManager() {
       const res = await fetch('/api/whatsapp/templates/sync', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data?.error || `Sync failed (HTTP ${res.status})`);
+        throw new RequestFailed(res.status);
       }
       toast.success(
         t('toastSyncCount', { total: data.total }) +
@@ -322,7 +333,7 @@ export function TemplateManager() {
             `${e.name} (${e.language})`,
         );
         const suffix =
-          data.errors.length > 3 ? `, +${data.errors.length - 3} more` : '';
+          data.errors.length > 3 ? t('toastSyncMore', { count: data.errors.length - 3 }) : '';
         toast.error(t('toastSyncFailed', { preview: preview.join(', ') + suffix }));
       }
       if (data.truncated) {
@@ -337,7 +348,7 @@ export function TemplateManager() {
       await fetchTemplates(accountId);
     } catch (err) {
       console.error('Template sync error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastSyncError'));
+      toast.error(failure(err, t('toastSyncError')));
     } finally {
       setSyncing(false);
     }
@@ -354,16 +365,15 @@ export function TemplateManager() {
       const res = await fetch(`/api/whatsapp/templates/${target.id}`, {
         method: 'DELETE',
       });
-      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || `Delete failed (HTTP ${res.status})`);
+        throw new RequestFailed(res.status);
       }
       toast.success(t('toastDeleteSuccess'));
       setTemplates((prev) => prev.filter((t) => t.id !== target.id));
       setTemplateToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
-      toast.error(err instanceof Error ? err.message : t('toastDeleteError'));
+      toast.error(failure(err, t('toastDeleteError')));
     } finally {
       setDeletingId(null);
     }
@@ -475,7 +485,8 @@ export function TemplateManager() {
       setForm((f) => ({ ...f, header_media_url: publicUrl }));
       toast.success(t('toastUploadSuccess'));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('toastUploadFailed'));
+      toast.error(t('toastUploadFailed'));
+      console.error('Header upload error:', err);
     } finally {
       setUploadingHeader(false);
     }
@@ -528,10 +539,10 @@ export function TemplateManager() {
                       <Badge
                         className={`text-xs border ${categoryColors[template.category] || ''}`}
                       >
-                        {template.category}
+                        {t(`categories.${template.category}` as 'categories.Marketing')}
                       </Badge>
                       <Badge className={`text-xs border ${status.classes}`}>
-                        {status.label}
+                        {t(`status.${statusKey}` as 'status.DRAFT')}
                       </Badge>
                       {template.language && (
                         <span className="text-xs text-muted-foreground uppercase">
@@ -542,12 +553,12 @@ export function TemplateManager() {
                         <span
                           className={`text-[10px] uppercase font-medium ${
                             template.quality_score === 'GREEN'
-                              ? 'text-emerald-400'
+                              ? 'text-success'
                               : template.quality_score === 'YELLOW'
-                                ? 'text-yellow-400'
-                                : 'text-red-400'
+                                ? 'text-warning'
+                                : 'text-destructive'
                           }`}
-                          title="Meta quality score"
+                          title={t('qualityScore')}
                         >
                           {template.quality_score}
                         </span>
@@ -562,7 +573,7 @@ export function TemplateManager() {
                       </p>
                     )}
                     {(template.rejection_reason || template.submission_error) && (
-                      <div className="flex items-start gap-1.5 text-xs text-red-400 bg-red-950/20 border border-red-900/40 rounded px-2 py-1.5">
+                      <div className="flex items-start gap-1.5 text-xs text-destructive bg-destructive/10 border border-destructive/30 rounded px-2 py-1.5">
                         <AlertCircle className="size-3.5 mt-0.5 shrink-0" />
                         <span>
                           {template.rejection_reason || template.submission_error}
@@ -612,7 +623,7 @@ export function TemplateManager() {
                           ? t('deleteMetaLocallyTitle')
                           : t('deleteLocallyTitle')
                       }
-                      className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 h-8 w-8"
+                      className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-8 w-8"
                     >
                       {deletingId === template.id ? (
                         <Loader2 className="size-4 animate-spin" />
@@ -651,32 +662,33 @@ export function TemplateManager() {
           </DialogHeader>
 
           {form.category === 'Authentication' && (
-            <div className="flex items-start gap-2 rounded border border-amber-700/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-300">
+            <div className="flex items-start gap-2 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
               <AlertCircle className="size-4 mt-0.5 shrink-0" />
               <p>{t.rich('authWarning', { bold: (chunks) => <strong>{chunks}</strong> })}</p>
             </div>
           )}
 
           <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('templateName')}</Label>
-              <Input
-                placeholder={t('namePlaceholder')}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                disabled={editingId !== null}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {editingId
-                  ? t('nameFixed')
-                  : t('nameHint')}
-              </p>
-            </div>
+            <Field
+              label={t('templateName')}
+              hint={editingId ? t('nameFixed') : t('nameHint')}
+              labelClassName="text-muted-foreground"
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={t('namePlaceholder')}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  disabled={editingId !== null}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground disabled:opacity-60 disabled:cursor-not-allowed"
+                />
+              )}
+            </Field>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('category')}</Label>
+              <Field label={t('category')} labelClassName="text-muted-foreground">
+                {(control) => (
                 <Select
                   value={form.category}
                   onValueChange={(val) =>
@@ -686,7 +698,7 @@ export function TemplateManager() {
                     })
                   }
                 >
-                  <SelectTrigger className="w-full bg-muted border-border text-foreground">
+                  <SelectTrigger {...control} className="w-full bg-muted border-border text-foreground">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border">
@@ -696,16 +708,23 @@ export function TemplateManager() {
                         value={cat}
                         className="text-popover-foreground focus:bg-muted focus:text-popover-foreground"
                       >
-                        {cat}
+                        {t(`categories.${cat}`)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+                )}
+              </Field>
 
-              <div className="space-y-2">
-                <Label className="text-muted-foreground">{t('language')}</Label>
+              <Field
+                label={t('language')}
+                hint={editingId ? t('langFixed') : <span>{t.rich('langHint', { code: (chunks) => <code>{chunks}</code> })}</span>}
+                labelClassName="text-muted-foreground"
+              >
+                {(control) => (
+                <>
                 <Input
+                  {...control}
                   list="template-language-codes"
                   placeholder="en_US"
                   value={form.language}
@@ -720,18 +739,14 @@ export function TemplateManager() {
                     <option key={code} value={code} />
                   ))}
                 </datalist>
-                <p className="text-[11px] text-muted-foreground">
-                  {editingId ? (
-                    t('langFixed')
-                  ) : (
-                    <span>{t.rich('langHint', { code: (chunks) => <code>{chunks}</code> })}</span>
-                  )}
-                </p>
-              </div>
+                </>
+                )}
+              </Field>
             </div>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('header')}</Label>
+            <Field label={t('header')} labelClassName="text-muted-foreground">
+              {(control) => (
+              <>
               <Select
                 value={form.header_format}
                 onValueChange={(val) =>
@@ -747,7 +762,7 @@ export function TemplateManager() {
                   })
                 }
               >
-                <SelectTrigger className="w-full bg-muted border-border text-foreground">
+                <SelectTrigger {...control} className="w-full bg-muted border-border text-foreground">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border">
@@ -775,7 +790,7 @@ export function TemplateManager() {
                 <div className="space-y-2 mt-2">
                   <Input
                     id="template-header-text"
-                    aria-label="Header text"
+                    aria-label={t('headerTextAria')}
                     placeholder={t('headerTextPlaceholder')}
                     value={form.header_content}
                     onChange={(e) =>
@@ -845,7 +860,7 @@ export function TemplateManager() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={form.header_media_url}
-                      alt="Header sample"
+                      alt={t('headerImageAlt')}
                       className="max-h-28 rounded-md border border-border object-contain"
                     />
                   )}
@@ -860,11 +875,14 @@ export function TemplateManager() {
                   </p>
                 </div>
               )}
-            </div>
+              </>
+              )}
+            </Field>
 
             <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('bodyText')}</Label>
+              <Label htmlFor="template-body" className="text-muted-foreground">{t('bodyText')}</Label>
               <Textarea
+                id="template-body"
                 placeholder={t('bodyPlaceholder')}
                 value={form.body_text}
                 onChange={(e) =>
@@ -905,22 +923,24 @@ export function TemplateManager() {
               )}
             </div>
 
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">{t('footer')}</Label>
-              <Input
-                placeholder={t('footerPlaceholder')}
-                value={form.footer_text}
-                onChange={(e) =>
-                  setForm({ ...form, footer_text: e.target.value })
-                }
-                maxLength={TEMPLATE_LIMITS.footerMaxLength}
-                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
+            <Field label={t('footer')} labelClassName="text-muted-foreground">
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={t('footerPlaceholder')}
+                  value={form.footer_text}
+                  onChange={(e) =>
+                    setForm({ ...form, footer_text: e.target.value })
+                  }
+                  maxLength={TEMPLATE_LIMITS.footerMaxLength}
+                  className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+                />
+              )}
+            </Field>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-muted-foreground">{t('buttons')}</Label>
+                <p className="text-sm font-medium leading-none text-muted-foreground">{t('buttons')}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -955,7 +975,7 @@ export function TemplateManager() {
                             changeButtonType(i, val as TemplateButton['type']);
                           }}
                         >
-                          <SelectTrigger className="w-40 bg-muted border-border text-foreground h-8 text-xs">
+                          <SelectTrigger aria-label={t('btnTypeAria', { n: i + 1 })} className="w-40 bg-muted border-border text-foreground h-8 text-xs">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="bg-popover border-border">
@@ -986,6 +1006,7 @@ export function TemplateManager() {
                           </SelectContent>
                         </Select>
                         <Input
+                          aria-label={t('btnLabelAria', { n: i + 1 })}
                           placeholder={t('btnLabelPlaceholder')}
                           value={btn.text}
                           maxLength={TEMPLATE_LIMITS.buttonTextMaxLength}
@@ -994,19 +1015,19 @@ export function TemplateManager() {
                           }
                           className="flex-1 bg-muted border-border text-foreground placeholder:text-muted-foreground h-8 text-xs"
                         />
-                        <Button
+                        <IconButton
                           type="button"
-                          variant="ghost"
-                          size="icon"
+                          label={t('removeButtonAria', { n: i + 1 })}
                           onClick={() => removeButton(i)}
-                          className="text-muted-foreground hover:text-red-400 hover:bg-red-950/30 size-7"
+                          className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 size-7"
                         >
                           <X className="size-3.5" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {btn.type === 'URL' && (
                         <div className="space-y-1 pl-1">
                           <Input
+                            aria-label={t('urlPlaceholder')}
                             placeholder={t('urlPlaceholder')}
                             value={btn.url}
                             onChange={(e) =>
@@ -1016,7 +1037,8 @@ export function TemplateManager() {
                           />
                           {extractVariableIndices(btn.url).length > 0 && (
                             <Input
-                              placeholder={t('urlSamplePlaceholder')}
+                              aria-label={t('urlSamplePlaceholder')}
+                            placeholder={t('urlSamplePlaceholder')}
                               value={btn.example ?? ''}
                               onChange={(e) =>
                                 updateButton(i, { example: e.target.value })
@@ -1028,7 +1050,8 @@ export function TemplateManager() {
                       )}
                       {btn.type === 'PHONE_NUMBER' && (
                         <Input
-                          placeholder={t('phonePlaceholder')}
+                          aria-label={t('phonePlaceholder')}
+                            placeholder={t('phonePlaceholder')}
                           value={btn.phone_number}
                           onChange={(e) =>
                             updateButton(i, { phone_number: e.target.value })
@@ -1038,7 +1061,8 @@ export function TemplateManager() {
                       )}
                       {btn.type === 'COPY_CODE' && (
                         <Input
-                          placeholder={t('codePlaceholder')}
+                          aria-label={t('codePlaceholder')}
+                            placeholder={t('codePlaceholder')}
                           value={btn.example}
                           onChange={(e) =>
                             updateButton(i, { example: e.target.value })
@@ -1111,7 +1135,7 @@ export function TemplateManager() {
             <Button
               onClick={confirmDelete}
               disabled={deletingId !== null}
-              className="bg-red-600 hover:bg-red-700 text-white"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive-hover"
             >
               {deletingId !== null ? (
                 <>

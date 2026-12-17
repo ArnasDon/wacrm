@@ -22,9 +22,11 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { useTranslations } from 'next-intl';
+import { authErrorKey } from '@/lib/i18n/errors';
 
 export function SessionsCard() {
   const t = useTranslations('Settings.profile');
+  const tErrors = useTranslations('Ui.errors');
   const supabase = createClient();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -43,13 +45,13 @@ export function SessionsCard() {
       // triggers the usual redirect.
       const { error } = await supabase.auth.signOut({ scope: 'global' });
       if (error) {
-        toast.error(t('signOutFailed', { message: error.message }));
+        toast.error(t('signOutFailed', { message: tErrors(authErrorKey(error)) }));
         return;
       }
       window.location.href = '/login';
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      toast.error(msg);
+      console.error('Sign-out error:', err);
+      toast.error(tErrors('unknown'));
     } finally {
       setSigningOut(false);
     }

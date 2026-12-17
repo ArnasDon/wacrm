@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAuth } from '@/hooks/use-auth';
 import { CONFIGURABLE_ROLES, isConfigurableRole, type ConfigurableRole, type PermissionSetting } from '@/lib/auth/permissions';
 import { SettingsPanelHead } from './settings-panel-head';
+
+/** Permissions that default to the owner: only the owner can delegate them. */
+const OWNER_DELEGATED = new Set(['members.manage', 'contacts.export']);
 
 export function WorkspacePermissionsPanel() {
   const t = useTranslations('Settings.permissions');
   const roleLabel = useTranslations('Settings.roles');
+  const { isOwner } = useAuth();
   const [role, setRole] = useState<ConfigurableRole>('supervisor');
   const [settings, setSettings] = useState<PermissionSetting[] | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -19,7 +24,7 @@ export function WorkspacePermissionsPanel() {
       cache: 'no-store',
       signal: controller.signal,
     }).then(async (response) => {
-      if (!response.ok) throw new Error('Could not load permissions');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json() as { settings: PermissionSetting[] };
       if (!controller.signal.aborted) setSettings(data.settings);
     }).catch(() => {
@@ -37,7 +42,7 @@ export function WorkspacePermissionsPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: setting.role, permission: setting.permission, allowed }),
       });
-      if (!response.ok) throw new Error('Could not save permission');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       setSettings((rows) => rows?.map((row) =>
         row.role === setting.role && row.permission === setting.permission
           ? { ...row, override_allowed: allowed }
@@ -70,10 +75,16 @@ export function WorkspacePermissionsPanel() {
       {!settings && !failed && <p role="status" className="my-3 text-sm">{t('loading')}</p>}
       {settings && (
         <div className="my-4 divide-y rounded-lg border">
-          {settings.filter((entry) => entry.role === role).map((entry) => (
-            <label key={entry.permission} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+          {settings.filter((entry) => entry.role === role).map((entry) => {
+            // Disabled because the owner delegates it, not because it is broken.
+            const ownerOnly = !entry.configurable && !isOwner && OWNER_DELEGATED.has(entry.permission);
+            const hintId = `permission-hint-${entry.permission.replace('.', '-')}`;
+            return (
+            <div key={entry.permission} className="px-4 py-3 text-sm">
+            <label className="flex flex-wrap items-center justify-between gap-3">
               {t(`actions.${entry.permission.replace('.', '_')}`)}
               <select
+                aria-describedby={ownerOnly ? hintId : undefined}
                 className="rounded-md border bg-background px-2 py-1.5"
                 value={entry.override_allowed === null ? 'default' : String(entry.override_allowed)}
                 disabled={pending !== null || !entry.configurable}
@@ -87,7 +98,14 @@ export function WorkspacePermissionsPanel() {
                 <option value="false">{t('deniedOption')}</option>
               </select>
             </label>
-          ))}
+            {ownerOnly && (
+              <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">
+                {t('ownerDelegates')}
+              </p>
+            )}
+            </div>
+            );
+          })}
         </div>
       )}
     </section>

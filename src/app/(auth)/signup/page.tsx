@@ -23,6 +23,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { statusErrorKey } from "@/lib/i18n/errors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -67,6 +68,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function SignupPageInner() {
   const t = useTranslations("SignupPage");
+  const tErrors = useTranslations("Ui.errors");
   const searchParams = useSearchParams();
   const inviteToken = searchParams.get("invite");
 
@@ -130,20 +132,18 @@ function SignupPageInner() {
           },
         );
         if (!res.ok) {
-          const body = (await res.json().catch(() => null)) as
-            | { error?: string }
-            | null;
-          setError(body?.error ?? "Could not create the account");
+          // 409: ese correo ya tiene cuenta; el resto, por su estado.
+          setError(tErrors(res.status === 409 ? "userExists" : statusErrorKey(res.status)));
           setLoading(false);
           return;
         }
         setCreated(true);
       } catch {
-        setError("Could not create the account");
+        setError(tErrors("network"));
       }
       setLoading(false);
     },
-    [confirmPassword, email, fullName, inviteToken, password, t],
+    [confirmPassword, email, fullName, inviteToken, password, t, tErrors],
   );
 
   // ── No invitation: say so, don't show a form ──────────────
@@ -260,7 +260,9 @@ function SignupPageInner() {
           {error && (
             <div
               data-testid="signup-error"
-              className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400"
+              id="signup-error"
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
               {error}
             </div>
@@ -273,6 +275,7 @@ function SignupPageInner() {
             <Input
               id="fullName"
               type="text"
+              autoComplete="name"
               placeholder={t("fullNamePlaceholder")}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -288,6 +291,7 @@ function SignupPageInner() {
             <Input
               id="email"
               type="email"
+              autoComplete="email"
               placeholder={t("emailPlaceholder")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -303,6 +307,9 @@ function SignupPageInner() {
             <Input
               id="password"
               type="password"
+              autoComplete="new-password"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "signup-error" : undefined}
               placeholder={t("passwordPlaceholder")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -318,6 +325,9 @@ function SignupPageInner() {
             <Input
               id="confirmPassword"
               type="password"
+              autoComplete="new-password"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "signup-error" : undefined}
               placeholder={t("confirmPasswordPlaceholder")}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -339,7 +349,7 @@ function SignupPageInner() {
           {t("haveAccount")}{" "}
           <Link
             href={`/login?invite=${encodeURIComponent(inviteToken)}`}
-            className="text-primary hover:text-primary/80"
+            className="text-primary hover:underline"
           >
             {t("signIn")}
           </Link>

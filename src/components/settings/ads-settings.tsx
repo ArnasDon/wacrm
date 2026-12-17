@@ -10,12 +10,12 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
 import {
   Card,
   CardContent,
@@ -98,6 +98,7 @@ function SetupStep({
 export function AdsSettings() {
   const { isOwner } = useAuth();
   const t = useTranslations('Settings.ads');
+  const format = useFormatter();
 
   const [accounts, setAccounts] = useState<AdAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -137,7 +138,7 @@ export function AdsSettings() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      toast.error(data.error || t('connectFailed'));
+      toast.error(t('connectFailed'));
       setConnecting(false);
       return;
     }
@@ -161,10 +162,9 @@ export function AdsSettings() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ platform: 'google' }),
     });
-    const data = await res.json().catch(() => ({}));
     setActivatingGoogle(false);
     if (!res.ok) {
-      toast.error(data.error || t('googleActivateFailed'));
+      toast.error(t('googleActivateFailed'));
       return;
     }
     toast.success(t('googleActivated'));
@@ -177,7 +177,7 @@ export function AdsSettings() {
     const data = await res.json().catch(() => ({}));
     setSyncingId(null);
     if (!res.ok) {
-      toast.error(data.error || t('syncFailed'));
+      toast.error(t('syncFailed'));
       return;
     }
     const failed = (data.results ?? []).filter((r: { error: string | null }) => r.error);
@@ -249,10 +249,10 @@ export function AdsSettings() {
                       {a.external_id} · {a.currency}
                       {a.timezone && ` · ${a.timezone}`}
                       {a.last_synced_at &&
-                        ` · ${t('lastSynced', { time: new Date(a.last_synced_at).toLocaleString() })}`}
+                        ` · ${t('lastSynced', { time: format.dateTime(new Date(a.last_synced_at), { dateStyle: 'medium', timeStyle: 'short' }) })}`}
                     </p>
                     {a.status === 'error' && a.last_error && (
-                      <p className="mt-0.5 truncate text-xs text-destructive">{a.last_error}</p>
+                      <p className="mt-0.5 text-xs text-destructive">{t('lastSyncError')}</p>
                     )}
                     {/* Meta reports each day's spend in the ad account's
                         timezone, but this page's date range is computed in
@@ -260,7 +260,7 @@ export function AdsSettings() {
                         look shifted — say so rather than leaving the
                         operator to wonder why the numbers seem off by one. */}
                     {a.timezone && localZone && a.timezone !== localZone && (
-                      <p className="mt-0.5 flex items-start gap-1 text-xs text-amber-500">
+                      <p className="mt-0.5 flex items-start gap-1 text-xs text-warning">
                         <AlertTriangle className="mt-0.5 size-3 shrink-0" />
                         {t('timezoneMismatch', { adTimezone: a.timezone, localTimezone: localZone })}
                       </p>
@@ -273,7 +273,7 @@ export function AdsSettings() {
                       className="shrink-0 text-muted-foreground hover:text-destructive"
                       disabled={removingId === a.id}
                       onClick={() => handleDisconnect(a.id)}
-                      aria-label={t('disconnect')}
+                      aria-label={t('disconnectNamed', { name: a.name })}
                     >
                       {removingId === a.id ? (
                         <Loader2 className="size-4 animate-spin" />
@@ -314,27 +314,31 @@ export function AdsSettings() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('adAccountIdLabel')}</Label>
-              <Input
-                value={externalId}
-                onChange={(e) => setExternalId(e.target.value)}
-                placeholder="act_1234567890"
-                className="bg-muted border-border text-foreground"
-              />
-              <p className="text-xs text-muted-foreground">{t('adAccountIdHint')}</p>
-            </div>
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">{t('accessTokenLabel')}</Label>
-              <Input
-                type="password"
-                value={accessToken}
-                onChange={(e) => setAccessToken(e.target.value)}
-                placeholder="EAAG..."
-                className="bg-muted border-border text-foreground"
-              />
-              <p className="text-xs text-muted-foreground">{t('accessTokenHint')}</p>
-            </div>
+            <Field label={t('adAccountIdLabel')} hint={t('adAccountIdHint')} labelClassName="text-muted-foreground">
+              {(control) => (
+                <Input
+                  {...control}
+                  value={externalId}
+                  onChange={(e) => setExternalId(e.target.value)}
+                  placeholder="act_1234567890"
+                  autoComplete="off"
+                  className="bg-muted border-border text-foreground"
+                />
+              )}
+            </Field>
+            <Field label={t('accessTokenLabel')} hint={t('accessTokenHint')} labelClassName="text-muted-foreground">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="password"
+                  value={accessToken}
+                  onChange={(e) => setAccessToken(e.target.value)}
+                  placeholder="EAAG..."
+                  autoComplete="off"
+                  className="bg-muted border-border text-foreground"
+                />
+              )}
+            </Field>
             <Button
               onClick={handleConnect}
               disabled={connecting || !externalId.trim() || !accessToken.trim()}
@@ -412,7 +416,7 @@ export function AdsSettings() {
                 href="https://developers.facebook.com/docs/marketing-api/get-started"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-primary transition-colors hover:text-primary/80"
+                className="inline-flex items-center gap-1.5 text-sm text-primary transition-colors hover:underline"
               >
                 <ExternalLink className="size-3.5" />
                 {t('metaDocs')}

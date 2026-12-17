@@ -39,6 +39,26 @@
         "name": "Rose",
         "tagline": "Bold and modern, for consumer brands."
       }
+    },
+    "errors": {
+      "network": "We couldn't reach the server. Check your connection and try again.",
+      "unauthorized": "Your session expired. Sign in again.",
+      "forbidden": "Your role doesn't have permission to do this.",
+      "notFound": "We couldn't find what you were looking for. It may no longer exist.",
+      "invalid": "Check the details and try again.",
+      "conflict": "That has changed. Refresh the page and try again.",
+      "tooMany": "Too many attempts in a row. Wait a moment and try again.",
+      "server": "Something went wrong on our side. Try again in a moment.",
+      "unknown": "The action couldn't be completed. Try again.",
+      "invalidCredentials": "The email or password is incorrect.",
+      "emailNotConfirmed": "Confirm your email before signing in. Check your inbox.",
+      "userExists": "An account with that email already exists.",
+      "weakPassword": "That password is too weak. Use at least 8 characters.",
+      "samePassword": "The new password must be different from the current one.",
+      "linkExpired": "The link expired or was already used. Request a new one.",
+      "codeInvalid": "The code is incorrect or has expired. Try again.",
+      "signupClosed": "This platform only accepts accounts by invitation.",
+      "reauthRequired": "Sign in again to continue."
     }
   },
   "Mobile": {
@@ -262,7 +282,23 @@
     "noAccount": "Don't have an account?",
     "createAccount": "Create account",
     "verifyEmailNotice": "Verify your email address before signing in. Check your inbox.",
-    "inviteOnlyNote": "Access is by invitation only. Ask your account administrator for a link."
+    "inviteOnlyNote": "Access is by invitation only. Ask your account administrator for a link.",
+    "mfa": {
+      "enrollTitle": "Turn on two-step verification",
+      "challengeTitle": "Enter your code",
+      "enrollDesc": "Scan the code with your authenticator app. You can turn it off any time in Settings.",
+      "challengeDesc": "Open your authenticator app and type the six-digit code.",
+      "qrAlt": "QR code for the authenticator app",
+      "noScan": "Can't scan it? Enter the key by hand",
+      "codeLabel": "Six-digit code",
+      "checking": "Checking…",
+      "activate": "Turn on",
+      "continue": "Continue",
+      "notNow": "Not now",
+      "signOut": "Sign out",
+      "noFactor": "There is no factor to continue with.",
+      "enrollFailed": "Setup could not be started. Try again."
+    }
   },
   "ForgotPasswordPage": {
     "title": "Reset password",
@@ -273,7 +309,23 @@
     "sendLink": "Send reset link",
     "backToSignIn": "Back to sign in",
     "sentTitle": "Check your email",
-    "sentDesc": "We've sent a password reset link to <bold>{email}</bold>. Please check your inbox."
+    "sentDesc": "We've sent a password reset link to <bold>{email}</bold>. Please check your inbox.",
+    "reset": {
+      "title": "Choose a new password",
+      "description": "Enter your new password to finish resetting it.",
+      "invalidTitle": "Link not valid",
+      "invalidDesc": "This reset link has expired, was already used, or isn't valid. Request a new one to continue.",
+      "requestNew": "Request a new link",
+      "newPassword": "New password",
+      "passwordPlaceholder": "At least {min} characters",
+      "confirmPassword": "Confirm password",
+      "confirmPlaceholder": "Repeat your new password",
+      "passwordTooShort": "Password must be at least {min} characters",
+      "passwordMismatch": "Passwords do not match",
+      "save": "Save password",
+      "saving": "Saving...",
+      "updated": "Password updated"
+    }
   },
   "SignupPage": {
     "title": "Create account",
@@ -285,7 +337,7 @@
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "Password",
-    "passwordPlaceholder": "At least 6 characters",
+    "passwordPlaceholder": "At least 8 characters",
     "confirmPasswordLabel": "Confirm password",
     "confirmPasswordPlaceholder": "Repeat your password",
     "creatingAccount": "Creating account...",
@@ -296,7 +348,6 @@
     "sentDesc": "We've sent a confirmation link to <bold>{email}</bold>. Please check your inbox and click the link to verify your account.",
     "backToSignIn": "Back to sign in",
     "errorPasswordMismatch": "Passwords do not match",
-    "errorPasswordShort": "Password must be at least 6 characters",
     "inviteOnlyTitle": "By invitation only",
     "inviteOnlyDesc": "This platform does not allow open registration. Ask whoever administers your account to send you an invitation link.",
     "errorPasswordShort8": "Password must be at least 8 characters",
@@ -325,7 +376,6 @@
       }
     },
     "tryAgain": "Try again",
-    "createAccountInstead": "Create a new account instead",
     "signIn": "Sign in",
     "invitedTo": "You're invited to <account>{name}</account>",
     "joinAs": "You'll join as",
@@ -2258,7 +2308,11 @@
       "removeDialogDesc": "Remove <bold>{name}</bold> from the account? They'll be signed out of this account and given a fresh personal account on their next sign-in. Their login isn't deleted.",
       "cancel": "Cancel",
       "removing": "Removing...",
-      "removeBtn": "Remove member"
+      "removeBtn": "Remove member",
+      "roleOf": "Role of {name}",
+      "removeNamed": "Remove {name}",
+      "revokeNamed": "Revoke the invitation “{name}”",
+      "removeEffects": "Removing someone revokes the API keys they created and leaves their conversations unassigned."
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -2286,7 +2340,8 @@
       "labelTooLong": "Label must be {max} characters or fewer",
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked — copy the link manually",
-      "whatsappMessage": "Join {accountName} on CRM using this link (valid for {expiresInDays} days): {url}"
+      "whatsappMessage": "Join {accountName} on CRM using this link (valid for {expiresInDays} days): {url}",
+      "defaultAccountName": "our CRM"
     },
     "addMember": {
       "dialogTitle": "Add a teammate directly",
@@ -2318,7 +2373,8 @@
       "saveNowHint": "This is the only time the password is shown. If it's lost, remove the member and add them again.",
       "sendViaWhatsApp": "Send via WhatsApp",
       "done": "Done",
-      "whatsappMessage": "You've been added to {accountName} on CRM. Email: {email} — Password: {password}"
+      "whatsappMessage": "You've been added to {accountName} on CRM. Email: {email} — Password: {password}",
+      "defaultAccountName": "our CRM"
     },
     "tagsAndFields": {
       "title": "Fields & tags",
@@ -2449,7 +2505,29 @@
       "toastInvalidImage": "Header image must be a JPEG or PNG.",
       "toastImageTooLarge": "Image is {size} MB — Meta's limit is 5 MB.",
       "toastUploadSuccess": "Image uploaded.",
-      "toastUploadFailed": "Upload failed."
+      "toastUploadFailed": "Upload failed.",
+      "categories": {
+        "Marketing": "Marketing",
+        "Utility": "Utility",
+        "Authentication": "Authentication"
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "PENDING": "Pending",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "PAUSED": "Paused",
+        "DISABLED": "Disabled",
+        "IN_APPEAL": "In appeal",
+        "PENDING_DELETION": "Pending deletion"
+      },
+      "qualityScore": "Quality score from Meta",
+      "headerTextAria": "Header text",
+      "headerImageAlt": "Header sample image",
+      "toastSyncMore": ", +{count} more",
+      "btnTypeAria": "Type of button {n}",
+      "btnLabelAria": "Text of button {n}",
+      "removeButtonAria": "Remove button {n}"
     },
     "permissions": {
       "title": "Role permissions",
@@ -2484,7 +2562,8 @@
         "learning_propose": "Suggest knowledge updates",
         "learning_approve": "Approve knowledge updates",
         "memory_write": "Edit contact memory"
-      }
+      },
+      "ownerDelegates": "Only the owner can delegate this permission."
     },
     "roles": {
       "supervisor": "Supervisor",
@@ -2583,7 +2662,11 @@
         "clearing": "Reverting...",
         "clearConfirm": "This clears your App ID and App Secret and reverts this account to the deployment's shared Meta app. Continue?",
         "savedToast": "Meta app settings saved.",
-        "clearedToast": "Reverted to the shared Meta app."
+        "clearedToast": "Reverted to the shared Meta app.",
+        "webhookCopied": "Webhook URL copied to clipboard",
+        "showSecret": "Show the app secret",
+        "hideSecret": "Hide the app secret",
+        "copyWebhookUrl": "Copy this account's webhook URL"
       },
       "errors": {
         "missing_fields": "The phone number ID or the access token is missing.",
@@ -2597,6 +2680,33 @@
         "server": "We could not save it because of an error on our side (code {detail}). Your credentials are not the problem: try again or contact support.",
         "registration": "Credentials saved, but Meta could not register the number: {detail}",
         "network": "The server did not respond. Check your connection and try again."
+      },
+      "tokenCorruptedDesc": "The stored token can't be read with the current encryption key. Clear the configuration and enter your credentials again.",
+      "metaApiErrorDesc": "Meta rejected the credentials. Press “Test connection” or enter the access token again.",
+      "phoneNumberIdPlaceholder": "e.g. 100234567890123",
+      "wabaIdPlaceholder": "e.g. 100234567890456",
+      "showToken": "Show the access token",
+      "hideToken": "Hide the access token",
+      "copyWebhookUrl": "Copy the webhook URL",
+      "toasts": {
+        "loadFailed": "Failed to load the WhatsApp configuration",
+        "phoneRequired": "Phone Number ID is required",
+        "tokenRequired": "Access Token is required for initial setup",
+        "reenterToken": "Please re-enter the Access Token to save changes",
+        "savedNoPin": "Credentials saved and verified. Inbound registration was skipped (no PIN) — see Registration status below.",
+        "live": "Live — {name} can now receive events.",
+        "connected": "WhatsApp connected. Events will start flowing within a minute.",
+        "connectedTo": "Connected to {name}",
+        "apiOk": "API connection successful",
+        "apiFailed": "API connection failed",
+        "testFailed": "Connection test failed. Check your network and try again.",
+        "probeLive": "Number is fully wired — Meta is delivering events.",
+        "probeNotLive": "Number is not fully registered. See the checks below for which step failed.",
+        "probeUnreachable": "Could not reach the verification service.",
+        "resetConfirm": "This will delete the current WhatsApp configuration so you can re-enter it. Continue?",
+        "resetDone": "Configuration cleared. You can now re-enter your credentials.",
+        "resetFailed": "Failed to reset the configuration",
+        "webhookCopied": "Webhook URL copied to clipboard"
       }
     },
     "sections": {
@@ -2680,10 +2790,14 @@
       "saveError": "Couldn't save this for your team. Try again?",
       "saveErrorMigration": "This database is missing the appearance columns. Apply docs/deploy/account-appearance.sql (migration 051) in the Supabase SQL editor, then try again.",
       "mode": "Mode",
-      "useMode": "Use {mode} mode",
+      "useMode": "Use the “{mode}” mode",
       "active": "Active",
       "accentColor": "Accent color",
-      "useTheme": "Use {name} theme"
+      "useTheme": "Use {name} theme",
+      "modes": {
+        "light": "Light",
+        "dark": "Dark"
+      }
     },
     "brand": {
       "title": "Brand",
@@ -2730,11 +2844,23 @@
     },
     "security": {
       "title": "Login & security",
-      "description": "Change your password and sign out of your devices. These keep your account safe."
+      "description": "Change your password and sign out of your devices. These keep your account safe.",
+      "mfaCard": {
+        "title": "Two-step verification",
+        "enabledDesc": "On. When you sign in we will ask for the code from your authenticator app.",
+        "disabledDesc": "Optional. Add a one-time code on top of your password.",
+        "enable": "Turn on",
+        "disable": "Turn off",
+        "disabling": "Turning off…",
+        "cancel": "Cancel",
+        "confirmTitle": "Turn off two-step verification?",
+        "confirmDesc": "Your account will be protected by the password alone again. You can turn it back on whenever you like.",
+        "disabledToast": "Two-step verification turned off"
+      }
     },
     "apiKeys": {
       "title": "API keys",
-      "description": "Keys authenticate the public REST API (<apiCode>/api/v1</apiCode>) so you can build your own automations. Send them as <headerCode>Authorization: Bearer &lt;key&gt;</headerCode>.",
+      "description": "Keys authenticate the public REST API (<apiCode>/api/v1</apiCode>) so you can build your own automations. Send them as <headerCode>Authorization: Bearer '<'key'>'</headerCode>.",
       "newApiKey": "New API key",
       "noApiKeys": "No API keys yet.",
       "createOneHint": "Click <bold>New API key</bold> to create one.",
@@ -2768,7 +2894,18 @@
       "newKeyTitle": "New API key",
       "newKeyDesc": "Name it after the integration that will use it, and grant only the scopes it needs.",
       "done": "Done",
-      "networkError": "Could not reach the server"
+      "networkError": "Could not reach the server",
+      "revokeNamed": "Revoke the key “{name}”",
+      "scopeDescriptions": {
+        "messages_send": "Send WhatsApp messages",
+        "messages_read": "Read messages and their delivery status",
+        "contacts_read": "List and read contacts",
+        "contacts_write": "Create and update contacts",
+        "conversations_read": "List and read conversations",
+        "broadcasts_read": "Read broadcast status and counts, without being able to send them",
+        "broadcasts_send": "Launch broadcasts (includes reading their status)",
+        "webhooks_manage": "Register and manage outbound event webhooks"
+      }
     },
     "deals": {
       "title": "Deals & currency",
@@ -2853,7 +2990,9 @@
       "googleStep5": "Log the spend periodically",
       "googleStep5_1": "When you check your Google dashboard, record the spend in the CRM under the right date (pencil icon on the campaign's row).",
       "googleStep5_2": "Each date holds its own amount, so the ROI for “last 7 days” compares spend and sales from the same period.",
-      "metaDocs": "Meta Marketing API documentation"
+      "metaDocs": "Meta Marketing API documentation",
+      "lastSyncError": "The last sync failed. Check that the token is still valid and has access to this ad account.",
+      "disconnectNamed": "Disconnect the ad account {name}"
     },
     "aiConfig": {
       "title": "Agent setup",
@@ -2909,7 +3048,46 @@
       "saveSuccess": "AI assistant saved.",
       "saveFailed": "Failed to save.",
       "removeSuccess": "AI configuration removed.",
-      "removeFailed": "Failed to remove."
+      "removeFailed": "Failed to remove.",
+      "page": {
+        "title": "AI Agents",
+        "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
+        "playground": "Playground",
+        "setup": "Setup",
+        "usage": "Usage"
+      },
+      "playground": {
+        "title": "Playground",
+        "subtitle": "— test replies as if you were a customer",
+        "reset": "Reset",
+        "transcript": "Test conversation",
+        "emptyTitle": "Send a message to see how your agent would reply.",
+        "emptyHint": "It uses your knowledge base and behaves exactly like the auto-reply bot — including handoff.",
+        "goToSetup": "Not set up yet? Go to Setup",
+        "handoff": "Would hand off to a human here",
+        "thinking": "Thinking…",
+        "placeholder": "Type a customer message…",
+        "send": "Send test message",
+        "notConfigured": "No agent configured yet — finish Setup first."
+      },
+      "usage": {
+        "title": "Token usage",
+        "description": "Token counts for drafts, automatic replies, and conversation summaries billed to your provider key.",
+        "windowLabel": "Period",
+        "lastDays": "Last {count} days",
+        "empty": "No AI usage in the last {count} days yet.",
+        "emptyHint": "Drafts, automatic replies, and summaries will appear here.",
+        "totalTokens": "Total tokens",
+        "calls": "Model calls",
+        "autoReply": "Auto-reply",
+        "drafts": "Drafts",
+        "summaries": "Summaries",
+        "perDay": "Tokens per day",
+        "tokensSeries": "Tokens",
+        "byModel": "By model",
+        "modelLine": "{tokens} tokens · {calls, plural, =1 {# call} other {# calls}}",
+        "truncated": "Showing a partial window — usage is high enough that only the most recent records are summarized here."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -2975,6 +3153,26 @@
       "save": "Save",
       "saved": "Saved.",
       "saveFailed": "It could not be saved."
+    },
+    "quickReplies": {
+      "title": "Quick replies",
+      "description": "Reusable snippets — plain text or a saved interactive message — that agents can insert from the inbox composer.",
+      "new": "New quick reply",
+      "editTitle": "Edit quick reply",
+      "empty": "No quick replies yet. Create one to reuse it across conversations.",
+      "editNamed": "Edit the quick reply “{name}”",
+      "deleteNamed": "Delete the quick reply “{name}”",
+      "name": "Name",
+      "namePlaceholder": "e.g. Business hours",
+      "kindText": "Text",
+      "kindInteractive": "Interactive",
+      "textPlaceholder": "The message text to insert",
+      "cancel": "Cancel",
+      "save": "Save",
+      "nameRequired": "Give the quick reply a name.",
+      "created": "Quick reply created.",
+      "updated": "Quick reply updated.",
+      "deleteConfirm": "Delete this quick reply?"
     }
   },
   "Interactive": {

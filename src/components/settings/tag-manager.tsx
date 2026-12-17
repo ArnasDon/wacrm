@@ -139,7 +139,10 @@ export function TagManager() {
 
       if (error) throw error;
       // Without permission the database deletes nothing and reports no error.
-      if (!data?.length) throw new Error('Tag was not deleted');
+      if (!data?.length) {
+        toast.error(t('failedToDeleteTag'));
+        return;
+      }
 
       toast.success(t('tagDeleted'));
       setTags((prev) => prev.filter((t) => t.id !== tagToDelete.id));

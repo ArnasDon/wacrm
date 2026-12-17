@@ -25,7 +25,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   AlertTriangle,
@@ -73,6 +73,7 @@ export default function JoinPage() {
   // surfaces end up disagreeing after a copy change.
   const t = useTranslations('JoinPage');
   const tRoles = useTranslations('Settings.roles');
+  const format = useFormatter();
   const params = useParams<{ token: string }>();
   const token = params?.token;
 
@@ -154,18 +155,14 @@ export default function JoinPage() {
         { method: 'POST' },
       );
       if (!res.ok) {
-        const payload = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
         // 409 = caller already has data / is in another shared
-        // account. The redeem RPC's error message is descriptive
-        // enough to show directly; we open a modal so the user has
-        // a clear next-action (sign out → use different email)
-        // rather than a 3-second toast.
+        // account. We open a modal so the user has a clear next-action
+        // (sign out → use different email) rather than a 3-second
+        // toast. The text is ours: the server's is never shown.
         if (res.status === 409) {
-          setConflictMessage(payload.error || t('conflictFallback'));
+          setConflictMessage(t('conflictFallback'));
         } else {
-          toast.error(payload.error || t('toastAcceptFailed'));
+          toast.error(t('toastAcceptFailed'));
         }
         setAccepting(false);
         return;
@@ -219,8 +216,8 @@ export default function JoinPage() {
     return (
       <Card className="w-full max-w-md border-border bg-card">
         <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-red-500/10">
-            <MailX className="h-6 w-6 text-red-400" />
+          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-destructive/10">
+            <MailX className="h-6 w-6 text-destructive" />
           </div>
           <CardTitle level={1} className="text-xl text-foreground">{copy.title}</CardTitle>
           <CardDescription className="text-muted-foreground">
@@ -230,11 +227,10 @@ export default function JoinPage() {
         <CardContent className="flex flex-col gap-2">
           {/* For server_error the failure is transient — the network
               flapped or the peek endpoint hiccupped. Try-again is
-              the right primary action; the "create account" /
-              "sign in" links stay as secondary options. Other
-              failure reasons (not_found / used / expired) are
-              terminal for this token, so no retry — just the
-              signup/sign-in escape hatches. */}
+              the right primary action. The other reasons (not_found /
+              used / expired) are final for this token. In both cases the
+              way out is signing in: the platform is invitation-only, so
+              /signup without a valid invitation leads nowhere. */}
           {peek.reason === 'server_error' ? (
             <>
               <Button
@@ -243,22 +239,6 @@ export default function JoinPage() {
               >
                 {t('tryAgain')}
               </Button>
-              <Link href="/signup">
-                <Button
-                  variant="outline"
-                  className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  {t('createAccountInstead')}
-                </Button>
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link href="/signup">
-                <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
-                  {t('createAccountInstead')}
-                </Button>
-              </Link>
               <Link href="/login">
                 <Button
                   variant="outline"
@@ -268,6 +248,12 @@ export default function JoinPage() {
                 </Button>
               </Link>
             </>
+          ) : (
+            <Link href="/login">
+              <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
+                {t('signIn')}
+              </Button>
+            </Link>
           )}
         </CardContent>
       </Card>
@@ -298,7 +284,7 @@ export default function JoinPage() {
         </span>
         {'. '}
         {t('linkValidUntil', {
-          date: new Date(peek.expires_at).toLocaleDateString(undefined, {
+          date: format.dateTime(new Date(peek.expires_at), {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
@@ -356,7 +342,7 @@ export default function JoinPage() {
           <DialogContent className="bg-popover border-border sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-popover-foreground">
-                <AlertTriangle className="size-4 text-amber-400" />
+                <AlertTriangle className="size-4 text-warning" />
                 {t('conflictTitle', { name: peek.account_name })}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground">

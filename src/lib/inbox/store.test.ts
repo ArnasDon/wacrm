@@ -263,6 +263,20 @@ describe('a thread read by pages (PERF-003)', () => {
   const thread = (store: InstanceType<typeof InboxStore>) =>
     store.thread('A').messages.map(({ id }) => id);
 
+  it('a late message from the part not loaded waits for its page, and is counted if unread', () => {
+    const store = create();
+    store.openThread('A');
+    store.setMessages('A', [8, 9].map((n) => message('A', n)), [], page);
+    store.onMessageEvent({ eventType: 'INSERT', new: { ...message('A', 2), inbox_unread: true } });
+    store.onMessageEvent({ eventType: 'INSERT', new: message('A', 10) });
+    expect(thread(store)).toEqual(['m-A-8', 'm-A-9', 'm-A-10']);
+    expect(store.thread('A').olderUnread).toEqual(['m-A-2']);
+    // With nothing left to read, it is simply a message out of order.
+    store.addOlderMessages('A', [], false);
+    store.onMessageEvent({ eventType: 'INSERT', new: message('A', 3) });
+    expect(thread(store)).toEqual(['m-A-3', 'm-A-8', 'm-A-9', 'm-A-10']);
+  });
+
   it('a newer read keeps the earlier pages and still drops what was deleted', () => {
     const store = create();
     store.openThread('A');

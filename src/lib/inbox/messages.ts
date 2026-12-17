@@ -16,14 +16,28 @@ export function mergeMessageSnapshot(
   return sortMessages([...merged.values()]);
 }
 
+const compare = (a: Message, b: Message) =>
+  Date.parse(a.created_at) - Date.parse(b.created_at) ||
+  a.id.localeCompare(b.id);
+
+/**
+ * What a partial read does not cover: the stored messages before its oldest
+ * one. They stay as they are instead of passing for deleted.
+ */
+export function messagesBefore(
+  current: Message[],
+  fetched: Message[]
+): Message[] {
+  if (!fetched.length) return [];
+  const oldest = fetched.reduce((a, b) => (compare(b, a) < 0 ? b : a));
+  return current.filter(
+    (message) =>
+      !message.id.startsWith('temp-') && compare(message, oldest) < 0
+  );
+}
+
 export function sortMessages(messages: Message[]): Message[] {
-  return messages
-    .slice()
-    .sort(
-      (a, b) =>
-        Date.parse(a.created_at) - Date.parse(b.created_at) ||
-        a.id.localeCompare(b.id)
-    );
+  return messages.slice().sort(compare);
 }
 
 /** Replace only the acknowledged optimistic row, never unrelated pending sends. */

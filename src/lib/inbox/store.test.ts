@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Conversation, Message } from '@/types';
 
@@ -11,6 +11,7 @@ vi.mock('./load-conversations', () => ({
   changedConversations: load.changed,
 }));
 const { FULL_REFRESH_MS, InboxStore } = await import('./store');
+const { forgetOtherWork } = await import('./draft-storage');
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 16, 12, minute)).toISOString();
 const row = (id: string, minute: number, extra: Partial<Conversation> = {}) =>
@@ -182,4 +183,95 @@ it('an unread snapshot with nothing new changes nothing, and reveals a missing c
   store.applySnapshot([row('A', 9), row('Z', 12)]);
   await vi.waitFor(() => expect(ids(store)).toEqual(['Z', 'A']));
   expect(load.changed).toHaveBeenCalledTimes(1);
+});
+
+describe('what the agent wrote and has not been sent (MOB-002, UX-001)', () => {
+  const storage = new Map<string, string>();
+  beforeEach(() => {
+    storage.clear();
+    vi.stubGlobal(
+      'sessionStorage',
+      new Proxy(
+        {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => void storage.set(key, value),
+          removeItem: (key: string) => void storage.delete(key),
+        },
+        {
+          ownKeys: () => [...storage.keys()],
+          getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+        }
+      )
+    );
+    load.pages.mockImplementation(async function* () {});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const open = (user = 'ana', account = 'account') =>
+    new InboxStore(account, {} as SupabaseClient, user);
+  const unsent = (id: string, status: Message['status'], extra = {}) =>
+    ({ ...message('A', 1), id, sender_type: 'agent', status, ...extra }) as Message;
+
+  it('a draft survives a reload, for the same person and account only', () => {
+    open().setDraft('A', 'a medias');
+    expect(open().draft('A')).toBe('a medias');
+    expect(open('luis').draft('A')).toBe('');
+    expect(open('ana', 'other').draft('A')).toBe('');
+    open().setDraft('A', '');
+    expect(storage.size).toBe(0);
+  });
+
+  it('signing out leaves nothing behind', () => {
+    open().setDraft('A', 'a medias');
+    forgetOtherWork('ana:account');
+    expect(open().draft('A')).toBe('a medias');
+    forgetOtherWork(null);
+    expect(storage.size).toBe(0);
+  });
+
+  it('a message that failed is still there after a reload; one on its way is uncertain', () => {
+    const store = open();
+    store.openThread('A');
+    store.addMessage(unsent('temp-1', 'failed', { failure: 'rejected' }));
+    store.addMessage(unsent('temp-2', 'sending'));
+    store.addMessage(unsent('temp-3', 'sending'));
+    store.updateMessage('temp-3', { id: 'real', status: 'sent' }, 'A');
+    const again = open();
+    again.openThread('A');
+    again.setMessages('A', [message('A', 0)], []);
+    expect(again.thread('A').messages).toMatchObject([
+      { id: 'm-A-0' },
+      { id: 'temp-1', failure: 'rejected' },
+      { id: 'temp-2', status: 'failed', failure: 'no_answer' },
+    ]);
+    again.removeMessage('A', 'temp-1');
+    again.removeMessage('A', 'temp-2');
+    expect(storage.size).toBe(0);
+  });
+
+  it('typing does not touch the messages (PERF-003)', () => {
+    const store = open();
+    store.openThread('A');
+    store.setMessages('A', [message('A', 0)], []);
+    const { threads } = store.getState();
+    store.setDraft('A', 'h');
+    expect(store.getState().threads).toBe(threads);
+  });
+});
+
+describe('a thread read by pages (PERF-003)', () => {
+  const page = { hasOlder: true, olderUnread: [], lastCustomerAt: null };
+  const thread = (store: InstanceType<typeof InboxStore>) =>
+    store.thread('A').messages.map(({ id }) => id);
+
+  it('a newer read keeps the earlier pages and still drops what was deleted', () => {
+    const store = create();
+    store.openThread('A');
+    store.setMessages('A', [3, 4, 5].map((n) => message('A', n)), [], page);
+    store.addOlderMessages('A', [1, 2].map((n) => message('A', n)), false);
+    expect(thread(store)).toEqual(['m-A-1', 'm-A-2', 'm-A-3', 'm-A-4', 'm-A-5']);
+    expect(store.thread('A').hasOlder).toBe(false);
+    store.setMessages('A', [3, 5].map((n) => message('A', n)), store.thread('A').messages, page);
+    expect(thread(store)).toEqual(['m-A-1', 'm-A-2', 'm-A-3', 'm-A-5']);
+    expect(store.thread('A').hasOlder).toBe(false);
+  });
 });

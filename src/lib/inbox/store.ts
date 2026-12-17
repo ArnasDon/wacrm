@@ -8,7 +8,14 @@ import {
   type InboxFilterState,
 } from './filter-storage';
 import { changedConversations, conversationPages } from './load-conversations';
-import { mergeMessageSnapshot, sortMessages, updateMessage } from './messages';
+import { loadPendingWork, savePendingWork } from './draft-storage';
+import {
+  mergeMessageSnapshot,
+  messagesBefore,
+  sortMessages,
+  updateMessage,
+} from './messages';
+import { isUnsent, type OutgoingMessage } from './outgoing';
 import {
   mergeConversationRows,
   mergeConversationSnapshot,
@@ -26,9 +33,26 @@ const OVERLAP_MS = 60_000;
 export interface InboxThread {
   messages: Message[];
   loaded: boolean;
-  draft: string;
+  /** There are earlier messages that have not been read yet. */
+  hasOlder: boolean;
+  /** Unread among those. They are read along with the ones on screen. */
+  olderUnread: string[];
+  /** Latest customer message, when it is before the loaded ones. */
+  lastCustomerAt: string | null;
 }
-const EMPTY_THREAD: InboxThread = { messages: [], loaded: false, draft: '' };
+const EMPTY_THREAD: InboxThread = {
+  messages: [],
+  loaded: false,
+  hasOlder: false,
+  olderUnread: [],
+  lastCustomerAt: null,
+};
+
+/** What a read of the newest messages knows about the ones before. */
+export type ThreadPage = Pick<
+  InboxThread,
+  'hasOlder' | 'olderUnread' | 'lastCustomerAt'
+>;
 
 export type InboxQueue = 'all' | 'mine' | 'unassigned' | 'ai' | 'team';
 export interface InboxView extends InboxFilterState {
@@ -70,7 +94,8 @@ let created = 0;
  *
  * One instance per user and account. Changing either one, or losing access,
  * replaces the instance; a late response then lands in the discarded one.
- * Nothing here is written to disk except the filters (sessionStorage).
+ * Nothing here is written to disk except the filters and what the agent wrote
+ * and has not been sent (sessionStorage).
  */
 export class InboxStore {
   /** React key: a new instance must not inherit component state. */
@@ -86,6 +111,9 @@ export class InboxStore {
   private hydrating = new Set<string>();
   private reported = new Set<string>();
   private activeId: string | null = null;
+  /** Apart from the threads: typing must not touch the messages. */
+  private drafts: Map<string, string>;
+  private readonly workKey: string | null;
   readonly readingPositions = { current: new Map<string, ReadingPosition>() };
   listPosition: ListPosition | null = null;
 
@@ -95,14 +123,26 @@ export class InboxStore {
 
   constructor(
     readonly accountId: string,
-    private client: SupabaseClient
+    private client: SupabaseClient,
+    userId?: string
   ) {
+    this.workKey = userId ? `${userId}:${accountId}` : null;
+    const { drafts, unsent } = loadPendingWork(this.workKey);
+    this.drafts = new Map(drafts);
+    const threads = new Map<string, InboxThread>();
+    for (const message of unsent) {
+      const thread = threads.get(message.conversation_id) ?? EMPTY_THREAD;
+      threads.set(message.conversation_id, {
+        ...thread,
+        messages: sortMessages([...thread.messages, message]),
+      });
+    }
     this.state = {
       conversations: [],
       loaded: false,
       complete: false,
       failed: false,
-      threads: new Map(),
+      threads,
       view: {
         ...loadInboxFilterState(accountId),
         queue: 'all',
@@ -140,8 +180,11 @@ export class InboxStore {
     )
       return;
     this.state = { ...this.state, ...patch };
-    for (const listener of [...this.listeners]) listener();
+    this.notify();
   };
+  private notify() {
+    for (const listener of [...this.listeners]) listener();
+  }
 
   /** Started by the sync component; aborted when it goes away. */
   start() {
@@ -192,6 +235,8 @@ export class InboxStore {
       threads.delete(id);
       this.setThreads(threads);
     }
+    this.drafts.delete(id);
+    this.saveWork();
     for (const listener of [...this.deletedListeners]) listener(id, own);
   };
 
@@ -432,13 +477,15 @@ export class InboxStore {
       if (threads.size <= INBOX_CACHE_LIMIT) break;
       if (
         id !== this.activeId &&
-        !thread.messages.some((m) => m.status === 'sending')
+        !thread.messages.some(isUnsent)
       )
         threads.delete(id);
     }
     for (const id of this.readingPositions.current.keys())
       if (!threads.has(id)) this.readingPositions.current.delete(id);
     this.set({ threads });
+    const pending = this.unsent.rows.length > 0;
+    if (pending || this.unsentRows().length) this.saveWork();
   }
   private patchThread(
     id: string,
@@ -463,16 +510,43 @@ export class InboxStore {
     this.setThreads(threads);
   };
 
-  setMessages = (id: string, rows: Message[], baseline: Message[]) =>
-    this.patchThread(id, (thread) => ({
-      ...thread,
-      loaded: true,
-      messages: mergeMessageSnapshot(
-        thread.messages,
-        rows.filter((m) => m.conversation_id === id),
-        baseline
-      ),
-    }));
+  setMessages = (
+    id: string,
+    rows: Message[],
+    baseline: Message[],
+    page?: ThreadPage
+  ) =>
+    this.patchThread(id, (thread) => {
+      const fetched = rows.filter((m) => m.conversation_id === id);
+      const kept = page?.hasOlder
+        ? messagesBefore(thread.messages, fetched)
+        : [];
+      return {
+        loaded: true,
+        hasOlder: kept.length ? thread.hasOlder : (page?.hasOlder ?? false),
+        olderUnread: page?.olderUnread ?? [],
+        lastCustomerAt: page?.lastCustomerAt ?? null,
+        messages: mergeMessageSnapshot(
+          thread.messages,
+          [...kept, ...fetched],
+          baseline
+        ),
+      };
+    });
+
+  /** An earlier page, asked for by scrolling up. */
+  addOlderMessages = (id: string, rows: Message[], hasOlder: boolean) =>
+    this.patchThread(id, (thread) => {
+      const known = new Set(thread.messages.map((m) => m.id));
+      return {
+        ...thread,
+        hasOlder,
+        messages: sortMessages([
+          ...rows.filter((m) => m.conversation_id === id && !known.has(m.id)),
+          ...thread.messages,
+        ]),
+      };
+    });
 
   addMessage = (message: Message) =>
     this.patchThread(message.conversation_id, (thread) =>
@@ -481,9 +555,16 @@ export class InboxStore {
         : { ...thread, messages: sortMessages([...thread.messages, message]) }
     );
 
+  /** A message written here that was discarded, or goes back to the field. */
+  removeMessage = (conversation: string, id: string) =>
+    this.patchThread(conversation, (thread) => ({
+      ...thread,
+      messages: thread.messages.filter((m) => m.id !== id),
+    }));
+
   updateMessage = (
     id: string,
-    updates: Partial<Message>,
+    updates: Partial<OutgoingMessage>,
     conversation?: string
   ) => {
     const owner = conversation ?? updates.conversation_id;
@@ -501,9 +582,11 @@ export class InboxStore {
   acknowledgeMessages = (id: string, ids: string[]) => {
     const read = new Set(ids);
     this.patchThread(id, (thread) =>
-      thread.messages.some((m) => read.has(m.id) && m.inbox_unread)
+      thread.messages.some((m) => read.has(m.id) && m.inbox_unread) ||
+      thread.olderUnread.some((m) => read.has(m))
         ? {
             ...thread,
+            olderUnread: thread.olderUnread.filter((m) => !read.has(m)),
             messages: thread.messages.map((m) =>
               read.has(m.id) ? { ...m, inbox_unread: false } : m
             ),
@@ -512,8 +595,38 @@ export class InboxStore {
     );
   };
 
-  setDraft = (id: string, draft: string) =>
-    this.patchThread(id, (thread) =>
-      thread.draft === draft ? thread : { ...thread, draft }
-    );
+  // --- What the agent wrote and has not been sent ----------------------
+
+  draft = (id: string | null): string => (id && this.drafts.get(id)) || '';
+
+  setDraft = (id: string, draft: string) => {
+    if (this.draft(id) === draft) return;
+    if (draft) this.drafts.set(id, draft);
+    else this.drafts.delete(id);
+    this.saveWork();
+    this.notify();
+  };
+
+  private unsent: { threads?: InboxState['threads']; rows: OutgoingMessage[] } =
+    { rows: [] };
+
+  private unsentRows() {
+    const { threads } = this.state;
+    // Typing saves on every key: look through the threads only if they changed.
+    if (this.unsent.threads !== threads)
+      this.unsent = {
+        threads,
+        rows: [...threads.values()].flatMap((thread) =>
+          thread.messages.filter(isUnsent)
+        ),
+      };
+    return this.unsent.rows;
+  }
+
+  private saveWork() {
+    savePendingWork(this.workKey, {
+      drafts: [...this.drafts],
+      unsent: this.unsentRows(),
+    });
+  }
 }

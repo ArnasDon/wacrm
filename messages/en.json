@@ -470,7 +470,8 @@
     "page": {
       "whatsappNotConnected": "WhatsApp® is not connected. Go to Settings to connect your account.",
       "conversationUnavailable": "This conversation is no longer available. It may have been deleted, or you may no longer have access.",
-      "conversationDeleted": "This conversation has been deleted."
+      "conversationDeleted": "This conversation has been deleted.",
+      "offline": "You're offline. Chats you already opened are still here, and what you write is kept."
     },
     "conversationList": {
       "loadFailed": "The conversations could not be loaded.",
@@ -495,7 +496,9 @@
       "deleteConfirm": "Delete",
       "deleteCancel": "Cancel",
       "deleteSuccess": "Conversation deleted",
-      "deleteError": "Couldn't delete the conversation"
+      "deleteError": "Couldn't delete the conversation",
+      "assignedTo": "Assigned to {name}",
+      "moreActionsFor": "More actions for {name}"
     },
     "messageThread": {
       "loadingConversation": "Loading conversation…",
@@ -522,13 +525,28 @@
       "selectConversation": "Select a conversation",
       "selectConversationHint": "Choose a conversation from the left to start messaging",
       "today": "Today",
-      "yesterday": "Yesterday"
+      "yesterday": "Yesterday",
+      "noPhone": "No phone number",
+      "customer": "Customer",
+      "automation": "Automation",
+      "teammate": "Teammate",
+      "threadLabel": "Conversation with {name}",
+      "goToReply": "Skip to reply",
+      "newMessages": "New messages",
+      "loadOlder": "Show earlier messages",
+      "loadingOlder": "Loading earlier messages…",
+      "olderError": "Could not load them. Try again",
+      "sendFailed": "The message could not be sent.",
+      "sendOffline": "You're offline: the message was not sent.",
+      "sendUnconfirmed": "WhatsApp did not confirm the message. Check whether it arrived before sending it again.",
+      "sendWasStored": "It had already been sent, so it was not sent twice."
     },
     "sessionTimer": {
       "expired": "Expired",
       "xhRemaining": "{hours}h remaining",
       "xmRemaining": "{minutes}m remaining",
-      "noCustomerMessages": "No customer messages"
+      "noCustomerMessages": "No customer messages",
+      "title": "24-hour window"
     },
     "composer": {
       "draftHint": "Tap the ✨ to draft a reply with AI — you can edit it before sending",
@@ -565,7 +583,8 @@
       "draftEmpty": "The assistant didn't return a reply.",
       "fileTooLarge": "The file is {size} MB. The limit is {max} MB.",
       "recordingTooLarge": "The recording is too long (over 16 MB).",
-      "uploadFailed": "The file could not be uploaded."
+      "uploadFailed": "The file could not be uploaded.",
+      "noPhoneHint": "This contact has no phone number yet, so you can't reply for now."
     },
     "bubble": {
       "photo": "Photo",
@@ -594,7 +613,26 @@
       "callFailed": "Call unanswered",
       "callRespond": "Reply",
       "download": "Download",
-      "close": "Close"
+      "close": "Close",
+      "status": {
+        "sending": "Sending",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "failed": "Not delivered"
+      },
+      "unconfirmed": "Unconfirmed",
+      "unconfirmedHint": "Unconfirmed. Check whether it arrived before sending it again.",
+      "reasons": {
+        "131026": "this number cannot receive the message: it may not use WhatsApp or may have an old version",
+        "131047": "more than 24 hours passed since their last message; use a template",
+        "131049": "WhatsApp limited marketing messages for this contact; try later",
+        "offline": "there was no connection",
+        "noAnswer": "the connection was lost"
+      },
+      "retry": "Try again",
+      "edit": "Edit",
+      "discard": "Discard"
     },
     "actions": {
       "reply": "Reply",
@@ -604,7 +642,10 @@
       "reactWith": "React with {emoji}",
       "nothingToCopy": "Nothing to copy",
       "copied": "Copied",
-      "copyFailed": "Copy failed"
+      "copyFailed": "Copy failed",
+      "toolbar": "Message actions",
+      "reactionWait": "Wait for the message to finish sending.",
+      "reactionFailed": "The reaction could not be saved."
     },
     "replyQuote": {
       "photo": "[Photo]",
@@ -631,7 +672,10 @@
       "finalUrl": "Final URL: {url}",
       "back": "Back",
       "cancel": "Cancel",
-      "send": "Send template"
+      "send": "Send template",
+      "headerLabel": "Header {val}",
+      "bodyLabel": "Body {val}",
+      "urlLabel": "Button \"{button}\": value for {val}"
     },
     "sidebar": {
       "contactInfo": "Contact info",
@@ -658,6 +702,12 @@
       "resumed": "AI resumed.",
       "updateError": "Couldn’t update the AI assistant.",
       "networkError": "Couldn’t reach the server."
+    },
+    "presence": {
+      "online": "Online",
+      "away": "Away",
+      "offline": "Offline",
+      "lastSeen": "Offline; last seen {time}"
     }
   },
   "Calls": {
@@ -717,7 +767,13 @@
     "recordGrant": "Record authorization",
     "recordRevocation": "Record withdrawal",
     "saved": "Saved.",
-    "saveFailed": "It could not be saved."
+    "saveFailed": "It could not be saved.",
+    "retained": "{count, plural, one {# transcript from an earlier call is kept.} other {# transcripts from earlier calls are kept.}}",
+    "retainedNoPermission": "Ask whoever manages the account whether to delete them.",
+    "deleteRetained": "{count, plural, one {Delete the transcript} other {Delete the # transcripts}}",
+    "keepRetained": "Keep",
+    "retainedDeleted": "Transcripts deleted.",
+    "retainedLeft": "{count, plural, one {# transcript was not deleted.} other {# transcripts were not deleted.}}"
   },
   "Contacts": {
     "page": {

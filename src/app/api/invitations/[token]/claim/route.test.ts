@@ -28,7 +28,10 @@ const createUser = vi.fn(async () => ({
 const rpc = vi.fn(async () => ({ data: peekResult, error: peekError }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ rpc }),
+  createClient: async () => ({
+    rpc,
+    auth: { getUser: async () => ({ data: { user: null } }) },
+  }),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -183,6 +186,26 @@ describe("validación de la entrada", () => {
     expect(res.status).toBe(400);
     expect(rpc).not.toHaveBeenCalled();
     expect(createUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("límite por dirección (SEC-005)", () => {
+  // Las tres rutas públicas cuentan por la dirección que vio el proxy.
+  it.each(["claim", "peek", "redeem"])("%s no cambia de cuenta con lo que declara el cliente", async (name) => {
+    const route = (await import(`../${name}/route`)) as Record<string, typeof POST>;
+    const handler = route.POST ?? route.GET;
+    const visit = (own: number) =>
+      handler(
+        new Request("https://app.test/", {
+          method: route.POST ? "POST" : "GET",
+          headers: { "x-forwarded-for": `10.1.0.${own}, 198.51.100.${name.charCodeAt(0)}` },
+        }),
+        { params: Promise.resolve({ token: nextToken() }) },
+      );
+    const statuses = [];
+    for (let i = 0; i < 40; i++) statuses.push((await visit(i)).status);
+    expect(statuses[0]).not.toBe(429);
+    expect(statuses.at(-1)).toBe(429);
   });
 });
 

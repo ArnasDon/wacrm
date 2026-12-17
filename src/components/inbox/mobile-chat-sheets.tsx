@@ -6,10 +6,12 @@ import { Bot, BriefcaseBusiness, CircleCheck, Clock, RefreshCw, RotateCcw, Trash
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ActionSheet, SheetItem, SheetOptions } from "@/components/layout/mobile-sheet";
+import { isFinalStage } from "@/components/pipelines/stages";
+import { WonPrompt } from "@/components/pipelines/won-prompt";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import type { useContactDeal } from "@/hooks/use-contact-deal";
 import type { PresenceStatus } from "@/lib/presence";
-import type { ConversationStatus, Profile } from "@/types";
+import type { ConversationStatus, Deal, Profile } from "@/types";
 
 export type ChatSheet = "menu" | "quick" | "assign" | "stage" | null;
 
@@ -48,6 +50,8 @@ export function MobileChatSheets(props: MobileChatSheetsProps) {
   const t = useTranslations("Mobile");
   const list = useTranslations("Inbox.conversationList");
   const [moving, setMoving] = useState(false);
+  /** Moved to the last stage, and still open. */
+  const [undecided, setUndecided] = useState<Deal | null>(null);
   const control = (name: Exclude<ChatSheet, null>) => ({
     open: sheet === name,
     onOpenChange: (open: boolean) => { if (!open) onSheetChange(null); },
@@ -58,12 +62,17 @@ export function MobileChatSheets(props: MobileChatSheetsProps) {
   const openNext = (next: ChatSheet) => requestAnimationFrame(() => onSheetChange(next));
 
   async function moveDeal(stageId: string) {
-    if (moving || stageId === contactDeal.deal?.stage_id) return;
+    const { deal, stages } = contactDeal;
+    if (moving || !deal || stageId === deal.stage_id) return;
     setMoving(true);
     const moved = await contactDeal.moveTo(stageId);
     setMoving(false);
-    if (moved) toast.success(t("stageUpdated"));
-    else toast.error(t("stageError"));
+    if (!moved) {
+      toast.error(t("stageError"));
+      return;
+    }
+    toast.success(t("stageUpdated"));
+    if (isFinalStage(stageId, stages)) setUndecided(deal);
   }
 
   const teammates = [...props.profiles].sort((a, b) => Number(b.user_id === props.currentUserId) - Number(a.user_id === props.currentUserId));
@@ -120,6 +129,7 @@ export function MobileChatSheets(props: MobileChatSheetsProps) {
           </div>
         )}
       </ActionSheet>
+      <WonPrompt deal={undecided} onClose={() => setUndecided(null)} onWon={contactDeal.reload} />
     </>
   );
 }

@@ -1295,6 +1295,7 @@ export function MessageThread({
           stageLabel={canReadPipeline ? (contactDeal.deal?.stage?.name ?? (contactDeal.loaded ? mobile("noStage") : "")) : null}
           onAssign={canWrite ? () => setSheet("assign") : undefined}
           onChangeStage={() => setSheet("stage")}
+          onDealSaved={contactDeal.reload}
           onMessage={canWrite ? () => {
             setProfileOpen(false);
             requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus());

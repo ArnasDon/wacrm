@@ -45,6 +45,8 @@ interface ContactSidebarProps {
   conversationId?: string | null;
   /** The mobile profile already shows who the contact is above this panel. */
   hideIdentity?: boolean;
+  /** A deal was created or edited from here. */
+  onDealSaved?: () => void;
 }
 
 export function ContactSidebar(props: ContactSidebarProps) {
@@ -62,6 +64,7 @@ function ContactSidebarContent({
   contact,
   conversationId,
   hideIdentity = false,
+  onDealSaved,
 }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const tThread = useTranslations("Inbox.messageThread");
@@ -652,7 +655,10 @@ function ContactSidebarContent({
           deal={editedDeal}
           open={dealFormOpen}
           onOpenChange={setDealFormOpen}
-          onSaved={() => setReload((n) => n + 1)}
+          onSaved={() => {
+            setReload((n) => n + 1);
+            onDealSaved?.();
+          }}
         />
       )}
     </div>

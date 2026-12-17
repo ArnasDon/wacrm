@@ -122,7 +122,7 @@
     "oldest": "Oldest",
     "quickActions": "Quick actions",
     "changeStage": "Change sales stage",
-    "noDeal": "This contact has no open deal. Create one in Pipelines to set its stage.",
+    "noDeal": "This contact has no open deal. Create one in their profile or in Pipelines to set its stage.",
     "openPipelines": "Open Pipelines",
     "stageUpdated": "Stage updated",
     "stageError": "The stage could not be changed.",

@@ -46,6 +46,16 @@ describe('useScrollMemory', () => {
     expect(main.scrollTop).toBe(0);
   });
 
+  it('recupera la posición aunque la pantalla se pinte antes del aviso de Atrás', () => {
+    const { main, scroll, go } = setup();
+    scroll(900);
+    go('/notifications');
+    window.history.replaceState(null, '', '/contacts');
+    go('/contacts');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(main.scrollTop).toBe(900);
+  });
+
   it('espera a que la lista tenga altura suficiente', async () => {
     const { main, scroll, go, back } = setup();
     scroll(900);

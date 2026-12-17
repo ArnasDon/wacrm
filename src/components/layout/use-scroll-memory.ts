@@ -15,6 +15,7 @@ export function useScrollMemory(ref: RefObject<HTMLElement | null>, pathname: st
   const current = useRef(pathname);
   const returning = useRef(false);
   const restoring = useRef(false);
+  const stopRestoring = useRef<() => void>(() => {});
 
   useEffect(() => {
     const main = ref.current;
@@ -22,7 +23,14 @@ export function useScrollMemory(ref: RefObject<HTMLElement | null>, pathname: st
     const remember = () => {
       if (!restoring.current) positions.current.set(current.current, main.scrollTop);
     };
-    const markReturn = () => { returning.current = true; };
+    const markReturn = () => {
+      // With the screen at hand, the router may have painted it before this
+      // listener gets its turn: it is too late to announce the return.
+      if (current.current === window.location.pathname) {
+        stopRestoring.current();
+        stopRestoring.current = scrollBack(main, positions.current.get(current.current) ?? 0, restoring);
+      } else returning.current = true;
+    };
     main.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('popstate', markReturn);
     return () => {
@@ -37,26 +45,30 @@ export function useScrollMemory(ref: RefObject<HTMLElement | null>, pathname: st
     current.current = pathname;
     const target = returning.current ? positions.current.get(pathname) ?? 0 : 0;
     returning.current = false;
-
-    const apply = () => {
-      main.scrollTop = target;
-      return Math.abs(main.scrollTop - target) <= 1;
-    };
-    if (apply()) return;
-
-    // The list is still loading: try again as it grows, unless the person
-    // starts moving on their own.
-    restoring.current = true;
-    const stop = () => {
-      restoring.current = false;
-      observer.disconnect();
-      clearTimeout(timer);
-      for (const event of ['wheel', 'touchstart', 'keydown']) main.removeEventListener(event, stop);
-    };
-    const observer = new MutationObserver(() => { if (apply()) stop(); });
-    observer.observe(main, { childList: true, subtree: true });
-    const timer = setTimeout(stop, RESTORE_MS);
-    for (const event of ['wheel', 'touchstart', 'keydown']) main.addEventListener(event, stop, { passive: true });
-    return stop;
+    stopRestoring.current = scrollBack(main, target, restoring);
+    return () => stopRestoring.current();
   }, [ref, pathname]);
+}
+
+/** Scrolls to `target`, waiting if the list is still loading. Returns how to give up. */
+function scrollBack(main: HTMLElement, target: number, restoring: RefObject<boolean>): () => void {
+  const apply = () => {
+    main.scrollTop = target;
+    return Math.abs(main.scrollTop - target) <= 1;
+  };
+  if (apply()) return () => {};
+
+  // Try again as it grows, unless the person starts moving on their own.
+  restoring.current = true;
+  const stop = () => {
+    restoring.current = false;
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const event of ['wheel', 'touchstart', 'keydown']) main.removeEventListener(event, stop);
+  };
+  const observer = new MutationObserver(() => { if (apply()) stop(); });
+  observer.observe(main, { childList: true, subtree: true });
+  const timer = setTimeout(stop, RESTORE_MS);
+  for (const event of ['wheel', 'touchstart', 'keydown']) main.addEventListener(event, stop, { passive: true });
+  return stop;
 }

@@ -51,6 +51,8 @@ export const SHELL_MESSAGES = [
   'AiCommercial',
   'AiSummaryNote',
   'Contacts.form',
+  // The contact panel of the chat creates and opens deals.
+  'Pipelines.form',
 ] as const;
 
 /**

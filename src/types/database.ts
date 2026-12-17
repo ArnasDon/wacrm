@@ -981,6 +981,8 @@ export type Database = {
           lease_token: string | null
           lease_until: string | null
           attempts: number
+          manual_version: number | null
+          manual_failures: number
         }
         Insert: {
           conversation_id: string
@@ -989,6 +991,8 @@ export type Database = {
           lease_token?: string | null
           lease_until?: string | null
           attempts?: number
+          manual_version?: number | null
+          manual_failures?: number
         }
         Update: {
           conversation_id?: string
@@ -997,6 +1001,8 @@ export type Database = {
           lease_token?: string | null
           lease_until?: string | null
           attempts?: number
+          manual_version?: number | null
+          manual_failures?: number
         }
         Relationships: [
           {
@@ -1004,6 +1010,47 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: true
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      ai_summary_runs: {
+        Row: {
+          account_id: string
+          started_at: string
+          stopped_at: string | null
+          done: number
+          failed: number
+          cancelled: number
+          failing_since: string | null
+          last_error: string | null
+        }
+        Insert: {
+          account_id: string
+          started_at?: string
+          stopped_at?: string | null
+          done?: number
+          failed?: number
+          cancelled?: number
+          failing_since?: string | null
+          last_error?: string | null
+        }
+        Update: {
+          account_id?: string
+          started_at?: string
+          stopped_at?: string | null
+          done?: number
+          failed?: number
+          cancelled?: number
+          failing_since?: string | null
+          last_error?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_summary_runs_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: true
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           }
         ]
@@ -4180,6 +4227,14 @@ export type Database = {
         Args: { p_text: string }
         Returns: string
       }
+      ai_summary_backlog: {
+        Args: { p_account: string; p_since: string }
+        Returns: { conversation_id: string; has_note: boolean }[]
+      }
+      ai_summary_run_status: {
+        Args: { p_account: string; p_since: string }
+        Returns: { missing: number; outdated: number; pending: number; ahead: number; started_at: string; stopped_at: string; done: number; failed: number; cancelled: number; last_error: string }[]
+      }
       ai_usage_report: {
         Args: { p_days: number }
         Returns: Json
@@ -4315,6 +4370,10 @@ export type Database = {
       extend_background_job: {
         Args: { p_id: number; p_token: string; p_lease_seconds?: number }
         Returns: boolean
+      }
+      fail_manual_ai_summary: {
+        Args: { target_conversation_id: string; token: string; p_code: string; p_give_up: boolean; p_close: boolean }
+        Returns: undefined
       }
       filter_contacts_by_tags: {
         Args: { p_tag_ids: string[]; p_search?: string; p_limit?: number; p_offset?: number; p_source?: string }
@@ -4536,6 +4595,10 @@ export type Database = {
         Args: { p_account: string; p_contact: string; p_note: string }
         Returns: undefined
       }
+      release_manual_ai_summaries: {
+        Args: { p_account: string }
+        Returns: number
+      }
       remember_ai_contact: {
         Args: { p_account: string; p_contact: string; p_message: string; p_values: Json; p_activity: string }
         Returns: undefined
@@ -4600,9 +4663,17 @@ export type Database = {
         Args: { target_account_id: string; target_role: Database["public"]["Enums"]["account_role_enum"]; target_permission: string; target_allowed: boolean }
         Returns: undefined
       }
+      start_ai_summary_run: {
+        Args: { p_account: string; p_since: string }
+        Returns: number
+      }
       start_broadcast: {
         Args: { p_account: string; p_broadcast: string }
         Returns: boolean
+      }
+      stop_ai_summary_run: {
+        Args: { p_account: string }
+        Returns: undefined
       }
       touch_presence: {
         Args: { p_status?: string }

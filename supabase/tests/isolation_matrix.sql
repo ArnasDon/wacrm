@@ -141,6 +141,7 @@ INSERT INTO casos VALUES
   ('ai_summary_content_versions', NULL, NULL, NULL, NULL, '{}'),
   ('ai_summary_daily_state', NULL, NULL, NULL, NULL, '{"next_run_at": "2099-01-01"}'),
   ('ai_summary_jobs', NULL, NULL, NULL, NULL, '{}'),
+  ('ai_summary_runs', NULL, NULL, NULL, NULL, '{}'),
   -- Llamadas.
   ('call_sessions', 'supervisor', NULL, NULL, NULL, '{"wa_call_id": "$n", "offer_sdp": "x"}'),
   ('call_workspace_settings', NULL, NULL, NULL, NULL, '{"phone_number_id": "$n"}'),

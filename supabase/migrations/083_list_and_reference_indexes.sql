@@ -6,9 +6,10 @@
 --   2. Índices de las columnas que apuntan a un contacto, una conversación o
 --      un mensaje, que se recorren al entrar un mensaje y al borrar (DB-003).
 --   3. Fuera cinco índices que son el principio de otro (DB-007).
+--   4. Una reacción la escribe solo su autor (REACTIONS-OWNER).
 --
--- CUÁNDO: ANTES de desplegar, y antes de la 082. Solo cambia índices: la
--- aplicación anterior funciona igual. Idempotente.
+-- CUÁNDO: ANTES de desplegar, y antes de la 082. Las versiones anteriores de
+-- la aplicación funcionan igual. Idempotente.
 --
 -- EN UNA INSTALACIÓN CON DATOS no ejecutar este archivo (DB-006): crear un
 -- índice impide escribir en la tabla mientras dura, y aquí todos comparten
@@ -16,7 +17,8 @@
 -- con CONCURRENTLY (`CREATE INDEX CONCURRENTLY IF NOT EXISTS …`, `DROP INDEX
 -- CONCURRENTLY IF EXISTS …`); comprobar que ninguno quedó inválido
 -- (`SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid`) y, al
--- final, este archivo, que ya solo lo registra. Con la base vacía, tal cual.
+-- final, este archivo, que entonces solo añade el punto 4 y lo registra. Con
+-- la base vacía, tal cual.
 -- ============================================================
 
 SET LOCAL lock_timeout = '3s';
@@ -71,6 +73,22 @@ DROP INDEX IF EXISTS public.idx_conversations_account;
 DROP INDEX IF EXISTS public.idx_contact_tags_contact;
 -- (idx_broadcast_recipients_broadcast_status)
 DROP INDEX IF EXISTS public.idx_broadcast_recipients_broadcast;
+
+-- ------------------------------------------------------------
+-- 4. Reacciones: cada persona, las suyas. Las del cliente las guarda el
+--    servidor al recibirlas de WhatsApp. Se suma a las reglas de empresa y de
+--    permisos, y leerlas no cambia.
+-- ------------------------------------------------------------
+
+DROP POLICY IF EXISTS own_reaction_insert ON public.message_reactions;
+CREATE POLICY own_reaction_insert ON public.message_reactions AS RESTRICTIVE FOR INSERT TO authenticated
+  WITH CHECK (actor_type = 'agent' AND actor_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS own_reaction_update ON public.message_reactions;
+CREATE POLICY own_reaction_update ON public.message_reactions AS RESTRICTIVE FOR UPDATE TO authenticated
+  USING (actor_type = 'agent' AND actor_id = (SELECT auth.uid()));
+DROP POLICY IF EXISTS own_reaction_delete ON public.message_reactions;
+CREATE POLICY own_reaction_delete ON public.message_reactions AS RESTRICTIVE FOR DELETE TO authenticated
+  USING (actor_type = 'agent' AND actor_id = (SELECT auth.uid()));
 
 INSERT INTO public.schema_release (version, bundle)
 VALUES ('083', 'supabase/migrations/083_list_and_reference_indexes.sql')

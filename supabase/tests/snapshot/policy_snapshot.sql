@@ -40,6 +40,7 @@ INSERT INTO variantes VALUES
   ('ai_learning_proposals', 'ajena', '{"proposed_by": null}'),
   ('messages', 'cliente', '{"sender_type": "customer"}'),
   ('messages', 'llamada', '{"content_type": "call", "message_id": "llamada-$n"}'),
+  ('message_reactions', 'cliente', '{"actor_type": "customer", "actor_id": "{a.contacts.id}"}'),
   ('contact_tasks', 'asignada', '{"assigned_user_id": "{a.agent}"}'),
   ('contact_tasks', 'sin_autor', '{"created_by": null}'),
   ('call_sessions', 'atendida', '{"answered_by": "{a.agent}"}'),

@@ -16,13 +16,14 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { withRoute } from '@/lib/auth/guard';
+import { describeError, maskPhones } from '@/lib/whatsapp/webhook-processing-log';
 
 /**
  * A read failed before anything was sent. `retryable` tells the wizard
  * it can replay the batch without messaging anyone twice.
  */
 function notSentYet(reason: string, error: { message: string }) {
-  console.error(`[broadcast] ${reason}:`, error.message);
+  console.error(`[broadcast] ${reason}:`, describeError(error));
   return NextResponse.json({ error: reason, retryable: true }, { status: 503 });
 }
 
@@ -224,8 +225,8 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
         sentCount++;
       } else {
         console.error(
-          `Failed to send broadcast to ${recipient.phone}:`,
-          lastError
+          `[broadcast] recipient ${results.length + 1} of ${recipients.length} not sent:`,
+          maskPhones(lastError ?? 'Unknown error')
         );
         results.push({
           phone: recipient.phone,
@@ -244,7 +245,7 @@ export const POST = withRoute({ minRole: 'admin' }, async (ctx, request) => {
       results,
     });
   } catch (error) {
-    console.error('Error in WhatsApp broadcast POST:', error);
+    console.error('Error in WhatsApp broadcast POST:', describeError(error));
     return NextResponse.json(
       { error: 'Failed to process broadcast' },
       { status: 500 }

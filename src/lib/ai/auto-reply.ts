@@ -20,10 +20,9 @@ interface DispatchArgs {
   conversationId: string
   contactId: string
   configOwnerUserId: string
+  /** For a message, `id` is its WhatsApp id (wamid). */
   source: { kind: 'message' | 'missed_call'; id: string; activityAt?: string }
   inboundMedia?: { type: 'image' | 'document'; hasCaption: boolean }
-  /** WhatsApp id of the message that started this run, when it is not `source.id`. */
-  sourceWamid?: string
 }
 
 type HandoffReason = keyof typeof handoffLabels
@@ -151,7 +150,7 @@ export async function dispatchInboundToAiReply(args: DispatchArgs): Promise<void
       : inboundMedia?.type === 'document' && config.replyReadPdfs
     if (inboundMedia && !inboundMedia.hasCaption && !attachmentReply) return await record('attachment_unsupported')
 
-    const wamid = source.kind === 'message' ? args.sourceWamid ?? source.id : undefined
+    const wamid = source.kind === 'message' ? source.id : undefined
     if (wamid) {
       if (await findAutoResponder(db, accountId)) return await record('automation_active')
 

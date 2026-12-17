@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { encrypt } from '@/lib/whatsapp/encryption'
-import { sendMessageToConversation } from '@/lib/whatsapp/send-message'
 import {
   admin, createChat, createCompany, dropCompany, inboundPayload, inRollback, must, nowSeconds, provider,
   textMessage, type Company,
@@ -63,9 +62,10 @@ const alerts = async (conversationId: string) => (await must(admin.from('notific
 const NOTICE = expect.stringContaining('te paso con una persona')
 
 describe('una persona contesta primero (BIZ-004)', () => {
-  const answer = (conversationId: string) => sendMessageToConversation(admin, company.accountId, {
-    conversationId, messageType: 'text', contentText: 'Te atiendo yo',
-  })
+  const answer = (conversationId: string, sender_id: string | null = company.members.agent.userId) =>
+    must(admin.from('messages').insert({
+      conversation_id: conversationId, sender_type: 'agent', sender_id, content_type: 'text', content_text: 'Te atiendo yo',
+    }).select('id'))
 
   test('durante la generación: la respuesta automática no sale', async () => {
     const { phone, conversationId } = await createChat(company)
@@ -74,22 +74,44 @@ describe('una persona contesta primero (BIZ-004)', () => {
       return 'Respuesta automática'
     }
     const id = await write(phone, 'cuál es el precio')
-    expect(sent(phone)).toEqual(['Te atiendo yo'])
+    expect(sent(phone)).toEqual([])
     expect(await outcome(id)).toMatchObject({ outcome: 'human_replied' })
+  })
+
+  test('mientras WhatsApp acepta su mensaje, aún sin guardar: tampoco sale', async () => {
+    const { phone, conversationId } = await createChat(company)
+    provider.ai = async () => {
+      // Así lo avisa el envío del equipo antes de llamar a Meta.
+      await must(admin.from('conversations').update({ ai_dispatch_id: null }).eq('id', conversationId).select('id'))
+      return 'Respuesta automática'
+    }
+    const id = await write(phone, 'cuál es el precio')
+    expect(sent(phone)).toEqual([])
+    expect(await outcome(id)).toMatchObject({ outcome: 'human_replied' })
+  })
+
+  test('un envío de la API, sin autor, no es una persona: la IA contesta', async () => {
+    const { phone, conversationId } = await createChat(company)
+    provider.ai = async () => {
+      await answer(conversationId, null)
+      return 'Respuesta automática'
+    }
+    await write(phone, 'cuál es el precio')
+    expect(sent(phone)).toEqual(['Respuesta automática'])
   })
 
   test('antes del mensaje del cliente: la IA contesta', async () => {
     const { phone, conversationId } = await createChat(company)
     await answer(conversationId)
     await write(phone, 'gracias, y el horario', nowSeconds() + 1)
-    expect(sent(phone)).toEqual(['Te atiendo yo', 'Respuesta de la IA'])
+    expect(sent(phone)).toEqual(['Respuesta de la IA'])
   })
 
-  test('después de la respuesta automática: salen las dos, en ese orden', async () => {
+  test('después de la respuesta automática: queda como respondido', async () => {
     const { phone, conversationId } = await createChat(company)
     const id = await write(phone, 'hola')
     await answer(conversationId)
-    expect(sent(phone)).toEqual(['Respuesta de la IA', 'Te atiendo yo'])
+    expect(sent(phone)).toEqual(['Respuesta de la IA'])
     expect(await outcome(id)).toMatchObject({ outcome: 'replied' })
   })
 })
@@ -136,24 +158,12 @@ describe('una petición de persona transfiere sea cual sea su hora (BIZ-005)', (
     expect(roles.at(-1)).toBe('user')
   })
 
-  test('acepta el wamid del mensaje de origen aparte del identificador del evento', async () => {
-    const { phone, conversationId, contactId } = await createChat(company)
-    const wamid = newId()
-    await must(admin.from('messages').insert({
-      conversation_id: conversationId, sender_type: 'customer', content_type: 'text', content_text: REQUEST, message_id: wamid,
-    }).select('id'))
-    await dispatchInboundToAiReply({
-      accountId: company.accountId, conversationId, contactId, configOwnerUserId: company.ownerId,
-      source: { kind: 'message', id: newId() }, sourceWamid: wamid,
-    })
-    expect(sent(phone)).toEqual([NOTICE])
-  })
-
   test('si una persona ya contestó, pausa sin enviar el aviso', async () => {
     const { phone, conversationId } = await createChat(company)
     const at = nowSeconds() - 5
     await must(admin.from('messages').insert({
-      conversation_id: conversationId, sender_type: 'agent', content_type: 'text', content_text: 'Aquí estoy',
+      conversation_id: conversationId, sender_type: 'agent', sender_id: company.ownerId,
+      content_type: 'text', content_text: 'Aquí estoy',
     }).select('id'))
     await write(phone, REQUEST, at)
     expect(sent(phone)).toEqual([])

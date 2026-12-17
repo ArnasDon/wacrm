@@ -161,12 +161,14 @@ BEGIN
     WHEN c.assigned_agent_id IS NOT NULL THEN 'assigned'
     WHEN c.ai_autoreply_disabled THEN 'paused'
     -- La hora de Meta viene en segundos: un mensaje del equipo cuenta desde el
-    -- segundo siguiente al del cliente, o desde que empezó esta respuesta.
-    WHEN EXISTS (
+    -- segundo siguiente al del cliente, o desde que empezó esta respuesta. Los
+    -- envíos de la API pública no llevan autor y no cuentan como persona. Sin
+    -- turno asignado, alguien lo retiró: está contestando ahora mismo.
+    WHEN c.ai_dispatch_id IS NULL OR EXISTS (
       SELECT 1 FROM public.ai_reply_dispatches d
       JOIN public.messages m ON m.conversation_id = d.conversation_id
       WHERE d.id = p_dispatch AND d.conversation_id = c.id
-        AND m.sender_type = 'agent' AND m.status <> 'failed'
+        AND m.sender_type = 'agent' AND m.sender_id IS NOT NULL AND m.status <> 'failed'
         AND m.created_at >= least(d.created_at, d.activity_at + interval '1 second')
     ) THEN 'human_replied'
     WHEN c.ai_dispatch_id IS DISTINCT FROM p_dispatch THEN 'superseded'

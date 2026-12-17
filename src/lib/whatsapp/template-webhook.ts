@@ -146,12 +146,8 @@ async function handleStatusUpdate(
     .select('id')
 
   if (error) {
-    console.error(
-      '[template-webhook] status update failed for meta_template_id',
-      metaTemplateId,
-      error.message,
-    )
-    return
+    // Thrown so that the delivery is attempted again: repeating it is harmless.
+    throw error
   }
   if (!data || data.length === 0) {
     console.warn(
@@ -198,13 +194,7 @@ async function handleQualityUpdate(
     .eq('meta_template_id', metaTemplateId)
     .in('account_id', accountIds)
 
-  if (error) {
-    console.error(
-      '[template-webhook] quality update failed for meta_template_id',
-      metaTemplateId,
-      error.message,
-    )
-  }
+  if (error) throw error
 }
 
 /**

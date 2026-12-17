@@ -214,6 +214,23 @@ describe("el disparo manual solo usa conversaciones propias", () => {
   });
 });
 
+test("si el chat se borró durante la espera, envía por el chat actual del contacto", async () => {
+  const chat = await createChat(a);
+  const id = await automation(a, a.ownerId, undefined, { is_active: true });
+  await pending(id, chat.contactId, { conversation_id: chat.conversationId });
+  await must(admin.from("conversations").delete().eq("id", chat.conversationId).select("id"));
+  const current = await must(
+    admin.from("conversations")
+      .insert({ account_id: a.accountId, user_id: a.ownerId, contact_id: chat.contactId })
+      .select("id").single(),
+  );
+  await runCron();
+  expect(provider.sentTo(chat.phone)).toHaveLength(1);
+  const saved = await must(admin.from("messages").select("id").eq("conversation_id", current.id));
+  expect(saved).toHaveLength(1);
+  await admin.from("automations").delete().eq("id", id);
+});
+
 async function pending(automationId: string, contactId: string, context = {}) {
   const row = await must(
     admin.from("automation_pending_executions").insert({

@@ -9,6 +9,8 @@
 -- Se aplica DESPUÉS de desplegar la interfaz que oculta estas acciones a los
 -- demás roles. Se puede ejecutar más de una vez.
 
+SET LOCAL lock_timeout = '3s';
+
 ALTER POLICY broadcasts_insert ON public.broadcasts
   WITH CHECK (public.is_account_member(account_id, 'admin'));
 ALTER POLICY broadcasts_update ON public.broadcasts

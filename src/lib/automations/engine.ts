@@ -709,7 +709,15 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
  */
 async function resolveConversationId(args: ExecuteArgs): Promise<string> {
   const fromCtx = args.context.conversation_id
-  if (fromCtx) return fromCtx
+  if (fromCtx) {
+    // After a wait the chat may have been deleted: the contact's current one
+    // takes its place. Whose chat it is gets checked before sending.
+    const { count, error } = await supabaseAdmin()
+      .from('conversations')
+      .select('id', { count: 'exact', head: true })
+      .eq('id', fromCtx)
+    if (error || count !== 0) return fromCtx
+  }
   if (!args.contactId) throw new Error('cannot resolve conversation: no contact')
   const { data, error } = await supabaseAdmin()
     .from('conversations')

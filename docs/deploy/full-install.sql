@@ -9990,7 +9990,8 @@ REVOKE ALL ON FUNCTION public.clear_inactive_conversation_snooze() FROM PUBLIC, 
 -- con la instalación anterior. Idempotente. Ejecutar en una transacción.
 -- ============================================================
 
-SET LOCAL lock_timeout = '10s';
+-- Casi todas las políticas leen `profiles`: mejor no esperar y repetir.
+SET LOCAL lock_timeout = '3s';
 
 -- ------------------------------------------------------------
 -- 1. Perfiles
@@ -10347,6 +10348,8 @@ ON CONFLICT (version) DO NOTHING;
 --
 -- Se aplica DESPUÉS de desplegar la interfaz que oculta estas acciones a los
 -- demás roles. Se puede ejecutar más de una vez.
+
+SET LOCAL lock_timeout = '3s';
 
 ALTER POLICY broadcasts_insert ON public.broadcasts
   WITH CHECK (public.is_account_member(account_id, 'admin'));

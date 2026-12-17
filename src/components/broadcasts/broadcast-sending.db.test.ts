@@ -190,6 +190,27 @@ describe("120 contactos", () => {
     expect(messagedPhones()).toHaveLength(120);
   });
 
+  test("anotar el resultado no pisa un estado de entrega que llegó antes", async () => {
+    const early = "51961" + "0000000";
+    provider.meta = async (call) => {
+      if (call.body?.to !== early) return undefined;
+      const { data: recipient } = await admin
+        .from("broadcast_recipients")
+        .select("id, contacts!inner(phone, account_id)")
+        .eq("contacts.account_id", company.accountId)
+        .eq("contacts.phone", early)
+        .eq("status", "pending")
+        .single();
+      await admin.from("broadcast_recipients").update({ status: "delivered" }).eq("id", recipient!.id);
+      return undefined;
+    };
+    const broadcast = await send(company, {});
+    const delivered = await must(
+      admin.from("broadcast_recipients").select("id").eq("broadcast_id", broadcast.id).eq("status", "delivered"),
+    );
+    expect(delivered).toHaveLength(1);
+  });
+
   test("un fallo al anotar el resultado no deja destinatarios pendientes", async () => {
     let failures = 2;
     provider.dbFail = (url, init) =>
@@ -200,6 +221,35 @@ describe("120 contactos", () => {
       admin.from("broadcast_recipients").select("id").eq("broadcast_id", broadcast.id).eq("status", "pending"),
     );
     expect(pending).toEqual([]);
+  });
+});
+
+describe("contactos sin teléfono", () => {
+  let company: Company;
+  let withPhone: { id: string; phone: string }[];
+  let hidden: string;
+  beforeAll(async () => {
+    company = await createCompany("nophone");
+    withPhone = await addContacts(company, 3, "963");
+    const contact = await must(
+      admin.from("contacts")
+        .insert({ account_id: company.accountId, user_id: company.ownerId, phone: "", name: "@cliente" })
+        .select("id").single(),
+    );
+    hidden = await addTag(company, "Sin número", [contact]);
+  });
+  afterAll(() => dropCompany(company));
+
+  test("no cuentan como destinatarios", async () => {
+    const broadcast = await send(company, { confirmedRecipients: 3 });
+    expect(broadcast).toMatchObject({ status: "sent", total_recipients: 3, sent_count: 3, failed_count: 0 });
+    expect(messagedPhones().sort()).toEqual(withPhone.map((c) => c.phone).sort());
+  });
+
+  test("si no hay nadie más, no se crea la campaña", async () => {
+    const before = await countBroadcasts(company);
+    await expect(send(company, { audience: { type: "tags", tagIds: [hidden] } })).rejects.toThrow();
+    expect(await countBroadcasts(company)).toBe(before);
   });
 });
 

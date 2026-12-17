@@ -10,6 +10,8 @@ vi.mock('@/lib/auth/account', () => ({
   toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
 }))
 
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => fakeSupabase() }))
+
 // Row currently "in the database" for the test — mutated by PUT/DELETE so
 // consecutive calls in one test see their own writes, same as a real table.
 let row: {

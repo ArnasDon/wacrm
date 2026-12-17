@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { admin, createCompany, dropCompany, must, provider, type Company } from "@/test/db/harness";
+import { admin, anonClient, createCompany, dropCompany, must, provider, type Company } from "@/test/db/harness";
 
 import { DELETE, POST } from "./route";
 
@@ -91,5 +91,29 @@ describe("cada fallo dice su causa (UX-005)", () => {
     const { status, body } = await connect();
     expect(status).toBe(500);
     expect(body).toMatchObject({ code: "server", detail: "XX000" });
+  });
+});
+
+describe("solo el propietario conecta WhatsApp (AUTHZ-004, TEST-003)", () => {
+  const reset = async () => (await DELETE(new Request("http://localhost/api/whatsapp/config", { method: "DELETE" }))).status;
+
+  test.each(["admin", "supervisor", "agent", "viewer"] as const)("%s recibe 403 y nada cambia", async (role) => {
+    await connect();
+    const before = await saved();
+    session.client = fresh.members[role].client;
+    expect([(await connect({ ...credentials, access_token: "rotated" })).status, await reset()]).toEqual([403, 403]);
+    expect(await saved()).toEqual(before);
+  });
+
+  test("sin sesión responde 401", async () => {
+    session.client = anonClient();
+    expect([(await connect()).status, await reset()]).toEqual([401, 401]);
+  });
+
+  test("restablecer no toca la conexión de otra empresa", async () => {
+    await connect();
+    expect(await reset()).toBe(200);
+    expect(await must(admin.from("whatsapp_config").select("phone_number_id").eq("account_id", other.accountId)))
+      .toEqual([{ phone_number_id: other.line }]);
   });
 });

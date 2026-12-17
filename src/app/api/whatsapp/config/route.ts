@@ -1,30 +1,14 @@
 import { NextResponse } from 'next/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
 import {
   registerPhoneNumber,
   subscribeWabaToApp,
   verifyPhoneNumber,
 } from '@/lib/whatsapp/meta-api';
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { withRoute } from '@/lib/auth/guard';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { metaConnectionError } from './connection-error';
-
-// Lazy-initialised service-role client. We need it to detect a
-// phone_number_id already claimed by a *different* user — under RLS,
-// the user's own session can't see other users' rows, so the conflict
-// would be invisible without the service role.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let _adminClient: any = null;
-function supabaseAdmin() {
-  if (!_adminClient) {
-    _adminClient = createAdminClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
-  }
-  return _adminClient;
-}
 
 /**
  * GET /api/whatsapp/config
@@ -172,7 +156,8 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
     // throw PGRST116 ("multiple rows"), silently dropping every
     // inbound message. See issue #136. Post-multi-user we key on
     // account_id (not user_id) since teammates inside the same account
-    // all share one config; the conflict is between accounts.
+    // all share one config; the conflict is between accounts. RLS hides
+    // other accounts' rows, hence the service role.
     const { data: claimed, error: claimedError } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('account_id')
@@ -334,8 +319,10 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
       updated_at: new Date().toISOString(),
     };
 
+    // Written by the server: the browser role has no write access to this
+    // table (migration 074), so the checks above cannot be skipped.
     if (existing) {
-      const { error: updateError } = await supabase
+      const { error: updateError } = await supabaseAdmin()
         .from('whatsapp_config')
         .update(baseRow)
         .eq('account_id', accountId);
@@ -352,7 +339,7 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
       // (NOT NULL post-017, UNIQUE so duplicates trip the constraint
       // up-front), `user_id` is the audit column identifying which
       // member of the account saved the config.
-      const { error: insertError } = await supabase
+      const { error: insertError } = await supabaseAdmin()
         .from('whatsapp_config')
         .insert({
           account_id: accountId,
@@ -414,9 +401,9 @@ export const POST = withRoute({ minRole: 'owner', reauth: true }, async (ctx, re
 // `reauth`: desconectar deja al inquilino sin WhatsApp. Irreversible
 // en la práctica — hay que reconectar con Meta desde cero.
 export const DELETE = withRoute({ minRole: 'owner', reauth: true }, async (ctx) => {
-  const { supabase, accountId } = ctx;
+  const { accountId } = ctx;
   try {
-    const { error: deleteError } = await supabase
+    const { error: deleteError } = await supabaseAdmin()
       .from('whatsapp_config')
       .delete()
       .eq('account_id', accountId);

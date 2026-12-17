@@ -1,59 +1,50 @@
-import { timingSafeEqual } from 'node:crypto'
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resumePendingExecution } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
+import { withCron } from '@/lib/observability/cron'
+import { log } from '@/lib/observability/log'
+import { supabaseAdmin } from '@/lib/supabase/admin'
+
+const BATCH = 50
 
 /**
- * Drain due `automation_pending_executions` rows. Meant to be hit
- * on a schedule (Vercel Cron / external pinger) — requires a shared
- * secret via the `x-cron-secret` header to match
- * `AUTOMATION_CRON_SECRET`.
+ * Reopen snoozed conversations and drain due `automation_pending_executions`
+ * rows. Every minute, see docs/operations/tareas-programadas.md.
  *
  * The claim step (status = 'running') serves as a simple lock so
  * overlapping invocations don't double-process rows. Best-effort
  * only; expensive SELECT ... FOR UPDATE is avoided in favor of a
  * two-step UPDATE-by-id.
  */
-export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET
-  if (!expected) {
-    return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
-  }
-  const supplied = request.headers.get('x-cron-secret') ?? ''
-  const suppliedBuf = Buffer.from(supplied)
-  const expectedBuf = Buffer.from(expected)
-  if (
-    suppliedBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(suppliedBuf, expectedBuf)
-  ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+export const GET = withCron('automations', async () => {
+  const { error: snoozeError } = await supabaseAdmin().rpc('reopen_due_conversations')
+  if (snoozeError) log.error('snooze.failed', { error: snoozeError })
 
+  const waits = await resumeDueWaits()
+  return { ...waits, failed: waits.failed + (snoozeError ? 1 : 0) }
+})
+
+async function resumeDueWaits() {
   const admin = supabaseAdmin()
-  const { error: snoozeError } = await admin.rpc('reopen_due_conversations')
-  if (snoozeError) console.warn('[automations-cron] Could not reopen snoozed conversations', snoozeError.code)
-
   const { data: due, error } = await admin
     .from('automation_pending_executions')
     .select('*')
     .eq('status', 'pending')
     .lte('run_at', new Date().toISOString())
     .order('run_at', { ascending: true })
-    .limit(50)
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!due || due.length === 0) return NextResponse.json({ processed: 0 })
+    .limit(BATCH)
+  if (error) throw error
 
   let processed = 0
+  let failed = 0
   for (const row of due) {
-    const { data: claim } = await admin
+    const { data: claim, error: claimError } = await admin
       .from('automation_pending_executions')
       .update({ status: 'running' })
       .eq('id', row.id)
       .eq('status', 'pending')
       .select('id')
       .maybeSingle()
+    if (claimError) throw claimError
     if (!claim) continue
 
     await resumePendingExecution({
@@ -71,7 +62,26 @@ export async function GET(request: Request) {
       context: (row.context as AutomationContext) ?? {},
     })
     processed++
-  }
 
-  return NextResponse.json({ processed })
+    // The engine records the outcome instead of throwing: a failed step, in the
+    // history. A run stopped because its automation was turned off is not one.
+    const { data: after, error: outcomeError } = await admin
+      .from('automation_pending_executions')
+      .select('status, automations!inner(is_active), automation_logs(status)')
+      .eq('id', row.id)
+      .maybeSingle<{
+        status: string
+        automations: { is_active: boolean }
+        automation_logs: { status: string } | null
+      }>()
+    if (outcomeError) throw outcomeError
+    const stopped = after?.status !== 'done' && after?.automations.is_active
+    if (after && (stopped || after.automation_logs?.status === 'failed')) failed++
+  }
+  return {
+    processed,
+    failed,
+    // A full batch leaves work behind: say since when the rest has been due.
+    oldestPendingAt: due.length === BATCH ? (due.at(-1)!.run_at as string) : null,
+  }
 }

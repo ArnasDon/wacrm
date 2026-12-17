@@ -1,0 +1,22 @@
+# gitleaks git .   — reads this file by itself.
+#
+# Every entry is an example that was reviewed (SUP-005). Two of them are real
+# 256-bit keys, so the server refuses to start with them in production:
+# src/lib/observability/env.ts.
+title = "wacrm"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder of an API key in the documentation"
+regexTarget = "match"
+regexes = ['''wacrm_live_x{3,}''']
+
+[[allowlists]]
+description = "Local development key of the seed, for a database that only exists on that machine"
+paths = ['''^supabase/seed\.sql$''']
+
+[[allowlists]]
+description = "Example key of a guide that was removed; it stays in the history"
+paths = ['''^docs/environment-variables\.md$''']

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { currentLogContext } from '@/lib/observability/log'
 
 // ------------------------------------------------------------
 // Service-role Supabase client — one lazy instance for the whole
@@ -26,6 +27,12 @@ let adminClient: SupabaseClient | null = null
 
 const LIMIT_SECONDS = 30
 
+/**
+ * Author of the change, for `audit_log` (migration 081). The service role has
+ * no `auth.uid()`, so the server declares who it already authorised.
+ */
+const ACTOR_HEADER = 'x-wacrm-actor'
+
 /** A request without an answer ends in an error instead of holding its caller. */
 function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const limit = new AbortController()
@@ -36,16 +43,24 @@ function fetchWithLimit(input: RequestInfo | URL, init: RequestInit = {}): Promi
     )
   }, LIMIT_SECONDS * 1000).unref()
   const signal = init.signal ? AbortSignal.any([init.signal, limit.signal]) : limit.signal
-  return fetch(input, { ...init, signal })
+  // Inside `withRoute` the author comes from the request being served.
+  const userId = currentLogContext()?.userId
+  const headers = new Headers(init.headers)
+  if (userId && !headers.has(ACTOR_HEADER)) headers.set(ACTOR_HEADER, userId)
+  return fetch(input, { ...init, headers, signal })
 }
 
-export function supabaseAdmin(): SupabaseClient {
-  if (!adminClient) {
-    adminClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { global: { fetch: fetchWithLimit } }
-    )
-  }
+const newClient = (headers?: Record<string, string>) =>
+  createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    global: { fetch: fetchWithLimit, headers },
+  })
+
+/**
+ * `actorUserId`: the person on whose behalf an audited change is written, for
+ * routes that do not use `withRoute`.
+ */
+export function supabaseAdmin(actorUserId?: string): SupabaseClient {
+  if (actorUserId) return newClient({ [ACTOR_HEADER]: actorUserId })
+  adminClient ??= newClient()
   return adminClient
 }

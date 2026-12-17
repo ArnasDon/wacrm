@@ -63,3 +63,16 @@ updates:
     labels:
       - dependencies
       - github-actions
+
+  # Base image of the Dockerfile. Only new builds of Node 24: a new major is
+  # changed by hand together with .nvmrc, CI and `engines`.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    labels:
+      - dependencies
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

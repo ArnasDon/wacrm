@@ -59,6 +59,23 @@
       "codeInvalid": "The code is incorrect or has expired. Try again.",
       "signupClosed": "This platform only accepts accounts by invitation.",
       "reauthRequired": "Sign in again to continue."
+    },
+    "problem": {
+      "screenTitle": "This screen could not be shown",
+      "screenText": "Your data is safe. Try again; if it keeps happening, reload the page.",
+      "appTitle": "The app could not be shown",
+      "retry": "Try again",
+      "reload": "Reload the page",
+      "notFoundTitle": "We could not find this page",
+      "notFoundText": "The address does not exist or is no longer available.",
+      "goHome": "Go to home",
+      "reference": "Reference: {digest}"
+    },
+    "operations": {
+      "compat_bridge_open": "The access the previous version needs is still open: any member can read encrypted credentials. Once that installation is off, apply docs/deploy/wacrm-next-4-compat-close.sql.",
+      "operations_alert": "The installation needs attention: {detail}",
+      "ads_sync_stale": "Ads have not synced for more than 48 hours. Spend and ROI may be incomplete.",
+      "dismiss": "Hide notice"
     }
   },
   "Mobile": {

@@ -351,6 +351,45 @@ Solo cuando el paso 3 esté limpio:
 
 ---
 
+### 4.1 Comprobación de salud
+
+En el servicio → **Healthcheck**: ruta `/api/health`, puerto el de la
+aplicación, código 200, intervalo 30 s, 3 intentos, espera inicial 20 s.
+
+Con ella, Coolify mantiene la versión anterior si la nueva no arranca, no
+alcanza la base o necesita una migración que no está aplicada. **Sin ella, un
+despliegue que falla al arrancar sustituye al bueno.** Qué mira y qué variables
+exige: [arranque y salud](../operations/arranque-y-salud.md).
+
+### 4.2 Imagen propia — opcional
+
+Hoy Coolify construye con Nixpacks y **nada de esto lo cambia**: solo usa el
+`Dockerfile` si alguien elige ese *build pack*. Nixpacks toma la versión de Node
+de `engines` en `package.json`; `.nvmrc` es para el equipo de cada uno.
+
+Qué se gana: la versión exacta de Node, el mismo resultado en cualquier servidor,
+un usuario sin privilegios y poder volver a una imagen por su etiqueta.
+
+Para cambiar, primero en un servicio de prueba:
+
+1. **Build Pack → Dockerfile**.
+2. Marcar las `NEXT_PUBLIC_*` como disponibles **al construir**. Sin
+   `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` la construcción
+   se detiene y lo dice.
+3. Las demás, solo en ejecución. No hacen falta para construir y no deben quedar
+   en la imagen.
+4. Desplegar, entrar y enviar un mensaje. Volver atrás es elegir Nixpacks y
+   redesplegar.
+
+CI construye esta imagen en cada cambio, comprueba que arranca y guarda su lista
+de componentes (SBOM) como artefacto. Publicarla en un registro y firmarla
+(`actions/attest-build-provenance`, con permisos `id-token: write`,
+`attestations: write` y `packages: write`) permitiría desplegar por *digest* lo
+mismo que CI probó. Está pendiente de decidir: hoy Coolify construye por su
+cuenta.
+
+---
+
 ## 5. Cambios de comportamiento que conviene avisar antes
 
 No son bugs; son las decisiones de esta tanda. Si alguien depende de lo de

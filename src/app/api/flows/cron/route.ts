@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase/admin'
 import { resolveFallbackPolicy } from '@/lib/flows/fallback'
+import { withCron } from '@/lib/observability/cron'
+import { log } from '@/lib/observability/log'
+import { supabaseAdmin } from '@/lib/supabase/admin'
 
 /**
  * Sweep abandoned active flow runs.
@@ -21,30 +21,14 @@ import { resolveFallbackPolicy } from '@/lib/flows/fallback'
  * and this one) are independent operations; we keep them on separate
  * URLs so one failing doesn't block the other.
  *
- * Hosting: hit on a schedule (Vercel Cron / GitHub Actions / external
- * pinger). A 5-minute interval is more than enough for a 24h timeout
+ * Hosting: hit on a schedule, see docs/operations/tareas-programadas.md.
+ * A 5-minute interval is more than enough for a 24h timeout
  * default; once per hour would also be acceptable for low-volume
  * tenants.
  */
-export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET
-  if (!expected) {
-    return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
-  }
-  // Constant-time compare so an attacker who can hit the endpoint
-  // can't recover the secret byte-by-byte from response-time deltas.
-  // Length pre-check is required by timingSafeEqual (throws otherwise)
-  // and leaks only the length itself, which isn't sensitive.
-  const supplied = request.headers.get('x-cron-secret') ?? ''
-  const suppliedBuf = Buffer.from(supplied)
-  const expectedBuf = Buffer.from(expected)
-  if (
-    suppliedBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(suppliedBuf, expectedBuf)
-  ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+export const GET = withCron('flows', () => sweepStaleRuns())
 
+async function sweepStaleRuns() {
   const admin = supabaseAdmin()
   const now = new Date()
 
@@ -58,11 +42,7 @@ export async function GET(request: Request) {
     )
     .eq('status', 'active')
 
-  if (error) {
-    console.error('[flows-cron] active-run scan failed:', error.message)
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-  if (!runs?.length) return NextResponse.json({ swept: 0 })
+  if (error) throw error
 
   type Row = {
     id: string
@@ -74,6 +54,7 @@ export async function GET(request: Request) {
   }
 
   let swept = 0
+  let failed = 0
   for (const r of runs as Row[]) {
     const flowsField = Array.isArray(r.flows) ? r.flows[0] : r.flows
     const policy = resolveFallbackPolicy(flowsField?.fallback_policy ?? null)
@@ -84,7 +65,7 @@ export async function GET(request: Request) {
     // Mark timed_out — guarded by the precondition `status='active'`
     // so concurrent advance from a late inbound doesn't overwrite a
     // legitimate update.
-    const { data: updated } = await admin
+    const { data: updated, error: updateError } = await admin
       .from('flow_runs')
       .update({
         status: 'timed_out',
@@ -94,9 +75,14 @@ export async function GET(request: Request) {
       .eq('id', r.id)
       .eq('status', 'active')
       .select('id')
+    if (updateError) {
+      log.error('flow.sweep_failed', { runId: r.id, error: updateError })
+      failed += 1
+      continue
+    }
 
     if (Array.isArray(updated) && updated.length > 0) {
-      await admin.from('flow_run_events').insert({
+      const { error: eventError } = await admin.from('flow_run_events').insert({
         flow_run_id: r.id,
         event_type: 'timeout',
         payload: {
@@ -104,9 +90,10 @@ export async function GET(request: Request) {
           policy_hours: policy.on_timeout_hours,
         },
       })
+      if (eventError) log.warn('flow.timeout_event_lost', { runId: r.id, error: eventError })
       swept += 1
     }
   }
 
-  return NextResponse.json({ swept })
+  return { processed: swept, failed, swept }
 }

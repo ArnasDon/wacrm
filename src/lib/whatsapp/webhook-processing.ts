@@ -90,7 +90,7 @@ export interface WhatsAppMessage {
    */
   button?: { text?: string; payload?: string }
   /** Notice about the sender's account. With `previous_user_id`, Meta gave them a new id. */
-  system?: { type?: string; user_id?: string; previous_user_id?: string }
+  system?: { type?: string; user_id?: string; previous_user_id?: string; wa_id?: string }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
   /**

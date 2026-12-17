@@ -68,7 +68,7 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
 
     const { data: conversation, error: convError } = await supabase
       .from('conversations')
-      .select('id, account_id, contact:contacts(phone, wa_user_id)')
+      .select('id, account_id, contact:contacts(phone, wa_user_id, wa_phone)')
       .eq('id', targetMessage.conversation_id)
       .eq('account_id', accountId)
       .maybeSingle();

@@ -336,15 +336,22 @@ describe("pulsar «Enviar» otra vez (API-005)", () => {
   const wizard = () => {
     session.client = company.members.admin.client;
     const { result } = renderHook(() => useBroadcastSending());
-    return async (payload: Partial<SendPayload> = {}) => {
-      let outcome: unknown;
+    const click = (payload: Partial<SendPayload> = {}): Promise<unknown> =>
+      result.current
+        .createAndSendBroadcast({ name: "Campaña", template, audience: { type: "all" }, variables: {}, ...payload })
+        .catch((error: unknown) => error);
+    // Un solo `act` a la vez: dos solapados dejan a React sin pintar en las
+    // pruebas siguientes.
+    const during = async <T>(run: () => Promise<T>) => {
+      let outcome!: T;
       await act(async () => {
-        outcome = await result.current
-          .createAndSendBroadcast({ name: "Campaña", template, audience: { type: "all" }, variables: {}, ...payload })
-          .catch((error: unknown) => error);
+        outcome = await run();
       });
       return outcome;
     };
+    return Object.assign((payload?: Partial<SendPayload>) => during(() => click(payload)), {
+      twice: () => during(() => Promise.all([click(), click()])),
+    });
   };
   /** El servidor trabaja, pero su respuesta no llega. */
   const loseAnswers = (how: () => Promise<Response>) => {
@@ -417,8 +424,7 @@ describe("pulsar «Enviar» otra vez (API-005)", () => {
     // El borrador desaparece al lanzarse.
     expect(await countBroadcasts(company)).toBe(before + 1);
 
-    const press = wizard();
-    const both = await Promise.all([press(), press()]);
+    const both = await wizard().twice();
     expect(both[1]).toBe(both[0]);
     expect(await countBroadcasts(company)).toBe(before + 2);
   });

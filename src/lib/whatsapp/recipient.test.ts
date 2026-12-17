@@ -4,7 +4,10 @@ import { isWhatsAppUserId, recipientFields, sendTarget } from './recipient'
 
 describe('sendTarget', () => {
   it.each([
-    ['the number, digits only', { phone: '+51 987 654 321', wa_user_id: 'PE.1349' }, '51987654321'],
+    ['the number, digits only', { phone: '+51 987 654 321', wa_user_id: 'PE.1349', wa_phone: '51987654321' }, '51987654321'],
+    ['the number when there is no id', { phone: '+51 987 654 321' }, '51987654321'],
+    ['the id when the team noted down the number', { phone: '+51 987 654 321', wa_user_id: 'PE.1349' }, 'PE.1349'],
+    ['the id when the team changed the number', { phone: '51911112222', wa_user_id: 'PE.1349', wa_phone: '51987654321' }, 'PE.1349'],
     ['the id when there is no number', { phone: '', wa_user_id: 'PE.1349' }, 'PE.1349'],
     ['the id when the number is not one', { phone: '123', wa_user_id: 'PE.ENT.1181' }, 'PE.ENT.1181'],
     ['nobody without either', { phone: '', wa_user_id: null }, null],

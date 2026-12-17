@@ -1169,7 +1169,8 @@
       "toastNotSignedIn": "Not signed in.",
       "toastNotLinked": "Your profile is not linked to an account.",
       "toastFailedDraft": "Failed to save draft: {error}",
-      "toastDraftSaved": "Draft saved"
+      "toastDraftSaved": "Draft saved",
+      "toastAudienceChanged": "The audience changed since you confirmed it. Check the number and send again."
     },
     "wizard": {
       "next": "Next",
@@ -1215,7 +1216,9 @@
         "errorLoadTags": "Failed to load tags",
         "errorLoadFields": "Failed to load custom fields",
         "errorCsvParse": "Could not parse CSV file.",
-        "errorCsvMissingPhone": "CSV must have a 'phone' column."
+        "errorCsvMissingPhone": "CSV must have a 'phone' column.",
+        "summaryTitle": "Audience summary",
+        "summaryIncomplete": "Complete the audience to see how many recipients it has."
       },
       "personalize": {
         "title": "Personalize Variables",
@@ -1263,7 +1266,18 @@
         "sending": "Sending...",
         "preparing": "Preparing...",
         "progressDesc": "Processing {current} of {total} recipients...",
-        "toastFailedPreview": "Failed to load preview data"
+        "toastFailedPreview": "Failed to load preview data",
+        "estimatedReach": "Estimated reach",
+        "language": "Language",
+        "confirmTitle": "Confirm broadcast",
+        "confirmDescription": "You are about to send this broadcast to <strong>{count, plural, one {# contact} other {# contacts}}</strong> using the <strong>{template}</strong> template. This action cannot be undone.",
+        "noRecipients": "This audience has no recipients. Go back and change it to be able to send."
+      },
+      "audienceCount": {
+        "calculating": "Calculating…",
+        "recipients": "{count, plural, one {# recipient} other {# recipients}}",
+        "error": "Could not calculate the audience.",
+        "retry": "Retry"
       }
     }
   },

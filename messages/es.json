@@ -1169,7 +1169,8 @@
       "toastNotSignedIn": "No has iniciado sesión.",
       "toastNotLinked": "Tu perfil no está vinculado a una cuenta.",
       "toastFailedDraft": "No se pudo guardar el borrador: {error}",
-      "toastDraftSaved": "Borrador guardado"
+      "toastDraftSaved": "Borrador guardado",
+      "toastAudienceChanged": "La audiencia cambió desde que la confirmaste. Revisa el número y vuelve a enviar."
     },
     "wizard": {
       "next": "Siguiente",
@@ -1215,7 +1216,9 @@
         "errorLoadTags": "No se pudieron cargar las etiquetas",
         "errorLoadFields": "No se pudieron cargar los campos personalizados",
         "errorCsvParse": "No se pudo procesar el archivo CSV.",
-        "errorCsvMissingPhone": "El CSV debe tener una columna 'phone'."
+        "errorCsvMissingPhone": "El CSV debe tener una columna 'phone'.",
+        "summaryTitle": "Resumen de la audiencia",
+        "summaryIncomplete": "Completa la audiencia para ver cuántos destinatarios tendrá."
       },
       "personalize": {
         "title": "Personaliza las variables",
@@ -1263,7 +1266,18 @@
         "sending": "Enviando...",
         "preparing": "Preparando...",
         "progressDesc": "Procesando {current} de {total} destinatarios...",
-        "toastFailedPreview": "No se pudieron cargar los datos de vista previa"
+        "toastFailedPreview": "No se pudieron cargar los datos de vista previa",
+        "estimatedReach": "Alcance estimado",
+        "language": "Idioma",
+        "confirmTitle": "Confirmar difusión",
+        "confirmDescription": "Vas a enviar esta difusión a <strong>{count, plural, one {# contacto} other {# contactos}}</strong> con la plantilla <strong>{template}</strong>. Esta acción no se puede deshacer.",
+        "noRecipients": "Esta audiencia no tiene destinatarios. Vuelve atrás y cámbiala para poder enviar."
+      },
+      "audienceCount": {
+        "calculating": "Calculando…",
+        "recipients": "{count, plural, one {# destinatario} other {# destinatarios}}",
+        "error": "No se pudo calcular la audiencia.",
+        "retry": "Reintentar"
       }
     }
   },

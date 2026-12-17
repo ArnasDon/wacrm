@@ -103,11 +103,22 @@ export function canEditSettings(role: AccountRole): boolean {
 
 /**
  * Owner / admin / agent: write operational data — send messages,
- * create contacts, move deals, run broadcasts, edit automations.
- * Viewers are read-only.
+ * create contacts, move deals, edit automations. Viewers are
+ * read-only.
  */
 export function canSendMessages(role: AccountRole): boolean {
   return hasMinRole(role, "agent");
+}
+
+/**
+ * Owner / admin: create, send and delete broadcasts. One campaign
+ * reaches the whole audience at once, so it is not day-to-day sending.
+ *
+ * Mirrored by POST /api/whatsapp/broadcast and by the RLS policies of
+ * `broadcasts` and `broadcast_recipients` (migration 072).
+ */
+export function canLaunchBroadcasts(role: AccountRole): boolean {
+  return hasMinRole(role, "admin");
 }
 
 /**

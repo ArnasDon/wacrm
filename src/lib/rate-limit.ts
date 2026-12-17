@@ -117,10 +117,12 @@ export const RATE_LIMITS = {
   /** Individual message send. 60/min per user = one per second
    *  sustained, comfortable for a live human typing. */
   send: { limit: 60, windowMs: 60_000 },
-  /** Broadcast dispatch. 5/min per user — even a 1 000-recipient
-   *  broadcast is one call; this caps the rate at which a single user
-   *  can launch campaigns, not the messages inside one. */
-  broadcast: { limit: 5, windowMs: 60_000 },
+  /** Broadcast dispatch, per user. NOT one call per campaign: the wizard
+   *  sends batches of 10 recipients with a 1 s pause, so a 1 000-recipient
+   *  campaign is ~100 calls over several minutes. 60/min carries that pace
+   *  while still bounding a script in a loop; Meta's per-number limits
+   *  remain the real ceiling. */
+  broadcast: { limit: 60, windowMs: 60_000 },
   /** Reaction add/swap/remove. More permissive than send — users
    *  fidget with reactions and a single "swap" is actually two calls
    *  (remove + add) under the hood. */

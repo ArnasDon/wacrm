@@ -330,7 +330,6 @@ export async function renderDatabaseTypes(db) {
   return `// Generado por \`pnpm gen:types\` (scripts/dev/gen-db-types.mjs) desde la base local
 // migrada. No se edita a mano: tras una migracion, vuelve a generarlo. Una prueba
 // \`db\` falla si no esta al dia.
-/* eslint-disable */
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 

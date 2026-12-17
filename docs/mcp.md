@@ -17,8 +17,9 @@ other API call.
 ## Quick start
 
 1. Create an API key in the dashboard: **Settings → API keys**. Grant
-   only the scopes your assistant needs (a read-only assistant only
-   needs the `*:read` scopes).
+   only the scopes your assistant needs. A read-only assistant only
+   needs the `*:read` scopes, including `broadcasts:read` for campaign
+   status.
 2. Add the server to your MCP client config:
 
    ```jsonc
@@ -40,11 +41,26 @@ That's **read-only** — the safe default. To let the assistant change
 data or send messages, add `"WACRM_ENABLE_WRITES": "true"` (and
 `"WACRM_ENABLE_BROADCASTS": "true"` for mass sends) to `env`.
 
+The npm package is published by the upstream project, and `npx` runs its
+latest version with your API key. To run the code in this repository
+instead, build it and point your client at the result:
+
+```bash
+cd mcp-server && npm ci && npm run build
+```
+
+```jsonc
+"command": "node",
+"args": ["/absolute/path/to/mcp-server/dist/index.js"]
+```
+
 ## What it exposes
 
 - **Reads (always on):** `whoami`, contacts (list/get), conversations
   (list/get), messages (list), broadcast status.
-- **Writes (opt-in):** send a message, create/update a contact.
+- **Writes (opt-in):** send a message, create/update a contact. Creating a
+  contact whose phone already exists returns it with its fields unchanged
+  and adds any tags to the ones it has; updating replaces them.
 - **Broadcasts (opt-in):** launch a template broadcast — requires an
   explicit `confirm` and is marked destructive.
 

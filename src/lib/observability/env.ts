@@ -32,7 +32,17 @@ function isLocal(url: string): boolean {
   }
 }
 
-export function checkEnv(env: Env = process.env): EnvReport {
+/**
+ * The public ones written in full: the build replaces them with their value,
+ * so an installation that only defines them while building still passes.
+ */
+const serverEnv = (): Env => ({
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+})
+
+export function checkEnv(env: Env = serverEnv()): EnvReport {
   const fatal: string[] = []
   const warnings: string[] = []
   const value = (name: string) => env[name]?.trim() ?? ''

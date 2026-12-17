@@ -329,22 +329,19 @@ $$;
 -- 5. Solo el servidor
 -- ------------------------------------------------------------
 
-REVOKE ALL ON FUNCTION
-  public.message_status_advances(text, text),
-  public.lock_message_status(uuid, text),
-  public.message_failure_text(integer, text, text),
-  public.apply_message_status(uuid, text, text, timestamptz, integer, text, text),
-  public.apply_pending_message_status(),
-  public.apply_pending_recipient_status(),
-  public.record_inbound_message(uuid, uuid, text, timestamptz, text, text, text, text, uuid, text)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION
-  public.message_status_advances(text, text),
-  public.lock_message_status(uuid, text),
-  public.message_failure_text(integer, text, text),
-  public.apply_message_status(uuid, text, text, timestamptz, integer, text, text),
-  public.record_inbound_message(uuid, uuid, text, timestamptz, text, text, text, text, uuid, text)
-  TO service_role;
+REVOKE ALL ON FUNCTION public.message_status_advances(text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.lock_message_status(uuid, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.message_failure_text(integer, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_message_status(uuid, text, text, timestamptz, integer, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_pending_message_status() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.apply_pending_recipient_status() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.record_inbound_message(uuid, uuid, text, timestamptz, text, text, text, text, uuid, text) FROM PUBLIC, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION public.message_status_advances(text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.lock_message_status(uuid, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.message_failure_text(integer, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.apply_message_status(uuid, text, text, timestamptz, integer, text, text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.record_inbound_message(uuid, uuid, text, timestamptz, text, text, text, text, uuid, text) TO service_role;
 
 -- ------------------------------------------------------------
 

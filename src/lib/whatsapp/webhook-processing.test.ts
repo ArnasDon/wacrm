@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { log } from '@/lib/observability/log'
 import type { WhatsAppMessage } from './webhook-processing'
 
 const fromCalls: string[] = []
@@ -154,7 +155,7 @@ describe('processWebhook — unsupported WhatsApp messages', () => {
   })
 
   it('records the diagnostic and inserts the attached images as independent messages', async () => {
-    const logger = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const logger = vi.spyOn(log, 'event').mockImplementation(() => {})
     const images: WhatsAppMessage[] = ['first', 'second'].map((id) => ({
       id: `wamid.${id}`, from: notice.from, timestamp: '1700000001',
       type: 'image', image: { id, mime_type: 'image/jpeg' },
@@ -162,12 +163,10 @@ describe('processWebhook — unsupported WhatsApp messages', () => {
 
     await processWebhook(messageEntryBody('PNID-A', [notice, ...images]))
 
-    expect(logger).toHaveBeenCalledExactlyOnceWith('[webhook] Meta unsupported message', {
-      accountId: 'account-1',
-      messageRef: expect.stringMatching(/^[a-f0-9]{16}$/),
-      subtype: 'album',
-      errorCode: 131051,
-    })
+    const unsupported = logger.mock.calls.filter(([name]) => name === 'message.unsupported')
+    expect(unsupported).toEqual([['message.unsupported', {
+      accountId: 'account-1', wamid: 'wamid.notice', subtype: 'album', code: 131051,
+    }]])
     expect(insertedMessages).toEqual(images.map((image) => expect.objectContaining({
       conversation_id: 'conversation-1',
       message_id: image.id,
@@ -177,12 +176,12 @@ describe('processWebhook — unsupported WhatsApp messages', () => {
   })
 
   it('keeps the existing unsupported notice when Meta gives no subtype', async () => {
-    const logger = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const logger = vi.spyOn(log, 'event').mockImplementation(() => {})
 
     await processWebhook(messageEntryBody('PNID-A', [{ ...notice, unsupported: undefined }]))
 
-    expect(logger).toHaveBeenCalledWith('[webhook] Meta unsupported message', expect.objectContaining({
-      subtype: null, errorCode: 131051,
+    expect(logger).toHaveBeenCalledWith('message.unsupported', expect.objectContaining({
+      subtype: null, code: 131051,
     }))
     expect(insertedMessages).toEqual([expect.objectContaining({
       message_id: notice.id,

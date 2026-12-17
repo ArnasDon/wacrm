@@ -235,6 +235,18 @@ describe("borrar un contacto", () => {
     expect((out as unknown as Array<{ id: string }>).map((row) => row.id)).toEqual(expect.arrayContaining(again));
   });
 
+  test("quien escribe sin mostrar su número se reconoce por su id de WhatsApp", async () => {
+    const unit = (from_user_id: string) => ({ type: "message", message: { from_user_id, text: { body: "hola" } } });
+    const rest = await inRollback(async (db) => {
+      const { rows } = await db.query(
+        "SELECT public.without_person($1::jsonb, ARRAY['PE.77']) AS own, public.without_person($2::jsonb, ARRAY['PE.77']) AS other",
+        [JSON.stringify(unit("PE.77")), JSON.stringify(unit("PE.778"))],
+      );
+      return rows[0];
+    });
+    expect(rest).toEqual({ own: null, other: unit("PE.778") });
+  });
+
   test("una baja ya retirada no guarda el número", async () => {
     const { contactId, phone } = await createChat(a);
     for (const p_opted_out of [true, false]) {

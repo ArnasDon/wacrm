@@ -1998,7 +1998,46 @@
       "saveSuccess": "AI 어시스턴트가 저장되었습니다.",
       "saveFailed": "저장하지 못했습니다.",
       "removeSuccess": "AI 설정이 제거되었습니다.",
-      "removeFailed": "제거하지 못했습니다."
+      "removeFailed": "제거하지 못했습니다.",
+      "page": {
+        "title": "AI 에이전트",
+        "description": "직접 발급한 키로 쓰는 AI 에이전트입니다. 설정한 뒤 인박스에서 고객에게 답하기 전에 플레이그라운드에서 테스트하세요.",
+        "playground": "플레이그라운드",
+        "setup": "설정",
+        "usage": "사용량"
+      },
+      "playground": {
+        "title": "플레이그라운드",
+        "subtitle": "— 고객이 된 것처럼 답변을 테스트하세요",
+        "reset": "초기화",
+        "transcript": "테스트 대화",
+        "emptyTitle": "메시지를 보내 에이전트가 어떻게 답하는지 확인하세요.",
+        "emptyHint": "지식 베이스를 사용하며 사람에게 넘기는 동작까지 자동 응답 봇과 똑같이 작동합니다.",
+        "goToSetup": "아직 설정하지 않았나요? 설정으로 이동",
+        "handoff": "여기서 사람에게 넘깁니다",
+        "thinking": "생각하는 중…",
+        "placeholder": "고객 메시지를 입력하세요…",
+        "send": "테스트 메시지 보내기",
+        "notConfigured": "아직 설정된 에이전트가 없습니다. 먼저 설정을 마치세요."
+      },
+      "usage": {
+        "title": "토큰 사용량",
+        "description": "공급자 키로 청구되는 초안, 자동 응답, 대화 요약의 토큰 수입니다.",
+        "windowLabel": "기간",
+        "lastDays": "최근 {count}일",
+        "empty": "최근 {count}일 동안 AI 사용 내역이 아직 없습니다.",
+        "emptyHint": "초안, 자동 응답, 요약이 여기에 표시됩니다.",
+        "totalTokens": "전체 토큰",
+        "calls": "모델 호출",
+        "autoReply": "자동 응답",
+        "drafts": "초안",
+        "summaries": "요약",
+        "perDay": "일별 토큰",
+        "tokensSeries": "토큰",
+        "byModel": "모델별",
+        "modelLine": "토큰 {tokens}개 · 호출 {calls}회",
+        "truncated": "일부 기간만 표시합니다. 사용량이 많아 가장 최근 기록만 요약했습니다."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "지식베이스를 불러오지 못했습니다",
@@ -2215,6 +2254,26 @@
       "googleStep5_1": "Google 대시보드를 확인할 때마다 CRM에 올바른 날짜로 지출을 기록하세요(캠페인 행의 연필 아이콘).",
       "googleStep5_2": "날짜마다 금액이 따로 저장되므로 “최근 7일” ROI는 같은 기간의 지출과 매출을 비교합니다.",
       "metaDocs": "Meta Marketing API 문서"
+    },
+    "quickReplies": {
+      "title": "빠른 답장",
+      "description": "일반 텍스트 또는 저장된 인터랙티브 메시지 같은 재사용 문구로, 팀원이 인박스 작성창에서 삽입할 수 있습니다.",
+      "new": "새 빠른 답장",
+      "editTitle": "빠른 답장 편집",
+      "empty": "아직 빠른 답장이 없습니다. 하나 만들어 대화에서 재사용하세요.",
+      "editNamed": "빠른 답장 “{name}” 편집",
+      "deleteNamed": "빠른 답장 “{name}” 삭제",
+      "name": "이름",
+      "namePlaceholder": "예: 영업 시간",
+      "kindText": "텍스트",
+      "kindInteractive": "인터랙티브",
+      "textPlaceholder": "삽입할 메시지 텍스트",
+      "cancel": "취소",
+      "save": "저장",
+      "nameRequired": "빠른 답장의 이름을 입력하세요.",
+      "created": "빠른 답장을 만들었습니다.",
+      "updated": "빠른 답장을 업데이트했습니다.",
+      "deleteConfirm": "이 빠른 답장을 삭제할까요?"
     }
   },
   "Calls": {

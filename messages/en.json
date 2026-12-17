@@ -2557,7 +2557,46 @@
       "saveSuccess": "AI assistant saved.",
       "saveFailed": "Failed to save.",
       "removeSuccess": "AI configuration removed.",
-      "removeFailed": "Failed to remove."
+      "removeFailed": "Failed to remove.",
+      "page": {
+        "title": "AI Agents",
+        "description": "Your bring-your-own-key AI agent — set it up, then test it in the playground before it replies to customers in the inbox.",
+        "playground": "Playground",
+        "setup": "Setup",
+        "usage": "Usage"
+      },
+      "playground": {
+        "title": "Playground",
+        "subtitle": "— test replies as if you were a customer",
+        "reset": "Reset",
+        "transcript": "Test conversation",
+        "emptyTitle": "Send a message to see how your agent would reply.",
+        "emptyHint": "It uses your knowledge base and behaves exactly like the auto-reply bot — including handoff.",
+        "goToSetup": "Not set up yet? Go to Setup",
+        "handoff": "Would hand off to a human here",
+        "thinking": "Thinking…",
+        "placeholder": "Type a customer message…",
+        "send": "Send test message",
+        "notConfigured": "No agent configured yet — finish Setup first."
+      },
+      "usage": {
+        "title": "Token usage",
+        "description": "Token counts for drafts, automatic replies, and conversation summaries billed to your provider key.",
+        "windowLabel": "Period",
+        "lastDays": "Last {count} days",
+        "empty": "No AI usage in the last {count} days yet.",
+        "emptyHint": "Drafts, automatic replies, and summaries will appear here.",
+        "totalTokens": "Total tokens",
+        "calls": "Model calls",
+        "autoReply": "Auto-reply",
+        "drafts": "Drafts",
+        "summaries": "Summaries",
+        "perDay": "Tokens per day",
+        "tokensSeries": "Tokens",
+        "byModel": "By model",
+        "modelLine": "{tokens} tokens · {calls, plural, =1 {# call} other {# calls}}",
+        "truncated": "Showing a partial window — usage is high enough that only the most recent records are summarized here."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "Failed to load knowledge base",
@@ -2623,6 +2662,26 @@
       "save": "Save",
       "saved": "Saved.",
       "saveFailed": "It could not be saved."
+    },
+    "quickReplies": {
+      "title": "Quick replies",
+      "description": "Reusable snippets — plain text or a saved interactive message — that agents can insert from the inbox composer.",
+      "new": "New quick reply",
+      "editTitle": "Edit quick reply",
+      "empty": "No quick replies yet. Create one to reuse it across conversations.",
+      "editNamed": "Edit the quick reply “{name}”",
+      "deleteNamed": "Delete the quick reply “{name}”",
+      "name": "Name",
+      "namePlaceholder": "e.g. Business hours",
+      "kindText": "Text",
+      "kindInteractive": "Interactive",
+      "textPlaceholder": "The message text to insert",
+      "cancel": "Cancel",
+      "save": "Save",
+      "nameRequired": "Give the quick reply a name.",
+      "created": "Quick reply created.",
+      "updated": "Quick reply updated.",
+      "deleteConfirm": "Delete this quick reply?"
     }
   }
 }

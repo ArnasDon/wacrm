@@ -2557,7 +2557,46 @@
       "saveSuccess": "Asistente de IA guardado.",
       "saveFailed": "No se pudo guardar.",
       "removeSuccess": "Configuración de IA eliminada.",
-      "removeFailed": "No se pudo eliminar."
+      "removeFailed": "No se pudo eliminar.",
+      "page": {
+        "title": "Agentes de IA",
+        "description": "Tu agente de IA con tu propia clave: configúralo y pruébalo en el simulador antes de que responda a los clientes en la bandeja.",
+        "playground": "Simulador",
+        "setup": "Configuración",
+        "usage": "Consumo"
+      },
+      "playground": {
+        "title": "Simulador",
+        "subtitle": "— prueba las respuestas como si fueras un cliente",
+        "reset": "Reiniciar",
+        "transcript": "Conversación de prueba",
+        "emptyTitle": "Escribe un mensaje para ver cómo respondería tu agente.",
+        "emptyHint": "Usa tu base de conocimiento y se comporta igual que el bot de respuesta automática, incluida la derivación a una persona.",
+        "goToSetup": "¿Aún no lo configuraste? Ve a Configuración",
+        "handoff": "Aquí lo derivaría a una persona",
+        "thinking": "Pensando…",
+        "placeholder": "Escribe un mensaje de cliente…",
+        "send": "Enviar mensaje de prueba",
+        "notConfigured": "Aún no hay un agente configurado: termina la configuración primero."
+      },
+      "usage": {
+        "title": "Consumo de tokens",
+        "description": "Tokens de borradores, respuestas automáticas y resúmenes de conversación que se cobran a la clave de tu proveedor.",
+        "windowLabel": "Periodo",
+        "lastDays": "Últimos {count} días",
+        "empty": "Aún no hay consumo de IA en los últimos {count} días.",
+        "emptyHint": "Aquí aparecerán los borradores, las respuestas automáticas y los resúmenes.",
+        "totalTokens": "Tokens totales",
+        "calls": "Llamadas al modelo",
+        "autoReply": "Respuesta automática",
+        "drafts": "Borradores",
+        "summaries": "Resúmenes",
+        "perDay": "Tokens por día",
+        "tokensSeries": "Tokens",
+        "byModel": "Por modelo",
+        "modelLine": "{tokens} tokens · {calls, plural, =1 {# llamada} other {# llamadas}}",
+        "truncated": "Se muestra una ventana parcial: el consumo es tan alto que aquí solo se resumen los registros más recientes."
+      }
     },
     "aiKnowledge": {
       "loadFailed": "No se pudo cargar la base de conocimiento",
@@ -2623,6 +2662,26 @@
       "save": "Guardar",
       "saved": "Guardado.",
       "saveFailed": "No se pudo guardar."
+    },
+    "quickReplies": {
+      "title": "Respuestas rápidas",
+      "description": "Fragmentos reutilizables —texto simple o un mensaje interactivo guardado— que el equipo puede insertar desde el redactor de la bandeja.",
+      "new": "Nueva respuesta rápida",
+      "editTitle": "Editar respuesta rápida",
+      "empty": "Aún no hay respuestas rápidas. Crea una para reutilizarla en tus conversaciones.",
+      "editNamed": "Editar la respuesta rápida «{name}»",
+      "deleteNamed": "Eliminar la respuesta rápida «{name}»",
+      "name": "Nombre",
+      "namePlaceholder": "Ej.: Horario de atención",
+      "kindText": "Texto",
+      "kindInteractive": "Interactivo",
+      "textPlaceholder": "El texto del mensaje que se insertará",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "nameRequired": "Ponle un nombre a la respuesta rápida.",
+      "created": "Respuesta rápida creada.",
+      "updated": "Respuesta rápida actualizada.",
+      "deleteConfirm": "¿Eliminar esta respuesta rápida?"
     }
   }
 }

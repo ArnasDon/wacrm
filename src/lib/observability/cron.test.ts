@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+const rpc = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc }) }))
+
 import { withCron } from './cron'
 
 const request = (secret?: string) =>
@@ -6,6 +9,8 @@ const request = (secret?: string) =>
 
 beforeEach(() => {
   vi.stubEnv('AUTOMATION_CRON_SECRET', 'local-secret')
+  rpc.mockResolvedValue({ error: null })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -41,5 +46,21 @@ describe('withCron', () => {
     const response = await withCron('x', async () => { throw new Error('internal SQL detail') })(request('local-secret'))
     expect(response.status).toBe(500)
     expect(await response.text()).not.toContain('SQL')
+  })
+
+  it('leaves a heartbeat for every run, good or bad', async () => {
+    await withCron('x', async () => ({ processed: 2, oldestPendingAt: '2026-12-16T10:00:00Z' }))(request('local-secret'))
+    await withCron('x', async () => { throw new Error('no') })(request('local-secret'))
+    expect(rpc.mock.calls.map(([name, args]) => [name, args.p_name, args.p_ok, args.p_processed, args.p_oldest_pending_at])).toEqual([
+      ['record_cron_run', 'x', true, 2, '2026-12-16T10:00:00Z'],
+      ['record_cron_run', 'x', false, 0, null],
+    ])
+  })
+
+  it('keeps the outcome when the heartbeat cannot be written', async () => {
+    rpc.mockResolvedValue({ error: { code: 'PGRST202' } })
+    expect((await withCron('x', async () => ({}))(request('local-secret'))).status).toBe(200)
+    rpc.mockRejectedValue(new Error('offline'))
+    expect((await withCron('x', async () => ({}))(request('local-secret'))).status).toBe(200)
   })
 })

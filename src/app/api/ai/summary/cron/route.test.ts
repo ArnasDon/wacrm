@@ -7,7 +7,14 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@/lib/ai/summary', () => ({ runAiSummaryJobs: mocks.drain }))
 vi.mock('@/lib/ai/knowledge', () => ({ embedPendingChunks: mocks.embed }))
-vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mocks.admin }))
+vi.mock('@/lib/supabase/admin', () => ({
+  // The heartbeat of `withCron` has its own tests.
+  supabaseAdmin: () => {
+    const { rpc } = mocks.admin()
+    return { rpc: (name: string, ...args: unknown[]) =>
+      name === 'record_cron_run' ? Promise.resolve({ error: null }) : rpc(name, ...args) }
+  },
+}))
 
 import { GET } from './route'
 
@@ -52,10 +59,11 @@ describe('AI summary cron', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(await response.json()).toEqual({
       batches: 1, queued: 4, claimed: 3, generated: 2, skipped: 1, retried: 0, embedded: 0,
+      processed: 3, failed: 0,
     })
     expect(mocks.rpc).toHaveBeenCalledTimes(3)
     expect(mocks.rpc).toHaveBeenCalledWith('enqueue_due_ai_summary_jobs')
-    expect(mocks.drain).toHaveBeenCalledWith({ rpc: mocks.rpc }, { limit: 20 })
+    expect(mocks.drain).toHaveBeenCalledWith({ rpc: expect.any(Function) }, { limit: 20 })
   })
 
   it('runs accepted close work even when no daily scan is due', async () => {
@@ -75,6 +83,18 @@ describe('AI summary cron', () => {
     expect(JSON.stringify(logged.mock.calls)).not.toContain('provider text')
   })
 
+  it('answers 500 when no summary could be generated or the memory was not purged', async () => {
+    vi.stubEnv('AUTOMATION_CRON_SECRET', 'local-secret')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.drain.mockResolvedValue({ claimed: 2, generated: 0, skipped: 0, retried: 2 })
+    expect((await GET(request('local-secret'))).status).toBe(500)
+    mocks.drain.mockResolvedValue({ claimed: 2, generated: 1, skipped: 0, retried: 1 })
+    expect((await GET(request('local-secret'))).status).toBe(200)
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === 'prune_expired_ai_memory' ? { data: null, error: { code: '57014' } } : { data: [], error: null })
+    expect((await GET(request('local-secret'))).status).toBe(500)
+  })
+
   it('bounds overlapping enqueue work and leaves the cursor for the next tick', async () => {
     vi.stubEnv('AUTOMATION_CRON_SECRET', 'local-secret')
     mocks.rpc.mockResolvedValue({ data: [{ scanned: 200, queued: 200 }], error: null })
@@ -89,6 +109,6 @@ describe('AI summary cron', () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'internal SQL detail' } })
     const response = await GET(request('local-secret'))
     expect(response.status).toBe(500)
-    expect(await response.json()).toEqual({ error: 'Summary processing failed' })
+    expect(await response.json()).toEqual({ error: 'Job failed' })
   })
 })

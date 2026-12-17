@@ -755,21 +755,34 @@
       "showingPagination": "Mostrando {start}-{end} de {total}",
       "pageCount": "Página {page} de {total}",
       "deleteContactTitle": "Eliminar contacto",
-      "deleteContactDesc": "¿Seguro que quieres eliminar a {name}? Esta acción no se puede deshacer.",
+      "deleteContactDesc": "¿Seguro que quieres eliminar a {name}? También se borran sus notas y tareas. Esta acción no se puede deshacer.",
       "cancel": "Cancelar",
       "deleteBtn": "Eliminar",
       "deleteBulkTitle": "Eliminar contactos",
-      "deleteBulkDesc": "¿Seguro que quieres eliminar {count} contactos seleccionados? Esta acción no se puede deshacer.",
-      "toastFailedLoad": "No se pudieron cargar los contactos",
+      "deleteBulkDesc": "¿Seguro que quieres eliminar {count} contactos seleccionados? También se borran sus notas y tareas. Esta acción no se puede deshacer.",
       "toastFailedDelete": "No se pudo eliminar el contacto",
       "toastDeleted": "Contacto eliminado",
       "toastBulkFailedDelete": "No se pudieron eliminar los contactos",
       "toastBulkDeleted": "{count} contactos eliminados",
-      "exportError": "No se pudo descargar la exportación de contactos"
+      "exportError": "No se pudo descargar la exportación de contactos",
+      "deleteCounting": "Comprobando qué conversaciones se borrarían…",
+      "deleteChats": "{conversations, plural, =0 {{count, plural, one {No tiene conversaciones.} other {No tienen conversaciones.}}} one {También se borrará # conversación con {messages, plural, one {# mensaje} other {# mensajes}}.} other {También se borrarán # conversaciones con {messages, plural, one {# mensaje} other {# mensajes}}.}}",
+      "deleteChatsUnknown": "{count, plural, one {Si tiene conversación, también se borrará con todos sus mensajes.} other {Si tienen conversaciones, también se borrarán con todos sus mensajes.}}",
+      "deleteBulkType": "Escribe {count} para confirmar",
+      "loadFailed": "No se pudieron cargar los contactos.",
+      "retry": "Reintentar",
+      "noPhone": "Sin teléfono",
+      "rowActions": "Acciones de {name}",
+      "selectRow": "Seleccionar a {name}",
+      "selectAll": "Seleccionar todos los contactos de esta página",
+      "removeTagFilter": "Quitar el filtro {name}",
+      "previousPage": "Página anterior",
+      "nextPage": "Página siguiente",
+      "actionsColumn": "Acciones"
     },
     "form": {
       "addTitle": "Agregar contacto",
-      "addDesc": "Crea un nuevo contacto. El nombre es obligatorio.",
+      "addDesc": "Crea un nuevo contacto. El teléfono es obligatorio.",
       "editTitle": "Editar contacto",
       "editDesc": "Actualiza los datos y etiquetas del contacto.",
       "nameLabel": "Nombre",
@@ -798,7 +811,10 @@
       "dupSimilar": "Ya existe un contacto con un número muy similar.",
       "loadingTags": "Cargando etiquetas...",
       "noTagsAvailable": "No hay etiquetas disponibles. Crea etiquetas en Configuración.",
-      "phoneRequired": "El número de teléfono es obligatorio"
+      "phoneRequired": "El número de teléfono es obligatorio",
+      "phoneInvalid": "Escribe un número con código de país, de 8 a 15 dígitos, p. ej. +51 987 654 321",
+      "phoneMissingHint": "Este contacto escribió sin mostrar su número. Puedes guardarlo así o agregarlo.",
+      "emailInvalid": "Escribe un correo válido, p. ej. ana@ejemplo.com"
     },
     "detailView": {
       "source": {
@@ -820,7 +836,7 @@
         "details": "Detalles",
         "activity": "Actividad",
         "notes": "Notas",
-        "custom": "Campos personalizados",
+        "custom": "Campos",
         "deals": "Negocios",
         "tags": "Etiquetas",
         "noTags": "Sin etiquetas",
@@ -854,7 +870,9 @@
         "noNotes": "Aún no hay notas."
       },
       "dealsTab": {
-        "noDeals": "Aún no hay negocios"
+        "noDeals": "Aún no hay negocios",
+        "won": "Ganado",
+        "lost": "Perdido"
       },
       "tagsTab": {
         "clickTagDesc": "Haz clic en una etiqueta para agregarla o quitarla de este contacto.",
@@ -863,7 +881,6 @@
       "sendTemplateBtn": "Enviar plantilla",
       "saveChangesBtn": "Guardar cambios",
       "saveCustomFieldsBtn": "Guardar campos personalizados",
-      "toastPhoneRequired": "El número de teléfono es obligatorio",
       "toastUpdateFailed": "No se pudo actualizar el contacto",
       "toastUpdated": "Contacto actualizado",
       "toastNotAuthenticated": "No autenticado",
@@ -874,7 +891,19 @@
       "toastCustomFieldsSaved": "Campos personalizados guardados",
       "toastCustomFieldsFailed": "No se pudieron guardar los campos personalizados",
       "toastTemplateSent": "Plantilla \"{name}\" enviada",
-      "toastTemplateFailed": "No se pudo enviar la plantilla: {reason}"
+      "toastTemplateFailed": "No se pudo enviar la plantilla: {reason}",
+      "name": "Nombre",
+      "noPhone": "Sin teléfono",
+      "phoneMissingHint": "Este contacto escribió sin mostrar su número. Puedes guardarlo así o agregarlo.",
+      "phoneRequired": "El número de teléfono es obligatorio",
+      "phoneInvalid": "Escribe un número con código de país, de 8 a 15 dígitos, p. ej. +51 987 654 321",
+      "phoneTaken": "Ya existe otro contacto con este número",
+      "copyPhone": "Copiar {phone}",
+      "openChat": "Abrir conversación",
+      "deleteNote": "Eliminar la nota «{note}»",
+      "loadFailed": "No se pudo cargar esta información.",
+      "retry": "Reintentar",
+      "networkError": "sin conexión"
     },
     "importModal": {
       "title": "Importar contactos",
@@ -929,7 +958,6 @@
       "loading": "Cargando…",
       "empty": "Aún no hay campos personalizados.",
       "renameAria": "Renombrar {name}",
-      "deleteTitle": "Eliminar campo",
       "deleteConfirm": "¿Eliminar \"{name}\"? Esto también quita su valor guardado en cada contacto. No se puede deshacer.",
       "toastNoAccount": "Tu perfil no está vinculado a una cuenta.",
       "toastDuplicate": "Ya existe un campo llamado \"{name}\".",
@@ -937,7 +965,10 @@
       "toastCreated": "Se creó \"{name}\".",
       "toastRenameFailed": "No se pudo renombrar el campo.",
       "toastDeleteFailed": "No se pudo eliminar el campo.",
-      "toastDeleted": "Se eliminó \"{name}\"."
+      "toastDeleted": "Se eliminó \"{name}\".",
+      "deleteAria": "Eliminar el campo {name}",
+      "loadFailed": "No se pudieron cargar los campos.",
+      "retry": "Reintentar"
     }
   },
   "Pipelines": {

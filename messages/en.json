@@ -755,21 +755,34 @@
       "showingPagination": "Showing {start}-{end} of {total}",
       "pageCount": "Page {page} of {total}",
       "deleteContactTitle": "Delete Contact",
-      "deleteContactDesc": "Are you sure you want to delete {name}? This action cannot be undone.",
+      "deleteContactDesc": "Are you sure you want to delete {name}? Their notes and tasks are deleted too. This action cannot be undone.",
       "cancel": "Cancel",
       "deleteBtn": "Delete",
       "deleteBulkTitle": "Delete Contacts",
-      "deleteBulkDesc": "Are you sure you want to delete {count} selected contacts? This action cannot be undone.",
-      "toastFailedLoad": "Failed to load contacts",
+      "deleteBulkDesc": "Are you sure you want to delete {count} selected contacts? Their notes and tasks are deleted too. This action cannot be undone.",
       "toastFailedDelete": "Failed to delete contact",
       "toastDeleted": "Contact deleted",
       "toastBulkFailedDelete": "Failed to delete contacts",
       "toastBulkDeleted": "{count} contacts deleted",
-      "exportError": "Failed to download contacts export"
+      "exportError": "Failed to download contacts export",
+      "deleteCounting": "Checking which conversations would be deleted…",
+      "deleteChats": "{conversations, plural, =0 {{count, plural, one {They have no conversations.} other {They have no conversations.}}} one {# conversation with {messages, plural, one {# message} other {# messages}} will be deleted too.} other {# conversations with {messages, plural, one {# message} other {# messages}} will be deleted too.}}",
+      "deleteChatsUnknown": "{count, plural, one {If they have a conversation, it will be deleted too, with all its messages.} other {If they have conversations, they will be deleted too, with all their messages.}}",
+      "deleteBulkType": "Type {count} to confirm",
+      "loadFailed": "Contacts could not be loaded.",
+      "retry": "Try again",
+      "noPhone": "No phone",
+      "rowActions": "Actions for {name}",
+      "selectRow": "Select {name}",
+      "selectAll": "Select all contacts on this page",
+      "removeTagFilter": "Remove the {name} filter",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "actionsColumn": "Actions"
     },
     "form": {
       "addTitle": "Add Contact",
-      "addDesc": "Create a new contact. Name is required.",
+      "addDesc": "Create a new contact. Phone is required.",
       "editTitle": "Edit Contact",
       "editDesc": "Update contact details and tags.",
       "nameLabel": "Name",
@@ -798,7 +811,10 @@
       "dupSimilar": "A contact with a very similar number already exists.",
       "loadingTags": "Loading tags...",
       "noTagsAvailable": "No tags available. Create tags in Settings.",
-      "phoneRequired": "Phone number is required"
+      "phoneRequired": "Phone number is required",
+      "phoneInvalid": "Enter a number with country code, 8 to 15 digits, e.g. +1 555 123 4567",
+      "phoneMissingHint": "This contact wrote without showing their number. You can leave it empty or add it.",
+      "emailInvalid": "Enter a valid email, e.g. jane@example.com"
     },
     "detailView": {
       "source": {
@@ -820,7 +836,7 @@
         "details": "Details",
         "activity": "Activity",
         "notes": "Notes",
-        "custom": "Custom Fields",
+        "custom": "Fields",
         "deals": "Deals",
         "tags": "Tags",
         "noTags": "No tags",
@@ -854,7 +870,9 @@
         "noNotes": "No notes yet."
       },
       "dealsTab": {
-        "noDeals": "No deals yet"
+        "noDeals": "No deals yet",
+        "won": "Won",
+        "lost": "Lost"
       },
       "tagsTab": {
         "clickTagDesc": "Click a tag to add or remove it from this contact.",
@@ -863,7 +881,6 @@
       "sendTemplateBtn": "Send template",
       "saveChangesBtn": "Save Changes",
       "saveCustomFieldsBtn": "Save Custom Fields",
-      "toastPhoneRequired": "Phone number is required",
       "toastUpdateFailed": "Failed to update contact",
       "toastUpdated": "Contact updated",
       "toastNotAuthenticated": "Not authenticated",
@@ -874,7 +891,19 @@
       "toastCustomFieldsSaved": "Custom fields saved",
       "toastCustomFieldsFailed": "Failed to save custom fields",
       "toastTemplateSent": "Template \"{name}\" sent",
-      "toastTemplateFailed": "Failed to send template: {reason}"
+      "toastTemplateFailed": "Failed to send template: {reason}",
+      "name": "Name",
+      "noPhone": "No phone",
+      "phoneMissingHint": "This contact wrote without showing their number. You can leave it empty or add it.",
+      "phoneRequired": "Phone number is required",
+      "phoneInvalid": "Enter a number with country code, 8 to 15 digits, e.g. +1 555 123 4567",
+      "phoneTaken": "Another contact already has this number",
+      "copyPhone": "Copy {phone}",
+      "openChat": "Open conversation",
+      "deleteNote": "Delete the note “{note}”",
+      "loadFailed": "This information could not be loaded.",
+      "retry": "Try again",
+      "networkError": "no connection"
     },
     "importModal": {
       "title": "Import Contacts",
@@ -929,7 +958,6 @@
       "loading": "Loading…",
       "empty": "No custom fields yet.",
       "renameAria": "Rename {name}",
-      "deleteTitle": "Delete field",
       "deleteConfirm": "Delete \"{name}\"? This also removes its stored value on every contact. This cannot be undone.",
       "toastNoAccount": "Your profile is not linked to an account.",
       "toastDuplicate": "A field named \"{name}\" already exists.",
@@ -937,7 +965,10 @@
       "toastCreated": "Created \"{name}\".",
       "toastRenameFailed": "Could not rename field.",
       "toastDeleteFailed": "Could not delete field.",
-      "toastDeleted": "Deleted \"{name}\"."
+      "toastDeleted": "Deleted \"{name}\".",
+      "deleteAria": "Delete the field {name}",
+      "loadFailed": "Fields could not be loaded.",
+      "retry": "Try again"
     }
   },
   "Pipelines": {

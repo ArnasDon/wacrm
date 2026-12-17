@@ -1,20 +1,25 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { useAuth } from '@/hooks/use-auth';
 import { useAiSummaryNote } from '@/hooks/use-ai-summary-note';
 import { CommercialMemory } from './commercial-memory';
 import { AiSummaryNoteCard } from './ai-summary-note';
+import { cleanPhone, isUniqueViolation, phoneProblem } from '@/lib/contacts/dedupe';
 import { formatCurrency } from '@/lib/currency';
+import { useContactConversations } from '@/hooks/use-contact-conversations';
+import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
+import { LoadError } from '@/components/dashboard/load-error';
 import {
   AUTO_DETECTED_SOURCES,
   SOURCE_PICKER_ORDER,
   toContactSource,
 } from '@/lib/attribution/sources';
 import { toast } from 'sonner';
-import type { Contact, Tag, ContactTag, ContactNote, CustomField, ContactCustomValue, Deal, MessageTemplate } from '@/types';
+import type { Contact, Tag, ContactNote, CustomField, Deal, MessageTemplate } from '@/types';
 import {
   TemplatePicker,
   type TemplateSendValues,
@@ -27,13 +32,12 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Phone,
   Mail,
@@ -44,11 +48,16 @@ import {
   Plus,
   Trash2,
   Save,
-  X,
-  DollarSign,
+  MessageSquare,
   LayoutTemplate,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
+
+const FIELD_LABEL = 'text-xs text-muted-foreground';
+const TAB = 'shrink-0 text-muted-foreground data-active:bg-muted data-active:text-primary';
+
+/** Each part loads on its own, so each one can fail on its own. */
+type Part = 'contact' | 'tags' | 'notes' | 'custom' | 'deals';
 
 interface ContactDetailViewProps {
   open: boolean;
@@ -64,12 +73,24 @@ export function ContactDetailView({
   onUpdated,
 }: ContactDetailViewProps) {
   const t = useTranslations('Contacts.detailView');
+  const format = useFormatter();
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [loading, setLoading] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
+  const [failed, setFailed] = useState<Partial<Record<Part, boolean>>>({});
+  const mark = useCallback((part: Part, error: unknown) => {
+    if (error) console.error(`Failed to load the contact's ${part}:`, error);
+    setFailed((prev) => ({ ...prev, [part]: Boolean(error) }));
+  }, []);
+
+  const { can } = useWorkspacePermissions();
+  const conversationId = useContactConversations(
+    open && contactId ? [contactId] : [],
+    can('conversations.read'),
+  ).get(contactId ?? '');
 
   // Send template — lets the business initiate (or re-open) a conversation
   // with this contact by sending an approved template. The send route
@@ -84,6 +105,8 @@ export function ContactDetailView({
   const [editCompany, setEditCompany] = useState('');
   const [editSource, setEditSource] = useState('unknown');
   const [savingDetails, setSavingDetails] = useState(false);
+  const phoneInput = useRef<HTMLInputElement>(null);
+  const [phoneError, setPhoneError] = useState<'phoneRequired' | 'phoneInvalid' | 'phoneTaken' | null>(null);
 
   // Tags tab
   const [allTags, setAllTags] = useState<Tag[]>([]);
@@ -111,14 +134,16 @@ export function ContactDetailView({
     if (!contactId) return;
     setLoading(true);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('contacts')
       .select('*')
       .eq('id', contactId)
       .single();
 
+    mark('contact', error);
     if (data) {
       setContact(data);
+      setPhoneError(null);
       setEditName(data.name ?? '');
       setEditPhone(data.phone);
       setEditEmail(data.email ?? '');
@@ -126,7 +151,7 @@ export function ContactDetailView({
       setEditSource(toContactSource(data.source));
     }
     setLoading(false);
-  }, [contactId, supabase]);
+  }, [contactId, supabase, mark]);
 
   const fetchTags = useCallback(async () => {
     if (!contactId) return;
@@ -136,25 +161,27 @@ export function ContactDetailView({
       supabase.from('contact_tags').select('tag_id').eq('contact_id', contactId),
     ]);
 
+    mark('tags', tagsRes.error ?? contactTagsRes.error);
     if (tagsRes.data) setAllTags(tagsRes.data);
     if (contactTagsRes.data) {
       setContactTagIds(contactTagsRes.data.map((ct) => ct.tag_id));
     }
-  }, [contactId, supabase]);
+  }, [contactId, supabase, mark]);
 
   const fetchNotes = useCallback(async () => {
     if (!contactId) return;
     setLoadingNotes(true);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('contact_notes')
       .select('*')
       .eq('contact_id', contactId)
       .order('created_at', { ascending: false });
 
+    mark('notes', error);
     if (data) setNotes(data);
     setLoadingNotes(false);
-  }, [contactId, supabase]);
+  }, [contactId, supabase, mark]);
 
   const fetchCustomFields = useCallback(async () => {
     if (!contactId) return;
@@ -168,6 +195,7 @@ export function ContactDetailView({
         .eq('contact_id', contactId),
     ]);
 
+    mark('custom', fieldsRes.error ?? valuesRes.error);
     if (fieldsRes.data) setCustomFields(fieldsRes.data);
     if (valuesRes.data) {
       const map: Record<string, string> = {};
@@ -177,19 +205,20 @@ export function ContactDetailView({
       setCustomValues(map);
     }
     setLoadingCustom(false);
-  }, [contactId, supabase]);
+  }, [contactId, supabase, mark]);
 
   const fetchDeals = useCallback(async () => {
     if (!contactId) return;
     setLoadingDeals(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('deals')
       .select('*, stage:pipeline_stages(*)')
       .eq('contact_id', contactId)
       .order('created_at', { ascending: false });
+    mark('deals', error);
     setDeals((data ?? []) as Deal[]);
     setLoadingDeals(false);
-  }, [contactId, supabase]);
+  }, [contactId, supabase, mark]);
 
   useEffect(() => {
     if (open && contactId) {
@@ -202,24 +231,28 @@ export function ContactDetailView({
   }, [open, contactId, fetchContact, fetchTags, fetchNotes, fetchCustomFields, fetchDeals]);
 
   async function copyPhone() {
-    if (!contact) return;
+    if (!contact?.phone) return;
     await navigator.clipboard.writeText(contact.phone);
     setCopiedPhone(true);
     setTimeout(() => setCopiedPhone(false), 2000);
   }
 
   async function saveDetails() {
-    if (!contactId || !editPhone.trim()) {
-      toast.error(t('toastPhoneRequired'));
+    if (!contactId || !contact) return;
+    const problem = phoneProblem(editPhone, contact.phone);
+    setPhoneError(problem);
+    if (problem) {
+      phoneInput.current?.focus();
       return;
     }
 
     setSavingDetails(true);
+    const phone = cleanPhone(editPhone);
     const { error } = await supabase
       .from('contacts')
       .update({
         name: editName.trim() || null,
-        phone: editPhone.trim(),
+        ...(phone === cleanPhone(contact.phone) ? {} : { phone }),
         email: editEmail.trim() || null,
         company: editCompany.trim() || null,
         source: editSource,
@@ -227,7 +260,10 @@ export function ContactDetailView({
       })
       .eq('id', contactId);
 
-    if (error) {
+    if (isUniqueViolation(error)) {
+      setPhoneError('phoneTaken');
+      phoneInput.current?.focus();
+    } else if (error) {
       toast.error(t('toastUpdateFailed'));
     } else {
       toast.success(t('toastUpdated'));
@@ -253,7 +289,8 @@ export function ContactDetailView({
       }
       onUpdated();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('toastUpdateFailed'));
+      console.error('Failed to change the contact tags:', error);
+      toast.error(t('toastUpdateFailed'));
     }
     setSavingTags(false);
   }
@@ -371,8 +408,8 @@ export function ContactDetailView({
 
       toast.success(t('toastTemplateSent', { name: template.name }));
     } catch (err) {
-      const reason = err instanceof Error ? err.message : 'network error';
-      toast.error(`Failed to send template: ${reason}`);
+      console.error('Failed to send the template:', err);
+      toast.error(t('toastTemplateFailed', { reason: t('networkError') }));
     } finally {
       setSendingTemplate(false);
     }
@@ -393,10 +430,16 @@ export function ContactDetailView({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="bg-popover border-border text-popover-foreground sm:max-w-lg w-full p-0"
+        className="bg-popover border-border text-popover-foreground w-full p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
       >
-        {loading || !contact ? (
+        {failed.contact && !loading ? (
+          <div className="flex h-full flex-col justify-center p-4">
+            <SheetTitle className="sr-only">{t('contactDetailsDesc')}</SheetTitle>
+            <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={fetchContact} />
+          </div>
+        ) : loading || !contact ? (
           <div className="flex items-center justify-center h-full">
+            <SheetTitle className="sr-only">{t('contactDetailsDesc')}</SheetTitle>
             <Loader2 className="size-6 animate-spin text-primary" />
           </div>
         ) : (
@@ -417,38 +460,53 @@ export function ContactDetailView({
                     {t('contactDetailsDesc')}
                   </SheetDescription>
                   <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-muted-foreground">
-                    <button
-                      onClick={copyPhone}
-                      className="flex items-center gap-1 hover:text-primary transition-colors cursor-pointer"
-                    >
-                      <Phone className="size-3" />
-                      {contact.phone}
-                      {copiedPhone ? (
-                        <Check className="size-3 text-primary" />
-                      ) : (
-                        <Copy className="size-3" />
-                      )}
-                    </button>
-                    {contact.email && (
+                    {contact.phone ? (
+                      <button
+                        type="button"
+                        onClick={copyPhone}
+                        aria-label={t('copyPhone', { phone: contact.phone })}
+                        className="flex min-h-6 items-center gap-1 hover:text-primary transition-colors cursor-pointer pointer-coarse:min-h-11"
+                      >
+                        <Phone className="size-3" />
+                        {contact.phone}
+                        {copiedPhone ? (
+                          <Check className="size-3 text-primary" />
+                        ) : (
+                          <Copy className="size-3" />
+                        )}
+                      </button>
+                    ) : (
                       <span className="flex items-center gap-1">
-                        <Mail className="size-3" />
-                        {contact.email}
+                        <Phone className="size-3" />
+                        {t('noPhone')}
+                      </span>
+                    )}
+                    {contact.email && (
+                      <span className="flex min-w-0 items-center gap-1">
+                        <Mail className="size-3 shrink-0" />
+                        <span className="min-w-0 wrap-anywhere">{contact.email}</span>
                       </span>
                     )}
                     {contact.company && (
-                      <span className="flex items-center gap-1">
-                        <Building2 className="size-3" />
-                        {contact.company}
+                      <span className="flex min-w-0 items-center gap-1">
+                        <Building2 className="size-3 shrink-0" />
+                        <span className="min-w-0 wrap-anywhere">{contact.company}</span>
                       </span>
                     )}
                   </div>
                 </div>
               </div>
-              <div className="mt-3">
+              <div className="mt-3 flex flex-wrap gap-2">
+                {conversationId && (
+                  <Link href={`/inbox/${conversationId}`} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+                    <MessageSquare className="size-4" />
+                    {t('openChat')}
+                  </Link>
+                )}
                 <Button
                   size="sm"
                   onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate}
+                  disabled={sendingTemplate || !contact.phone}
                   className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
                   {sendingTemplate ? (
@@ -463,89 +521,114 @@ export function ContactDetailView({
 
             {/* Tabs */}
             <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0">
-              <TabsList className="bg-muted/50 border-b border-border mx-4 mt-3">
+              {/* Scrolls when the names do not fit, so none is out of reach. */}
+              <div className="mx-4 mt-3 shrink-0 overflow-x-auto rounded-lg">
+              <TabsList className="min-w-full justify-start bg-muted/50">
                 <TabsTrigger
                   value="details"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className={TAB}
                 >
                   {t('tabs.details')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="tags"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className={TAB}
                 >
-                  {t('tabs.tags', { fallback: 'Tags' })}
+                  {t('tabs.tags')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="notes"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className={TAB}
                 >
                   {t('tabs.notes')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="custom"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className={TAB}
                 >
                   {t('tabs.custom')}
                 </TabsTrigger>
                 <TabsTrigger
                   value="deals"
-                  className="data-active:bg-muted data-active:text-primary text-muted-foreground"
+                  className={TAB}
                 >
                   {t('tabs.deals')}
                 </TabsTrigger>
               </TabsList>
+              </div>
 
               {/* Details Tab */}
               <TabsContent value="details" className="flex-1 overflow-y-auto px-4 py-3">
                 <div className="space-y-3">
+                  <Field label={t('name')} labelClassName={FIELD_LABEL}>
+                    {(control) => (
+                      <Input
+                        {...control}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="bg-muted text-sm text-foreground"
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    label={<>{t('phone')} {contact.phone && <span aria-hidden className="text-destructive">*</span>}</>}
+                    labelClassName={FIELD_LABEL}
+                    hint={contact.phone ? undefined : t('phoneMissingHint')}
+                    error={phoneError ? t(phoneError) : undefined}
+                    required={Boolean(contact.phone)}
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        ref={phoneInput}
+                        type="tel"
+                        value={editPhone}
+                        onChange={(e) => {
+                          setEditPhone(e.target.value);
+                          setPhoneError(null);
+                        }}
+                        className="bg-muted text-sm text-foreground"
+                      />
+                    )}
+                  </Field>
+                  <Field label={t('email')} labelClassName={FIELD_LABEL}>
+                    {(control) => (
+                      <Input
+                        {...control}
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="bg-muted text-sm text-foreground"
+                      />
+                    )}
+                  </Field>
+                  <Field label={t('company')} labelClassName={FIELD_LABEL}>
+                    {(control) => (
+                      <Input
+                        {...control}
+                        value={editCompany}
+                        onChange={(e) => setEditCompany(e.target.value)}
+                        className="bg-muted text-sm text-foreground"
+                      />
+                    )}
+                  </Field>
                   <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('company', { fallback: 'Name' })}</Label>
-                    <Input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">
-                      {t('phone')} <span className="text-red-400">*</span>
-                    </Label>
-                    <Input
-                      value={editPhone}
-                      onChange={(e) => setEditPhone(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('email')}</Label>
-                    <Input
-                      value={editEmail}
-                      onChange={(e) => setEditEmail(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('company')}</Label>
-                    <Input
-                      value={editCompany}
-                      onChange={(e) => setEditCompany(e.target.value)}
-                      className="bg-muted border-border text-foreground h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-muted-foreground text-xs">{t('source.label')}</Label>
-                    <select
-                      value={editSource}
-                      onChange={(e) => setEditSource(e.target.value)}
-                      className="h-8 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                    >
-                      {SOURCE_PICKER_ORDER.map((s) => (
-                        <option key={s} value={s}>
-                          {t(`source.options.${s}`)}
-                        </option>
-                      ))}
-                    </select>
+                    <Field label={t('source.label')} labelClassName={FIELD_LABEL}>
+                      {(control) => (
+                        <select
+                          {...control}
+                          value={editSource}
+                          onChange={(e) => setEditSource(e.target.value)}
+                          className="h-8 w-full rounded-lg border border-input bg-muted px-2.5 text-sm text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/50 pointer-coarse:min-h-11"
+                        >
+                          {SOURCE_PICKER_ORDER.map((s) => (
+                            <option key={s} value={s}>
+                              {t(`source.options.${s}`)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </Field>
                     {/* Make it obvious the value came from the ad click and
                         wasn't picked by a teammate — otherwise an agent may
                         "correct" a correct attribution. */}
@@ -581,7 +664,9 @@ export function ContactDetailView({
                   <p className="text-xs text-muted-foreground">
                     {t('tagsTab.clickTagDesc')}
                   </p>
-                  {allTags.length === 0 ? (
+                  {failed.tags ? (
+                    <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={fetchTags} />
+                  ) : allTags.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       {t('tagsTab.noTagsAvailable')}
                     </p>
@@ -592,9 +677,11 @@ export function ContactDetailView({
                         return (
                           <button
                             key={tag.id}
+                            type="button"
+                            aria-pressed={selected}
                             onClick={() => toggleTag(tag.id)}
                             disabled={savingTags}
-                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
+                            className={`inline-flex min-h-6 pointer-coarse:min-h-11 items-center rounded-full px-3 py-1 text-xs font-medium transition-all cursor-pointer ${
                               selected
                                 ? 'ring-2 ring-primary ring-offset-1 ring-offset-border'
                                 : 'opacity-50 hover:opacity-80'
@@ -621,7 +708,8 @@ export function ContactDetailView({
                     value={newNote}
                     onChange={(e) => setNewNote(e.target.value)}
                     placeholder={t('notesTab.placeholder')}
-                    className="bg-muted border-border text-foreground placeholder:text-muted-foreground min-h-[60px] text-sm resize-none"
+                    aria-label={t('notesTab.placeholder')}
+                    className="bg-muted text-foreground placeholder:text-muted-foreground min-h-[60px] text-sm resize-none"
                   />
                   <Button
                     onClick={addNote}
@@ -641,7 +729,9 @@ export function ContactDetailView({
                 <div className="flex-1 overflow-y-auto space-y-2">
                   {aiSummary && <AiSummaryNoteCard note={aiSummary} />}
                   {contactId && <CommercialMemory key={contactId} contactId={contactId} />}
-                  {loadingNotes || (notes.length === 0 && loadingAiSummary) ? (
+                  {failed.notes && !loadingNotes ? (
+                    <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={fetchNotes} />
+                  ) : loadingNotes || (notes.length === 0 && loadingAiSummary) ? (
                     <div className="flex items-center justify-center py-8">
                       <Loader2 className="size-5 animate-spin text-muted-foreground" />
                     </div>
@@ -656,24 +746,20 @@ export function ContactDetailView({
                         className="rounded-lg bg-muted/50 border border-border/50 p-3 group"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm text-muted-foreground whitespace-pre-wrap flex-1">
+                          <p className="text-sm text-muted-foreground min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">
                             {note.note_text}
                           </p>
-                          <button
+                          <IconButton
+                            label={t('deleteNote', { note: note.note_text.slice(0, 40) })}
+                            size="icon-xs"
                             onClick={() => deleteNote(note.id)}
-                            className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-red-400 transition-all cursor-pointer shrink-0"
+                            className="text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100 pointer-coarse:opacity-100"
                           >
                             <Trash2 className="size-3.5" />
-                          </button>
+                          </IconButton>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1.5">
-                          {new Date(note.created_at).toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {format.dateTime(new Date(note.created_at), { dateStyle: 'medium', timeStyle: 'short' })}
                         </p>
                       </div>
                     ))
@@ -687,6 +773,9 @@ export function ContactDetailView({
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="size-5 animate-spin text-muted-foreground" />
                   </div>
+                ) : failed.custom ? (
+                  // Saving replaces every value, so never from an empty form.
+                  <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={fetchCustomFields} />
                 ) : customFields.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-8">
                     {t('noCustomFields')}
@@ -694,22 +783,26 @@ export function ContactDetailView({
                 ) : (
                   <div className="space-y-3">
                     {customFields.map((field) => (
-                      <div key={field.id} className="space-y-1.5">
-                        <Label className="text-muted-foreground text-xs capitalize">
-                          {field.field_name}
-                        </Label>
-                        <Input
-                          value={customValues[field.id] ?? ''}
-                          onChange={(e) =>
-                            setCustomValues((prev) => ({
-                              ...prev,
-                              [field.id]: e.target.value,
-                            }))
-                          }
-                          placeholder={t('enterCustomField', { name: field.field_name })}
-                          className="bg-muted border-border text-foreground h-8 text-sm placeholder:text-muted-foreground"
-                        />
-                      </div>
+                      <Field
+                        key={field.id}
+                        label={field.field_name}
+                        labelClassName="text-xs text-muted-foreground capitalize wrap-anywhere"
+                      >
+                        {(control) => (
+                          <Input
+                            {...control}
+                            value={customValues[field.id] ?? ''}
+                            onChange={(e) =>
+                              setCustomValues((prev) => ({
+                                ...prev,
+                                [field.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={t('enterCustomField', { name: field.field_name })}
+                            className="bg-muted text-sm text-foreground"
+                          />
+                        )}
+                      </Field>
                     ))}
                     <Button
                       onClick={saveCustomFields}
@@ -734,6 +827,8 @@ export function ContactDetailView({
                   <div className="flex items-center justify-center py-8">
                     <Loader2 className="size-5 animate-spin text-primary" />
                   </div>
+                ) : failed.deals ? (
+                  <LoadError message={t('loadFailed')} retry={t('retry')} onRetry={fetchDeals} />
                 ) : deals.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{t('dealsTab.noDeals')}</p>
                 ) : (
@@ -744,7 +839,7 @@ export function ContactDetailView({
                         className="rounded-lg border border-border bg-muted/50 p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-medium text-foreground">
+                          <p className="min-w-0 text-sm font-medium text-foreground wrap-anywhere">
                             {deal.title}
                           </p>
                           {deal.stage && (
@@ -760,8 +855,7 @@ export function ContactDetailView({
                           )}
                         </div>
                         <div className="mt-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <DollarSign className="size-3" />
+                          <span>
                             {formatCurrency(
                               deal.value ?? 0,
                               deal.currency || defaultCurrency,
@@ -772,10 +866,10 @@ export function ContactDetailView({
                               className={
                                 deal.status === 'won'
                                   ? 'text-primary'
-                                  : 'text-red-400'
+                                  : 'text-destructive'
                               }
                             >
-                              {deal.status}
+                              {deal.status === 'won' ? t('dealsTab.won') : t('dealsTab.lost')}
                             </span>
                           )}
                         </div>

@@ -36,6 +36,21 @@ export function isValidContactPhone(phone: string): boolean {
   return /^[1-9]\d{7,14}$/.test(normalizePhone(phone));
 }
 
+/**
+ * What is wrong with a phone about to be saved, or null. `saved` is the one
+ * the contact already has: left as it is, it never blocks the rest of the
+ * record. Some contacts write without showing their number and have none.
+ */
+export function phoneProblem(
+  phone: string,
+  saved?: string | null,
+): "phoneRequired" | "phoneInvalid" | null {
+  const next = cleanPhone(phone);
+  if (saved != null && next === cleanPhone(saved)) return null;
+  if (!next) return "phoneRequired";
+  return isValidContactPhone(next) ? null : "phoneInvalid";
+}
+
 /** Minimal shape we need back from a contacts lookup. */
 export interface ExistingContact {
   id: string;

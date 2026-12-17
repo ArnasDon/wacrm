@@ -465,20 +465,33 @@
       "showingPagination": "전체 {total}개 중 {start}-{end}",
       "pageCount": "{total} 중 {page}페이지",
       "deleteContactTitle": "연락처 삭제",
-      "deleteContactDesc": "{name}을(를) 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "deleteContactDesc": "{name}을(를) 삭제하시겠습니까? 메모와 작업도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
       "cancel": "취소",
       "deleteBtn": "삭제",
       "deleteBulkTitle": "연락처 삭제",
-      "deleteBulkDesc": "선택한 연락처 {count}개를 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
-      "toastFailedLoad": "연락처를 불러오지 못했습니다",
+      "deleteBulkDesc": "선택한 연락처 {count}개를 삭제하시겠습니까? 메모와 작업도 함께 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
       "toastFailedDelete": "연락처를 삭제하지 못했습니다",
       "toastDeleted": "연락처가 삭제되었습니다",
       "toastBulkFailedDelete": "연락처를 삭제하지 못했습니다",
-      "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다"
+      "toastBulkDeleted": "연락처 {count}개가 삭제되었습니다",
+      "deleteCounting": "삭제될 대화를 확인하는 중…",
+      "deleteChats": "{conversations, plural, =0 {대화가 없습니다.} other {대화 #개와 메시지 {messages}개도 함께 삭제됩니다.}}",
+      "deleteChatsUnknown": "대화가 있으면 모든 메시지와 함께 삭제됩니다.",
+      "deleteBulkType": "확인하려면 {count}을(를) 입력하세요",
+      "loadFailed": "연락처를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "noPhone": "전화번호 없음",
+      "rowActions": "{name} 작업",
+      "selectRow": "{name} 선택",
+      "selectAll": "이 페이지의 모든 연락처 선택",
+      "removeTagFilter": "{name} 필터 제거",
+      "previousPage": "이전 페이지",
+      "nextPage": "다음 페이지",
+      "actionsColumn": "작업"
     },
     "form": {
       "addTitle": "연락처 추가",
-      "addDesc": "새 연락처를 만듭니다. 이름은 필수입니다.",
+      "addDesc": "새 연락처를 만듭니다. 전화번호는 필수입니다.",
       "editTitle": "연락처 수정",
       "editDesc": "연락처 정보와 태그를 업데이트합니다.",
       "nameLabel": "이름",
@@ -507,14 +520,17 @@
       "dupSimilar": "매우 유사한 번호를 가진 연락처가 이미 있습니다.",
       "loadingTags": "태그를 불러오는 중...",
       "noTagsAvailable": "사용 가능한 태그가 없습니다. 설정에서 태그를 만드세요.",
-      "phoneRequired": "전화번호는 필수입니다"
+      "phoneRequired": "전화번호는 필수입니다",
+      "phoneInvalid": "국가 코드를 포함해 8~15자리 번호를 입력하세요. 예: +82 10 1234 5678",
+      "phoneMissingHint": "번호를 공개하지 않고 메시지를 보낸 연락처입니다. 비워 두거나 추가할 수 있습니다.",
+      "emailInvalid": "올바른 이메일을 입력하세요. 예: jane@example.com"
     },
     "detailView": {
       "tabs": {
         "details": "상세 정보",
         "activity": "활동",
         "notes": "메모",
-        "custom": "커스텀 필드",
+        "custom": "필드",
         "deals": "딜",
         "noTags": "태그 없음",
         "noDeals": "딜 없음",
@@ -547,7 +563,9 @@
         "noNotes": "아직 메모가 없습니다."
       },
       "dealsTab": {
-        "noDeals": "아직 딜이 없습니다"
+        "noDeals": "아직 딜이 없습니다",
+        "won": "성사",
+        "lost": "실패"
       },
       "tagsTab": {
         "clickTagDesc": "태그를 클릭해 이 연락처에 추가하거나 제거하세요.",
@@ -556,7 +574,6 @@
       "sendTemplateBtn": "템플릿 보내기",
       "saveChangesBtn": "변경 사항 저장",
       "saveCustomFieldsBtn": "커스텀 필드 저장",
-      "toastPhoneRequired": "전화번호는 필수입니다",
       "toastUpdateFailed": "연락처를 업데이트하지 못했습니다",
       "toastUpdated": "연락처가 업데이트되었습니다",
       "toastNotAuthenticated": "인증되지 않았습니다",
@@ -567,7 +584,19 @@
       "toastCustomFieldsSaved": "커스텀 필드가 저장되었습니다",
       "toastCustomFieldsFailed": "커스텀 필드를 저장하지 못했습니다",
       "toastTemplateSent": "\"{name}\" 템플릿을 보냈습니다",
-      "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}"
+      "toastTemplateFailed": "템플릿을 보내지 못했습니다: {reason}",
+      "name": "이름",
+      "noPhone": "전화번호 없음",
+      "phoneMissingHint": "번호를 공개하지 않고 메시지를 보낸 연락처입니다. 비워 두거나 추가할 수 있습니다.",
+      "phoneRequired": "전화번호는 필수입니다",
+      "phoneInvalid": "국가 코드를 포함해 8~15자리 번호를 입력하세요. 예: +82 10 1234 5678",
+      "phoneTaken": "이 번호를 사용하는 다른 연락처가 있습니다",
+      "copyPhone": "{phone} 복사",
+      "openChat": "대화 열기",
+      "deleteNote": "메모 \"{note}\" 삭제",
+      "loadFailed": "정보를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "networkError": "연결 없음"
     },
     "importModal": {
       "title": "연락처 가져오기",
@@ -621,7 +650,6 @@
       "loading": "불러오는 중…",
       "empty": "아직 커스텀 필드가 없습니다.",
       "renameAria": "{name} 이름 변경",
-      "deleteTitle": "필드 삭제",
       "deleteConfirm": "\"{name}\"을(를) 삭제하시겠습니까? 모든 연락처에 저장된 값도 함께 삭제되며, 되돌릴 수 없습니다.",
       "toastNoAccount": "프로필이 계정에 연결되어 있지 않습니다.",
       "toastDuplicate": "\"{name}\"이라는 필드가 이미 존재합니다.",
@@ -629,7 +657,10 @@
       "toastCreated": "\"{name}\"을(를) 만들었습니다.",
       "toastRenameFailed": "필드 이름을 변경할 수 없습니다.",
       "toastDeleteFailed": "필드를 삭제할 수 없습니다.",
-      "toastDeleted": "\"{name}\"을(를) 삭제했습니다."
+      "toastDeleted": "\"{name}\"을(를) 삭제했습니다.",
+      "deleteAria": "{name} 필드 삭제",
+      "loadFailed": "필드를 불러오지 못했습니다.",
+      "retry": "다시 시도"
     }
   },
   "Pipelines": {

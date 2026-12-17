@@ -68,10 +68,10 @@ import {
   UserRound,
   Zap,
 } from "lucide-react";
-import { format, isToday, isYesterday } from "date-fns";
-import type { Locale } from "date-fns/locale";
-import { useLocale, useTranslations } from "next-intl";
-import { dateFnsLocale } from "@/lib/i18n/date-locale";
+import { useFormatter, useTranslations } from "next-intl";
+import { CLOCK } from "@/lib/i18n/date-locale";
+import { dayKey } from "@/lib/i18n/time-zone";
+import { daysAgoStart } from "@/lib/dashboard/date-utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -186,15 +186,13 @@ interface MessageThreadProps {
 function formatDateSeparator(
   dateStr: string,
   t: ReturnType<typeof useTranslations>,
-  locale: Locale,
+  format: ReturnType<typeof useFormatter>,
 ): string {
   const date = new Date(dateStr);
-  if (isToday(date)) return t("today");
-  if (isYesterday(date)) return t("yesterday");
-  // `PPP` is the localized long-date token: "10 de agosto de 2026" in
-  // Spanish, "August 10th, 2026" in English. A literal "MMMM d, yyyy"
-  // is English word order no matter which locale is active.
-  return format(date, "PPP", { locale });
+  const day = dayKey(date);
+  if (day === dayKey(new Date())) return t("today");
+  if (day === dayKey(daysAgoStart(1))) return t("yesterday");
+  return format.dateTime(date, { dateStyle: "long" });
 }
 
 type TimelineItem = { at: string; message: Message } | { at: string; note: ContactNote };
@@ -207,7 +205,7 @@ type TimelineItem = { at: string; message: Message } | { at: string; note: Conta
 function groupTimelineByDate(messages: Message[], notes: ContactNote[]) {
   const groups: { day: string; date: string; items: TimelineItem[]; notesOnly: boolean }[] = [];
   const push = (item: TimelineItem) => {
-    const day = format(new Date(item.at), "yyyy-MM-dd");
+    const day = dayKey(new Date(item.at));
     let group = groups.at(-1);
     if (group?.day !== day) {
       group = { day, date: item.at, items: [], notesOnly: true };
@@ -278,7 +276,7 @@ export function MessageThread({
   onToggleContactPanel,
 }: MessageThreadProps) {
   const t = useTranslations("Inbox.messageThread");
-  const dateLocale = dateFnsLocale(useLocale());
+  const format = useFormatter();
   const tTimer = useTranslations("Inbox.sessionTimer");
   const tQuote = useTranslations("Inbox.replyQuote");
 
@@ -322,7 +320,7 @@ export function MessageThread({
     loadOlder,
     loadingOlder,
     olderError,
-  } = useMessageSync(conversationId, messages, onMessagesLoaded, resyncToken, onOlderMessages);
+  } = useMessageSync(conversationId, messages, onMessagesLoaded, resyncToken, onOlderMessages, threadLoaded);
   const { scrollRef, onScroll, followOwnSend } = useMessageScroll(
     conversationId,
     messages,
@@ -443,7 +441,13 @@ export function MessageThread({
       if (result.ok) {
         // The realtime INSERT may have brought the stored row already; then
         // this only removes the temporary one.
-        updateCurrentMessage(message.id, { status: "sent", id: result.id ?? message.id });
+        // The date is the database's: this clock may be ahead or behind, and
+        // both the order and the search in `findStored` go by it.
+        updateCurrentMessage(message.id, {
+          status: "sent",
+          id: result.id ?? message.id,
+          ...(result.createdAt && { created_at: result.createdAt }),
+        });
         return;
       }
       console.error("Failed to send message:", result.failure, result.detail);
@@ -451,6 +455,7 @@ export function MessageThread({
         status: "failed",
         failure: result.failure,
         failureDetail: result.detail,
+        failureCode: result.code,
       });
       if (result.failure === "unconfirmed") toast.warning(t("sendUnconfirmed"));
       else toast.error(t(result.failure === "offline" ? "sendOffline" : "sendFailed"));
@@ -486,31 +491,41 @@ export function MessageThread({
     [conversationId, messagesLoaded, user?.id, messages, handleOwnMessage, deliver],
   );
 
+  /**
+   * After a cut the message may have gone out: look before it can go again.
+   * False when it was stored, or when that cannot be known yet.
+   */
+  const canGoAgain = useCallback(
+    async (message: OutgoingMessage): Promise<boolean> => {
+      if (message.failure !== "no_answer") return true;
+      updateCurrentMessage(message.id, { status: "sending" });
+      try {
+        const stored = await findStored(createClient(), message);
+        if (!stored) return true;
+        updateCurrentMessage(message.id, stored);
+        toast.success(t("sendWasStored"));
+      } catch {
+        updateCurrentMessage(message.id, { status: "failed" });
+        toast.error(t("sendOffline"));
+      }
+      return false;
+    },
+    [updateCurrentMessage, t],
+  );
+
   const retrySend = useCallback(
     async (message: OutgoingMessage) => {
       updateCurrentMessage(message.id, { status: "sending" });
-      if (message.failure === "no_answer") {
-        try {
-          const stored = await findStored(createClient(), message);
-          if (stored) {
-            updateCurrentMessage(message.id, stored);
-            toast.success(t("sendWasStored"));
-            return;
-          }
-        } catch {
-          updateCurrentMessage(message.id, { status: "failed" });
-          toast.error(t("sendOffline"));
-          return;
-        }
-      }
+      if (!(await canGoAgain(message))) return;
       updateCurrentMessage(message.id, {
         attemptedAt: Date.now(),
         failure: undefined,
         failureDetail: undefined,
+        failureCode: undefined,
       });
       await deliver(message);
     },
-    [updateCurrentMessage, deliver, t],
+    [updateCurrentMessage, canGoAgain, deliver],
   );
 
   const discardSend = useCallback(
@@ -586,7 +601,7 @@ export function MessageThread({
         const { data, error } = await createClient().from("conversations")
           .update({ status, snoozed_until: null }).eq("id", conversation.id).eq("account_id", accountId)
           .select("id").maybeSingle();
-        if (error || !data) throw new Error("Could not update conversation");
+        if (error || !data) throw new Error("not_updated");
         onStatusChange(conversation.id, status);
       } catch {
         toast.error(mobile("statusError"));
@@ -667,13 +682,19 @@ export function MessageThread({
   }, []);
 
   // Read when it is used, so that typing does not make new handlers.
-  const latest = useRef({ draft, quoted });
+  const latest = useRef({ draft, quoted, conversationId });
   useEffect(() => {
-    latest.current = { draft, quoted };
+    latest.current = { draft, quoted, conversationId };
   });
   /** The text goes back to the field, above what was being written. */
   const editSend = useCallback(
-    (message: OutgoingMessage) => {
+    async (message: OutgoingMessage) => {
+      if (!(await canGoAgain(message))) return;
+      if (latest.current.conversationId !== message.conversation_id) {
+        // Another chat was opened meanwhile: its field is not the place.
+        updateCurrentMessage(message.id, { status: "failed" });
+        return;
+      }
       const written = latest.current.draft;
       const text = message.content_text ?? "";
       onDraftChange?.(written ? `${text}\n${written}` : text);
@@ -682,7 +703,7 @@ export function MessageThread({
       discardSend(message);
       requestAnimationFrame(focusComposer);
     },
-    [onDraftChange, handleStartReply, discardSend, focusComposer],
+    [canGoAgain, updateCurrentMessage, onDraftChange, handleStartReply, discardSend, focusComposer],
   );
 
   // Say what comes in while the chat is open, once. The thread itself is not
@@ -830,7 +851,7 @@ export function MessageThread({
         {/* Date separator */}
         <div className="mb-4 flex items-center justify-center">
           <span className="bg-muted text-muted-foreground rounded-full px-3 py-1 text-[10px] font-medium">
-            {formatDateSeparator(group.date, t, dateLocale)}
+            {formatDateSeparator(group.date, t, format)}
           </span>
         </div>
         {/* Messages */}
@@ -864,7 +885,7 @@ export function MessageThread({
         </div>
       </div>
     ));
-  }, [messages, notes, hasOlder, focusedId, t, dateLocale, quoted, authorOf, contact, reactions, user?.id,
+  }, [messages, notes, hasOlder, focusedId, t, format, quoted, authorOf, contact, reactions, user?.id,
     handleStartReply, react, canReply, retrySend, editSend, discardSend]);
 
   /** One Tab stop for the thread: up and down between messages, sideways
@@ -1179,7 +1200,7 @@ export function MessageThread({
               </div>
             ) : conversation.created_at && (
               <p className="text-muted-foreground text-center text-[10.5px] lg:hidden">
-                {mobile("conversationStarted", { date: format(new Date(conversation.created_at), "PP", { locale: dateLocale }) })}
+                {mobile("conversationStarted", { date: format.dateTime(new Date(conversation.created_at), { dateStyle: "medium" }) })}
               </p>
             )}
             {timeline}
@@ -1274,6 +1295,7 @@ export function MessageThread({
           stageLabel={canReadPipeline ? (contactDeal.deal?.stage?.name ?? (contactDeal.loaded ? mobile("noStage") : "")) : null}
           onAssign={canWrite ? () => setSheet("assign") : undefined}
           onChangeStage={() => setSheet("stage")}
+          onDealSaved={contactDeal.reload}
           onMessage={canWrite ? () => {
             setProfileOpen(false);
             requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>("[data-composer-input]")?.focus());
@@ -1367,11 +1389,12 @@ const MessageRow = memo(function MessageRow({
 /** A contact note in the mobile timeline. Styled apart from messages: it never left the team. */
 function InlineNote({ note }: { note: ContactNote }) {
   const t = useTranslations("Mobile");
+  const format = useFormatter();
   return (
     <div data-testid="inline-note" className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-sm lg:hidden">
       <p className="break-words whitespace-pre-wrap">{note.note_text}</p>
       <p className="text-muted-foreground mt-1 flex items-center justify-end gap-1 text-[10px]">
-        <StickyNote className="size-3" /> {t("internalNote")} · {format(new Date(note.created_at), "HH:mm")}
+        <StickyNote className="size-3" /> {t("internalNote")} · {format.dateTime(new Date(note.created_at), CLOCK)}
       </p>
     </div>
   );

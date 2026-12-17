@@ -30,9 +30,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { format } from "date-fns";
-import { useLocale, useTranslations } from "next-intl";
-import { dateFnsLocale } from "@/lib/i18n/date-locale";
+import { useFormatter, useTranslations } from "next-intl";
+import { DATE_AND_TIME } from "@/lib/i18n/date-locale";
+import { fromWallTime } from "@/lib/i18n/time-zone";
 import { toast } from "sonner";
 
 // Only for who opens it: the chat does not carry the form.
@@ -45,6 +45,8 @@ interface ContactSidebarProps {
   conversationId?: string | null;
   /** The mobile profile already shows who the contact is above this panel. */
   hideIdentity?: boolean;
+  /** A deal was created or edited from here. */
+  onDealSaved?: () => void;
 }
 
 export function ContactSidebar(props: ContactSidebarProps) {
@@ -62,10 +64,11 @@ function ContactSidebarContent({
   contact,
   conversationId,
   hideIdentity = false,
+  onDealSaved,
 }: ContactSidebarProps) {
   const tSidebar = useTranslations("Inbox.sidebar");
   const tThread = useTranslations("Inbox.messageThread");
-  const dateLocale = dateFnsLocale(useLocale());
+  const format = useFormatter();
 
   const { accountId, isViewer, defaultCurrency } = useAuth();
   const { can } = useWorkspacePermissions();
@@ -227,7 +230,7 @@ function ContactSidebarContent({
         conversation_id: conversationId || null,
         created_by: user.id,
         title: newTaskTitle.trim(),
-        due_at: new Date(newTaskDueAt).toISOString(),
+        due_at: fromWallTime(newTaskDueAt).toISOString(),
       })
       .select()
       .single();
@@ -529,15 +532,7 @@ function ContactSidebarContent({
                           {note.note_text}
                         </p>
                         <p className="mt-1 text-[10px] text-muted-foreground">
-                          {/* `PP` is date-fns' localized date token, so the
-                          order follows the locale — "10 de ago de 2026"
-                          rather than the English "ago 10, 2026" a
-                          literal "MMM d, yyyy" would produce. The time
-                          stays an explicit 24h HH:mm, as everywhere
-                          else in the inbox. */}
-                          {format(new Date(note.created_at), "PP HH:mm", {
-                            locale: dateLocale,
-                          })}
+                          {format.dateTime(new Date(note.created_at), DATE_AND_TIME)}
                         </p>
                       </div>
                     ))}
@@ -640,9 +635,7 @@ function ContactSidebarContent({
                                 {task.title}
                               </p>
                               <p className="mt-0.5 text-[10px] text-muted-foreground">
-                                {format(new Date(task.due_at), "PP HH:mm", {
-                                  locale: dateLocale,
-                                })}
+                                {format.dateTime(new Date(task.due_at), DATE_AND_TIME)}
                               </p>
                             </div>
                           </div>
@@ -662,7 +655,10 @@ function ContactSidebarContent({
           deal={editedDeal}
           open={dealFormOpen}
           onOpenChange={setDealFormOpen}
-          onSaved={() => setReload((n) => n + 1)}
+          onSaved={() => {
+            setReload((n) => n + 1);
+            onDealSaved?.();
+          }}
         />
       )}
     </div>

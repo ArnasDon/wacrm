@@ -40,6 +40,7 @@ import type { AiProvider } from '@/lib/ai/types';
 import type { AccountMember } from '@/types';
 import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
+import { useRouteError } from '@/lib/i18n/use-route-error';
 
 const MASKED_KEY = '••••••••••••••••';
 
@@ -99,6 +100,7 @@ export function AiConfig() {
   const canManageIntegration = accountRole === 'owner';
   const t = useTranslations('Settings.aiConfig');
   const commercial = useTranslations('AiCommercial');
+  const routeError = useRouteError();
 
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -141,7 +143,7 @@ export function AiConfig() {
       if (requestId !== requestIdRef.current) return;
       if (!res.ok) {
         setLoadFailed(true);
-        toast.error(data.error ?? t('loadFailed'));
+        toast.error(routeError(res, data));
         return;
       }
       const hasConfig = data.configured === true;
@@ -166,7 +168,7 @@ export function AiConfig() {
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [t]);
+  }, [t, routeError]);
 
   useEffect(() => {
     if (!accountId || loadedAccountIdRef.current === accountId) return;
@@ -239,7 +241,7 @@ export function AiConfig() {
       });
       const data = await res.json();
       if (res.ok) toast.success(t('testSuccess'));
-      else toast.error(data.error ?? t('testRejected'));
+      else toast.error(routeError(res, data));
     } catch {
       toast.error(t('testNetworkError'));
     } finally {
@@ -272,7 +274,8 @@ export function AiConfig() {
         toast.success(t('saveSuccess'));
         await fetchConfig();
       } else {
-        toast.error(data.error ?? t('saveFailed'));
+        const reason = routeError(res, data);
+        toast.error(data.field === 'embeddings_api_key' ? t('embeddingsKeyFailed', { reason }) : reason);
       }
     } catch {
       toast.error(t('saveFailed'));
@@ -301,7 +304,7 @@ export function AiConfig() {
         setHandoffAgentId('');
       } else {
         const data = await res.json();
-        toast.error(data.error ?? t('removeFailed'));
+        toast.error(routeError(res, data));
       }
     } catch {
       toast.error(t('removeFailed'));

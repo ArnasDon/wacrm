@@ -8,11 +8,13 @@ pantalla nueva añade sus claves en los tres a la vez.
 
 - **Trato:** tuteo («Haz», «Elige», «Puedes»). Nunca voseo («Tocá», «Creá»).
 - **Fechas y dinero:** con `useFormatter` / `useLocale` o `formatCurrency`;
-  nunca `'en-US'` fijo en un componente.
+  nunca `'en-US'` fijo en un componente. Horas y días van con la zona del
+  negocio (`src/lib/i18n/time-zone.ts`), no con la del servidor ni el navegador.
 - **Errores:** se traducen por código o por estado HTTP con `statusErrorKey`,
   `authErrorKey` y `dbErrorKey` (`src/lib/i18n/errors.ts`), que devuelven una
   clave de `Ui.errors`. No se muestra `error.message` de la base de datos, del
-  proveedor de acceso ni del servidor.
+  proveedor de acceso ni del servidor; lo que dijo Meta sin frase propia se
+  cita como suyo.
 - **Literales:** ningún texto visible, `aria-label`, `title`, `placeholder` ni
   aviso va escrito en el componente.
 - **Marcas y nombres propios** (WhatsApp, Meta, Google Ads, Playground de IA…)

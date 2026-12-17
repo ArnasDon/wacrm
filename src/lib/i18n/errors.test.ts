@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
-import { authErrorKey, dbErrorKey, fetchErrorKey, statusErrorKey, type ErrorKey } from './errors';
+import { authErrorKey, dbErrorKey, fetchErrorKey, routeErrorKey, statusErrorKey, type ErrorKey } from './errors';
 
 describe('statusErrorKey', () => {
   it.each([
@@ -15,6 +15,17 @@ describe('statusErrorKey', () => {
   it('sin respuesta es la red', () => {
     expect(fetchErrorKey(null)).toBe('network');
     expect(fetchErrorKey({ status: 403 })).toBe('forbidden');
+  });
+});
+
+describe('routeErrorKey', () => {
+  it('el código dice más que el estado', () => {
+    expect(routeErrorKey(400, 'invalid_key')).toEqual({ ai: 'invalid_key' });
+    expect(routeErrorKey(400, 'personal_data')).toEqual({ key: 'personalData' });
+  });
+  it('un código desconocido se queda en el estado', () => {
+    expect(routeErrorKey(409, 'x')).toEqual({ key: 'conflict' });
+    expect(routeErrorKey(429)).toEqual({ key: 'tooMany' });
   });
 });
 
@@ -56,7 +67,7 @@ describe('textos de Ui.errors', () => {
   const keys: ErrorKey[] = [
     'network', 'unauthorized', 'forbidden', 'notFound', 'invalid', 'conflict', 'tooMany', 'server', 'unknown',
     'invalidCredentials', 'emailNotConfirmed', 'userExists', 'weakPassword', 'samePassword', 'linkExpired',
-    'codeInvalid', 'signupClosed', 'reauthRequired',
+    'codeInvalid', 'signupClosed', 'reauthRequired', 'personalData', 'keyUnreadable', 'handoffRequired', 'emptyResponse', 'noMessages',
   ];
 
   it.each([['es', es], ['en', en], ['ko', ko]] as const)('%s los tiene todos', (_id, messages) => {

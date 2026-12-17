@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { FilePenLine } from 'lucide-react'
 import { useTranslations } from 'next-intl'
+import { useRouteError } from '@/lib/i18n/use-route-error'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -16,6 +17,7 @@ export function ProposeLearning({ conversationId }: { conversationId: string }) 
   const t = useTranslations('AiCommercial')
   const { can } = useWorkspacePermissions()
   const [open, setOpen] = useState(false)
+  const routeError = useRouteError()
   const [busy, setBusy] = useState(false)
   if (!can('learning.propose')) return null
 
@@ -28,12 +30,15 @@ export function ProposeLearning({ conversationId }: { conversationId: string }) 
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversationId, title: form.get('title'), content: form.get('content') }),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error)
+      const result = await response.json().catch(() => null)
+      if (!response.ok) {
+        toast.error(routeError(response, result))
+        return
+      }
       toast.success(t('proposed'))
       setOpen(false)
-    } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : t('failed'))
+    } catch {
+      toast.error(t('failed'))
     } finally {
       setBusy(false)
     }
@@ -105,6 +110,7 @@ export function ReviewLearning() {
 
 function ReviewProposal({ proposal, onComplete }: { proposal: Proposal; onComplete: () => void }) {
   const t = useTranslations('AiCommercial')
+  const routeError = useRouteError()
   const [busy, setBusy] = useState(false)
   const [scrubbed, setScrubbed] = useState(false)
   async function review(action: 'approve' | 'reject', form?: FormData) {
@@ -114,13 +120,16 @@ function ReviewProposal({ proposal, onComplete }: { proposal: Proposal; onComple
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: proposal.id, action, scrubbed, title: form?.get('title'), content: form?.get('content') }),
       })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error)
+      const result = await response.json().catch(() => null)
+      if (!response.ok) {
+        toast.error(routeError(response, result))
+        return
+      }
       onComplete()
       if (result.indexed === false) toast.warning(t('approvedNotIndexed'))
       else toast.success(t(action === 'approve' ? 'approved' : 'rejected'))
-    } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : t('failed'))
+    } catch {
+      toast.error(t('failed'))
     } finally {
       setBusy(false)
     }

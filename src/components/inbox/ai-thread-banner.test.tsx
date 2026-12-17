@@ -23,6 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -64,7 +65,20 @@ test("apagada: no muestra nada", async () => {
   expect(container.textContent).toBe("");
 });
 
+/** Only the clock: the timers stay real. */
+const at = (iso: string) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(iso));
+};
+
+test("si vuelve otro día, dice cuál", async () => {
+  at("2026-12-16T04:58:00Z"); // martes 15, 23:58 en Lima
+  show({ state: "paused", reason: "inactive", source: "conversation", resumesAt: "2026-12-16T05:03:00Z" }, { disabled: true });
+  expect((await screen.findByText(/Volverá a responder/)).textContent).toMatch(/a partir de: miércoles/);
+});
+
 test("en pausa por un fallo: motivo, causa, regreso y automatización", async () => {
+  at("2026-12-15T15:00:00Z");
   show({
     state: "paused", reason: "technical", source: "conversation", automation: OUT_OF_OFFICE,
     resumesAt: new Date(Date.now() + 5 * 60_000).toISOString(),

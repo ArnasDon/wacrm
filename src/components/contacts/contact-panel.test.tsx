@@ -37,8 +37,9 @@ beforeEach(() => {
   });
   mocks.client = db.client;
 });
+const onDealSaved = vi.fn();
 const open = (over: Partial<Contact> = {}) =>
-  renderEs(<ContactSidebar contact={{ id: 'ana', name: 'Ana', phone: '+51987654321', ...over } as Contact} conversationId="chat" />);
+  renderEs(<ContactSidebar contact={{ id: 'ana', name: 'Ana', phone: '+51987654321', ...over } as Contact} conversationId="chat" onDealSaved={onDealSaved} />);
 
 it('todos los botones y campos del panel tienen nombre (A11Y-009)', async () => {
   open();
@@ -81,6 +82,8 @@ it('crea un negocio para este contacto sin salir del chat (PROD-005)', async () 
   expect(db.calls.find((call) => call.op === 'insert')!.payload).toMatchObject({
     title: 'Zapatillas', contact_id: 'ana', pipeline_id: 'p2', stage_id: 'p2-0', status: 'open',
   });
+  // Quien muestra el panel se entera: el chat también enseña la etapa.
+  await waitFor(() => expect(onDealSaved).toHaveBeenCalledOnce());
 });
 
 it('sin permiso de embudos los negocios solo se leen', async () => {

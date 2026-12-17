@@ -12,10 +12,11 @@ import { loadPendingWork, savePendingWork } from './draft-storage';
 import {
   mergeMessageSnapshot,
   messagesBefore,
+  precedes,
   sortMessages,
   updateMessage,
 } from './messages';
-import { isUnsent, type OutgoingMessage } from './outgoing';
+import { isOutgoing, isUnsent, type OutgoingMessage } from './outgoing';
 import {
   mergeConversationRows,
   mergeConversationSnapshot,
@@ -47,6 +48,19 @@ const EMPTY_THREAD: InboxThread = {
   olderUnread: [],
   lastCustomerAt: null,
 };
+
+/**
+ * Messages from the part not loaded yet. They come with their page: added now,
+ * the next page would be asked from them, skipping what is in between.
+ */
+function leaveForLater(thread: InboxThread, rows: Message[]): InboxThread {
+  const unread = rows
+    .filter((m) => m.inbox_unread === true && !thread.olderUnread.includes(m.id))
+    .map((m) => m.id);
+  return unread.length
+    ? { ...thread, olderUnread: [...thread.olderUnread, ...unread] }
+    : thread;
+}
 
 /** What a read of the newest messages knows about the ones before. */
 export type ThreadPage = Pick<
@@ -518,20 +532,26 @@ export class InboxStore {
   ) =>
     this.patchThread(id, (thread) => {
       const fetched = rows.filter((m) => m.conversation_id === id);
-      const kept = page?.hasOlder
+      const before = page?.hasOlder
         ? messagesBefore(thread.messages, fetched)
         : [];
-      return {
+      // Until the first read, what is there came loose.
+      const kept = thread.loaded ? before : [];
+      const loose = thread.loaded ? [] : before;
+      const next = {
         loaded: true,
         hasOlder: kept.length ? thread.hasOlder : (page?.hasOlder ?? false),
-        olderUnread: page?.olderUnread ?? [],
+        olderUnread: page
+          ? [...new Set([...page.olderUnread, ...thread.olderUnread])]
+          : [],
         lastCustomerAt: page?.lastCustomerAt ?? null,
         messages: mergeMessageSnapshot(
-          thread.messages,
+          thread.messages.filter((m) => !loose.includes(m)),
           [...kept, ...fetched],
           baseline
         ),
       };
+      return leaveForLater(next, loose);
     });
 
   /** An earlier page, asked for by scrolling up. */
@@ -549,11 +569,19 @@ export class InboxStore {
     });
 
   addMessage = (message: Message) =>
-    this.patchThread(message.conversation_id, (thread) =>
-      thread.messages.some((m) => m.id === message.id)
-        ? thread
-        : { ...thread, messages: sortMessages([...thread.messages, message]) }
-    );
+    this.patchThread(message.conversation_id, (thread) => {
+      if (thread.messages.some((m) => m.id === message.id)) return thread;
+      if (
+        thread.hasOlder &&
+        !isOutgoing(message) &&
+        precedes(message, thread.messages)
+      )
+        return leaveForLater(thread, [message]);
+      return {
+        ...thread,
+        messages: sortMessages([...thread.messages, message]),
+      };
+    });
 
   /** A message written here that was discarded, or goes back to the field. */
   removeMessage = (conversation: string, id: string) =>

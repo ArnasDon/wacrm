@@ -148,7 +148,7 @@ export default function AutomationLogsPage({
                   <div className="border-t border-border px-4 py-3">
                     {log.error_message && (
                       <p className="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                        {log.error_message}
+                        {t("errorDetail", { text: log.error_message })}
                       </p>
                     )}
                     <ul className="space-y-1.5">

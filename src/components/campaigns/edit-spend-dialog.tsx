@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { statusErrorKey } from '@/lib/i18n/errors';
 import { toast } from 'sonner';
 import { Loader2, Pencil, Trash2 } from 'lucide-react';
 
@@ -53,6 +54,7 @@ export function EditSpendDialog({
   onSaved,
 }: EditSpendDialogProps) {
   const t = useTranslations('Campaigns.manual');
+  const tErrors = useTranslations('Ui.errors');
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<SpendEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -91,10 +93,9 @@ export function EditSpendDialog({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ spend: amount, date }),
     });
-    const data = await res.json().catch(() => ({}));
     setSaving(false);
     if (!res.ok) {
-      toast.error(data.error || t('editSpendFailed'));
+      toast.error(tErrors(statusErrorKey(res.status)));
       return;
     }
     toast.success(t('entrySaved'));
@@ -112,8 +113,7 @@ export function EditSpendDialog({
     });
     setDeleting(null);
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      toast.error(data.error || t('deleteEntryFailed'));
+      toast.error(tErrors(statusErrorKey(res.status)));
       return;
     }
     await loadEntries();

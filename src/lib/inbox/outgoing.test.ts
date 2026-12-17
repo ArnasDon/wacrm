@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { LIMIT_SECONDS } from '@/lib/whatsapp/meta-api-request';
 import {
   findStored,
   postMessage,
@@ -90,6 +91,10 @@ describe('looking for the stored copy before trying again', () => {
   it('says so when it cannot check, instead of sending again', async () => {
     const { client } = database({ data: null, error: new Error('offline') });
     await expect(findStored(client, message)).rejects.toThrow('offline');
+  });
+
+  it('waits longer than the server waits for Meta', () => {
+    expect(SETTLE_MS).toBeGreaterThan(LIMIT_SECONDS.send * 1000 + 2000);
   });
 
   it('gives the first request time to finish', async () => {

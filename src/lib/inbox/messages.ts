@@ -36,6 +36,12 @@ export function messagesBefore(
   );
 }
 
+/** Whether it goes before every stored message of the list. */
+export function precedes(message: Message, messages: Message[]): boolean {
+  const oldest = messages.find((row) => !row.id.startsWith('temp-'));
+  return !!oldest && compare(message, oldest) < 0;
+}
+
 export function sortMessages(messages: Message[]): Message[] {
   return messages.slice().sort(compare);
 }

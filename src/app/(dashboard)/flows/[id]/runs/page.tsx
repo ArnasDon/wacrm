@@ -15,10 +15,10 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 
-import { useLocale, useTranslations } from "next-intl";
-import { dateFnsLocale } from "@/lib/i18n/date-locale";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { CLOCK, DATE_AND_TIME, dateFnsLocale } from "@/lib/i18n/date-locale";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -224,6 +224,7 @@ function RunCard({
 }) {
   const meta = STATUS_META[run.status];
   const dateLocale = dateFnsLocale(useLocale());
+  const format = useFormatter();
   const StatusIcon = meta.icon;
   const contactLabel =
     run.contact?.name?.trim() || run.contact?.phone || t("unknownContact");
@@ -276,9 +277,7 @@ function RunCard({
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <span>
               {t("started", {
-                time: format(new Date(run.started_at), "PP p", {
-                  locale: dateLocale,
-                }),
+                time: format.dateTime(new Date(run.started_at), DATE_AND_TIME),
               })}
             </span>
             {run.reprompt_count > 0 && (
@@ -328,11 +327,12 @@ const EVENT_COLOR: Record<string, string> = {
 };
 
 function EventLine({ ev, label }: { ev: EventRow; label: string }) {
+  const format = useFormatter();
   const cls = EVENT_COLOR[ev.event_type] ?? "text-muted-foreground";
   return (
     <div className="flex items-start gap-2 rounded-md px-2 py-1 text-xs">
       <span className="w-32 shrink-0 text-[10px] text-muted-foreground">
-        {format(new Date(ev.created_at), "HH:mm:ss")}
+        {format.dateTime(new Date(ev.created_at), { ...CLOCK, second: "2-digit" })}
       </span>
       <span className={cn("w-32 shrink-0 font-mono text-[10px]", cls)}>
         {label}

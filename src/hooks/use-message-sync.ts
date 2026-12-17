@@ -51,7 +51,8 @@ async function describeOlder(
   const customer = rows.filter((row) => row.sender_type === 'customer');
   const oldest = rows[rows.length - 1];
   const [unread, last] = await Promise.all([
-    customer.at(-1)?.inbox_unread === true
+    // With none from the customer, nothing says how far the unread ones go.
+    customer.length === 0 || customer.at(-1)?.inbox_unread === true
       ? client
           .from('messages')
           .select('id')
@@ -94,11 +95,13 @@ export function useMessageSync(
     page?: ThreadPage
   ) => void,
   resyncToken: number,
-  onOlder?: (id: string, rows: Message[], hasOlder: boolean) => void
+  onOlder?: (id: string, rows: Message[], hasOlder: boolean) => void,
+  /** `messages` come from an earlier read, not only from live events. */
+  loaded = false
 ) {
-  const latest = useRef({ messages, onLoaded, onOlder });
+  const latest = useRef({ messages, onLoaded, onOlder, loaded });
   useLayoutEffect(() => {
-    latest.current = { messages, onLoaded, onOlder };
+    latest.current = { messages, onLoaded, onOlder, loaded };
   });
   const runner = useRef<{ request: () => void } | null>(null);
   const [status, setStatus] = useState<{
@@ -134,7 +137,11 @@ export function useMessageSync(
           const baseline = latest.current.messages;
           try {
             const { signal } = abortController;
-            const newestKnown = baseline.findLast((row) => !isOutgoing(row));
+            const known = latest.current.loaded
+              ? baseline.filter((row) => !isOutgoing(row))
+              : [];
+            const knownIds = new Set(known.map((row) => row.id));
+            const oldestKnown = known[0];
             const data: Message[] = [];
             let full: boolean;
             for (;;) {
@@ -148,12 +155,16 @@ export function useMessageSync(
               data.push(...page);
               full = page.length >= MESSAGE_PAGE;
               // One page, unless so much arrived meanwhile that it would
-              // leave a gap with what was already loaded.
+              // leave a gap with what was already loaded. A live message
+              // newer than the gap does not close it, so dates do not tell.
+              const oldest = page.at(-1);
               if (
                 !full ||
-                !newestKnown ||
-                Date.parse(page[page.length - 1].created_at) <=
-                  Date.parse(newestKnown.created_at)
+                !oldest ||
+                !oldestKnown ||
+                knownIds.has(oldest.id) ||
+                Date.parse(oldest.created_at) <=
+                  Date.parse(oldestKnown.created_at)
               )
                 break;
             }
@@ -170,6 +181,7 @@ export function useMessageSync(
               full ? [...messagesBefore(current, data), ...data] : data,
               baseline
             );
+            latest.current.loaded = true;
             setStatus({ id: conversationId, syncing: true, error: false });
           } catch (error) {
             if (disposed) return;

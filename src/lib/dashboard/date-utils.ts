@@ -1,43 +1,40 @@
 // Centralised date helpers for the dashboard so every chart / card
 // agrees on what "today", "day boundary", and "day of week" mean.
-// All boundaries are computed in the user's LOCAL timezone — which is
-// what a business user intuitively expects when they say "today".
+// Days are the BUSINESS's (lib/i18n/time-zone), not those of whatever
+// runs the code: the same helpers run in the browser and on a server
+// whose clock is UTC, and both have to file a message under the same day.
+
+import { dayKey, fromWallTime } from '@/lib/i18n/time-zone'
+
+const keyDaysBefore = (key: string, days: number): string =>
+  new Date(Date.parse(`${key}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
 
 export function startOfLocalDay(d: Date = new Date()): Date {
-  const out = new Date(d)
-  out.setHours(0, 0, 0, 0)
-  return out
+  return fromWallTime(`${dayKey(d)}T00:00:00`)
 }
 
 export function daysAgoStart(days: number): Date {
-  const out = startOfLocalDay()
-  out.setDate(out.getDate() - days)
-  return out
+  return fromWallTime(`${keyDaysBefore(dayKey(new Date()), days)}T00:00:00`)
 }
 
-/** Date-only key (YYYY-MM-DD) for bucketing rows by local calendar day. */
+/** The first instant of the current month. */
+export function startOfLocalMonth(d: Date = new Date()): Date {
+  return fromWallTime(`${dayKey(d).slice(0, 7)}-01T00:00:00`)
+}
+
+/** Date-only key (YYYY-MM-DD) for bucketing rows by calendar day. */
 export function localDayKey(d: Date | string): string {
-  const date = typeof d === 'string' ? new Date(d) : d
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
+  return dayKey(typeof d === 'string' ? new Date(d) : d)
 }
 
 /**
- * Inclusive list of local-day keys spanning the last `n` days, in
+ * Inclusive list of day keys spanning the last `n` days, in
  * chronological order. Useful for seeding chart buckets so days with
  * zero activity still render a 0-point in the line.
  */
 export function lastNDayKeys(n: number): string[] {
-  const keys: string[] = []
-  const start = daysAgoStart(n - 1)
-  for (let i = 0; i < n; i++) {
-    const d = new Date(start)
-    d.setDate(d.getDate() + i)
-    keys.push(localDayKey(d))
-  }
-  return keys
+  const today = dayKey(new Date())
+  return Array.from({ length: n }, (_, i) => keyDaysBefore(today, n - 1 - i))
 }
 
 /**
@@ -45,7 +42,7 @@ export function lastNDayKeys(n: number): string[] {
  * getDay() uses 0 = Sunday which is awkward for most business charts.
  */
 export function mondayIndex(d: Date): number {
-  const jsDow = d.getDay() // 0..6 with Sunday=0
+  const jsDow = new Date(`${dayKey(d)}T00:00:00Z`).getUTCDay() // 0..6 with Sunday=0
   return (jsDow + 6) % 7
 }
 

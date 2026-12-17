@@ -1,6 +1,7 @@
 // COV-014, UI-008: los tres idiomas llevan las mismas claves y los mismos
 // parámetros, y el español no mezcla voseo. Sin esto, un idioma se queda atrás
 // sin que nadie lo vea hasta que alguien lo abre.
+import { createTranslator } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import en from '../../messages/en.json';
 import es from '../../messages/es.json';
@@ -76,6 +77,25 @@ describe('paridad de idiomas', () => {
 
   it.each(Object.keys(flat))('%s no tiene textos vacíos', (id) => {
     expect(Object.entries(flat[id]).filter(([, text]) => !text.trim()).map(([key]) => key)).toEqual([]);
+  });
+});
+
+// Un texto que next-intl no entiende sale en pantalla como su clave.
+describe('formato', () => {
+  it.each(Object.keys(flat))('%s: todos los textos se pueden mostrar', (id) => {
+    const broken: string[] = [];
+    let key = '';
+    const t = createTranslator({
+      locale: id,
+      messages: LOCALES[id] as never,
+      onError: (error) => {
+        if (error.code === 'INVALID_MESSAGE') broken.push(key);
+      },
+    }) as unknown as { rich: (key: string, values: object) => unknown };
+    for (key of Object.keys(flat[id])) t.rich(key, {});
+    expect(broken).toEqual([]);
+    // Las variables de una plantilla se leen tal cual, no son parámetros.
+    expect(t.rich('Settings.templates.bodyHint', {})).toContain('{{1}}, {{2}}');
   });
 });
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -75,7 +75,7 @@ function HoursFields({ value, onChange }: { value: Hours; onChange: (hours: Hour
 
 function Availability({ company }: { company: Hours }) {
   const t = useTranslations('Settings.calls');
-  const locale = useLocale();
+  const format = useFormatter();
   const [state, setState] = useState<{ schedule: Schedule | null; availableNow: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -119,7 +119,7 @@ function Availability({ company }: { company: Hours }) {
     }
   }
 
-  const time = (value: string) => new Intl.DateTimeFormat(locale, { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  const time = (value: string) => format.dateTime(new Date(value), { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const future = (value?: string | null) => (value && new Date(value) > new Date() ? value : null);
   const paused = future(state?.schedule?.pause_until);
   const extra = future(state?.schedule?.available_until);

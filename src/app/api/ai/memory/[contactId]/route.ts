@@ -41,7 +41,7 @@ export async function PUT(request: Request, { params }: Params) {
     const kind = body?.kind
     const value = body?.value === null ? null : typeof body?.value === 'string' ? body.value.trim() : ''
     if (!memoryKind(kind) || (value !== null && !isSafeMemoryValue(kind, value))) {
-      return NextResponse.json({ error: 'Usa un dato comercial breve y sin información sensible.' }, { status: 400 })
+      return NextResponse.json({ error: 'Usa un dato comercial breve y sin información sensible.', code: 'personal_data' }, { status: 400 })
     }
 
     const db = supabaseAdmin()

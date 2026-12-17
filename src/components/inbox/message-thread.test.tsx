@@ -15,10 +15,12 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   reactions: vi.fn(),
   translate: (key: string) => key,
+  format: { dateTime: (date: Date) => date.toISOString() },
 }));
 vi.mock('next-intl', () => ({
   useTranslations: () => mocks.translate,
   useLocale: () => 'es',
+  useFormatter: () => mocks.format,
 }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ user: { id: 'user' } }),

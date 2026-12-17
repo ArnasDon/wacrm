@@ -7,7 +7,6 @@ import {
   processChanges,
   processUnit,
   resolveDelivery,
-  resolveSender,
   storeMessage,
   TURN_JOB,
   unitsOf,
@@ -19,6 +18,7 @@ import {
   type ProcessWebhookOptions,
   type WhatsAppWebhookEntry,
 } from './webhook-processing'
+import { resolveSender } from './sender-contact'
 
 // ============================================================
 // Between Meta's delivery and its 200: what arrived is written down first,

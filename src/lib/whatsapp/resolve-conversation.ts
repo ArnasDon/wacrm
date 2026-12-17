@@ -1,5 +1,6 @@
 // ============================================================
-// Resolve (or create) the conversation for a phone number.
+// Resolve (or create) the conversation for a phone number, or for the
+// WhatsApp user id of someone who hides theirs.
 //
 // The dashboard composer always has a `conversation_id` in hand. The
 // public API doesn't — an external automation knows a *phone number*,
@@ -22,6 +23,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
 import { sanitizePhoneForMeta, isValidE164, phonesMatch } from '@/lib/whatsapp/phone-utils';
+import { isWhatsAppUserId } from '@/lib/whatsapp/recipient';
+import { findOrCreateContact, senderOfUserId } from '@/lib/whatsapp/sender-contact';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
 import type { Conversation } from '@/types';
@@ -34,8 +37,8 @@ export interface ResolvedConversation {
 }
 
 /**
- * Find or create the contact + conversation for `phone` within
- * `accountId`. Throws `SendMessageError` (shared with the send core,
+ * Find or create the contact + conversation for `phone` (or a WhatsApp user
+ * id) within `accountId`. Throws `SendMessageError` (shared with the send core,
  * so the route maps one error family) on a bad phone, a missing
  * WhatsApp config, or a DB failure.
  */
@@ -45,11 +48,12 @@ export async function resolveConversationByPhone(
   phone: string,
   name?: string | null
 ): Promise<ResolvedConversation> {
+  const userId = isWhatsAppUserId(phone.trim()) ? phone.trim() : null;
   const sanitized = sanitizePhoneForMeta(phone);
-  if (!isValidE164(sanitized)) {
+  if (!userId && !isValidE164(sanitized)) {
     throw new SendMessageError(
       'bad_request',
-      "'to' must be a valid phone number in E.164 format (e.g. +14155550123)",
+      "'to' must be a valid phone number in E.164 format (e.g. +14155550123) or a WhatsApp user ID",
       400
     );
   }
@@ -89,8 +93,21 @@ export async function resolveConversationByPhone(
   let contactId: string;
   let contactCreated = false;
 
-  const existing = await findExistingContact(db, accountId, sanitized);
-  if (existing) {
+  const existing = userId ? null : await findExistingContact(db, accountId, sanitized);
+  if (userId) {
+    try {
+      const sender = senderOfUserId(accountId, userId, name);
+      const outcome = await findOrCreateContact(db, accountId, ownerUserId, sender);
+      contactId = outcome.contact.id;
+      contactCreated = outcome.wasCreated;
+    } catch (err) {
+      console.error(
+        '[resolve-conversation] contact error:',
+        (err as { code?: string } | null)?.code
+      );
+      throw new SendMessageError('db_error', 'Failed to create contact', 500);
+    }
+  } else if (existing) {
     contactId = existing.id;
     // Un nombre que la persona ya tiene no se pisa; solo se completa el que
     // falta o el que es su propio teléfono (misma regla que el webhook).

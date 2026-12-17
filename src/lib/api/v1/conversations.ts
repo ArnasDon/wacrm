@@ -23,6 +23,7 @@ export interface ApiConversation {
   contact: {
     id: string;
     phone: string;
+    whatsapp_user_id: string | null;
     name: string | null;
     email: string | null;
     company: string | null;
@@ -66,6 +67,7 @@ export function serializeConversation(conv: Conversation): ApiConversation {
       ? {
           id: c.id,
           phone: c.phone,
+          whatsapp_user_id: (c as { wa_user_id?: string | null }).wa_user_id ?? null,
           name: c.name ?? null,
           email: c.email ?? null,
           company: c.company ?? null,

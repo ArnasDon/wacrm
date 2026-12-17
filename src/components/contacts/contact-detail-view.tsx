@@ -10,6 +10,7 @@ import { CommercialMemory } from './commercial-memory';
 import { AiSummaryNoteCard } from './ai-summary-note';
 import { tagStyle } from './tag-style';
 import { cleanPhone, isUniqueViolation, phoneProblem } from '@/lib/contacts/dedupe';
+import { sendTarget } from '@/lib/whatsapp/recipient';
 import { formatCurrency } from '@/lib/currency';
 import { useContactConversations } from '@/hooks/use-contact-conversations';
 import { useWorkspacePermissions } from '@/hooks/use-workspace-permissions';
@@ -513,7 +514,7 @@ export function ContactDetailView({
                 <Button
                   size="sm"
                   onClick={() => setTemplatePickerOpen(true)}
-                  disabled={sendingTemplate || !contact.phone}
+                  disabled={sendingTemplate || !sendTarget(contact)}
                   className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
                   {sendingTemplate ? (

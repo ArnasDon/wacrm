@@ -555,7 +555,6 @@ const GUIDES: { group: string; items: [string, string][] }[] = [
     ["whatsapp-number-banned-what-to-do", "Number banned? What to do next"],
     ["whatsapp-green-tick-verification", "How to get the green tick"] ] },
   { group: "API and pricing", items: [
-    ["whatsapp-business-api-guide", "WhatsApp Business API: a plain-English guide"],
     ["whatsapp-business-api-pricing-india", "API pricing in India: rates and calculator"],
     ["whatsapp-business-solution-provider-bsp", "What is a Business Solution Provider (BSP)"],
     ["official-whatsapp-business-api", "Official API: how it works and costs"] ] },

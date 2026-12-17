@@ -9,7 +9,7 @@
  */
 
 export interface MessagingTierInfo {
-  /** Short label matching how AiSensy/Meta describe it, e.g. "Tier 1". */
+  /** Short label matching how Meta describes it, e.g. "Tier 1". */
   label: string
   /** Unique-recipient ceiling per rolling 24h, or null for unlimited. */
   limit: number | null
@@ -38,7 +38,7 @@ export interface QuotaStatus {
   remaining: number | null
   /** used / limit, 0–1. Null when the tier is unlimited (no ceiling to divide by). */
   pctUsed: number | null
-  /** True once usage crosses 80% of the ceiling — the point AiSensy's passive number doesn't warn you about. */
+  /** True once usage crosses 80% of the ceiling so the team is warned before the limit. */
   isNearLimit: boolean
 }
 

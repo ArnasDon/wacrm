@@ -546,7 +546,7 @@ export function BillingV3() {
           const isCurrent = plan.id === option.id;
           const p = yearly ? option.priceYearly : option.priceMonthly;
           const up = PLANS.findIndex((x) => x.id === option.id) > PLANS.findIndex((x) => x.id === plan.id);
-          const sub = p === 0 ? "Free forever" : yearly ? `${formatINR(option.priceYearly / 12, 0)} a month, billed yearly` : "Billed monthly";
+          const sub = p === 0 ? "No plan fee. Message charges apply." : yearly ? `${formatINR(option.priceYearly / 12, 0)} a month, billed yearly` : "Billed monthly";
           return (
             <article key={option.id} className={`bl3-pc${isCurrent ? " cur" : ""}`} aria-label={`${option.name} plan`}>
               {isCurrent ? <span className="tag cur">Your plan</span> : option.popular ? <span className="tag pop">Most popular</span> : null}

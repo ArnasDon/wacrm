@@ -22,10 +22,12 @@ const files = OWN.flatMap((dir) => readdirSync(join(SRC, dir), { recursive: true
   .filter((file) => /\.tsx$/.test(file) && !NOT_OURS.test(file)));
 
 /** Names that are the same in every language. */
-const PROPER = /^(WhatsApp|Meta|Google Ads|Meta Ads|CRM|PNG|JPG|WebP|CSV|JSONL|URL|API|ID|OTP|TOTP|PIN|SMS|JSON|HTML)$/i;
+const PROPER = /^(WhatsApp|Meta|Google Ads|Meta Ads|CRM|PNG|JPG|WebP|CSV|JSONL|URL|API|ID|OTP|TOTP|PIN|SMS|JSON|HTML|Ada Lovelace)$/i;
+/** Example values and identifiers (`act_123`, `en_US`, `EAAG...`) are not prose. */
+const CODE_LIKE = /[_\d]|\.\.\./;
 const readable = (text: string) => {
   const clean = text.replace(/&\w+;/g, ' ').replace(/\s+/g, ' ').trim();
-  return /\p{L}{2,}/u.test(clean) && !PROPER.test(clean) ? clean : null;
+  return /\p{L}{2,}/u.test(clean) && !PROPER.test(clean) && !CODE_LIKE.test(clean) ? clean : null;
 };
 
 const VISIBLE_ATTRIBUTES = new Set(['title', 'aria-label', 'placeholder', 'alt', 'label', 'description']);

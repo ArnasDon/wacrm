@@ -2453,7 +2453,18 @@
       "newKeyTitle": "New API key",
       "newKeyDesc": "Name it after the integration that will use it, and grant only the scopes it needs.",
       "done": "Done",
-      "networkError": "Could not reach the server"
+      "networkError": "Could not reach the server",
+      "revokeNamed": "Revoke the key “{name}”",
+      "scopeDescriptions": {
+        "messages_send": "Send WhatsApp messages",
+        "messages_read": "Read messages and their delivery status",
+        "contacts_read": "List and read contacts",
+        "contacts_write": "Create and update contacts",
+        "conversations_read": "List and read conversations",
+        "broadcasts_read": "Read broadcast status and counts, without being able to send them",
+        "broadcasts_send": "Launch broadcasts (includes reading their status)",
+        "webhooks_manage": "Register and manage outbound event webhooks"
+      }
     },
     "deals": {
       "title": "Deals & currency",
@@ -2538,7 +2549,9 @@
       "googleStep5": "Log the spend periodically",
       "googleStep5_1": "When you check your Google dashboard, record the spend in the CRM under the right date (pencil icon on the campaign's row).",
       "googleStep5_2": "Each date holds its own amount, so the ROI for “last 7 days” compares spend and sales from the same period.",
-      "metaDocs": "Meta Marketing API documentation"
+      "metaDocs": "Meta Marketing API documentation",
+      "lastSyncError": "The last sync failed. Check that the token is still valid and has access to this ad account.",
+      "disconnectNamed": "Disconnect the ad account {name}"
     },
     "aiConfig": {
       "title": "Agent setup",

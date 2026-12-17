@@ -2453,7 +2453,18 @@
       "newKeyTitle": "Nueva clave de API",
       "newKeyDesc": "Nómbrala según la integración que la usará, y otórgale solo los alcances que necesita.",
       "done": "Listo",
-      "networkError": "No se pudo conectar con el servidor"
+      "networkError": "No se pudo conectar con el servidor",
+      "revokeNamed": "Revocar la clave «{name}»",
+      "scopeDescriptions": {
+        "messages_send": "Enviar mensajes de WhatsApp",
+        "messages_read": "Leer mensajes y su estado de entrega",
+        "contacts_read": "Listar y leer contactos",
+        "contacts_write": "Crear y actualizar contactos",
+        "conversations_read": "Listar y leer conversaciones",
+        "broadcasts_read": "Consultar el estado y los totales de las difusiones, sin poder enviarlas",
+        "broadcasts_send": "Lanzar difusiones (incluye consultar su estado)",
+        "webhooks_manage": "Registrar y gestionar los webhooks de eventos salientes"
+      }
     },
     "deals": {
       "title": "Negocios y moneda",
@@ -2538,7 +2549,9 @@
       "googleStep5": "Carga el gasto cada cierto tiempo",
       "googleStep5_1": "Cuando revises el panel de Google, anotá el gasto en el CRM con la fecha que corresponde (ícono de lápiz en la fila de la campaña).",
       "googleStep5_2": "Cada fecha guarda un monto propio, así el ROI de «últimos 7 días» compara el gasto y las ventas del mismo periodo.",
-      "metaDocs": "Documentación de la Marketing API de Meta"
+      "metaDocs": "Documentación de la Marketing API de Meta",
+      "lastSyncError": "La última sincronización falló. Comprueba que el token siga vigente y tenga permiso sobre esta cuenta publicitaria.",
+      "disconnectNamed": "Desconectar la cuenta publicitaria {name}"
     },
     "aiConfig": {
       "title": "Configuración del agente",

@@ -2148,7 +2148,8 @@
         "learning_propose": "Proponer cambios al conocimiento",
         "learning_approve": "Aprobar cambios al conocimiento",
         "memory_write": "Editar la memoria de contactos"
-      }
+      },
+      "ownerDelegates": "Solo el propietario puede delegar este permiso."
     },
     "roles": {
       "supervisor": "Supervisor",

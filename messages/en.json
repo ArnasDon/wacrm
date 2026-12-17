@@ -2148,7 +2148,8 @@
         "learning_propose": "Suggest knowledge updates",
         "learning_approve": "Approve knowledge updates",
         "memory_write": "Edit contact memory"
-      }
+      },
+      "ownerDelegates": "Only the owner can delegate this permission."
     },
     "roles": {
       "supervisor": "Supervisor",

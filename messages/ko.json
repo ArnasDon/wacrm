@@ -2207,7 +2207,8 @@
         "learning_propose": "지식 업데이트 제안",
         "learning_approve": "지식 업데이트 승인",
         "memory_write": "연락처 메모리 편집"
-      }
+      },
+      "ownerDelegates": "이 권한은 소유자만 위임할 수 있습니다."
     },
     "brand": {
       "title": "브랜드",

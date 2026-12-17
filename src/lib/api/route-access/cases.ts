@@ -214,6 +214,15 @@ export const ROUTES: Record<string, RouteCase> = {
     call: async (_own, other) => ({ query: `?conversation=${await other.conversation()}` }),
   },
   "ai/summary/cron#GET": { access: "cron" },
+  "ai/summary/run#GET": { access: admin },
+  "ai/summary/run#POST": {
+    access: admin,
+    call: async (own) => {
+      await own.aiConfig();
+      return { body: { days: 30 } };
+    },
+  },
+  "ai/summary/run#DELETE": { access: admin },
   // Sin clave en la petición usa la guardada: tiene que ser la de su empresa.
   "ai/test#POST": {
     access: owner,

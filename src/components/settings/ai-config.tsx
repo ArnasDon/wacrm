@@ -27,6 +27,7 @@ import {
 import { SettingsPanelHead } from './settings-panel-head';
 import { ReviewLearning } from './ai-learning';
 import { AiKnowledgeCard } from './ai-knowledge';
+import { AiSummaryRun } from './ai-summary-run';
 import { AI_PROVIDER_DEFAULT_MODEL } from '@/lib/ai/defaults';
 import {
   DEFAULT_AI_ACCOUNT_SETTINGS,
@@ -697,6 +698,7 @@ export function AiConfig() {
                 </datalist>
               </div>
             </div>
+            {canEdit && <AiSummaryRun />}
           </CardContent>
         </Card>
 

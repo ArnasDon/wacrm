@@ -7,8 +7,8 @@
 -- Not re-runnable: it stops at the first check if the CRM is already
 -- there. On a database with data use the per-release bundles instead.
 --
--- It runs as several transactions: 054 carries its own BEGIN/COMMIT, and
--- there is one more COMMIT after 060, because Postgres will not use a new
--- enum value in the transaction that adds it. Warnings about COMMIT are
+-- It runs as several transactions: 054 and most migrations from 070 on carry
+-- their own BEGIN/COMMIT, and there is one more COMMIT after 060, because
+-- Postgres will not use a new enum value in the transaction that adds it. Warnings about COMMIT are
 -- expected and harmless. If it fails halfway, start again from an empty
 -- project.

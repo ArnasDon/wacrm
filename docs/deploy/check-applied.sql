@@ -513,6 +513,12 @@ WITH checks AS (
     'supabase/migrations/087_conversation_ads.sql'
   UNION ALL
   SELECT
+    '088 ai notes on request',
+    to_regclass('public.ai_summary_runs') IS NOT NULL
+      AND to_regprocedure('public.fail_manual_ai_summary(uuid, uuid, text, boolean, boolean)') IS NOT NULL,
+    'supabase/migrations/088_ai_notes_on_request.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

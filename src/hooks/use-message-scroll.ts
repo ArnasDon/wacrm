@@ -124,7 +124,9 @@ export function useMessageScroll(
         savedPositions?.current.set(conversationId, position.current);
     });
     observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    // The list is not always the first child (a hidden "reply" link can go
+    // first); watch every one, so late images or cards keep the end in view.
+    for (const child of element.children) observer.observe(child);
     return () => observer.disconnect();
   }, [conversationId, loaded, messages, savedPositions]);
 

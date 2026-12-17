@@ -54,15 +54,13 @@ test('el supervisor gestiona conversaciones sin recibir las transcripciones', as
       })
       .select('id')
       .single();
-    await admin
-      .from('call_transcripts')
-      .insert({
-        call_session_id: call!.id,
-        account_id: accountId,
-        consent_id: consent!.id,
-        state: 'available',
-        transcript_text: 'Texto de prueba',
-      });
+    await admin.from('call_transcripts').insert({
+      call_session_id: call!.id,
+      account_id: accountId,
+      consent_id: consent!.id,
+      state: 'available',
+      transcript_text: 'Texto de prueba',
+    });
     const url = `/api/export/transcripts?conversation=${fixture.id}`;
 
     // Solo el propietario recibe los archivos de su empresa.
@@ -85,14 +83,12 @@ test('el supervisor gestiona conversaciones sin recibir las transcripciones', as
 
     // Withdrawn while the session is open: API and direct access change at once.
     const revoke = (permission: string) =>
-      admin
-        .from('workspace_role_permissions')
-        .insert({
-          account_id: accountId,
-          role: 'supervisor',
-          permission,
-          allowed: false,
-        });
+      admin.from('workspace_role_permissions').insert({
+        account_id: accountId,
+        role: 'supervisor',
+        permission,
+        allowed: false,
+      });
     expect((await revoke('transcripts.export')).error).toBeNull();
     expect((await page.request.get(`${url}&export=1`)).status()).toBe(403);
     expect((await page.request.get(url)).status()).toBe(403);

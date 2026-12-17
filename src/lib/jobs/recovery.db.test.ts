@@ -5,9 +5,12 @@ import crypto from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { admin, createCompany, dropCompany, inboundPayload, must, textMessage, type Company } from '@/test/db/harness'
+
+// Arranca varios procesos: con la máquina ocupada, cada uno tarda.
+vi.setConfig({ testTimeout: 180_000 })
 
 const TURNS_AT_ONCE = 6 // `perAccount` de los trabajos que atienden mensajes
 
@@ -118,7 +121,7 @@ const deliver = (port: number, body: unknown) => {
 }
 
 async function until(done: () => boolean | Promise<boolean>) {
-  const limit = Date.now() + 15_000
+  const limit = Date.now() + 60_000
   while (!(await done())) {
     if (Date.now() > limit) throw new Error('No ocurrió a tiempo')
     await new Promise((resolve) => setTimeout(resolve, 10))

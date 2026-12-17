@@ -140,20 +140,24 @@ describe('antes de responder 200', () => {
     expect(await stored(id)).toEqual([id])
   })
 
-  test('si no se pudo escribir, Meta no recibe un 200 y al repetirlo entra una vez', async () => {
-    for (const company of [queued, direct]) {
-      const message = textMessage(phone(), 'hola', wamid())
-      for (const failing of ['/whatsapp_config', '/account_job_settings', '/enqueue_background_jobs']) {
+  // La librería repite las lecturas fallidas durante unos segundos.
+  test.each(['/whatsapp_config', '/account_job_settings', '/enqueue_background_jobs'])(
+    'si no se pudo escribir (%s), Meta no recibe un 200 y al repetirlo entra una vez',
+    async (failing) => {
+      for (const company of [queued, direct]) {
+        const message = textMessage(phone(), 'hola', wamid())
         provider.dbFail = (url) => url.includes(failing)
         expect(await deliver(inboundPayload(company, message))).toBe(503)
         expect(work).toBeUndefined()
+
+        provider.dbFail = undefined
+        await receive(company, message)
+        await receive(company, message)
+        expect(await stored(message.id)).toEqual([message.id])
       }
-      provider.dbFail = undefined
-      await receive(company, message)
-      await receive(company, message)
-      expect(await stored(message.id)).toEqual([message.id])
-    }
-  })
+    },
+    60_000,
+  )
 
   test('un texto que la base no admite no impide guardar el mensaje', async () => {
     for (const company of [queued, direct]) {

@@ -90,6 +90,21 @@ forense, la repetición no.
 > `-- ####` y son independientes en ese orden, así que se puede correr por
 > tramos copiando de banner a banner.
 
+### Números de migración
+
+- Un número, un archivo. Antes de elegir el siguiente, mirar
+  `supabase/migrations/` en `main`.
+- **Un parche del proyecto original no conserva su número.** Las dos historias
+  usan los mismos desde la 037, y `schema_release` no sabría distinguirlos: lo
+  daría por aplicado. Se renumera con el siguiente libre y su cabecera cita el
+  original, por ejemplo `-- Origen: upstream 055_authz_membership_holes`.
+- Toda migración termina registrándose en `schema_release`. La aplicación
+  compara ese registro con sus propios archivos: si falta una, `/api/health`
+  responde 503 y una instalación con esa comprobación activa conserva la versión
+  anterior ([arranque y salud](../operations/arranque-y-salud.md)).
+- Si una migración se aplica **después** de desplegar, añadir su número a
+  `AFTER_DEPLOY` en `src/lib/observability/schema.ts`.
+
 ### Bundles por release — base existente
 
 `owner-only-settings.sql`, `brand-display.sql`, `contact-tasks.sql`,

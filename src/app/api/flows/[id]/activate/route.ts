@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isUuid } from '@/lib/http/uuid'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -51,6 +52,8 @@ export async function POST(
       { status: 400 },
     )
   }
+
+  if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   // Ownership via RLS — caller's client.
   const { data: existing, error: existingErr } = await supabase

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isUuid } from '@/lib/http/uuid'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/supabase/admin'
@@ -34,6 +35,9 @@ async function requireOwnership(
   } = await supabase.auth.getUser()
   if (!user) {
     return { ok: false, status: 401, body: { error: 'Unauthorized' } }
+  }
+  if (!isUuid(flowId)) {
+    return { ok: false, status: 404, body: { error: 'Not found' } }
   }
   // RLS scopes this to the caller — a flow owned by another user
   // returns null (404 below).

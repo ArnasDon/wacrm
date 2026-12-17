@@ -124,6 +124,14 @@ jobs:
       - name: Run E2E suite
         run: pnpm run test:e2e
 
+      # The session-expulsion trace depends on how `next dev` schedules auth
+      # refreshes, so the production pass above skips it (TEST-008). Run it
+      # once against the development server.
+      - name: Run session trace against next dev
+        env:
+          E2E_PROD: ''
+        run: pnpm exec playwright test e2e/auth-trace.spec.ts --project=desktop-chromium
+
       - name: Upload report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

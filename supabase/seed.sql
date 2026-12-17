@@ -102,10 +102,10 @@ GRANT SELECT (id, account_id, conversation_id, contact_id, status, direction, ri
 -- ============================================================
 -- 2. DEV FIXTURE
 --
--- The auth user is a bare row with no usable password: it exists so
--- the account/profile trigger fires and the FKs resolve. To sign in
--- through the UI, register normally at /login — that creates your own
--- account alongside this one.
+-- The auth user is the local development login (dev@local.test). Public
+-- sign-up is closed, so it carries a known password, which is only ever
+-- in a local database: this file never runs against a hosted project.
+-- `pnpm dev:setup` keeps the same password and adds a sample chat.
 -- ============================================================
 -- The token columns below are nullable in the schema but GoTrue scans
 -- them into non-nullable Go strings. Leaving them NULL makes any query
@@ -122,7 +122,7 @@ VALUES (
   '00000000-0000-0000-0000-000000000000',
   '11111111-1111-1111-1111-111111111111',
   'authenticated', 'authenticated', 'dev@local.test',
-  '', NOW(), NOW(), NOW(),
+  extensions.crypt('Prueba-local-1', extensions.gen_salt('bf')), NOW(), NOW(), NOW(),
   '', '', '', '', ''
 )
 ON CONFLICT (id) DO NOTHING;

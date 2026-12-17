@@ -246,3 +246,19 @@ del umbral del gate.
   justificación, condición de cierre y **fecha de caducidad**.
 - Ninguna excepción sobrevive al gate del piloto (§10 de la spec): la
   condición es cero `critical` y cero `high`.
+
+## Licencias de lo que se distribuye
+
+`THIRD_PARTY_NOTICES.md` recoge los avisos de licencia de las dependencias de producción y de lo
+que no viene de npm (tipografías, código copiado, el codificador de audio). Se genera:
+
+```bash
+pnpm licenses            # reescribe THIRD_PARTY_NOTICES.md
+node scripts/licenses/generate.mjs --check   # falla si no está al día
+```
+
+Hay que ejecutarlo **tras añadir o actualizar una dependencia de producción**. Falla ante una
+licencia que nadie ha revisado. Solo se admiten las permisivas de la lista del script; el
+copyleft débil que ya está revisado es `@img/sharp-libvips` (LGPL-3.0-or-later) y `web-push`
+(MPL-2.0): se usan sin modificar y se acompañan sus condiciones en los avisos. Una licencia nueva
+se revisa y se añade al script con su motivo, no se silencia.

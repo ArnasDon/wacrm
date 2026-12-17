@@ -116,7 +116,7 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
     {
       title: 'Get broadcast status',
       description:
-        'Read a broadcast campaign by id — its status and delivered / read / rejected counts. Use this to poll progress after launching one.',
+        'Read a broadcast campaign by id — its status and delivered / read / rejected counts. Use this to poll progress after launching one. The status is draft, scheduled, sending, sent, failed, paused (the server stopped it, for example because Meta blocked the line; the team resumes it from the app) or cancelled.',
       inputSchema: {
         id: z.string().describe('Broadcast id.'),
       },

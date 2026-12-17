@@ -6,24 +6,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the idea — but read this first.
+        Thanks for the idea. This project has a narrow scope: a multi-company
+        CRM for WhatsApp Business. Requests that fit are the ones that fix a
+        correctness problem, remove friction for whoever runs it, or serve
+        the existing modules. Anything specific to one deployment is better
+        built in your own fork.
 
-        This is a **template**, not a collaborative product. The
-        upstream scope is intentionally narrow, so most feature
-        requests end up as *"build this in your fork"* rather than
-        landing here. That's the point of a template.
-
-        When an upstream feature request *is* useful:
-
-        - It fixes a correctness problem in the template.
-        - It makes the template cleaner for the next forker (reducing
-          friction, removing footguns).
-        - It's in scope for "a generic WhatsApp CRM template" rather
-          than a bet on your specific workflow.
-
-        If the feature is really for your own deployment, fork and
-        build it there — see
-        [CONTRIBUTING.md](https://github.com/ArnasDon/wacrm/blob/main/CONTRIBUTING.md).
+        How changes are proposed is in
+        [CONTRIBUTING.md](https://github.com/lrojascode/wacrm/blob/main/CONTRIBUTING.md).
 
   - type: textarea
     id: problem

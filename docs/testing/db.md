@@ -87,3 +87,14 @@ y después `pnpm test:db`. El job de lint, tipos y build ejecuta `pnpm test:unit
 `GET` sí la tiene hace fallar la prueba. Un verbo declara su decisión con `withRoute`,
 `requireRole`, `requirePermission` o `requireApiKey`; si es público por diseño, se añade a la
 lista con la razón.
+
+Además, `src/lib/api/route-access/route-access.db.test.ts` recorre `src/app/api` y exige que cada
+verbo tenga su caso: **una ruta nueva se declara en `src/lib/api/route-access/cases.ts`**, con el
+rol, el permiso o el alcance que la abre. La prueba dice qué línea falta si se olvida, y comprueba
+con sesiones reales que quien no tiene ese rol queda fuera y que un recurso de otra empresa da 404.
+
+## Tipos de la base
+
+`src/types/database.ts` lo genera `pnpm gen:types` desde la base local migrada, sin contenedores
+(`scripts/dev/gen-db-types.mjs`). `src/types/database.db.test.ts` falla si el archivo no coincide
+con el esquema: tras una migración nueva, ejecuta `pnpm gen:types` y súbelo en el mismo cambio.

@@ -8,3 +8,4 @@ package-lock.json
 # Generated / vendored
 supabase/migrations
 public/opus
+src/types/database.ts

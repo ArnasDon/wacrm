@@ -97,6 +97,7 @@
     "dark": "Oscuro",
     "light": "Claro",
     "callSettings": "Llamadas",
+    "licenses": "Licencias de terceros",
     "install": "Instalar la app",
     "installInstructions": "En iPhone, abre Compartir en Safari y elige Añadir a pantalla de inicio. En Android, abre el menú del navegador y elige Instalar aplicación.",
     "installRequested": "Instalación solicitada",

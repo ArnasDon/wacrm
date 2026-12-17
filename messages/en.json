@@ -659,6 +659,14 @@
       "cancel": "Cancel",
       "stopAndAttach": "Stop and attach",
       "attachMedia": "Attach media",
+      "insertEmoji": "Insert emoji",
+      "emojiPicker": {
+        "search": "Search emojis",
+        "skinTone": "Change skin tone",
+        "loading": "Loading emojis…",
+        "empty": "No emojis found.",
+        "loadError": "Could not load emojis. Reopen the picker to try again."
+      },
       "photo": "Photo",
       "video": "Video",
       "document": "Document",

@@ -5,10 +5,12 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useLayoutEffect,
   KeyboardEvent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Send,
   LayoutTemplate,
@@ -28,6 +30,7 @@ import {
   StickyNote,
   MessageSquareDashed,
   Zap,
+  Smile,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
@@ -68,6 +71,11 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+const ComposerEmojiPicker = dynamic(() => import("./composer-emoji-picker"), {
+  ssr: false,
+});
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -186,6 +194,7 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 const COMPACT_COMPOSER_QUERY = "(max-width: 39.99rem)";
 const MOBILE_INBOX_QUERY = "(max-width: 63.99rem)";
+const DESKTOP_EMOJI_QUERY = "(min-width: 64rem) and (pointer: fine)";
 
 type VoiceRecorder = import("opus-recorder").default;
 
@@ -229,6 +238,7 @@ export function MessageComposer({
   const routeError = useRouteError();
   const compact = useMediaQuery(COMPACT_COMPOSER_QUERY);
   const isMobile = useMediaQuery(MOBILE_INBOX_QUERY);
+  const showEmojiButton = useMediaQuery(DESKTOP_EMOJI_QUERY);
 
   const [localText, setLocalText] = useState("");
   const text = draftText ?? localText;
@@ -250,6 +260,10 @@ export function MessageComposer({
   const noteMode = composingNote && isMobile && Boolean(onSaveNote);
   const [drafting, setDrafting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiSelectionRef = useRef<{ start: number; end: number; text: string } | null>(null);
+  const emojiCaretRef = useRef<number | null>(null);
+  const emojiPickedRef = useRef(false);
 
   // Interactive-message builder dialog + quick-reply picker.
   const [interactiveOpen, setInteractiveOpen] = useState(false);
@@ -299,6 +313,43 @@ export function MessageComposer({
   const readOnly = !(writeAllowed ?? canSend);
   // Media (like free-form text) is only allowed inside the 24h window.
   const inputsDisabled = loading || readOnly || sessionExpired;
+
+  if (emojiOpen && (!showEmojiButton || inputsDisabled || draft || recording)) {
+    setEmojiOpen(false);
+  }
+
+  const handleEmojiOpenChange = (open: boolean) => {
+    if (open) {
+      const field = textareaRef.current;
+      if (!field || inputsDisabled) return;
+      emojiPickedRef.current = false;
+      emojiSelectionRef.current = {
+        start: field.selectionStart,
+        end: field.selectionEnd,
+        text: field.value,
+      };
+    }
+    setEmojiOpen(open);
+  };
+
+  const handlePickEmoji = (emoji: string) => {
+    if (inputsDisabled) return;
+    const selection = emojiSelectionRef.current;
+    const start = selection?.text === text ? selection.start : text.length;
+    const end = selection?.text === text ? selection.end : text.length;
+
+    emojiCaretRef.current = start + emoji.length;
+    emojiPickedRef.current = true;
+    setText(text.slice(0, start) + emoji + text.slice(end));
+    setEmojiOpen(false);
+  };
+
+  useLayoutEffect(() => {
+    const caret = emojiCaretRef.current;
+    if (caret === null) return;
+    emojiCaretRef.current = null;
+    textareaRef.current?.setSelectionRange(caret, caret);
+  }, [emojiOpen, text]);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -984,6 +1035,34 @@ export function MessageComposer({
           </div>
 
           </>}
+
+          {showEmojiButton && !noteMode && (
+            <Popover
+              open={emojiOpen}
+              onOpenChange={handleEmojiOpenChange}
+            >
+              <PopoverTrigger
+                disabled={inputsDisabled}
+                aria-label={t("insertEmoji")}
+                title={t("insertEmoji")}
+                className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex size-9 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 disabled:opacity-50"
+              >
+                <Smile className="size-4" aria-hidden="true" />
+              </PopoverTrigger>
+              <PopoverContent
+                side="top"
+                align="start"
+                sideOffset={8}
+                aria-label={t("insertEmoji")}
+                finalFocus={() =>
+                  emojiPickedRef.current ? textareaRef.current : true
+                }
+                className="w-80 p-0"
+              >
+                {emojiOpen && <ComposerEmojiPicker onSelect={handlePickEmoji} />}
+              </PopoverContent>
+            </Popover>
+          )}
 
           <div className="relative flex min-w-0 flex-1">
             <textarea

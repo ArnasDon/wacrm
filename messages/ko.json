@@ -381,6 +381,14 @@
       "cancel": "취소",
       "stopAndAttach": "중지하고 첨부",
       "attachMedia": "미디어 첨부",
+      "insertEmoji": "이모지 삽입",
+      "emojiPicker": {
+        "search": "이모지 검색",
+        "skinTone": "피부색 변경",
+        "loading": "이모지 불러오는 중…",
+        "empty": "이모지를 찾을 수 없습니다.",
+        "loadError": "이모지를 불러오지 못했습니다. 선택기를 다시 열어 주세요."
+      },
       "photo": "사진",
       "video": "동영상",
       "document": "문서",

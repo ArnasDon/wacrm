@@ -108,7 +108,8 @@ test("los mensajes siguen entrando cuando ya no existe quien conectó WhatsApp",
       admin.from("contacts").select("user_id, conversations(messages(content_text))")
         .eq("account_id", other.accountId).eq("phone_normalized", phone).single(),
     );
-    expect(contact.user_id).toBeNull();
+    // Firma la empresa, no quien ya no existe.
+    expect(contact.user_id).toBe(other.ownerId);
     expect(JSON.stringify(contact)).toContain('"content_text":"hola"');
   } finally {
     await dropCompany(other);

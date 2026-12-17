@@ -31,6 +31,14 @@ export async function POST(
   if (origErr) return NextResponse.json({ error: origErr.message }, { status: 500 })
   if (!original) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
+  const { data: steps, error: stepsErr } = await admin
+    .from('automation_steps')
+    .select('id, parent_step_id, branch, step_type, step_config, position')
+    .eq('automation_id', id)
+    .order('position', { ascending: true })
+  // Read before creating anything: a copy without its steps looks complete.
+  if (stepsErr) return NextResponse.json({ error: stepsErr.message }, { status: 500 })
+
   const { data: copy, error: copyErr } = await admin
     .from('automations')
     .insert({
@@ -47,12 +55,6 @@ export async function POST(
   if (copyErr || !copy) {
     return NextResponse.json({ error: copyErr?.message ?? 'copy failed' }, { status: 500 })
   }
-
-  const { data: steps } = await admin
-    .from('automation_steps')
-    .select('id, parent_step_id, branch, step_type, step_config, position')
-    .eq('automation_id', id)
-    .order('position', { ascending: true })
 
   if (steps && steps.length > 0) {
     // Re-map parent_step_id: build old→new id map first so the second

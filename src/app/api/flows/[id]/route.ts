@@ -2,14 +2,14 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/supabase/admin'
+import { validateFlowForActivation } from '@/lib/flows/validate'
 
 /**
  * GET   /api/flows/[id]  — fetch one flow with its nodes.
  * PUT   /api/flows/[id]  — replace name/trigger/entry/fallback + the
- *                          full node graph (delete-then-insert under
- *                          the hood; not atomic, but the runner is
- *                          resilient to mid-edit reads — node_not_found
- *                          gracefully ends the run).
+ *                          full node graph, in one transaction. Saving an
+ *                          active flow publishes it, so it must pass the
+ *                          same validation as activating it (422).
  * DELETE /api/flows/[id] — hard delete (RLS+CASCADE clean up nodes,
  *                          runs, events).
  *
@@ -37,11 +37,14 @@ async function requireOwnership(
   }
   // RLS scopes this to the caller — a flow owned by another user
   // returns null (404 below).
-  const { data: flow } = await supabase
+  const { data: flow, error } = await supabase
     .from('flows')
     .select('id')
     .eq('id', flowId)
     .maybeSingle()
+  if (error) {
+    return { ok: false, status: 500, body: { error: 'Could not load the flow' } }
+  }
   if (!flow) {
     return { ok: false, status: 404, body: { error: 'Not found' } }
   }
@@ -57,7 +60,7 @@ export async function GET(
   if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status })
   const { supabase } = guard
 
-  const [{ data: flow }, { data: nodes }] = await Promise.all([
+  const [{ data: flow, error: flowErr }, { data: nodes, error: nodesErr }] = await Promise.all([
     supabase.from('flows').select('*').eq('id', id).maybeSingle(),
     supabase
       .from('flow_nodes')
@@ -65,6 +68,10 @@ export async function GET(
       .eq('flow_id', id)
       .order('created_at', { ascending: true }),
   ])
+  // Without its nodes the editor would show an empty flow, ready to be saved.
+  if (flowErr || nodesErr) {
+    return NextResponse.json({ error: 'Could not load the flow' }, { status: 500 })
+  }
   if (!flow) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
@@ -96,8 +103,9 @@ export async function PUT(
   // Writes are admin+ (see POST /api/flows) — this route mutates via
   // the service-role client which bypasses RLS entirely, so the role
   // must be enforced here.
+  let accountId: string
   try {
-    await requireRole('admin')
+    ;({ accountId } = await requireRole('admin'))
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -118,56 +126,62 @@ export async function PUT(
 
   const admin = supabaseAdmin()
 
-  // Update the flow row first — the body may not include `nodes` (a
-  // header-only save for editing the trigger config without touching
-  // the graph). Skip node replacement in that case.
-  const flowPatch: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  }
-  if (body.name !== undefined) flowPatch.name = body.name.trim()
-  if (body.description !== undefined)
-    flowPatch.description = body.description
-  if (body.trigger_type !== undefined) flowPatch.trigger_type = body.trigger_type
-  if (body.trigger_config !== undefined)
-    flowPatch.trigger_config = body.trigger_config
-  if (body.entry_node_id !== undefined)
-    flowPatch.entry_node_id = body.entry_node_id
-  if (body.fallback_policy !== undefined)
-    flowPatch.fallback_policy = body.fallback_policy
-
-  const { error: updErr } = await admin
+  const { data: current, error: currentErr } = await admin
     .from('flows')
-    .update(flowPatch)
+    .select('status, name, trigger_type, trigger_config, entry_node_id')
     .eq('id', id)
-  if (updErr) {
-    return NextResponse.json({ error: updErr.message }, { status: 500 })
+    .eq('account_id', accountId)
+    .maybeSingle()
+  if (currentErr) {
+    return NextResponse.json({ error: currentErr.message }, { status: 500 })
+  }
+  if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
+  const patch: Record<string, unknown> = {}
+  if (body.name !== undefined) patch.name = body.name.trim()
+  if (body.description !== undefined) patch.description = body.description
+  if (body.trigger_type !== undefined) patch.trigger_type = body.trigger_type
+  if (body.trigger_config !== undefined) patch.trigger_config = body.trigger_config
+  if (body.entry_node_id !== undefined) patch.entry_node_id = body.entry_node_id
+  if (body.fallback_policy !== undefined) patch.fallback_policy = body.fallback_policy
+
+  if (current.status === 'active') {
+    let nodes = body.nodes
+    if (nodes === undefined) {
+      const { data, error } = await admin
+        .from('flow_nodes')
+        .select('node_key, node_type, config')
+        .eq('flow_id', id)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+      nodes = data as NonNullable<PutBody['nodes']>
+    }
+    const issues = validateFlowForActivation(
+      { ...current, ...patch } as Parameters<typeof validateFlowForActivation>[0],
+      nodes,
+    )
+    if (issues.some((issue) => issue.severity === 'error')) {
+      return NextResponse.json(
+        { error: 'Cannot save an active flow with errors; the previous version is still running.', issues },
+        { status: 422 },
+      )
+    }
   }
 
-  if (body.nodes !== undefined) {
-    // Delete-then-insert. Not transactional but the runner handles
-    // mid-edit reads safely (a node_not_found ends the run cleanly).
-    const { error: delErr } = await admin
-      .from('flow_nodes')
-      .delete()
-      .eq('flow_id', id)
-    if (delErr) {
-      return NextResponse.json({ error: delErr.message }, { status: 500 })
-    }
-    if (body.nodes.length > 0) {
-      const { error: insErr } = await admin.from('flow_nodes').insert(
-        body.nodes.map((n) => ({
-          flow_id: id,
-          node_key: n.node_key,
-          node_type: n.node_type,
-          config: n.config,
-          position_x: n.position_x ?? 0,
-          position_y: n.position_y ?? 0,
-        })),
-      )
-      if (insErr) {
-        return NextResponse.json({ error: insErr.message }, { status: 500 })
-      }
-    }
+  // `nodes` may be missing: a header-only save leaves the graph alone.
+  const { data: saved, error: saveErr } = await admin.rpc('save_flow', {
+    p_flow: id,
+    p_account: accountId,
+    p_expected_status: current.status,
+    p_patch: patch,
+    p_nodes: body.nodes ?? null,
+  })
+  if (saveErr) return NextResponse.json({ error: saveErr.message }, { status: 500 })
+  if (saved === 'not_found') return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (saved === 'changed') {
+    return NextResponse.json(
+      { error: 'The flow changed status while it was being saved. Try again.' },
+      { status: 409 },
+    )
   }
 
   // Re-fetch and return the new state — the editor uses the response

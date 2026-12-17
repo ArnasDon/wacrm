@@ -53,23 +53,28 @@ export async function POST(
   }
 
   // Ownership via RLS — caller's client.
-  const { data: existing } = await supabase
+  const { data: existing, error: existingErr } = await supabase
     .from('flows')
     .select('id')
     .eq('id', id)
     .maybeSingle()
+  if (existingErr) {
+    return NextResponse.json({ error: existingErr.message }, { status: 500 })
+  }
   if (!existing) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
   const admin = supabaseAdmin()
+  /** Set when activating: the version that was validated. */
+  let validated: string | null = null
 
   if (status === 'active') {
     // Re-load with the full payload the validator needs.
-    const [{ data: flow }, { data: nodes }] = await Promise.all([
+    const [{ data: flow, error: flowErr }, { data: nodes, error: nodesErr }] = await Promise.all([
       admin
         .from('flows')
-        .select('name, trigger_type, trigger_config, entry_node_id')
+        .select('name, trigger_type, trigger_config, entry_node_id, updated_at')
         .eq('id', id)
         .maybeSingle(),
       admin
@@ -77,6 +82,9 @@ export async function POST(
         .select('node_key, node_type, config')
         .eq('flow_id', id),
     ])
+    if (flowErr || nodesErr) {
+      return NextResponse.json({ error: 'Could not load the flow' }, { status: 500 })
+    }
     if (!flow) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 })
     }
@@ -103,16 +111,24 @@ export async function POST(
         { status: 422 },
       )
     }
+    validated = flow.updated_at as string
   }
 
-  const { data: updated, error } = await admin
+  const change = admin
     .from('flows')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', id)
+  const { data: updated, error } = await (validated ? change.eq('updated_at', validated) : change)
     .select()
     .maybeSingle()
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+  if (!updated) {
+    return NextResponse.json(
+      { error: 'The flow was saved while it was being activated. Try again.' },
+      { status: 409 },
+    )
   }
   return NextResponse.json({ flow: updated })
 }

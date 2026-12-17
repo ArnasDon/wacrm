@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { authErrorKey } from "@/lib/i18n/errors";
 import { createClient } from "@/lib/supabase/client";
 import {
   DEFAULT_SIGNED_IN_PATH,
@@ -41,6 +42,7 @@ function LoginPageInner() {
   // page to accept rather than to /dashboard.
   const inviteToken = searchParams.get("invite");
   const t = useTranslations("LoginPage");
+  const tErrors = useTranslations("Ui.errors");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,7 +61,7 @@ function LoginPageInner() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(tErrors(authErrorKey(error)));
       setLoading(false);
       return;
     }
@@ -117,7 +119,11 @@ function LoginPageInner() {
               </div>
             )}
             {error && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <div
+                id="login-error"
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              >
                 {error}
               </div>
             )}
@@ -129,6 +135,9 @@ function LoginPageInner() {
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "login-error" : undefined}
                 placeholder={t('emailPlaceholder')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -144,7 +153,7 @@ function LoginPageInner() {
                 </Label>
                 <Link
                   href="/forgot-password"
-                  className="text-sm text-primary hover:text-primary/80"
+                  className="text-sm text-primary hover:underline"
                 >
                   {t('forgotPassword')}
                 </Link>
@@ -152,6 +161,9 @@ function LoginPageInner() {
               <Input
                 id="password"
                 type="password"
+                autoComplete="current-password"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "login-error" : undefined}
                 placeholder={t('passwordPlaceholder')}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -177,7 +189,7 @@ function LoginPageInner() {
               {t('noAccount')}{" "}
               <Link
                 href={`/signup?invite=${encodeURIComponent(inviteToken)}`}
-                className="text-primary hover:text-primary/80"
+                className="text-primary hover:underline"
               >
                 {t('createAccount')}
               </Link>

@@ -39,6 +39,26 @@
         "name": "Rosa",
         "tagline": "Atrevido y moderno, para marcas de consumo."
       }
+    },
+    "errors": {
+      "network": "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+      "unauthorized": "Tu sesión caducó. Inicia sesión de nuevo.",
+      "forbidden": "Tu rol no tiene permiso para hacer esto.",
+      "notFound": "No encontramos lo que buscas. Puede que ya no exista.",
+      "invalid": "Revisa los datos e inténtalo de nuevo.",
+      "conflict": "Eso ya cambió. Actualiza la pantalla e inténtalo de nuevo.",
+      "tooMany": "Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.",
+      "server": "Algo falló de nuestro lado. Inténtalo de nuevo en un momento.",
+      "unknown": "No se pudo completar la acción. Inténtalo de nuevo.",
+      "invalidCredentials": "El correo o la contraseña no son correctos.",
+      "emailNotConfirmed": "Confirma tu correo antes de iniciar sesión. Revisa tu bandeja de entrada.",
+      "userExists": "Ya existe una cuenta con ese correo.",
+      "weakPassword": "La contraseña es demasiado débil. Usa al menos 8 caracteres.",
+      "samePassword": "La nueva contraseña debe ser distinta de la actual.",
+      "linkExpired": "El enlace caducó o ya se usó. Pide uno nuevo.",
+      "codeInvalid": "El código no es correcto o caducó. Inténtalo de nuevo.",
+      "signupClosed": "Esta plataforma solo admite cuentas por invitación.",
+      "reauthRequired": "Vuelve a iniciar sesión para continuar."
     }
   },
   "Mobile": {
@@ -262,7 +282,23 @@
     "noAccount": "¿No tienes una cuenta?",
     "createAccount": "Crear cuenta",
     "verifyEmailNotice": "Verifica tu correo electrónico antes de entrar. Revisa tu bandeja de entrada.",
-    "inviteOnlyNote": "El acceso es solo por invitación. Pide un enlace a quien administra tu cuenta."
+    "inviteOnlyNote": "El acceso es solo por invitación. Pide un enlace a quien administra tu cuenta.",
+    "mfa": {
+      "enrollTitle": "Activar verificación en dos pasos",
+      "challengeTitle": "Introduce tu código",
+      "enrollDesc": "Escanea el código con tu app de autenticación. Podrás desactivarla cuando quieras desde Ajustes.",
+      "challengeDesc": "Abre tu app de autenticación y escribe el código de seis dígitos.",
+      "qrAlt": "Código QR para la app de autenticación",
+      "noScan": "¿No puedes escanear? Introduce la clave a mano",
+      "codeLabel": "Código de seis dígitos",
+      "checking": "Comprobando…",
+      "activate": "Activar",
+      "continue": "Continuar",
+      "notNow": "Ahora no",
+      "signOut": "Cerrar sesión",
+      "noFactor": "No hay ningún factor con el que continuar.",
+      "enrollFailed": "No se pudo iniciar la inscripción. Inténtalo de nuevo."
+    }
   },
   "ForgotPasswordPage": {
     "title": "Restablecer contraseña",
@@ -273,7 +309,23 @@
     "sendLink": "Enviar enlace",
     "backToSignIn": "Volver a iniciar sesión",
     "sentTitle": "Revisa tu correo",
-    "sentDesc": "Enviamos un enlace para restablecer tu contraseña a <bold>{email}</bold>. Revisa tu bandeja de entrada."
+    "sentDesc": "Enviamos un enlace para restablecer tu contraseña a <bold>{email}</bold>. Revisa tu bandeja de entrada.",
+    "reset": {
+      "title": "Elige una contraseña nueva",
+      "description": "Escribe tu contraseña nueva para terminar el cambio.",
+      "invalidTitle": "Enlace no válido",
+      "invalidDesc": "Este enlace caducó, ya se usó o no es válido. Pide uno nuevo para continuar.",
+      "requestNew": "Pedir un enlace nuevo",
+      "newPassword": "Contraseña nueva",
+      "passwordPlaceholder": "Al menos {min} caracteres",
+      "confirmPassword": "Confirmar contraseña",
+      "confirmPlaceholder": "Repite tu contraseña nueva",
+      "passwordTooShort": "La contraseña debe tener al menos {min} caracteres",
+      "passwordMismatch": "Las contraseñas no coinciden",
+      "save": "Guardar contraseña",
+      "saving": "Guardando...",
+      "updated": "Contraseña actualizada"
+    }
   },
   "SignupPage": {
     "title": "Crear cuenta",
@@ -2314,7 +2366,19 @@
     },
     "security": {
       "title": "Inicio de sesión y seguridad",
-      "description": "Cambia tu contraseña y cierra sesión en tus dispositivos. Esto mantiene tu cuenta segura."
+      "description": "Cambia tu contraseña y cierra sesión en tus dispositivos. Esto mantiene tu cuenta segura.",
+      "mfaCard": {
+        "title": "Verificación en dos pasos",
+        "enabledDesc": "Activada. Al iniciar sesión te pediremos el código de tu app de autenticación.",
+        "disabledDesc": "Opcional. Añade un código de un solo uso además de tu contraseña.",
+        "enable": "Activar",
+        "disable": "Desactivar",
+        "disabling": "Desactivando…",
+        "cancel": "Cancelar",
+        "confirmTitle": "¿Desactivar la verificación en dos pasos?",
+        "confirmDesc": "Tu cuenta volverá a estar protegida solo por la contraseña. Puedes volver a activarla cuando quieras.",
+        "disabledToast": "Verificación en dos pasos desactivada"
+      }
     },
     "apiKeys": {
       "title": "Claves de API",

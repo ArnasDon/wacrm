@@ -143,7 +143,23 @@
     "noAccount": "계정이 없으신가요?",
     "createAccount": "계정 만들기",
     "verifyEmailNotice": "로그인하기 전에 이메일 주소를 인증하세요. 받은편지함을 확인하세요.",
-    "inviteOnlyNote": "초대를 받은 사람만 접속할 수 있습니다. 계정 관리자에게 링크를 요청하세요."
+    "inviteOnlyNote": "초대를 받은 사람만 접속할 수 있습니다. 계정 관리자에게 링크를 요청하세요.",
+    "mfa": {
+      "enrollTitle": "2단계 인증 켜기",
+      "challengeTitle": "코드를 입력하세요",
+      "enrollDesc": "인증 앱으로 코드를 스캔하세요. 설정에서 언제든지 끌 수 있습니다.",
+      "challengeDesc": "인증 앱을 열고 6자리 코드를 입력하세요.",
+      "qrAlt": "인증 앱용 QR 코드",
+      "noScan": "스캔할 수 없나요? 키를 직접 입력하세요",
+      "codeLabel": "6자리 코드",
+      "checking": "확인하는 중…",
+      "activate": "켜기",
+      "continue": "계속",
+      "notNow": "나중에",
+      "signOut": "로그아웃",
+      "noFactor": "계속할 수 있는 인증 수단이 없습니다.",
+      "enrollFailed": "설정을 시작하지 못했습니다. 다시 시도하세요."
+    }
   },
   "Sidebar": {
     "title": "WhatsApp용 CRM 템플릿",
@@ -1864,7 +1880,19 @@
     },
     "security": {
       "title": "로그인 & 보안",
-      "description": "비밀번호를 변경하고 기기에서 로그아웃하세요. 계정을 안전하게 유지하는 데 도움이 됩니다."
+      "description": "비밀번호를 변경하고 기기에서 로그아웃하세요. 계정을 안전하게 유지하는 데 도움이 됩니다.",
+      "mfaCard": {
+        "title": "2단계 인증",
+        "enabledDesc": "켜져 있습니다. 로그인할 때 인증 앱의 코드를 요청합니다.",
+        "disabledDesc": "선택 사항입니다. 비밀번호에 더해 일회용 코드를 추가합니다.",
+        "enable": "켜기",
+        "disable": "끄기",
+        "disabling": "끄는 중…",
+        "cancel": "취소",
+        "confirmTitle": "2단계 인증을 끌까요?",
+        "confirmDesc": "계정이 다시 비밀번호만으로 보호됩니다. 언제든지 다시 켤 수 있습니다.",
+        "disabledToast": "2단계 인증을 껐습니다"
+      }
     },
     "apiKeys": {
       "title": "API 키",
@@ -2365,6 +2393,26 @@
         "name": "로즈",
         "tagline": "대담하고 현대적이며 소비자 브랜드에 어울립니다."
       }
+    },
+    "errors": {
+      "network": "서버에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+      "unauthorized": "세션이 만료되었습니다. 다시 로그인하세요.",
+      "forbidden": "현재 역할에는 이 작업을 할 권한이 없습니다.",
+      "notFound": "찾는 항목이 없습니다. 이미 삭제되었을 수 있습니다.",
+      "invalid": "입력한 내용을 확인하고 다시 시도하세요.",
+      "conflict": "그 사이에 내용이 바뀌었습니다. 화면을 새로 고치고 다시 시도하세요.",
+      "tooMany": "연속으로 너무 많이 시도했습니다. 잠시 기다린 후 다시 시도하세요.",
+      "server": "서버에서 문제가 발생했습니다. 잠시 후 다시 시도하세요.",
+      "unknown": "작업을 완료하지 못했습니다. 다시 시도하세요.",
+      "invalidCredentials": "이메일 또는 비밀번호가 올바르지 않습니다.",
+      "emailNotConfirmed": "로그인하기 전에 이메일을 인증하세요. 받은편지함을 확인하세요.",
+      "userExists": "해당 이메일로 만든 계정이 이미 있습니다.",
+      "weakPassword": "비밀번호가 너무 약합니다. 8자 이상으로 입력하세요.",
+      "samePassword": "새 비밀번호는 현재 비밀번호와 달라야 합니다.",
+      "linkExpired": "링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요.",
+      "codeInvalid": "코드가 올바르지 않거나 만료되었습니다. 다시 시도하세요.",
+      "signupClosed": "이 플랫폼은 초대받은 계정만 만들 수 있습니다.",
+      "reauthRequired": "계속하려면 다시 로그인하세요."
     }
   },
   "Notifications": {
@@ -2458,7 +2506,23 @@
     "sendLink": "재설정 링크 보내기",
     "backToSignIn": "로그인으로 돌아가기",
     "sentTitle": "이메일을 확인하세요",
-    "sentDesc": "<bold>{email}</bold>(으)로 비밀번호 재설정 링크를 보냈습니다. 받은편지함을 확인하세요."
+    "sentDesc": "<bold>{email}</bold>(으)로 비밀번호 재설정 링크를 보냈습니다. 받은편지함을 확인하세요.",
+    "reset": {
+      "title": "새 비밀번호 선택",
+      "description": "새 비밀번호를 입력해 재설정을 마치세요.",
+      "invalidTitle": "유효하지 않은 링크",
+      "invalidDesc": "이 재설정 링크는 만료되었거나, 이미 사용되었거나, 유효하지 않습니다. 새 링크를 요청하세요.",
+      "requestNew": "새 링크 요청",
+      "newPassword": "새 비밀번호",
+      "passwordPlaceholder": "{min}자 이상",
+      "confirmPassword": "비밀번호 확인",
+      "confirmPlaceholder": "새 비밀번호를 다시 입력하세요",
+      "passwordTooShort": "비밀번호는 {min}자 이상이어야 합니다",
+      "passwordMismatch": "비밀번호가 일치하지 않습니다",
+      "save": "비밀번호 저장",
+      "saving": "저장하는 중...",
+      "updated": "비밀번호를 변경했습니다"
+    }
   },
   "Campaigns": {
     "page": {

@@ -39,6 +39,26 @@
         "name": "Rose",
         "tagline": "Bold and modern, for consumer brands."
       }
+    },
+    "errors": {
+      "network": "We couldn't reach the server. Check your connection and try again.",
+      "unauthorized": "Your session expired. Sign in again.",
+      "forbidden": "Your role doesn't have permission to do this.",
+      "notFound": "We couldn't find what you were looking for. It may no longer exist.",
+      "invalid": "Check the details and try again.",
+      "conflict": "That has changed. Refresh the page and try again.",
+      "tooMany": "Too many attempts in a row. Wait a moment and try again.",
+      "server": "Something went wrong on our side. Try again in a moment.",
+      "unknown": "The action couldn't be completed. Try again.",
+      "invalidCredentials": "The email or password is incorrect.",
+      "emailNotConfirmed": "Confirm your email before signing in. Check your inbox.",
+      "userExists": "An account with that email already exists.",
+      "weakPassword": "That password is too weak. Use at least 8 characters.",
+      "samePassword": "The new password must be different from the current one.",
+      "linkExpired": "The link expired or was already used. Request a new one.",
+      "codeInvalid": "The code is incorrect or has expired. Try again.",
+      "signupClosed": "This platform only accepts accounts by invitation.",
+      "reauthRequired": "Sign in again to continue."
     }
   },
   "Mobile": {
@@ -262,7 +282,23 @@
     "noAccount": "Don't have an account?",
     "createAccount": "Create account",
     "verifyEmailNotice": "Verify your email address before signing in. Check your inbox.",
-    "inviteOnlyNote": "Access is by invitation only. Ask your account administrator for a link."
+    "inviteOnlyNote": "Access is by invitation only. Ask your account administrator for a link.",
+    "mfa": {
+      "enrollTitle": "Turn on two-step verification",
+      "challengeTitle": "Enter your code",
+      "enrollDesc": "Scan the code with your authenticator app. You can turn it off any time in Settings.",
+      "challengeDesc": "Open your authenticator app and type the six-digit code.",
+      "qrAlt": "QR code for the authenticator app",
+      "noScan": "Can't scan it? Enter the key by hand",
+      "codeLabel": "Six-digit code",
+      "checking": "Checking…",
+      "activate": "Turn on",
+      "continue": "Continue",
+      "notNow": "Not now",
+      "signOut": "Sign out",
+      "noFactor": "There is no factor to continue with.",
+      "enrollFailed": "Setup could not be started. Try again."
+    }
   },
   "ForgotPasswordPage": {
     "title": "Reset password",
@@ -273,7 +309,23 @@
     "sendLink": "Send reset link",
     "backToSignIn": "Back to sign in",
     "sentTitle": "Check your email",
-    "sentDesc": "We've sent a password reset link to <bold>{email}</bold>. Please check your inbox."
+    "sentDesc": "We've sent a password reset link to <bold>{email}</bold>. Please check your inbox.",
+    "reset": {
+      "title": "Choose a new password",
+      "description": "Enter your new password to finish resetting it.",
+      "invalidTitle": "Link not valid",
+      "invalidDesc": "This reset link has expired, was already used, or isn't valid. Request a new one to continue.",
+      "requestNew": "Request a new link",
+      "newPassword": "New password",
+      "passwordPlaceholder": "At least {min} characters",
+      "confirmPassword": "Confirm password",
+      "confirmPlaceholder": "Repeat your new password",
+      "passwordTooShort": "Password must be at least {min} characters",
+      "passwordMismatch": "Passwords do not match",
+      "save": "Save password",
+      "saving": "Saving...",
+      "updated": "Password updated"
+    }
   },
   "SignupPage": {
     "title": "Create account",
@@ -2314,7 +2366,19 @@
     },
     "security": {
       "title": "Login & security",
-      "description": "Change your password and sign out of your devices. These keep your account safe."
+      "description": "Change your password and sign out of your devices. These keep your account safe.",
+      "mfaCard": {
+        "title": "Two-step verification",
+        "enabledDesc": "On. When you sign in we will ask for the code from your authenticator app.",
+        "disabledDesc": "Optional. Add a one-time code on top of your password.",
+        "enable": "Turn on",
+        "disable": "Turn off",
+        "disabling": "Turning off…",
+        "cancel": "Cancel",
+        "confirmTitle": "Turn off two-step verification?",
+        "confirmDesc": "Your account will be protected by the password alone again. You can turn it back on whenever you like.",
+        "disabledToast": "Two-step verification turned off"
+      }
     },
     "apiKeys": {
       "title": "API keys",

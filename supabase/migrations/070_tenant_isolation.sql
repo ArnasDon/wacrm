@@ -16,7 +16,8 @@
 -- con la instalación anterior. Idempotente. Ejecutar en una transacción.
 -- ============================================================
 
-SET LOCAL lock_timeout = '10s';
+-- Casi todas las políticas leen `profiles`: mejor no esperar y repetir.
+SET LOCAL lock_timeout = '3s';
 
 -- ------------------------------------------------------------
 -- 1. Perfiles

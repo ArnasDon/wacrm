@@ -62,7 +62,13 @@ export interface ParseContactCsvResult {
  * ones the export writes.
  */
 const HEADERS = {
-  phone: ['phone', 'phone number', 'mobile', 'whatsapp', 'telefono', 'numero de telefono', 'celular', 'movil', '전화번호', '전화'],
+  phone: [
+    'phone', 'phone number', 'mobile', 'mobile phone', 'mobile number', 'cell phone', 'whatsapp', 'whatsapp number',
+    'telefono', 'numero de telefono', 'telefono movil', 'telefono celular', 'celular', 'numero de celular',
+    'movil', 'numero movil', 'numero de whatsapp', '전화번호', '전화', '휴대폰', '휴대폰 번호', '휴대전화',
+  ],
+  /** Only when nothing else names the phone: it may number the rows. */
+  number: ['numero', 'number', '번호'],
   name: ['name', 'full name', 'nombre', 'nombre completo', '이름'],
   email: ['email', 'e mail', 'correo', 'correo electronico', '이메일'],
   company: ['company', 'empresa', '회사'],
@@ -102,7 +108,8 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
   const keys = header.map((cell) => headerKey(cleanCell(cell)));
   const column = (names: string[]) => keys.findIndex((key) => names.includes(key));
 
-  const phoneIdx = column(HEADERS.phone);
+  const named = column(HEADERS.phone);
+  const phoneIdx = named >= 0 ? named : column(HEADERS.number);
   const nameIdx = column(HEADERS.name);
   const emailIdx = column(HEADERS.email);
   const companyIdx = column(HEADERS.company);

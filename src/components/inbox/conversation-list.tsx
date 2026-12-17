@@ -5,8 +5,8 @@ import { ContactForm } from "@/components/contacts/contact-form";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
 import { useAuth } from "@/hooks/use-auth";
 import { useListPosition } from "@/hooks/use-list-position";
-import { matchesContactFilters } from "@/lib/inbox/conversations";
 import type { InboxQueue, InboxStore } from "@/lib/inbox/store";
+import { inQueue, matchesView } from "@/lib/inbox/view";
 import { useInboxSlice } from "./inbox-data-provider";
 import { play } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -102,6 +102,10 @@ export const ConversationList = memo(function ConversationList({
   const loaded = useInboxSlice(store, (state) => state.loaded);
   const complete = useInboxSlice(store, (state) => state.complete);
   const failed = useInboxSlice(store, (state) => state.failed);
+  const loadingMore = useInboxSlice(store, (state) => state.loadingMore);
+  const moreFailed = useInboxSlice(store, (state) => state.moreFailed);
+  const serverCounts = useInboxSlice(store, (state) => state.queueCounts);
+  const serverCompanies = useInboxSlice(store, (state) => state.companies);
   const agents = useInboxSlice(store, (state) => state.agents);
   const stages = useInboxSlice(store, (state) => state.stages);
   const tags = useInboxSlice(store, (state) => state.tags);
@@ -120,17 +124,19 @@ export const ConversationList = memo(function ConversationList({
     return () => clearInterval(timer);
   }, []);
 
-  // Company options are derived from the loaded conversations — there's no
-  // separate companies table, and only companies with a live conversation
-  // are worth offering as an inbox filter.
+  // Company options are derived from the conversations — there's no separate
+  // companies table, and only companies with a live conversation are worth
+  // offering as an inbox filter. The server lists them when not every chat
+  // is here.
   const companies = useMemo(() => {
+    if (serverCompanies) return serverCompanies;
     const set = new Set<string>();
     for (const c of conversations) {
       const co = c.contact?.company?.trim();
       if (co) set.add(co);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [conversations]);
+  }, [conversations, serverCompanies]);
 
   const tagsById = useMemo(() => {
     const m = new Map<string, Tag>();
@@ -138,58 +144,18 @@ export const ConversationList = memo(function ConversationList({
     return m;
   }, [tags]);
 
-  const filtered = useMemo(() => {
-    let result = conversations;
-
-    if (filter === "unread") {
-      result = result.filter((c) => c.unread_count > 0);
-    } else if (filter === "snoozed") {
-      result = result.filter((c) => c.status === "pending" && c.snoozed_until);
-    } else if (filter !== "all") {
-      result = result.filter((c) => c.status === filter);
-    }
-
-    // Contact-based filters (tags via OR logic, exact company match).
-    if (selectedTagIds.length > 0 || selectedCompany !== null) {
-      result = result.filter((c) =>
-        matchesContactFilters(c, {
-          tagIds: selectedTagIds,
-          company: selectedCompany,
-        }),
-      );
-    }
-
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      result = result.filter((c) => {
-        const name = c.contact?.name?.toLowerCase() ?? "";
-        const phone = c.contact?.phone?.toLowerCase() ?? "";
-        const lastMsg = c.last_message_text?.toLowerCase() ?? "";
-        return name.includes(q) || phone.includes(q) || lastMsg.includes(q);
-      });
-    }
-
-    return result;
-  }, [conversations, filter, search, selectedTagIds, selectedCompany]);
-
-  const inQueue = useCallback((c: Conversation, selected: InboxQueue) => {
-    if (selected === "all") return true;
-    if (selected === "mine") return c.assigned_agent_id === user?.id;
-    if (selected === "unassigned") return !c.assigned_agent_id;
-    if (selected === "ai") return hasAi && !c.assigned_agent_id && !c.ai_autoreply_disabled && c.status === "open";
-    return Boolean(c.assigned_agent_id && c.assigned_agent_id !== user?.id);
-  }, [hasAi, user?.id]);
+  const viewer = useMemo(() => ({ userId: user?.id, hasAi }), [user?.id, hasAi]);
   const queueCounts = useMemo(() => {
+    if (serverCounts) return { ...serverCounts, ai: hasAi ? serverCounts.ai : 0 };
     const counts = { all: 0, mine: 0, unassigned: 0, ai: 0, team: 0 };
     for (const c of conversations)
-      for (const option of QUEUES) if (inQueue(c, option)) counts[option] += 1;
+      for (const option of QUEUES) if (inQueue(c, option, viewer)) counts[option] += 1;
     return counts;
-  }, [conversations, inQueue]);
+  }, [conversations, viewer, serverCounts, hasAi]);
   const visibleConversations = useMemo(() => {
-    let result = filtered.filter((c) => inQueue(c, queue) && (!unreplied || c.last_inbox_sender === "customer"));
-    if (oldestFirst) result = result.toReversed();
-    return result;
-  }, [filtered, inQueue, oldestFirst, queue, unreplied]);
+    const result = conversations.filter((c) => matchesView(c, view, viewer));
+    return oldestFirst ? result.toReversed() : result;
+  }, [conversations, view, viewer, oldestFirst]);
 
   const { viewportRef, onScroll, shown } = useListPosition(store, view, visibleConversations, activeConversationId);
 
@@ -439,6 +405,8 @@ export const ConversationList = memo(function ConversationList({
             <p className="text-muted-foreground text-sm">{t("loadFailed")}</p>
             <Button variant="outline" size="sm" onClick={() => void store.refresh("full")}>{t("retry")}</Button>
           </div>
+        ) : loaded && moreFailed && visibleConversations.length === 0 ? (
+          <MoreFailed message={t("loadFailed")} retry={t("retry")} onRetry={store.loadMore} />
         ) : !loaded || (!complete && visibleConversations.length === 0) ? (
           <div data-testid="conversation-list-loading" className="motion-late flex items-center justify-center py-12">
             <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
@@ -466,6 +434,12 @@ export const ConversationList = memo(function ConversationList({
                 minute={minute}
               />
             ))}
+            {moreFailed && <MoreFailed message={t("loadFailed")} retry={t("retry")} onRetry={store.loadMore} />}
+            {loadingMore && (
+              <div data-testid="conversation-list-more" className="motion-late flex justify-center py-4">
+                <div className="border-primary h-5 w-5 animate-spin rounded-full border-2 border-t-transparent" />
+              </div>
+            )}
           </div>
         )}
       </ScrollArea>
@@ -517,6 +491,15 @@ export const ConversationList = memo(function ConversationList({
     </div>
   );
 });
+
+function MoreFailed({ message, retry, onRetry }: { message: string; retry: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+      <p className="text-muted-foreground text-sm">{message}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>{retry}</Button>
+    </div>
+  );
+}
 
 interface ConversationItemProps {
   conversation: Conversation;

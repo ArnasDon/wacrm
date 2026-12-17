@@ -512,9 +512,11 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
   // automated. Once they have left, the automation is still the company's, so it
   // keeps running.
   const permission = stepPermission(step.step_type)
-  if (permission) {
+  // Null: their login was deleted (migration 085). Same as having left.
+  const authorId = args.automation.updated_by ?? args.automation.user_id
+  if (permission && authorId) {
     const { data: author, error: authorErr } = await db.from('profiles').select('user_id')
-      .eq('user_id', args.automation.updated_by ?? args.automation.user_id).eq('account_id', args.automation.account_id).maybeSingle()
+      .eq('user_id', authorId).eq('account_id', args.automation.account_id).maybeSingle()
     if (authorErr) throw new Error('Could not verify the permissions of the automation author')
     if (author) {
       const { data: allowed, error } = await db.rpc('account_user_has_permission', {

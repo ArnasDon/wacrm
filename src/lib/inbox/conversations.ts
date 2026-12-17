@@ -8,7 +8,7 @@ import type { Conversation, Contact, Tag } from "@/types";
  * payload of the ad it came from; of a tag, what is drawn.
  */
 export const CONVERSATION_SELECT =
-  "*, contact:contacts(id, user_id, account_id, phone, name, email, company, avatar_url, source, source_ad_id, source_campaign_id, created_at, updated_at, contact_tags(tags(id, name, color)))";
+  "*, contact:contacts(id, user_id, account_id, phone, wa_user_id, continues_in_contact_id, name, email, company, avatar_url, source, source_ad_id, source_campaign_id, created_at, updated_at, contact_tags(tags(id, name, color)))";
 
 /** Raw shape returned by {@link CONVERSATION_SELECT} before flattening. */
 type RawContact = Contact & { contact_tags?: { tags: Tag | null }[] };

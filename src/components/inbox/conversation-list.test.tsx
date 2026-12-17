@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import es from '../../../messages/es.json';
@@ -101,4 +101,29 @@ it('tells apart opening with the keyboard, to take the focus along', () => {
   fireEvent.click(row, { detail: 1 });
   fireEvent.click(row, { detail: 0 });
   expect(onSelect.mock.calls.map(([, byKeyboard]) => byKeyboard)).toEqual([false, true]);
+});
+
+describe('when not every chat fits here (SCALE-002)', () => {
+  it('the queues and the companies are those of the whole account', async () => {
+    act(() => store.set({ queueCounts: { all: 10_000, mine: 40, unassigned: 9000, ai: 7, team: 960 }, companies: ['Acme', 'Zeta'] }));
+    const queue = screen.getByRole('button', { name: 'Colas de atención: Todas 10000' });
+    fireEvent.click(queue);
+    expect(await screen.findByRole('menuitemradio', { name: /^Equipo/ })).toHaveTextContent('960');
+    // Without an assistant that answers there is no queue of its own.
+    expect(screen.getByRole('menuitemradio', { name: /^Agentes IA/ })).toHaveTextContent('0');
+    fireEvent.click(screen.getByRole('button', { name: 'Empresa', hidden: true }));
+    expect(await screen.findByRole('menuitem', { name: 'Zeta' })).toBeInTheDocument();
+  });
+
+  it('a search that could not reach the server says so, and can be tried again', () => {
+    const loadMore = vi.spyOn(store, 'loadMore').mockImplementation(() => {});
+    act(() => {
+      store.setView({ search: 'nadie' });
+      store.set({ moreFailed: true });
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar las conversaciones');
+    expect(screen.queryByText('No se encontraron conversaciones')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(loadMore).toHaveBeenCalledOnce();
+  });
 });

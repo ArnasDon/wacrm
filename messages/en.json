@@ -1,7 +1,7 @@
 {
   "Ui": {
     "close": "Close",
-    "loading": "Loading…",
+    "loading": "Loading...",
     "readOnly": {
       "sendMessages": "Read-only: your role can't send messages",
       "createPipelines": "Read-only: your role can't create pipelines",

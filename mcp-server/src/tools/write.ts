@@ -29,9 +29,11 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
     {
       title: 'Send WhatsApp message',
       description:
-        'Send a WhatsApp message to a phone number (E.164, e.g. +14155550123). The contact and conversation are found-or-created automatically. Use type "text" for a free-form message (only valid inside the 24-hour customer-service window), or "template" to send an approved template (required to open a new conversation). Media types (image/video/document/audio) require a media_url. This sends a real message to a real person — confirm the recipient and content with the user before calling.',
+        'Send a WhatsApp message to a phone number (E.164, e.g. +14155550123). The contact and conversation are found-or-created automatically. Use type "text" for a free-form message (only valid inside the 24-hour customer-service window), or "template" to send an approved template (required to open a new conversation). Media types (image/video/document/audio) require a media_url. `to` can also be the WhatsApp user ID of someone who hides their number (the whatsapp_user_id of a contact). This sends a real message to a real person — confirm the recipient and content with the user before calling. If the call fails with send_unconfirmed or times out, the message may have been delivered: read the conversation with list_messages before sending it again.',
       inputSchema: {
-        to: z.string().describe('Recipient phone number in E.164 format, e.g. +14155550123.'),
+        to: z
+          .string()
+          .describe('Recipient phone number in E.164 format, e.g. +14155550123, or a WhatsApp user ID.'),
         type: z
           .enum(['text', 'template', 'image', 'video', 'document', 'audio'])
           .default('text')
@@ -51,10 +53,17 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
           .string()
           .optional()
           .describe('Optional id of a message in the same conversation to reply to.'),
+        idempotency_key: z
+          .string()
+          .regex(/^[\x21-\x7e]{1,255}$/)
+          .optional()
+          .describe('Unique value for this message. To retry after a timeout, send the same value with the same arguments: it is not sent twice.'),
       },
       annotations: { title: 'Send WhatsApp message', readOnlyHint: false, openWorldHint: true },
     },
-    handle(async (args) => jsonResult(await client.sendMessage(args))),
+    handle(async ({ idempotency_key, ...body }) =>
+      jsonResult(await client.sendMessage(body, idempotency_key)),
+    ),
   );
 
   server.registerTool(

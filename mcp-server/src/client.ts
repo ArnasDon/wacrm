@@ -48,6 +48,7 @@ export class WacrmClient {
       query?: Record<string, string | number | undefined>;
       body?: unknown;
       timeoutMs?: number;
+      idempotencyKey?: string;
     } = {},
   ): Promise<{ data: T; meta?: { next_cursor: string | null } }> {
     const url = new URL(`${this.baseUrl}/api/v1${path}`);
@@ -66,6 +67,7 @@ export class WacrmClient {
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 
     const timeoutMs = options.timeoutMs ?? this.timeoutMs;
     let res: Response;
@@ -140,8 +142,8 @@ export class WacrmClient {
 
   // --- Messages -----------------------------------------------------
 
-  sendMessage(body: unknown): Promise<{ data: unknown }> {
-    return this.request('POST', '/messages', { body });
+  sendMessage(body: unknown, idempotencyKey?: string): Promise<{ data: unknown }> {
+    return this.request('POST', '/messages', { body, idempotencyKey });
   }
 
   // --- Contacts -----------------------------------------------------
@@ -191,10 +193,14 @@ export class WacrmClient {
 
   // --- Broadcasts ---------------------------------------------------
 
-  sendBroadcast(body: unknown): Promise<{ data: unknown }> {
+  sendBroadcast(body: unknown, idempotencyKey?: string): Promise<{ data: unknown }> {
     // The API saves up to 1000 recipients before it answers. Giving up early
     // invites a second launch to the same people.
-    return this.request('POST', '/broadcasts', { body, timeoutMs: this.timeoutMs * 4 });
+    return this.request('POST', '/broadcasts', {
+      body,
+      idempotencyKey,
+      timeoutMs: this.timeoutMs * 4,
+    });
   }
 
   getBroadcast(id: string): Promise<{ data: unknown }> {

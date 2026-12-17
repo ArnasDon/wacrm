@@ -30,10 +30,7 @@ const LOOKS = [
  * Lo que aún falta en cada pantalla, con su dueño. Quita cada línea al
  * corregirla: desde entonces no puede volver.
  */
-const KNOWN: Record<string, string[]> = {
-  // 3E: mostrar clave (16 px), copiar y dirección del webhook.
-  '/settings?tab=whatsapp': ['button-name', 'label', 'target-size'],
-};
+const KNOWN: Record<string, string[]> = {};
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 

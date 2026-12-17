@@ -1,62 +1,64 @@
-# Security Policy
+# Política de seguridad
 
-Thanks for taking the time to look into the security of this template.
+Gracias por revisar la seguridad de este proyecto. *(English: report privately through GitHub
+security advisories below; never in a public issue.)*
 
-## Reporting a vulnerability
+## Cómo informar de una vulnerabilidad
 
-**Do not open a public GitHub issue for security bugs.** Public issues are
-indexed by search engines and seen by every fork long before the upstream fix
-lands.
+**No abras una incidencia pública por un problema de seguridad.** Las incidencias públicas las
+indexan los buscadores y las ven todos los forks antes de que exista el arreglo.
 
-Instead, please report privately via one of:
+Informa en privado por un aviso de seguridad de GitHub de este repositorio:
+[lrojascode/wacrm](https://github.com/lrojascode/wacrm/security/advisories/new).
 
-- [GitHub Security Advisories](https://github.com/ArnasDon/wacrm/security/advisories/new)
-  (preferred — keeps the disclosure, fix, and CVE all in one place).
-- Email: `a.donauskas@hostinger.com` with `[CRM template security]` in the subject.
+Si ese enlace no te deja crear el aviso, abre una incidencia titulada «Contacto de seguridad»
+**sin ningún detalle técnico** y se te indicará un canal privado.
 
-Include, if you can:
+Si puedes, incluye:
 
-- A description of the issue and the impact.
-- Reproduction steps or a proof-of-concept.
-- The commit or release you're testing against.
-- Whether you'd like credit in the eventual disclosure (we default to
-  crediting by the name or handle you give us, unless you prefer anonymous).
+- Qué ocurre y qué impacto tiene.
+- Pasos para reproducirlo o una prueba de concepto mínima.
+- El commit o la versión que probaste.
+- Si quieres que se te mencione al publicar el aviso (por defecto, con el nombre o usuario que
+  indiques; si prefieres anonimato, dilo).
 
-## What to expect
+## Qué esperar
 
-- **Acknowledgement** within 72 hours.
-- **Initial assessment** (severity, affected versions, whether a workaround
-  exists) within one week.
-- **Fix + coordinated disclosure** on a timeline proportional to severity.
-  Critical issues ship a patch as soon as one's ready; medium issues bundle
-  with the next release.
+- **Acuse de recibo** en 72 horas.
+- **Primera valoración** (gravedad, versiones afectadas, mitigación) en una semana.
+- **Arreglo y divulgación coordinada** en un plazo acorde con la gravedad. Lo crítico sale en
+  cuanto hay parche; lo medio se agrupa con la siguiente versión.
 
-## Scope
+## Alcance
 
-In scope:
-- Anything in this repository (`ArnasDon/wacrm`), including webhook and auth
-  flows, token encryption, RLS policies, and the built-in cron endpoints.
-- Default configurations shipped in `docs/` — e.g. if the setup guide leaves
-  an unsafe default.
+Dentro del alcance:
 
-Out of scope:
-- Vulnerabilities in Supabase, Next.js, Node.js, or other upstream
-  dependencies — please report those to their maintainers. We'll happily
-  bump versions on request.
-- Issues that require a pre-compromised deployment (e.g. a leaked
-  service-role key) unless they widen the blast radius beyond the initial
-  compromise.
-- Social engineering, physical attacks, or third-party services your fork
-  adds after deploy.
+- Todo lo que está en este repositorio (`lrojascode/wacrm`): webhooks, inicio de sesión, cifrado
+  de tokens, políticas RLS, las tareas programadas y la API pública.
+- Valores por defecto de lo que se documenta en `docs/`, por ejemplo una guía que deje una
+  configuración insegura.
 
-## Safe harbor
+Fuera del alcance:
 
-Research conducted under this policy is authorized. We won't pursue legal
-action against anyone who:
+- Fallos de Supabase, Next.js, Node.js u otras dependencias: repórtalos a sus responsables.
+  Se actualizarán las versiones cuando lo avisen.
+- Lo que exige un despliegue ya comprometido (por ejemplo, una clave de servicio filtrada), salvo
+  que amplíe el daño más allá de esa filtración.
+- Ingeniería social, ataques físicos o servicios de terceros que un fork añada después.
 
-- Makes a good-faith effort to avoid data destruction, privacy violations,
-  or service disruption.
-- Gives us reasonable time to respond before any public disclosure.
-- Doesn't exploit the issue beyond what's necessary to demonstrate it.
+## Avisos del proyecto original
 
-Thanks for helping keep this template (and its forks) safe.
+Este proyecto parte de [ArnasDon/wacrm](https://github.com/ArnasDon/wacrm) (MIT). Sus avisos se
+revisan cada semana y su estado está en
+[docs/security/upstream-advisories.md](../docs/security/upstream-advisories.md). Un problema del
+código heredado se informa aquí, no en el repositorio original, salvo que también lo afecte.
+
+## Puerto seguro
+
+La investigación hecha según esta política está autorizada. No se emprenderán acciones legales
+contra quien:
+
+- Haga un esfuerzo de buena fe por evitar destruir datos, violar la privacidad o interrumpir el
+  servicio.
+- Dé un plazo razonable de respuesta antes de divulgar nada.
+- No explote el problema más allá de lo necesario para demostrarlo.

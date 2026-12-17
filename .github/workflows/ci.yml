@@ -76,6 +76,17 @@ jobs:
       - name: Test
         run: pnpm run test:unit
 
+      # Formato (DX-006): solo los archivos que cambia el PR, no los 500 que
+      # ya estaban. Avisa sin bloquear hasta que la rama base cumpla la regla.
+      - name: Formato de los archivos cambiados
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          pnpm run format:changed -- --check --base "origin/$BASE_REF"
+
       # Regenera docs/deploy desde supabase/migrations y falla si el
       # resultado difiere de lo versionado: lo que se pega en Supabase es
       # lo que se probó (OPS-004).

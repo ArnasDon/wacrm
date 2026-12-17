@@ -163,4 +163,13 @@ console.log(
     : '  referral: none (organic)',
 );
 
+// A 200 only says the delivery was received: the message is stored after
+// answering. If it does not show up, the server log has the reason. The usual
+// one locally is an ENCRYPTION_KEY other than the one `supabase/seed.sql` used.
+console.log(
+  '\nThe 200 confirms receipt only. If the contact does not appear, read the server log;\n' +
+    'locally the cause is usually an ENCRYPTION_KEY that is not the development one\n' +
+    '(`pnpm dev:setup` writes it; see docs/desarrollo.md).',
+);
+
 if (!response.ok) process.exit(1);

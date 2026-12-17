@@ -475,6 +475,38 @@ WITH checks AS (
     'supabase/migrations/081_operations.sql'
   UNION ALL
   SELECT
+    '082 policies once per query',
+    to_regprocedure('public.member_account(public.account_role_enum)') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'contacts' AND qual LIKE '%member_account%'),
+    'supabase/migrations/082_policies_once_per_query.sql'
+  UNION ALL
+  SELECT
+    '083 list and reference indexes',
+    to_regclass('public.idx_messages_conversation_recent') IS NOT NULL
+      AND to_regclass('public.idx_conversations_account_recent') IS NOT NULL,
+    'supabase/migrations/083_list_and_reference_indexes.sql'
+  UNION ALL
+  SELECT
+    '084 reports and inbox',
+    to_regprocedure('public.dashboard_metrics()') IS NOT NULL
+      AND to_regprocedure('public.inbox_pulse(timestamptz)') IS NOT NULL,
+    'supabase/migrations/084_reports_and_inbox.sql'
+  UNION ALL
+  SELECT
+    '085 data lifecycle',
+    to_regprocedure('public.unused_chat_media(uuid, text[])') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'clear_contact_traces'),
+    'supabase/migrations/085_data_lifecycle.sql'
+  UNION ALL
+  SELECT
+    '086 whatsapp user id',
+    EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'contacts' AND column_name = 'wa_user_id')
+      AND to_regclass('public.idx_contacts_account_wa_user') IS NOT NULL,
+    'supabase/migrations/086_whatsapp_user_id.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

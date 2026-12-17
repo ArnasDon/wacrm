@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/database'
 import { currentLogContext } from '@/lib/observability/log'
 
 // ------------------------------------------------------------
@@ -63,4 +64,15 @@ export function supabaseAdmin(actorUserId?: string): SupabaseClient {
   if (actorUserId) return newClient({ [ACTOR_HEADER]: actorUserId })
   adminClient ??= newClient()
   return adminClient
+}
+
+/**
+ * The same client with the generated schema types (`src/types/database.ts`).
+ * It is not what `supabaseAdmin()` returns yet: typing that one makes some 20
+ * callers fail to compile until their nullable columns are handled. A caller
+ * moves over when it is touched; the instance, the limits and the audited
+ * author are the same.
+ */
+export function supabaseAdminTyped(actorUserId?: string): SupabaseClient<Database> {
+  return supabaseAdmin(actorUserId) as unknown as SupabaseClient<Database>
 }

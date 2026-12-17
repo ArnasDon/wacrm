@@ -1,6 +1,9 @@
 "use client"
 
 import { Suspense, useMemo } from "react"
+import { useTranslations } from "next-intl"
+
+import { useRequireRole } from "@/hooks/use-require-role"
 import { useSearchParams } from "next/navigation"
 
 import {
@@ -8,7 +11,7 @@ import {
   type BuilderInitial,
   type BuilderStep,
 } from "@/components/automations/automation-builder"
-import { AUTOMATION_TEMPLATES, type TemplateSlug } from "@/lib/automations/templates"
+import { AUTOMATION_TEMPLATES, resolveTemplate, type TemplateSlug } from "@/lib/automations/templates"
 import type { AutomationStepType, AutomationTriggerType } from "@/types"
 
 // `useSearchParams` requires a Suspense boundary or the production build
@@ -25,10 +28,13 @@ export default function NewAutomationPage() {
 function NewAutomationPageInner() {
   const params = useSearchParams()
   const template = params.get("template") as TemplateSlug | null
+  // Whoever cannot save one is told before they start, not after.
+  const allowed = useRequireRole("agent")
+  const tTemplates = useTranslations("Automations.templates")
 
   const initial: BuilderInitial = useMemo(() => {
-    if (template && AUTOMATION_TEMPLATES[template]) {
-      const t = AUTOMATION_TEMPLATES[template]
+    if (template && Object.hasOwn(AUTOMATION_TEMPLATES, template)) {
+      const t = resolveTemplate(template, tTemplates)
       const steps = expandFromSeeds(
         t.steps.map((seed, idx) => ({
           index: idx,
@@ -55,8 +61,9 @@ function NewAutomationPageInner() {
       is_active: false,
       steps: [],
     }
-  }, [template])
+  }, [template, tTemplates])
 
+  if (!allowed) return null
   return <AutomationBuilder initial={initial} />
 }
 

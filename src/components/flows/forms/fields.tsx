@@ -18,6 +18,7 @@
  * (introduced in this PR) mount the exact same form components.
  */
 
+import { Field, type FieldControl } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -43,23 +44,26 @@ export function TextRow({
   rows?: number;
 }) {
   return (
-    <div>
-      <label className="mb-1 block text-xs text-muted-foreground">{label}</label>
-      {rows > 1 ? (
-        <Textarea
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          rows={rows}
-          className="bg-muted"
-        />
-      ) : (
-        <Input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="bg-muted"
-        />
-      )}
-    </div>
+    <Field label={label} labelClassName="text-xs text-muted-foreground" className="gap-1">
+      {(control) =>
+        rows > 1 ? (
+          <Textarea
+            {...control}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            rows={rows}
+            className="bg-muted"
+          />
+        ) : (
+          <Input
+            {...control}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            className="bg-muted"
+          />
+        )
+      }
+    </Field>
   );
 }
 
@@ -76,17 +80,20 @@ export function NextNodeRow({
   onChange: (v: string) => void;
   label: string;
 }) {
+  const t = useTranslations("Flows.builder.form");
   return (
-    <div>
-      <label className="mb-1 block text-xs text-muted-foreground">{label}</label>
-      <NodeKeySelect
-        value={value || null}
-        nodes={allNodes}
-        excludeKey={currentKey}
-        onChange={(v) => onChange(v ?? "")}
-        placeholder={useTranslations("Flows.builder.form")("pickNextNode")}
-      />
-    </div>
+    <Field label={label} labelClassName="text-xs text-muted-foreground" className="gap-1">
+      {(control) => (
+        <NodeKeySelect
+          control={control}
+          value={value || null}
+          nodes={allNodes}
+          excludeKey={currentKey}
+          onChange={(v) => onChange(v ?? "")}
+          placeholder={t("pickNextNode")}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -97,6 +104,8 @@ export function NodeKeySelect({
   onChange,
   placeholder,
   className,
+  control,
+  label,
 }: {
   value: string | null;
   nodes: BuilderNode[];
@@ -104,6 +113,10 @@ export function NodeKeySelect({
   onChange: (v: string | null) => void;
   placeholder?: string;
   className?: string;
+  /** What a `Field` hands over, when the select has a visible label. */
+  control?: Partial<FieldControl>;
+  /** Name for a select that has none on screen. */
+  label?: string;
 }) {
   const t = useTranslations("Flows.builder.form");
   const options = nodes.filter((n) => n.node_key !== excludeKey);
@@ -112,7 +125,7 @@ export function NodeKeySelect({
       value={value ?? "__none__"}
       onValueChange={(v) => onChange(v === "__none__" ? null : v)}
     >
-      <SelectTrigger className={cn("bg-muted", className)}>
+      <SelectTrigger {...control} aria-label={label} className={cn("bg-muted", className)}>
         <SelectValue placeholder={placeholder ?? "—"} />
       </SelectTrigger>
       <SelectContent>

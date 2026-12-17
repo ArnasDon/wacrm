@@ -1248,7 +1248,14 @@
       "notComparable": "different currency",
       "roiCurrencyMismatch": "This campaign's currency differs from the account's default — ROI isn't shown because there's no currency conversion.",
       "doubleCountNotice": "“Leads” counts contacts the CRM attributed to this campaign; “Conversations started” is Meta's own count with its own attribution window — the two won't always match exactly.",
-      "manageAdAccounts": "Manage ad accounts"
+      "manageAdAccounts": "Manage ad accounts",
+      "loadErrorHint": "Check the connection and try again.",
+      "status": {
+        "ACTIVE": "Active",
+        "PAUSED": "Paused",
+        "ARCHIVED": "Archived",
+        "DELETED": "Deleted"
+      }
     },
     "manual": {
       "trigger": "Add manual campaign",
@@ -1328,7 +1335,8 @@
         "date": "Date"
       },
       "errorLoad": "Failed to load broadcasts",
-      "retry": "Retry"
+      "retry": "Retry",
+      "inProgress": "Broadcast in progress"
     },
     "status": {
       "draft": "Draft",
@@ -1378,8 +1386,10 @@
         "replied": "Replied",
         "failed": "Failed"
       },
-      "toastFailedDelete": "Failed to delete: {error}",
-      "toastDeleted": "Broadcast deleted"
+      "toastFailedDelete": "The broadcast could not be deleted. Try again.",
+      "toastDeleted": "Broadcast deleted",
+      "loadError": "The broadcast could not be loaded.",
+      "unknownContact": "Unknown contact"
     },
     "new": {
       "title": "New Broadcast",
@@ -1393,9 +1403,10 @@
       "toastGiveName": "Give the broadcast a name before saving a draft.",
       "toastNotSignedIn": "Not signed in.",
       "toastNotLinked": "Your profile is not linked to an account.",
-      "toastFailedDraft": "Failed to save draft: {error}",
+      "toastFailedDraft": "The draft could not be saved. Try again.",
       "toastDraftSaved": "Draft saved",
-      "toastAudienceChanged": "The audience changed since you confirmed it. Check the number and send again."
+      "toastAudienceChanged": "The audience changed since you confirmed it. Check the number and send again.",
+      "toastSendFailed": "The broadcast could not be sent. Check the WhatsApp connection and try again."
     },
     "wizard": {
       "next": "Next",
@@ -1470,7 +1481,14 @@
           "name": "Name",
           "phone": "Phone",
           "email": "Email"
-        }
+        },
+        "mediaUrlRequired": "A media URL is required to send this template.",
+        "mediaUrlInvalid": "Enter a valid http(s) URL.",
+        "headerPreviewAlt": "Header preview",
+        "enterValue": "Enter a value…",
+        "loading": "Loading…",
+        "noCustomFields": "No custom fields",
+        "mapMissing": "Map every variable before continuing. Still missing: <code>{keys}</code>. Otherwise they would reach Meta empty."
       },
       "scheduleSend": {
         "title": "Review & Send",
@@ -1535,7 +1553,14 @@
         "updateError": "Failed to update",
         "duplicateError": "Failed to duplicate",
         "deleteError": "Failed to delete"
-      }
+      },
+      "loadError": "The automations could not be loaded.",
+      "activeBadge": "Active",
+      "unavailable": "not available",
+      "neverRun": "Never run",
+      "activateNamed": "Activate {name}",
+      "deactivateNamed": "Deactivate {name}",
+      "menuNamed": "More actions for {name}"
     },
     "edit": {
       "loading": "Loading...",
@@ -1627,7 +1652,10 @@
       "toasts": {
         "saved": "Automation saved",
         "created": "Automation created",
-        "saveFailed": "Save failed"
+        "saveFailed": "It could not be saved. The previous version stays in effect and your changes are still here: try again.",
+        "unauthorized": "Your session ended. Sign in again.",
+        "forbidden": "Your role cannot save automations.",
+        "notFound": "This automation no longer exists."
       },
       "tags": {
         "select": "Select a tag…",
@@ -1715,6 +1743,92 @@
         "matchContains": "Contains",
         "matchExact": "Exact",
         "closeConversationHint": "Sets the conversation status to \"closed\". No configuration needed."
+      },
+      "nameLabel": "Automation name",
+      "unsaved": "Unsaved changes",
+      "saveAndActivate": "Save and activate",
+      "defaultListButton": "Menu",
+      "kind": {
+        "condition": "Condition",
+        "wait": "Wait",
+        "action": "Action"
+      },
+      "moveUp": "Move step {n} up: {name}",
+      "moveDown": "Move step {n} down: {name}",
+      "delete": "Delete step",
+      "addStepFirst": "Add a step at the start",
+      "addStepAfter": "Add a step after step {n}",
+      "leave": {
+        "title": "Leave without saving?",
+        "description": "You have unsaved changes. If you leave now, they will be lost.",
+        "stay": "Keep editing",
+        "leave": "Leave without saving"
+      },
+      "issues": {
+        "summary": "{count, plural, one {# thing to fix} other {# things to fix}}",
+        "badge": "needs attention",
+        "step": "Step {n}",
+        "stepInBranch": "Step {n}, {branch} branch",
+        "trigger": "Trigger",
+        "codes": {
+          "noSteps": "Add at least one step to activate the automation.",
+          "messageText": "Write the message text.",
+          "template": "Choose a template.",
+          "tag": "Choose a tag.",
+          "agent": "Choose an agent.",
+          "contactField": "Choose the contact field.",
+          "fieldValue": "Enter the field value.",
+          "pipeline": "Choose a pipeline.",
+          "stage": "Choose a stage.",
+          "dealTitle": "Enter the deal title.",
+          "waitAmount": "The wait must be greater than 0.",
+          "waitUnit": "Choose the unit of the wait.",
+          "conditionSubject": "Choose what the condition checks.",
+          "conditionOperand": "Fill in what is compared.",
+          "webhookUrl": "Enter the webhook URL.",
+          "webhookUrlScheme": "The URL must start with http or https.",
+          "webhookUrlInvalid": "The URL is not valid.",
+          "interactive": "Check the buttons or list message.",
+          "unknownStep": "This step type is not recognised.",
+          "keywords": "Enter at least one keyword.",
+          "keywordsBlank": "Some keywords are blank: remove them.",
+          "matchType": "Choose how to match: contains or exact.",
+          "triggerUnavailable": "This trigger is not available. Choose another.",
+          "replyIds": "Enter at least one reply id.",
+          "replyIdsBlank": "Some reply ids are blank: remove them.",
+          "generic": "Check this."
+        }
+      },
+      "preview": {
+        "noText": "No text yet",
+        "noBody": "No text yet",
+        "pickTemplate": "Pick a template",
+        "noUrl": "No URL",
+        "when": "When: {subject}"
+      }
+    },
+    "aiSilence": {
+      "title": "This stops the AI in every chat",
+      "description": "While this automation is active, the AI assistant does not reply in any of the company's chats, so nobody gets two answers. To let the AI reply again, turn the automation off.",
+      "cancel": "Cancel",
+      "confirm": "Activate anyway"
+    },
+    "templates": {
+      "welcome_message": {
+        "name": "Welcome message",
+        "description": "Reply with a greeting to first-time contacts.",
+        "greeting": "Hi! 👋 Thanks for reaching out. We'll get back to you shortly."
+      },
+      "out_of_office": {
+        "name": "Out of office",
+        "description": "Reply outside business hours so nobody is left waiting.",
+        "offline": "Thanks for your message! Our team is offline right now (9am–6pm) and will reply first thing tomorrow."
+      },
+      "lead_qualifier": {
+        "name": "Lead qualifier",
+        "description": "Ask qualification questions to filter inbound leads.",
+        "qualify": "Great — happy to help with pricing! Quick question: roughly how many seats are you looking for?",
+        "keywords": "pricing, quote, buy"
       }
     }
   },
@@ -1750,12 +1864,16 @@
       "triggerKeywordNone": "Triggers on keyword (none set)",
       "triggerKeyword": "Triggers on: {keywords}",
       "triggerFirstInbound": "Triggers on a contact's first-ever inbound message",
-      "triggerManual": "Manual trigger"
+      "triggerManual": "Manual trigger",
+      "retry": "Retry",
+      "editNamed": "Edit {name}",
+      "deleteNamed": "Delete {name}"
     },
     "edit": {
       "notFound": "Flow not found.",
       "backToFlows": "← Back to flows",
-      "loadError": "Couldn't load flow."
+      "loadError": "Couldn't load flow.",
+      "retry": "Retry"
     },
     "logs": {
       "title": "Runs",
@@ -1774,7 +1892,18 @@
       "statusHandedOff": "Handed off",
       "statusTimedOut": "Timed out",
       "statusPaused": "Paused by agent",
-      "statusFailed": "Failed"
+      "statusFailed": "Failed",
+      "events": {
+        "started": "Started",
+        "node_entered": "Entered node",
+        "message_sent": "Message sent",
+        "reply_received": "Reply received",
+        "fallback_fired": "Fallback used",
+        "handoff": "Handed off",
+        "timeout": "Timed out",
+        "error": "Error",
+        "completed": "Completed"
+      }
     },
     "builder": {
       "triggerTitle": "Trigger",
@@ -1859,7 +1988,31 @@
         "filenamePlaceholder": "invoice.pdf",
         "advanceAfterSending": "After sending, advance to",
         "pickNextNode": "Pick a next node…",
-        "none": "— None —"
+        "none": "— None —",
+        "defaultOption": "Option",
+        "defaultOptionN": "Option {n}",
+        "defaultYes": "Yes",
+        "defaultViewOptions": "View options",
+        "replyIdOf": "Reply id of button {n}",
+        "replyIdPlaceholder": "reply_id",
+        "buttonTitleOf": "Label of button {n}",
+        "buttonNextOf": "Next node of button {n}",
+        "removeButtonOf": "Remove button {n}",
+        "sectionTitleOf": "Title of section {n}",
+        "removeSectionOf": "Remove section {n}",
+        "rowReplyIdOf": "Reply id of row {n} in section {s}",
+        "rowTitleOf": "Title of row {n} in section {s}",
+        "rowNextOf": "Next node of row {n} in section {s}",
+        "removeRowOf": "Remove row {n} in section {s}",
+        "contactFields": {
+          "name": "Name",
+          "email": "Email",
+          "phone": "Phone",
+          "company": "Company"
+        },
+        "fileTooBig": "The file is {size} MB and the limit is {max} MB.",
+        "uploaded": "File uploaded.",
+        "uploadFailed": "The file could not be uploaded. Try again."
       },
       "categories": {
         "messaging": "Messaging",
@@ -1907,7 +2060,31 @@
           "label": "End",
           "blurb": "Ends the flow"
         }
-      }
+      },
+      "canvas": {
+        "arrange": "Arrange nodes",
+        "nodeRole": "node",
+        "edgeRole": "connection",
+        "nodeHelp": "Enter opens the node to edit it. Space selects it; with a node selected, the arrow keys move it, Delete removes it and Escape cancels.",
+        "edgeHelp": "Space selects the connection; with it selected, Delete removes it and Escape cancels.",
+        "edge": "Connection from {from} to {to}{label, select, other { ({label})}}",
+        "moved": "Node moved {direction}. New position: x {x}, y {y}",
+        "directions": {
+          "up": "up",
+          "down": "down",
+          "left": "left",
+          "right": "right"
+        },
+        "controls": "Canvas controls",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fitView": "Fit the whole flow",
+        "interactive": "Toggle editing",
+        "minimap": "Flow minimap",
+        "handle": "Connection point"
+      },
+      "hasErrors": "Has errors",
+      "viewLabel": "Editor view"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -1919,7 +2096,15 @@
       "fixIssues": "Fix the issues below before activating.",
       "statusActivated": "Flow activated.",
       "statusArchived": "Archived.",
-      "statusDraft": "Saved as draft."
+      "statusDraft": "Saved as draft.",
+      "errors": {
+        "saveFailed": "The flow could not be saved. The previous version stays in effect and your changes are still here: try again.",
+        "statusFailed": "The flow status could not be changed.",
+        "deleteFailed": "The flow could not be deleted.",
+        "unauthorized": "Your session ended. Sign in again.",
+        "forbidden": "Your role cannot do this.",
+        "notFound": "This flow no longer exists."
+      }
     },
     "summary": {
       "options": "{count} {count, plural, =1 {option} other {options}}",
@@ -1938,6 +2123,89 @@
       "modeRemove": "Remove",
       "tagPicked": "{mode} tag {tag}…",
       "tagNone": "{mode} tag (none picked)"
+    },
+    "header": {
+      "back": "Back to Flows",
+      "namePlaceholder": "Flow name",
+      "nameLabel": "Flow name",
+      "edited": "Edited",
+      "editedHint": "Unsaved changes: press Save to keep them",
+      "runs": "Runs",
+      "delete": "Delete",
+      "pause": "Pause",
+      "activate": "Activate",
+      "fixBeforeActivating": "Fix the issues below before activating",
+      "save": "Save",
+      "descriptionPlaceholder": "Add a short description (internal: customers do not see it)",
+      "descriptionLabel": "Flow description",
+      "statusDraft": "Draft",
+      "statusActive": "Active",
+      "statusArchived": "Archived",
+      "leave": {
+        "title": "Leave without saving?",
+        "description": "You have unsaved changes. If you leave now, they will be lost.",
+        "stay": "Keep editing",
+        "leave": "Leave without saving"
+      },
+      "deleteTitle": "Delete \"{name}\"?",
+      "deleteDescription": "Any active runs end immediately. This cannot be undone.",
+      "cancel": "Cancel"
+    },
+    "issues": {
+      "name": "The flow needs a name.",
+      "entryMissing": "Pick an entry node before activating.",
+      "noNodes": "Add at least one node before activating.",
+      "entryUnknown": "The entry node \"{key}\" no longer exists.",
+      "duplicateKey": "Two nodes share the key \"{key}\".",
+      "unreachable": "The node \"{key}\" cannot be reached from the entry.",
+      "noKeywords": "Enter at least one keyword.",
+      "blankKeywords": "{count, plural, one {# keyword is blank and will not match anything.} other {# keywords are blank and will not match anything.}}",
+      "needsText": "This node needs a text.",
+      "needsNext": "This node must point to a next node.",
+      "unknownTarget": "It points to a node that does not exist: \"{key}\".",
+      "mediaType": "Choose image, video or document.",
+      "mediaFile": "Upload a file before activating.",
+      "captionTooLong": "The caption is over {max} characters (WhatsApp limit).",
+      "needsButton": "Add at least one button.",
+      "tooManyButtons": "WhatsApp allows at most {max} buttons per message.",
+      "itemNeedsId": "Item {n} needs a reply id.",
+      "duplicateId": "Two items share the id \"{key}\".",
+      "itemNeedsTitle": "Item {n} needs a title.",
+      "itemTitleTooLong": "The title of item {n} is over {max} characters.",
+      "itemNeedsNext": "Item {n} needs a next node.",
+      "itemUnknownTarget": "Item {n} points to a node that does not exist.",
+      "itemDescriptionTooLong": "The description of item {n} is over {max} characters.",
+      "listButtonLabel": "The list needs a button label.",
+      "needsRow": "Add at least one row.",
+      "tooManyRows": "A list allows at most {max} rows in total.",
+      "collectPrompt": "Write the question the customer will see.",
+      "varKeyMissing": "Name the variable where the answer is stored.",
+      "varKeyInvalid": "The variable name only allows letters, numbers and underscores, and cannot start with a number.",
+      "condSubject": "Choose what the condition checks.",
+      "condKey": "Fill in what is checked.",
+      "condOperator": "Choose the operator.",
+      "condValue": "This operator needs a value to compare.",
+      "condBranch": "The \"{branch, select, true {yes} other {no}}\" branch needs a node.",
+      "condUnknownTarget": "A branch of the condition points to a node that does not exist.",
+      "tagMode": "Choose whether the tag is added or removed.",
+      "tagMissing": "Choose the tag.",
+      "unknownType": "This node type is not recognised.",
+      "cycle": "These nodes form a loop that never waits for the customer and would keep messaging them: {nodes}. Route it through a menu, a list or a question.",
+      "generic": "Check this node."
+    },
+    "templates": {
+      "welcome_menu": {
+        "name": "Welcome menu",
+        "description": "Greet customers who type a keyword and route them to the right agent based on whether they are new or existing."
+      },
+      "faq_bot": {
+        "name": "FAQ bot",
+        "description": "Answer common questions automatically. The customer picks a topic from a list; the bot replies and ends."
+      },
+      "lead_capture": {
+        "name": "Lead capture",
+        "description": "Greet first-time inbounds, capture name, email and company, then hand off to sales with the answers in the note."
+      }
     }
   },
   "Settings": {
@@ -2707,6 +2975,67 @@
       "save": "Save",
       "saved": "Saved.",
       "saveFailed": "It could not be saved."
+    }
+  },
+  "Interactive": {
+    "kind": "Message type",
+    "replyButtons": "Reply buttons",
+    "list": "List",
+    "body": "Body",
+    "bodyPlaceholder": "What the customer reads above the options",
+    "header": "Header (optional)",
+    "footer": "Footer (optional)",
+    "buttons": "Buttons ({count}/{max})",
+    "buttonId": "Button {n} id",
+    "buttonLabel": "Button {n} label",
+    "buttonPlaceholder": "Button label",
+    "idPlaceholder": "id",
+    "removeButton": "Remove button {n}",
+    "addButton": "Add button",
+    "listButtonLabel": "List button label",
+    "rows": "Rows ({count}/{max})",
+    "sectionTitle": "Section {n} title",
+    "sectionPlaceholder": "Section title (optional)",
+    "removeSection": "Remove section {n}",
+    "addSection": "Add section",
+    "rowId": "Row {n} id",
+    "rowTitle": "Row {n} title",
+    "rowPlaceholder": "Row title",
+    "rowDescription": "Row {n} description",
+    "descriptionPlaceholder": "Description (optional)",
+    "removeRow": "Remove row {n}",
+    "addRow": "Add row",
+    "showIds": "Show reply IDs (advanced)",
+    "preview": "Preview",
+    "previewBody": "Message body…",
+    "previewButton": "Button",
+    "defaultListButton": "Menu",
+    "errors": {
+      "payloadRequired": "The message has no content.",
+      "bodyRequired": "Write the message text.",
+      "bodyTooLong": "The text is over the {limit}-character limit.",
+      "headerTooLong": "The header is over the {limit}-character limit.",
+      "footerTooLong": "The footer is over the {limit}-character limit.",
+      "noButtons": "Add at least one button.",
+      "tooManyButtons": "WhatsApp allows at most {limit} buttons.",
+      "buttonNoId": "Every button needs an id.",
+      "buttonDuplicateId": "Two buttons share the same id.",
+      "buttonNoLabel": "Every button needs a label.",
+      "buttonLabelTooLong": "A button label is over the {limit}-character limit.",
+      "listNoButtonLabel": "The list needs a button label.",
+      "listButtonLabelTooLong": "The list button label is over the {limit}-character limit.",
+      "noSections": "Add at least one section.",
+      "tooManySections": "A list allows at most {limit} sections.",
+      "sectionNoRows": "Every section needs rows.",
+      "rowNoId": "Every row needs an id.",
+      "rowDuplicateId": "Two rows share the same id.",
+      "rowNoTitle": "Every row needs a title.",
+      "rowTitleTooLong": "A row title is over the {limit}-character limit.",
+      "rowDescriptionTooLong": "A row description is over the {limit}-character limit.",
+      "noRows": "Add at least one row.",
+      "tooManyRows": "A list allows at most {limit} rows in total.",
+      "wrongKind": "The message must be reply buttons or a list.",
+      "generic": "The message does not meet WhatsApp's limits. Check the text, buttons and rows."
     }
   }
 }

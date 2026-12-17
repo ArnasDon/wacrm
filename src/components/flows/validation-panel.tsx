@@ -20,7 +20,7 @@
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import type { ValidationIssue } from "@/lib/flows/validate";
+import { flowIssueText, type FlowIssue } from "./flow-issues";
 import { useFlowEditor } from "./flow-editor-state";
 
 export function ValidationPanel() {
@@ -30,10 +30,10 @@ export function ValidationPanel() {
   if (issues.length === 0) {
     // Slate-950 base + emerald accents so the panel stays readable when
     // sticky-positioned over scrolled-behind node cards (a translucent
-    // bg-emerald-500/10 would bleed through ugly).
+    // bg-success/10 would bleed through ugly).
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-emerald-600/50 bg-background p-3 text-sm font-medium text-emerald-300">
-        <CircleCheck className="h-4 w-4 shrink-0" />
+      <div className="flex items-center gap-2 rounded-lg border border-success/50 bg-background p-3 text-sm font-medium text-success">
+        <CircleCheck aria-hidden className="h-4 w-4 shrink-0" />
         {t("noIssues")}
       </div>
     );
@@ -44,14 +44,14 @@ export function ValidationPanel() {
     <div
       className={cn(
         "rounded-lg border bg-background p-3",
-        errors.length > 0 ? "border-red-500/40" : "border-amber-500/40",
+        errors.length > 0 ? "border-destructive/40" : "border-warning/40",
       )}
     >
       <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
         {errors.length > 0 ? (
-          <CircleAlert className="h-4 w-4 text-red-400" />
+          <CircleAlert className="h-4 w-4 text-destructive" />
         ) : (
-          <CircleAlert className="h-4 w-4 text-amber-400" />
+          <CircleAlert className="h-4 w-4 text-warning" />
         )}
         {t("summary", { errorCount: errors.length, warningCount: warnings.length })}
       </div>
@@ -75,14 +75,17 @@ export function IssueLine({
   onJump,
   t,
 }: {
-  issue: ValidationIssue;
+  issue: FlowIssue;
   onJump?: (key: string) => void;
   t?: ReturnType<typeof useTranslations>;
 }) {
+  const tIssues = useTranslations("Flows.issues");
+  const tJump = useTranslations("Flows.validation");
+  const text = flowIssueText(issue, tIssues as unknown as (key: string, values?: Record<string, string | number>) => string);
   const tone =
-    issue.severity === "error" ? "text-red-300" : "text-amber-300";
+    issue.severity === "error" ? "text-destructive" : "text-warning";
   const iconTone =
-    issue.severity === "error" ? "text-red-400" : "text-amber-400";
+    issue.severity === "error" ? "text-destructive" : "text-warning";
   const body = (
     <>
       <CircleAlert className={cn("mt-0.5 h-3 w-3 shrink-0", iconTone)} />
@@ -92,7 +95,7 @@ export function IssueLine({
             {issue.node_key}
           </code>
         )}
-        {issue.message}
+        {text}
       </span>
     </>
   );
@@ -109,7 +112,7 @@ export function IssueLine({
           "flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-muted/60",
           tone,
         )}
-        aria-label={t ? t("jumpToNode", { key: issue.node_key! }) : `Jump to node ${issue.node_key}`}
+        title={(t ?? tJump)("jumpToNode", { key: issue.node_key! })}
       >
         {body}
       </button>

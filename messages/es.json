@@ -1248,7 +1248,14 @@
       "notComparable": "moneda distinta",
       "roiCurrencyMismatch": "La moneda de esta campaña es distinta a la moneda por defecto de la cuenta — no se muestra el ROI porque no hay conversión de moneda.",
       "doubleCountNotice": "«Leads» cuenta los contactos que el CRM atribuyó a esta campaña; «Conversaciones iniciadas» es el conteo propio de Meta con su propia ventana de atribución — los dos números no siempre coincidirán.",
-      "manageAdAccounts": "Administrar cuentas publicitarias"
+      "manageAdAccounts": "Administrar cuentas publicitarias",
+      "loadErrorHint": "Revisa la conexión e inténtalo de nuevo.",
+      "status": {
+        "ACTIVE": "Activa",
+        "PAUSED": "Pausada",
+        "ARCHIVED": "Archivada",
+        "DELETED": "Eliminada"
+      }
     },
     "manual": {
       "trigger": "Agregar campaña manual",
@@ -1328,7 +1335,8 @@
         "date": "Fecha"
       },
       "errorLoad": "No se pudieron cargar las difusiones",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "inProgress": "Difusión en curso"
     },
     "status": {
       "draft": "Borrador",
@@ -1378,8 +1386,10 @@
         "replied": "Respondidos",
         "failed": "Fallidos"
       },
-      "toastFailedDelete": "No se pudo eliminar: {error}",
-      "toastDeleted": "Difusión eliminada"
+      "toastFailedDelete": "No se pudo eliminar la difusión. Inténtalo de nuevo.",
+      "toastDeleted": "Difusión eliminada",
+      "loadError": "No se pudo cargar la difusión.",
+      "unknownContact": "Contacto desconocido"
     },
     "new": {
       "title": "Nueva difusión",
@@ -1393,9 +1403,10 @@
       "toastGiveName": "Ponle un nombre a la difusión antes de guardar el borrador.",
       "toastNotSignedIn": "No has iniciado sesión.",
       "toastNotLinked": "Tu perfil no está vinculado a una cuenta.",
-      "toastFailedDraft": "No se pudo guardar el borrador: {error}",
+      "toastFailedDraft": "No se pudo guardar el borrador. Inténtalo de nuevo.",
       "toastDraftSaved": "Borrador guardado",
-      "toastAudienceChanged": "La audiencia cambió desde que la confirmaste. Revisa el número y vuelve a enviar."
+      "toastAudienceChanged": "La audiencia cambió desde que la confirmaste. Revisa el número y vuelve a enviar.",
+      "toastSendFailed": "No se pudo enviar la difusión. Revisa la conexión de WhatsApp e inténtalo de nuevo."
     },
     "wizard": {
       "next": "Siguiente",
@@ -1470,7 +1481,14 @@
           "name": "Nombre",
           "phone": "Teléfono",
           "email": "Correo"
-        }
+        },
+        "mediaUrlRequired": "Hace falta una URL de archivo para enviar esta plantilla.",
+        "mediaUrlInvalid": "Escribe una URL http o https válida.",
+        "headerPreviewAlt": "Vista previa del encabezado",
+        "enterValue": "Escribe un valor…",
+        "loading": "Cargando…",
+        "noCustomFields": "No hay campos personalizados",
+        "mapMissing": "Asigna cada variable antes de continuar. Falta: <code>{keys}</code>. Si no, llegarían vacías a Meta."
       },
       "scheduleSend": {
         "title": "Revisar y enviar",
@@ -1535,7 +1553,14 @@
         "updateError": "No se pudo actualizar",
         "duplicateError": "No se pudo duplicar",
         "deleteError": "No se pudo eliminar"
-      }
+      },
+      "loadError": "No se pudieron cargar las automatizaciones.",
+      "activeBadge": "Activa",
+      "unavailable": "no disponible",
+      "neverRun": "Sin ejecutar todavía",
+      "activateNamed": "Activar {name}",
+      "deactivateNamed": "Desactivar {name}",
+      "menuNamed": "Más acciones de {name}"
     },
     "edit": {
       "loading": "Cargando...",
@@ -1627,7 +1652,10 @@
       "toasts": {
         "saved": "Automatización guardada",
         "created": "Automatización creada",
-        "saveFailed": "No se pudo guardar"
+        "saveFailed": "No se pudo guardar. Sigue vigente la versión anterior y tus cambios siguen aquí: inténtalo de nuevo.",
+        "unauthorized": "Tu sesión terminó. Vuelve a iniciar sesión.",
+        "forbidden": "Tu rol no permite guardar automatizaciones.",
+        "notFound": "Esta automatización ya no existe."
       },
       "tags": {
         "select": "Selecciona una etiqueta…",
@@ -1715,6 +1743,92 @@
         "matchContains": "Contiene",
         "matchExact": "Exacta",
         "closeConversationHint": "Establece el estado de la conversación en \"cerrada\". No requiere configuración."
+      },
+      "nameLabel": "Nombre de la automatización",
+      "unsaved": "Cambios sin guardar",
+      "saveAndActivate": "Guardar y activar",
+      "defaultListButton": "Menú",
+      "kind": {
+        "condition": "Condición",
+        "wait": "Espera",
+        "action": "Acción"
+      },
+      "moveUp": "Subir el paso {n}: {name}",
+      "moveDown": "Bajar el paso {n}: {name}",
+      "delete": "Eliminar paso",
+      "addStepFirst": "Agregar un paso al principio",
+      "addStepAfter": "Agregar un paso después del paso {n}",
+      "leave": {
+        "title": "¿Salir sin guardar?",
+        "description": "Tienes cambios sin guardar. Si sales ahora, se perderán.",
+        "stay": "Seguir editando",
+        "leave": "Salir sin guardar"
+      },
+      "issues": {
+        "summary": "{count, plural, one {Hay # punto por corregir} other {Hay # puntos por corregir}}",
+        "badge": "falta algo",
+        "step": "Paso {n}",
+        "stepInBranch": "Paso {n}, rama {branch}",
+        "trigger": "Disparador",
+        "codes": {
+          "noSteps": "Agrega al menos un paso para activar la automatización.",
+          "messageText": "Escribe el texto del mensaje.",
+          "template": "Elige una plantilla.",
+          "tag": "Elige una etiqueta.",
+          "agent": "Elige un agente.",
+          "contactField": "Elige el campo del contacto.",
+          "fieldValue": "Escribe el valor del campo.",
+          "pipeline": "Elige un embudo.",
+          "stage": "Elige una etapa.",
+          "dealTitle": "Escribe el título del negocio.",
+          "waitAmount": "La espera debe ser mayor que 0.",
+          "waitUnit": "Elige la unidad de la espera.",
+          "conditionSubject": "Elige qué evalúa la condición.",
+          "conditionOperand": "Completa el dato que se compara.",
+          "webhookUrl": "Escribe la URL del webhook.",
+          "webhookUrlScheme": "La URL debe empezar por http o https.",
+          "webhookUrlInvalid": "La URL no es válida.",
+          "interactive": "Revisa el mensaje con botones o lista.",
+          "unknownStep": "Este tipo de paso no se reconoce.",
+          "keywords": "Escribe al menos una palabra clave.",
+          "keywordsBlank": "Hay palabras clave vacías: quítalas.",
+          "matchType": "Elige cómo coincidir: contiene o exacta.",
+          "triggerUnavailable": "Este disparador no está disponible. Elige otro.",
+          "replyIds": "Escribe al menos un id de respuesta.",
+          "replyIdsBlank": "Hay ids de respuesta vacíos: quítalos.",
+          "generic": "Revisa este punto."
+        }
+      },
+      "preview": {
+        "noText": "Sin texto todavía",
+        "noBody": "Sin texto todavía",
+        "pickTemplate": "Elige una plantilla",
+        "noUrl": "Sin URL",
+        "when": "Cuando: {subject}"
+      }
+    },
+    "aiSilence": {
+      "title": "Esto detiene la IA en todos los chats",
+      "description": "Mientras esta automatización esté activa, el asistente de IA no responde en ningún chat de la empresa, para que nadie reciba dos respuestas. Para que la IA vuelva a responder, desactiva la automatización.",
+      "cancel": "Cancelar",
+      "confirm": "Activar de todos modos"
+    },
+    "templates": {
+      "welcome_message": {
+        "name": "Mensaje de bienvenida",
+        "description": "Responde con un saludo a quien te escribe por primera vez.",
+        "greeting": "¡Hola! 👋 Gracias por escribirnos. Te responderemos en breve."
+      },
+      "out_of_office": {
+        "name": "Fuera de horario",
+        "description": "Responde fuera del horario de atención para que nadie quede esperando sin saber qué pasa.",
+        "offline": "¡Gracias por tu mensaje! Nuestro equipo no está disponible ahora (9:00–18:00) y te responderá mañana a primera hora."
+      },
+      "lead_qualifier": {
+        "name": "Calificar interesados",
+        "description": "Haz preguntas de calificación para filtrar a quienes te escriben interesados.",
+        "qualify": "¡Genial, con gusto te ayudamos con los precios! Una pregunta rápida: ¿cuántas licencias necesitas aproximadamente?",
+        "keywords": "precio, cotización, comprar"
       }
     }
   },
@@ -1750,12 +1864,16 @@
       "triggerKeywordNone": "Se activa por palabra clave (ninguna definida)",
       "triggerKeyword": "Se activa con: {keywords}",
       "triggerFirstInbound": "Se activa con el primer mensaje entrante de un contacto",
-      "triggerManual": "Activación manual"
+      "triggerManual": "Activación manual",
+      "retry": "Reintentar",
+      "editNamed": "Editar {name}",
+      "deleteNamed": "Eliminar {name}"
     },
     "edit": {
       "notFound": "Flujo no encontrado.",
       "backToFlows": "← Volver a flujos",
-      "loadError": "No se pudo cargar el flujo."
+      "loadError": "No se pudo cargar el flujo.",
+      "retry": "Reintentar"
     },
     "logs": {
       "title": "Ejecuciones",
@@ -1774,7 +1892,18 @@
       "statusHandedOff": "Transferida",
       "statusTimedOut": "Tiempo agotado",
       "statusPaused": "Pausada por el agente",
-      "statusFailed": "Fallida"
+      "statusFailed": "Fallida",
+      "events": {
+        "started": "Inicio",
+        "node_entered": "Entró al nodo",
+        "message_sent": "Mensaje enviado",
+        "reply_received": "Respuesta recibida",
+        "fallback_fired": "Respuesta alternativa",
+        "handoff": "Transferido",
+        "timeout": "Tiempo agotado",
+        "error": "Error",
+        "completed": "Completado"
+      }
     },
     "builder": {
       "triggerTitle": "Disparador",
@@ -1859,7 +1988,31 @@
         "filenamePlaceholder": "factura.pdf",
         "advanceAfterSending": "Después de enviar, avanza a",
         "pickNextNode": "Elige un nodo siguiente…",
-        "none": "— Ninguno —"
+        "none": "— Ninguno —",
+        "defaultOption": "Opción",
+        "defaultOptionN": "Opción {n}",
+        "defaultYes": "Sí",
+        "defaultViewOptions": "Ver opciones",
+        "replyIdOf": "Id de respuesta del botón {n}",
+        "replyIdPlaceholder": "id",
+        "buttonTitleOf": "Texto del botón {n}",
+        "buttonNextOf": "Siguiente nodo del botón {n}",
+        "removeButtonOf": "Quitar el botón {n}",
+        "sectionTitleOf": "Título de la sección {n}",
+        "removeSectionOf": "Quitar la sección {n}",
+        "rowReplyIdOf": "Id de respuesta de la fila {n} de la sección {s}",
+        "rowTitleOf": "Título de la fila {n} de la sección {s}",
+        "rowNextOf": "Siguiente nodo de la fila {n} de la sección {s}",
+        "removeRowOf": "Quitar la fila {n} de la sección {s}",
+        "contactFields": {
+          "name": "Nombre",
+          "email": "Correo",
+          "phone": "Teléfono",
+          "company": "Empresa"
+        },
+        "fileTooBig": "El archivo pesa {size} MB y el límite es {max} MB.",
+        "uploaded": "Archivo subido.",
+        "uploadFailed": "No se pudo subir el archivo. Inténtalo de nuevo."
       },
       "categories": {
         "messaging": "Mensajería",
@@ -1907,7 +2060,31 @@
           "label": "Fin",
           "blurb": "Termina el flujo"
         }
-      }
+      },
+      "canvas": {
+        "arrange": "Ordenar nodos",
+        "nodeRole": "nodo",
+        "edgeRole": "conexión",
+        "nodeHelp": "Intro abre el nodo para editarlo. Espacio lo selecciona; con el nodo seleccionado, las flechas lo mueven, Supr lo elimina y Esc cancela.",
+        "edgeHelp": "Espacio selecciona la conexión; con ella seleccionada, Supr la elimina y Esc cancela.",
+        "edge": "Conexión de {from} a {to}{label, select, other { ({label})}}",
+        "moved": "Nodo movido {direction}. Nueva posición: x {x}, y {y}",
+        "directions": {
+          "up": "arriba",
+          "down": "abajo",
+          "left": "a la izquierda",
+          "right": "a la derecha"
+        },
+        "controls": "Controles del lienzo",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "fitView": "Ver todo el flujo",
+        "interactive": "Activar o bloquear la edición",
+        "minimap": "Minimapa del flujo",
+        "handle": "Punto de conexión"
+      },
+      "hasErrors": "Tiene errores",
+      "viewLabel": "Vista del editor"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",
@@ -1919,7 +2096,15 @@
       "fixIssues": "Corrige los problemas de abajo antes de activar.",
       "statusActivated": "Flujo activado.",
       "statusArchived": "Archivado.",
-      "statusDraft": "Guardado como borrador."
+      "statusDraft": "Guardado como borrador.",
+      "errors": {
+        "saveFailed": "No se pudo guardar el flujo. Sigue vigente la versión anterior y tus cambios siguen aquí: inténtalo de nuevo.",
+        "statusFailed": "No se pudo cambiar el estado del flujo.",
+        "deleteFailed": "No se pudo eliminar el flujo.",
+        "unauthorized": "Tu sesión terminó. Vuelve a iniciar sesión.",
+        "forbidden": "Tu rol no permite hacer esto.",
+        "notFound": "Este flujo ya no existe."
+      }
     },
     "summary": {
       "options": "{count} {count, plural, =1 {opción} other {opciones}}",
@@ -1938,6 +2123,89 @@
       "modeRemove": "Quitar",
       "tagPicked": "{mode} etiqueta {tag}…",
       "tagNone": "{mode} etiqueta (ninguna elegida)"
+    },
+    "header": {
+      "back": "Volver a Flujos",
+      "namePlaceholder": "Nombre del flujo",
+      "nameLabel": "Nombre del flujo",
+      "edited": "Editado",
+      "editedHint": "Cambios sin guardar: pulsa Guardar para conservarlos",
+      "runs": "Ejecuciones",
+      "delete": "Eliminar",
+      "pause": "Pausar",
+      "activate": "Activar",
+      "fixBeforeActivating": "Corrige los problemas de abajo antes de activar",
+      "save": "Guardar",
+      "descriptionPlaceholder": "Agrega una descripción breve (interna: los clientes no la ven)",
+      "descriptionLabel": "Descripción del flujo",
+      "statusDraft": "Borrador",
+      "statusActive": "Activo",
+      "statusArchived": "Archivado",
+      "leave": {
+        "title": "¿Salir sin guardar?",
+        "description": "Tienes cambios sin guardar. Si sales ahora, se perderán.",
+        "stay": "Seguir editando",
+        "leave": "Salir sin guardar"
+      },
+      "deleteTitle": "¿Eliminar «{name}»?",
+      "deleteDescription": "Las ejecuciones activas terminan de inmediato. No se puede deshacer.",
+      "cancel": "Cancelar"
+    },
+    "issues": {
+      "name": "Falta el nombre del flujo.",
+      "entryMissing": "Elige el nodo de entrada antes de activar.",
+      "noNodes": "Agrega al menos un nodo antes de activar.",
+      "entryUnknown": "El nodo de entrada «{key}» ya no existe.",
+      "duplicateKey": "Dos nodos tienen la clave «{key}».",
+      "unreachable": "El nodo «{key}» no se alcanza desde la entrada.",
+      "noKeywords": "Escribe al menos una palabra clave.",
+      "blankKeywords": "{count, plural, one {Hay # palabra clave vacía y no coincidirá con nada.} other {Hay # palabras clave vacías y no coincidirán con nada.}}",
+      "needsText": "Este nodo necesita un texto.",
+      "needsNext": "Este nodo debe apuntar a un siguiente nodo.",
+      "unknownTarget": "Apunta a un nodo que no existe: «{key}».",
+      "mediaType": "Elige si es imagen, video o documento.",
+      "mediaFile": "Sube un archivo antes de activar.",
+      "captionTooLong": "El pie supera los {max} caracteres (límite de WhatsApp).",
+      "needsButton": "Agrega al menos un botón.",
+      "tooManyButtons": "WhatsApp admite como máximo {max} botones por mensaje.",
+      "itemNeedsId": "Al elemento {n} le falta el id de respuesta.",
+      "duplicateId": "Dos elementos comparten el id «{key}».",
+      "itemNeedsTitle": "Al elemento {n} le falta el título.",
+      "itemTitleTooLong": "El título del elemento {n} supera los {max} caracteres.",
+      "itemNeedsNext": "Al elemento {n} le falta el siguiente nodo.",
+      "itemUnknownTarget": "El elemento {n} apunta a un nodo que no existe.",
+      "itemDescriptionTooLong": "La descripción del elemento {n} supera los {max} caracteres.",
+      "listButtonLabel": "Falta el texto del botón de la lista.",
+      "needsRow": "Agrega al menos una fila.",
+      "tooManyRows": "Una lista admite como máximo {max} filas en total.",
+      "collectPrompt": "Escribe la pregunta que verá el cliente.",
+      "varKeyMissing": "Falta el nombre de la variable donde se guarda la respuesta.",
+      "varKeyInvalid": "El nombre de la variable solo admite letras, números y guion bajo, y no puede empezar por un número.",
+      "condSubject": "Elige qué evalúa la condición.",
+      "condKey": "Completa el dato que se evalúa.",
+      "condOperator": "Elige el operador.",
+      "condValue": "Este operador necesita un valor para comparar.",
+      "condBranch": "Falta el nodo de la rama «{branch, select, true {sí} other {no}}».",
+      "condUnknownTarget": "Una rama de la condición apunta a un nodo que no existe.",
+      "tagMode": "Elige si se agrega o se quita la etiqueta.",
+      "tagMissing": "Elige la etiqueta.",
+      "unknownType": "Este tipo de nodo no se reconoce.",
+      "cycle": "Estos nodos forman un bucle que no espera respuesta del cliente y le enviaría mensajes sin parar: {nodes}. Pasa por un menú, una lista o una pregunta.",
+      "generic": "Revisa este nodo."
+    },
+    "templates": {
+      "welcome_menu": {
+        "name": "Menú de bienvenida",
+        "description": "Saluda a quien escribe una palabra clave y lo deriva a la persona correcta según sea cliente nuevo o actual."
+      },
+      "faq_bot": {
+        "name": "Preguntas frecuentes",
+        "description": "Responde dudas comunes automáticamente. El cliente elige un tema de una lista, el bot responde y termina."
+      },
+      "lead_capture": {
+        "name": "Captura de contactos",
+        "description": "Saluda a quien escribe por primera vez, pide nombre, correo y empresa, y pasa la conversación a ventas con las respuestas en la nota."
+      }
     }
   },
   "Settings": {
@@ -2707,6 +2975,67 @@
       "save": "Guardar",
       "saved": "Guardado.",
       "saveFailed": "No se pudo guardar."
+    }
+  },
+  "Interactive": {
+    "kind": "Tipo de mensaje",
+    "replyButtons": "Botones de respuesta",
+    "list": "Lista",
+    "body": "Texto",
+    "bodyPlaceholder": "Lo que el cliente lee sobre las opciones",
+    "header": "Encabezado (opcional)",
+    "footer": "Pie (opcional)",
+    "buttons": "Botones ({count}/{max})",
+    "buttonId": "Id del botón {n}",
+    "buttonLabel": "Texto del botón {n}",
+    "buttonPlaceholder": "Texto del botón",
+    "idPlaceholder": "id",
+    "removeButton": "Quitar el botón {n}",
+    "addButton": "Agregar botón",
+    "listButtonLabel": "Texto del botón de la lista",
+    "rows": "Filas ({count}/{max})",
+    "sectionTitle": "Título de la sección {n}",
+    "sectionPlaceholder": "Título de la sección (opcional)",
+    "removeSection": "Quitar la sección {n}",
+    "addSection": "Agregar sección",
+    "rowId": "Id de la fila {n}",
+    "rowTitle": "Título de la fila {n}",
+    "rowPlaceholder": "Título de la fila",
+    "rowDescription": "Descripción de la fila {n}",
+    "descriptionPlaceholder": "Descripción (opcional)",
+    "removeRow": "Quitar la fila {n}",
+    "addRow": "Agregar fila",
+    "showIds": "Mostrar los ids de respuesta (avanzado)",
+    "preview": "Vista previa",
+    "previewBody": "Texto del mensaje…",
+    "previewButton": "Botón",
+    "defaultListButton": "Menú",
+    "errors": {
+      "payloadRequired": "Falta el contenido del mensaje.",
+      "bodyRequired": "Escribe el texto del mensaje.",
+      "bodyTooLong": "El texto supera el límite de {limit} caracteres.",
+      "headerTooLong": "El encabezado supera el límite de {limit} caracteres.",
+      "footerTooLong": "El pie supera el límite de {limit} caracteres.",
+      "noButtons": "Agrega al menos un botón.",
+      "tooManyButtons": "WhatsApp admite como máximo {limit} botones.",
+      "buttonNoId": "Cada botón necesita un id.",
+      "buttonDuplicateId": "Dos botones tienen el mismo id.",
+      "buttonNoLabel": "Cada botón necesita un texto.",
+      "buttonLabelTooLong": "El texto de un botón supera el límite de {limit} caracteres.",
+      "listNoButtonLabel": "La lista necesita el texto de su botón.",
+      "listButtonLabelTooLong": "El texto del botón de la lista supera el límite de {limit} caracteres.",
+      "noSections": "Agrega al menos una sección.",
+      "tooManySections": "Una lista admite como máximo {limit} secciones.",
+      "sectionNoRows": "Cada sección necesita filas.",
+      "rowNoId": "Cada fila necesita un id.",
+      "rowDuplicateId": "Dos filas tienen el mismo id.",
+      "rowNoTitle": "Cada fila necesita un título.",
+      "rowTitleTooLong": "El título de una fila supera el límite de {limit} caracteres.",
+      "rowDescriptionTooLong": "La descripción de una fila supera el límite de {limit} caracteres.",
+      "noRows": "Agrega al menos una fila.",
+      "tooManyRows": "Una lista admite como máximo {limit} filas en total.",
+      "wrongKind": "El mensaje debe ser de botones o de lista.",
+      "generic": "El mensaje no cumple los límites de WhatsApp. Revisa el texto, los botones y las filas."
     }
   }
 }

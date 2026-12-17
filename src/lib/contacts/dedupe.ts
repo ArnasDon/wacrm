@@ -18,6 +18,24 @@ export function normalizeKey(phone: string): string {
   return normalizePhone(phone);
 }
 
+/**
+ * Trim a typed or pasted phone. Numbers copied from a phone's contact list
+ * carry invisible direction marks that would make a valid number look wrong.
+ */
+export function cleanPhone(raw: string): string {
+  return raw.replace(/\p{Cf}/gu, "").trim();
+}
+
+/**
+ * Whether a person could be reached at `phone`: 8 to 15 digits with the
+ * country code (none starts with 0), written with the usual separators.
+ * Shared by the contact form, the contact record and the CSV import.
+ */
+export function isValidContactPhone(phone: string): boolean {
+  if (!/^\(?\+?[\d\s().\-\u2010-\u2015]+$/.test(phone)) return false;
+  return /^[1-9]\d{7,14}$/.test(normalizePhone(phone));
+}
+
 /** Minimal shape we need back from a contacts lookup. */
 export interface ExistingContact {
   id: string;
@@ -87,29 +105,25 @@ export function isUniqueViolation(error: unknown): boolean {
 /**
  * De-duplicate parsed CSV rows by normalized phone, keeping the first
  * occurrence of each. Rows with an empty normalized phone are dropped
- * (they can't be a valid contact). Returns the unique rows plus the
- * count removed as in-file duplicates.
+ * (they can't be a valid contact). Returns the unique rows, the ones
+ * removed and how many they are.
  */
 export function dedupeByPhone<T extends { phone: string }>(
   rows: T[],
-): { unique: T[]; duplicates: number } {
+): { unique: T[]; duplicates: number; repeated: T[] } {
   const seen = new Set<string>();
   const unique: T[] = [];
-  let duplicates = 0;
+  const repeated: T[] = [];
 
   for (const row of rows) {
     const key = normalizeKey(row.phone);
-    if (!key) {
-      duplicates++;
-      continue;
-    }
-    if (seen.has(key)) {
-      duplicates++;
+    if (!key || seen.has(key)) {
+      repeated.push(row);
       continue;
     }
     seen.add(key);
     unique.push(row);
   }
 
-  return { unique, duplicates };
+  return { unique, duplicates: repeated.length, repeated };
 }

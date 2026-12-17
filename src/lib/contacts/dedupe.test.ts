@@ -1,12 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  cleanPhone,
   dedupeByPhone,
   findExistingContact,
   isExactMatch,
   isUniqueViolation,
+  isValidContactPhone,
   normalizeKey,
 } from "./dedupe";
+
+describe("isValidContactPhone (UX-011)", () => {
+  it.each(["+51 987 654 321", "51987654321", "+1 (555) 123-4567", "(51) 987.654.321"])("acepta %s", (phone) => {
+    expect(isValidContactPhone(phone)).toBe(true);
+  });
+  it.each(["", "Prueba UX", "abc51987654321", "1234567", "1234567890123456", "0987654321", "5.19988E+10"])(
+    "rechaza «%s»",
+    (phone) => expect(isValidContactPhone(phone)).toBe(false),
+  );
+  it("limpia las marcas invisibles de un número copiado", () => {
+    expect(cleanPhone("\u202a+51 987 654 321\u202c ")).toBe("+51 987 654 321");
+  });
+});
 
 describe("normalizeKey", () => {
   it("strips every non-digit", () => {

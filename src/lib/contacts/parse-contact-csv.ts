@@ -3,13 +3,27 @@
  * tag-column handling stays aligned with phone/name/email/company.
  */
 
+import { cleanPhone, isValidContactPhone } from './dedupe';
+
 export interface ParsedContactRow {
+  /** Row number as a spreadsheet shows it: the header is row 1. */
+  line: number;
   phone: string;
   name?: string;
   email?: string;
   company?: string;
-  /** Tag names from the optional `tags` column (comma/semicolon separated). */
+  /** Tag names from the optional tags column (comma/semicolon separated). */
   tagNames: string[];
+  /** An address that is not valid: the contact is imported without it. */
+  discardedEmail?: string;
+}
+
+/** A row that cannot become a contact, and why. */
+export interface RejectedContactRow {
+  line: number;
+  reason: 'missingPhone' | 'invalidPhone';
+  /** What the phone cell said, or the name when there was no phone. */
+  value: string;
 }
 
 /** Split a CSV cell into unique tag names (case-insensitive de-dupe). */
@@ -33,94 +47,142 @@ export function parseTagCell(value: string | undefined): string[] {
 
 export interface ParseContactCsvResult {
   rows: ParsedContactRow[];
-  /** True when the CSV header includes a `tags` column. */
+  rejected: RejectedContactRow[];
+  /** False when no header names the phone, so nothing could be read. */
+  hasPhoneColumn: boolean;
+  /** True when the CSV header includes a tags column. */
   hasTagsColumn: boolean;
-  /** True when the CSV header includes a `company` column. */
+  /** True when the CSV header includes a company column. */
   hasCompanyColumn: boolean;
 }
 
-function cleanCell(val: string | undefined): string {
-  if (!val) return '';
-  let str = val.trim();
-  if (str.startsWith('"') && str.endsWith('"') && str.length >= 2) {
-    str = str.slice(1, -1).replace(/""/g, '"').trim();
+/**
+ * Header names accepted for each column, without accents or capitals. They
+ * include the ones the import dialog shows in every language, and the English
+ * ones the export writes.
+ */
+const HEADERS = {
+  phone: ['phone', 'phone number', 'mobile', 'whatsapp', 'telefono', 'numero de telefono', 'celular', 'movil', '전화번호', '전화'],
+  name: ['name', 'full name', 'nombre', 'nombre completo', '이름'],
+  email: ['email', 'e mail', 'correo', 'correo electronico', '이메일'],
+  company: ['company', 'empresa', '회사'],
+  tags: ['tags', 'etiquetas', '태그'],
+};
+
+function headerKey(header: string): string {
+  return header
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** The export protects cells from spreadsheet formulas with a leading `'`. */
+function cleanCell(value: string | undefined): string {
+  return (value ?? '').trim().replace(/^'/, '');
+}
+
+/**
+ * Text of a CSV file. Excel in Spanish still saves in Windows-1252, where
+ * reading «teléfono» as UTF-8 would break the header.
+ */
+export function decodeCsv(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
   }
-  if (str.startsWith("'")) {
-    str = str.slice(1);
-  }
-  return str;
 }
 
 export function parseContactCsv(text: string): ParseContactCsvResult {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) {
-    return { rows: [], hasTagsColumn: false, hasCompanyColumn: false };
-  }
+  const content = text.replace(/^﻿/, '');
+  const [header = [], ...records] = parseRecords(content, detectDelimiter(content));
+  const keys = header.map((cell) => headerKey(cleanCell(cell)));
+  const column = (names: string[]) => keys.findIndex((key) => names.includes(key));
 
-  const headers = lines[0]
-    .split(',')
-    .map((h) => cleanCell(h).toLowerCase());
-
-  const phoneIdx = headers.indexOf('phone');
-  if (phoneIdx === -1) {
-    return { rows: [], hasTagsColumn: false, hasCompanyColumn: false };
-  }
-
-  const nameIdx = headers.indexOf('name');
-  const emailIdx = headers.indexOf('email');
-  const companyIdx = headers.indexOf('company');
-  const tagsIdx = headers.indexOf('tags');
+  const phoneIdx = column(HEADERS.phone);
+  const nameIdx = column(HEADERS.name);
+  const emailIdx = column(HEADERS.email);
+  const companyIdx = column(HEADERS.company);
+  const tagsIdx = column(HEADERS.tags);
 
   const rows: ParsedContactRow[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    const values = parseCsvLine(line);
-    const phone = cleanCell(values[phoneIdx]);
-    if (!phone) continue;
-
-    rows.push({
-      phone,
-      name: nameIdx >= 0 ? cleanCell(values[nameIdx]) || undefined : undefined,
-      email: emailIdx >= 0 ? cleanCell(values[emailIdx]) || undefined : undefined,
-      company: companyIdx >= 0 ? cleanCell(values[companyIdx]) || undefined : undefined,
-      tagNames: tagsIdx >= 0 ? parseTagCell(cleanCell(values[tagsIdx])) : [],
-    });
-  }
-
-  return {
+  const rejected: RejectedContactRow[] = [];
+  const result = {
     rows,
-    hasTagsColumn: tagsIdx >= 0,
-    hasCompanyColumn: companyIdx >= 0,
+    rejected,
+    hasPhoneColumn: phoneIdx >= 0,
+    hasTagsColumn: phoneIdx >= 0 && tagsIdx >= 0,
+    hasCompanyColumn: phoneIdx >= 0 && companyIdx >= 0,
   };
+  if (phoneIdx < 0) return result;
+
+  records.forEach((values, i) => {
+    if (values.every((value) => !value.trim())) return;
+    const line = i + 2;
+    const cell = (index: number) => (index >= 0 ? cleanCell(values[index]) : '');
+    const phone = cleanPhone(cell(phoneIdx));
+    const name = cell(nameIdx) || undefined;
+    if (!phone || !isValidContactPhone(phone)) {
+      rejected.push({ line, reason: phone ? 'invalidPhone' : 'missingPhone', value: phone || name || '' });
+      return;
+    }
+
+    const email = cell(emailIdx);
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    rows.push({
+      line,
+      phone,
+      name,
+      email: validEmail ? email : undefined,
+      company: cell(companyIdx) || undefined,
+      tagNames: parseTagCell(cell(tagsIdx)),
+      ...(email && !validEmail ? { discardedEmail: email } : {}),
+    });
+  });
+
+  return result;
 }
 
-/** Simple CSV line parse (handles quoted fields, including `""` escapes). */
-function parseCsvLine(line: string): string[] {
-  const values: string[] = [];
+/** Excel separates with semicolons where the comma is the decimal sign. */
+function detectDelimiter(text: string): string {
+  const header = text.slice(0, text.search(/\r?\n|$/)).replace(/"[^"]*"/g, '');
+  const count = (delimiter: string) => header.split(delimiter).length;
+  return [',', ';', '\t'].reduce((best, next) => (count(next) > count(best) ? next : best));
+}
+
+/** CSV records (RFC 4180): quoted cells may hold separators, `""` and line breaks. */
+function parseRecords(text: string, delimiter: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
   let current = '';
   let inQuotes = false;
 
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        // Escaped quote inside a quoted field (RFC 4180 `""`) — emit one
-        // literal `"` and skip the pair, instead of losing it entirely.
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (inQuotes) {
+      if (char !== '"') current += char;
+      else if (text[i + 1] === '"') {
         current += '"';
         i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === ',' && !inQuotes) {
-      values.push(current.trim());
+      } else inQuotes = false;
+    } else if (char === '"' && !current.trim()) {
+      // Only at the start of a cell: a loose quote inside one is just text.
       current = '';
-    } else {
+      inQuotes = true;
+    } else if (char === delimiter) {
+      record.push(current);
+      current = '';
+    } else if (char === '\n') {
+      records.push([...record, current]);
+      record = [];
+      current = '';
+    } else if (char !== '\r') {
       current += char;
     }
   }
-  values.push(current.trim());
-  return values;
+  if (current || record.length > 0) records.push([...record, current]);
+  return records;
 }

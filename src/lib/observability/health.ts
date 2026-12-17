@@ -70,6 +70,10 @@ export function evaluate(
   }
   for (const cron of CRONS) {
     const beat = beats.get(cron.name)
+    if (!beat && cron.external) {
+      notices.push({ code: `never_reported:${cron.name}`, detail: 'nothing is watching it yet; see docs/operations' })
+      continue
+    }
     // Never seen: give a new installation the time of one whole turn.
     const silent = beat ? minutesSince(beat.last_run_at, snapshot.now) : uptimeMinutes
     if (silent >= cron.lateAfterMinutes) {

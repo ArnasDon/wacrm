@@ -13,6 +13,8 @@ export interface CronJob {
   lateAfterMinutes: number
   /** Failed runs in a row before it raises an alert. */
   alertAfterFailures: number
+  /** Runs outside the app and may not exist: watched from its first report. */
+  external?: true
 }
 
 const everyMinute = { schedule: '* * * * *', lateAfterMinutes: 4, alertAfterFailures: 3 }
@@ -26,4 +28,5 @@ export const CRONS: readonly CronJob[] = [
   { name: 'flows', path: '/api/flows/cron', method: 'GET', schedule: '*/5 * * * *', lateAfterMinutes: 15, alertAfterFailures: 2 },
   { name: 'ads-sync', path: '/api/ads/sync', method: 'GET', schedule: '0 9 * * *', ...daily },
   { name: 'maintenance', path: '/api/maintenance/cron', method: 'GET', schedule: '30 8 * * *', ...daily },
+  { name: 'backup', path: '/api/backup/cron', method: 'GET', schedule: '0 6 * * *', ...daily, external: true },
 ]

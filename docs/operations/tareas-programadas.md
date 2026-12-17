@@ -13,6 +13,7 @@ Todas usan el mismo encabezado, `x-cron-secret`, con el valor de `AUTOMATION_CRO
 | `GET /api/flows/cron` | `*/5 * * * *` | Caduca los flujos que el cliente abandonó. **No es opcional**: sin ella, un mensaje de días después se toma como respuesta a un menú antiguo |
 | `GET /api/ads/sync` | `0 9 * * *` | Trae campañas y gasto de Meta y atribuye los contactos |
 | `GET /api/maintenance/cron` | `30 8 * * *` | Borra registros técnicos que pasaron su plazo ([retención](retencion.md)) |
+| `GET /api/backup/cron` | `0 6 * * *` | **No la programes aquí.** La llama el respaldo cuando termina bien ([respaldo](respaldo.md)) |
 
 La lista que usa la aplicación para vigilarlas está en `src/lib/observability/crons.ts`; una prueba comprueba que coincide con esta.
 
@@ -48,4 +49,4 @@ SELECT name, last_run_at, last_ok_at, consecutive_failures, processed, failed
 FROM public.cron_heartbeats ORDER BY last_run_at;
 ```
 
-A los 5 minutos sin latido de una tarea de cada minuto, el servidor escribe `operations.alert` en el registro y `/api/health/crons` pasa a 503. Cómo recibir el aviso: [observabilidad](observabilidad.md).
+A los 5 minutos sin latido de una tarea de cada minuto, el servidor escribe `operations.alert` en el registro y `/api/health/operations` pasa a 503. Cómo recibir el aviso: [observabilidad](observabilidad.md).

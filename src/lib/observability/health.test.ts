@@ -36,6 +36,15 @@ describe('state of the installation', () => {
     expect(codes(snapshot, { uptimeMinutes: 15 })).toEqual(['cron_stopped:flows'])
   })
 
+  it('the backup is watched from its first report on', () => {
+    const unknown = { ...healthy(), crons: healthy().crons.filter(({ name }) => name !== 'backup') }
+    const health = evaluate(unknown, { uptimeMinutes: 10_000 })
+    expect(health.alerts).toEqual([])
+    expect(health.notices.map(({ code }) => code)).toEqual(['never_reported:backup'])
+    expect(codes(healthy({ backup: { last_run_at: ago(25 * 60) } }))).toEqual([])
+    expect(codes(healthy({ backup: { last_run_at: ago(27 * 60) } }))).toEqual(['cron_stopped:backup'])
+  })
+
   it('tells a job that runs and fails from one that does not run', () => {
     expect(codes(healthy({ automations: { consecutive_failures: 2 } }))).toEqual([])
     expect(codes(healthy({ automations: { consecutive_failures: 3 } }))).toEqual(['cron_failing:automations'])

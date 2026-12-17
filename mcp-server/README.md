@@ -76,7 +76,7 @@ when their guard is set.
 | `list_conversations` | read      | `conversations:read` | List conversations, filter by status/contact    |
 | `get_conversation`   | read      | `conversations:read` | Read one conversation                           |
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
-| `get_broadcast`      | read      | `broadcasts:read`    | Poll a broadcast's delivery status              |
+| `get_broadcast`      | read      | `broadcasts:read`    | Poll a broadcast's status (`sending`, `sent`, `paused`, `cancelled`…) and delivery counts |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media)   |
 | `create_contact`     | write     | `contacts:write`     | Create a contact, or add tags to an existing one |
 | `update_contact`     | write     | `contacts:write`     | Update a contact / replace its tags             |
@@ -110,7 +110,11 @@ npm start          # run the compiled server (needs the env vars)
 
 Requests time out after 30 seconds (two minutes for a broadcast). When a
 change times out the error says it may have gone through anyway, so the
-assistant checks before trying again.
+assistant checks before trying again. The API answers `send_unconfirmed`
+(504) when WhatsApp did not confirm a message in time: it may have been
+delivered, so read the conversation before sending it again. Other codes the
+API uses for repeated requests are `idempotency_key_reused` (422) and
+`idempotency_in_progress` (409); see [the API docs](../docs/public-api.md).
 
 Logs go to **stderr** — stdout is reserved for the MCP protocol.
 

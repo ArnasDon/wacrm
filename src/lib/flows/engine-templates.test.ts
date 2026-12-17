@@ -24,7 +24,7 @@ describe("las plantillas se crean en el idioma de la aplicación (UI-004)", () =
       expect(own).toHaveLength(original.length);
       expect(own.filter((text, n) => text === original[n])).toEqual([]);
       expect(template.nodes.map((n) => n.node_key)).toEqual(english[i].nodes.map((n) => n.node_key));
-      expect(validateFlowForActivation(template, template.nodes as never)).toEqual([]);
+      expect(validateFlowForActivation(template as never, template.nodes as never)).toEqual([]);
     });
   });
 

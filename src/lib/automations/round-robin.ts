@@ -28,41 +28,11 @@ export async function pickRoundRobinDealAssignee(
   db: DB,
   accountId: string,
 ): Promise<string | null> {
-  const { data: members } = await db
-    .from('profiles')
-    .select('id')
-    .eq('account_id', accountId)
-    .order('created_at')
-
-  if (!members || members.length === 0) return null
-  if (members.length === 1) return members[0].id as string
-
-  const { data: openDeals } = await db
-    .from('deals')
-    .select('assigned_to')
-    .eq('account_id', accountId)
-    .eq('status', 'open')
-    .not('assigned_to', 'is', null)
-
-  const loadByMember = new Map<string, number>(
-    (members as { id: string }[]).map((m) => [m.id, 0]),
-  )
-  for (const deal of (openDeals ?? []) as { assigned_to: string }[]) {
-    if (loadByMember.has(deal.assigned_to)) {
-      loadByMember.set(deal.assigned_to, (loadByMember.get(deal.assigned_to) ?? 0) + 1)
-    }
-  }
-
-  let winner = (members[0] as { id: string }).id
-  let winnerLoad = loadByMember.get(winner) ?? 0
-  for (const member of members.slice(1) as { id: string }[]) {
-    const load = loadByMember.get(member.id) ?? 0
-    if (load < winnerLoad) {
-      winner = member.id
-      winnerLoad = load
-    }
-  }
-  return winner
+  // Counted in the database (migration 084), over every open deal: a partial
+  // count would keep handing deals to whoever the sample left out.
+  const { data, error } = await db.rpc('least_loaded_member', { p_account_id: accountId })
+  if (error) throw error
+  return (data as string | null) ?? null
 }
 
 /**

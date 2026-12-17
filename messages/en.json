@@ -1717,12 +1717,16 @@
       "triggerKeywordNone": "Triggers on keyword (none set)",
       "triggerKeyword": "Triggers on: {keywords}",
       "triggerFirstInbound": "Triggers on a contact's first-ever inbound message",
-      "triggerManual": "Manual trigger"
+      "triggerManual": "Manual trigger",
+      "retry": "Retry",
+      "editNamed": "Edit {name}",
+      "deleteNamed": "Delete {name}"
     },
     "edit": {
       "notFound": "Flow not found.",
       "backToFlows": "← Back to flows",
-      "loadError": "Couldn't load flow."
+      "loadError": "Couldn't load flow.",
+      "retry": "Retry"
     },
     "logs": {
       "title": "Runs",
@@ -1741,7 +1745,18 @@
       "statusHandedOff": "Handed off",
       "statusTimedOut": "Timed out",
       "statusPaused": "Paused by agent",
-      "statusFailed": "Failed"
+      "statusFailed": "Failed",
+      "events": {
+        "started": "Started",
+        "node_entered": "Entered node",
+        "message_sent": "Message sent",
+        "reply_received": "Reply received",
+        "fallback_fired": "Fallback used",
+        "handoff": "Handed off",
+        "timeout": "Timed out",
+        "error": "Error",
+        "completed": "Completed"
+      }
     },
     "builder": {
       "triggerTitle": "Trigger",
@@ -1826,7 +1841,31 @@
         "filenamePlaceholder": "invoice.pdf",
         "advanceAfterSending": "After sending, advance to",
         "pickNextNode": "Pick a next node…",
-        "none": "— None —"
+        "none": "— None —",
+        "defaultOption": "Option",
+        "defaultOptionN": "Option {n}",
+        "defaultYes": "Yes",
+        "defaultViewOptions": "View options",
+        "replyIdOf": "Reply id of button {n}",
+        "replyIdPlaceholder": "reply_id",
+        "buttonTitleOf": "Label of button {n}",
+        "buttonNextOf": "Next node of button {n}",
+        "removeButtonOf": "Remove button {n}",
+        "sectionTitleOf": "Title of section {n}",
+        "removeSectionOf": "Remove section {n}",
+        "rowReplyIdOf": "Reply id of row {n} in section {s}",
+        "rowTitleOf": "Title of row {n} in section {s}",
+        "rowNextOf": "Next node of row {n} in section {s}",
+        "removeRowOf": "Remove row {n} in section {s}",
+        "contactFields": {
+          "name": "Name",
+          "email": "Email",
+          "phone": "Phone",
+          "company": "Company"
+        },
+        "fileTooBig": "The file is {size} MB and the limit is {max} MB.",
+        "uploaded": "File uploaded.",
+        "uploadFailed": "The file could not be uploaded. Try again."
       },
       "categories": {
         "messaging": "Messaging",
@@ -1874,7 +1913,31 @@
           "label": "End",
           "blurb": "Ends the flow"
         }
-      }
+      },
+      "canvas": {
+        "arrange": "Arrange nodes",
+        "nodeRole": "node",
+        "edgeRole": "connection",
+        "nodeHelp": "Enter opens the node to edit it. Space selects it; with a node selected, the arrow keys move it, Delete removes it and Escape cancels.",
+        "edgeHelp": "Space selects the connection; with it selected, Delete removes it and Escape cancels.",
+        "edge": "Connection from {from} to {to}{label, select, other { ({label})}}",
+        "moved": "Node moved {direction}. New position: x {x}, y {y}",
+        "directions": {
+          "up": "up",
+          "down": "down",
+          "left": "left",
+          "right": "right"
+        },
+        "controls": "Canvas controls",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "fitView": "Fit the whole flow",
+        "interactive": "Toggle editing",
+        "minimap": "Flow minimap",
+        "handle": "Connection point"
+      },
+      "hasErrors": "Has errors",
+      "viewLabel": "Editor view"
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -1886,7 +1949,15 @@
       "fixIssues": "Fix the issues below before activating.",
       "statusActivated": "Flow activated.",
       "statusArchived": "Archived.",
-      "statusDraft": "Saved as draft."
+      "statusDraft": "Saved as draft.",
+      "errors": {
+        "saveFailed": "The flow could not be saved. Your changes are still here: try again.",
+        "statusFailed": "The flow status could not be changed.",
+        "deleteFailed": "The flow could not be deleted.",
+        "unauthorized": "Your session ended. Sign in again.",
+        "forbidden": "Your role cannot do this.",
+        "notFound": "This flow no longer exists."
+      }
     },
     "summary": {
       "options": "{count} {count, plural, =1 {option} other {options}}",
@@ -1905,6 +1976,89 @@
       "modeRemove": "Remove",
       "tagPicked": "{mode} tag {tag}…",
       "tagNone": "{mode} tag (none picked)"
+    },
+    "header": {
+      "back": "Back to Flows",
+      "namePlaceholder": "Flow name",
+      "nameLabel": "Flow name",
+      "edited": "Edited",
+      "editedHint": "Unsaved changes: press Save to keep them",
+      "runs": "Runs",
+      "delete": "Delete",
+      "pause": "Pause",
+      "activate": "Activate",
+      "fixBeforeActivating": "Fix the issues below before activating",
+      "save": "Save",
+      "descriptionPlaceholder": "Add a short description (internal: customers do not see it)",
+      "descriptionLabel": "Flow description",
+      "statusDraft": "Draft",
+      "statusActive": "Active",
+      "statusArchived": "Archived",
+      "leave": {
+        "title": "Leave without saving?",
+        "description": "You have unsaved changes. If you leave now, they will be lost.",
+        "stay": "Keep editing",
+        "leave": "Leave without saving"
+      },
+      "deleteTitle": "Delete \"{name}\"?",
+      "deleteDescription": "Any active runs end immediately. This cannot be undone.",
+      "cancel": "Cancel"
+    },
+    "issues": {
+      "name": "The flow needs a name.",
+      "entryMissing": "Pick an entry node before activating.",
+      "noNodes": "Add at least one node before activating.",
+      "entryUnknown": "The entry node \"{key}\" no longer exists.",
+      "duplicateKey": "Two nodes share the key \"{key}\".",
+      "unreachable": "The node \"{key}\" cannot be reached from the entry.",
+      "noKeywords": "Enter at least one keyword.",
+      "blankKeywords": "{count, plural, one {# keyword is blank and will not match anything.} other {# keywords are blank and will not match anything.}}",
+      "needsText": "This node needs a text.",
+      "needsNext": "This node must point to a next node.",
+      "unknownTarget": "It points to a node that does not exist: \"{key}\".",
+      "mediaType": "Choose image, video or document.",
+      "mediaFile": "Upload a file before activating.",
+      "captionTooLong": "The caption is over {max} characters (WhatsApp limit).",
+      "needsButton": "Add at least one button.",
+      "tooManyButtons": "WhatsApp allows at most {max} buttons per message.",
+      "itemNeedsId": "Item {n} needs a reply id.",
+      "duplicateId": "Two items share the id \"{key}\".",
+      "itemNeedsTitle": "Item {n} needs a title.",
+      "itemTitleTooLong": "The title of item {n} is over {max} characters.",
+      "itemNeedsNext": "Item {n} needs a next node.",
+      "itemUnknownTarget": "Item {n} points to a node that does not exist.",
+      "itemDescriptionTooLong": "The description of item {n} is over {max} characters.",
+      "listButtonLabel": "The list needs a button label.",
+      "needsRow": "Add at least one row.",
+      "tooManyRows": "A list allows at most {max} rows in total.",
+      "collectPrompt": "Write the question the customer will see.",
+      "varKeyMissing": "Name the variable where the answer is stored.",
+      "varKeyInvalid": "The variable name only allows letters, numbers and underscores, and cannot start with a number.",
+      "condSubject": "Choose what the condition checks.",
+      "condKey": "Fill in what is checked.",
+      "condOperator": "Choose the operator.",
+      "condValue": "This operator needs a value to compare.",
+      "condBranch": "The \"{branch, select, true {yes} other {no}}\" branch needs a node.",
+      "condUnknownTarget": "A branch of the condition points to a node that does not exist.",
+      "tagMode": "Choose whether the tag is added or removed.",
+      "tagMissing": "Choose the tag.",
+      "unknownType": "This node type is not recognised.",
+      "cycle": "These nodes form a loop that never waits for the customer and would keep messaging them: {nodes}. Route it through a menu, a list or a question.",
+      "generic": "Check this node."
+    },
+    "templates": {
+      "welcome_menu": {
+        "name": "Welcome menu",
+        "description": "Greet customers who type a keyword and route them to the right agent based on whether they are new or existing."
+      },
+      "faq_bot": {
+        "name": "FAQ bot",
+        "description": "Answer common questions automatically. The customer picks a topic from a list; the bot replies and ends."
+      },
+      "lead_capture": {
+        "name": "Lead capture",
+        "description": "Greet first-time inbounds, capture name, email and company, then hand off to sales with the answers in the note."
+      }
     }
   },
   "Settings": {

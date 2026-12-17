@@ -1717,12 +1717,16 @@
       "triggerKeywordNone": "Se activa por palabra clave (ninguna definida)",
       "triggerKeyword": "Se activa con: {keywords}",
       "triggerFirstInbound": "Se activa con el primer mensaje entrante de un contacto",
-      "triggerManual": "Activación manual"
+      "triggerManual": "Activación manual",
+      "retry": "Reintentar",
+      "editNamed": "Editar {name}",
+      "deleteNamed": "Eliminar {name}"
     },
     "edit": {
       "notFound": "Flujo no encontrado.",
       "backToFlows": "← Volver a flujos",
-      "loadError": "No se pudo cargar el flujo."
+      "loadError": "No se pudo cargar el flujo.",
+      "retry": "Reintentar"
     },
     "logs": {
       "title": "Ejecuciones",
@@ -1741,7 +1745,18 @@
       "statusHandedOff": "Transferida",
       "statusTimedOut": "Tiempo agotado",
       "statusPaused": "Pausada por el agente",
-      "statusFailed": "Fallida"
+      "statusFailed": "Fallida",
+      "events": {
+        "started": "Inicio",
+        "node_entered": "Entró al nodo",
+        "message_sent": "Mensaje enviado",
+        "reply_received": "Respuesta recibida",
+        "fallback_fired": "Respuesta alternativa",
+        "handoff": "Transferido",
+        "timeout": "Tiempo agotado",
+        "error": "Error",
+        "completed": "Completado"
+      }
     },
     "builder": {
       "triggerTitle": "Disparador",
@@ -1826,7 +1841,31 @@
         "filenamePlaceholder": "factura.pdf",
         "advanceAfterSending": "Después de enviar, avanza a",
         "pickNextNode": "Elige un nodo siguiente…",
-        "none": "— Ninguno —"
+        "none": "— Ninguno —",
+        "defaultOption": "Opción",
+        "defaultOptionN": "Opción {n}",
+        "defaultYes": "Sí",
+        "defaultViewOptions": "Ver opciones",
+        "replyIdOf": "Id de respuesta del botón {n}",
+        "replyIdPlaceholder": "id",
+        "buttonTitleOf": "Texto del botón {n}",
+        "buttonNextOf": "Siguiente nodo del botón {n}",
+        "removeButtonOf": "Quitar el botón {n}",
+        "sectionTitleOf": "Título de la sección {n}",
+        "removeSectionOf": "Quitar la sección {n}",
+        "rowReplyIdOf": "Id de respuesta de la fila {n} de la sección {s}",
+        "rowTitleOf": "Título de la fila {n} de la sección {s}",
+        "rowNextOf": "Siguiente nodo de la fila {n} de la sección {s}",
+        "removeRowOf": "Quitar la fila {n} de la sección {s}",
+        "contactFields": {
+          "name": "Nombre",
+          "email": "Correo",
+          "phone": "Teléfono",
+          "company": "Empresa"
+        },
+        "fileTooBig": "El archivo pesa {size} MB y el límite es {max} MB.",
+        "uploaded": "Archivo subido.",
+        "uploadFailed": "No se pudo subir el archivo. Inténtalo de nuevo."
       },
       "categories": {
         "messaging": "Mensajería",
@@ -1874,7 +1913,31 @@
           "label": "Fin",
           "blurb": "Termina el flujo"
         }
-      }
+      },
+      "canvas": {
+        "arrange": "Ordenar nodos",
+        "nodeRole": "nodo",
+        "edgeRole": "conexión",
+        "nodeHelp": "Intro abre el nodo para editarlo. Espacio lo selecciona; con el nodo seleccionado, las flechas lo mueven, Supr lo elimina y Esc cancela.",
+        "edgeHelp": "Espacio selecciona la conexión; con ella seleccionada, Supr la elimina y Esc cancela.",
+        "edge": "Conexión de {from} a {to}{label, select, other { ({label})}}",
+        "moved": "Nodo movido {direction}. Nueva posición: x {x}, y {y}",
+        "directions": {
+          "up": "arriba",
+          "down": "abajo",
+          "left": "a la izquierda",
+          "right": "a la derecha"
+        },
+        "controls": "Controles del lienzo",
+        "zoomIn": "Acercar",
+        "zoomOut": "Alejar",
+        "fitView": "Ver todo el flujo",
+        "interactive": "Activar o bloquear la edición",
+        "minimap": "Minimapa del flujo",
+        "handle": "Punto de conexión"
+      },
+      "hasErrors": "Tiene errores",
+      "viewLabel": "Vista del editor"
     },
     "validation": {
       "noIssues": "Sin problemas. Listo para activar.",
@@ -1886,7 +1949,15 @@
       "fixIssues": "Corrige los problemas de abajo antes de activar.",
       "statusActivated": "Flujo activado.",
       "statusArchived": "Archivado.",
-      "statusDraft": "Guardado como borrador."
+      "statusDraft": "Guardado como borrador.",
+      "errors": {
+        "saveFailed": "No se pudo guardar el flujo. Tus cambios siguen aquí: inténtalo de nuevo.",
+        "statusFailed": "No se pudo cambiar el estado del flujo.",
+        "deleteFailed": "No se pudo eliminar el flujo.",
+        "unauthorized": "Tu sesión terminó. Vuelve a iniciar sesión.",
+        "forbidden": "Tu rol no permite hacer esto.",
+        "notFound": "Este flujo ya no existe."
+      }
     },
     "summary": {
       "options": "{count} {count, plural, =1 {opción} other {opciones}}",
@@ -1905,6 +1976,89 @@
       "modeRemove": "Quitar",
       "tagPicked": "{mode} etiqueta {tag}…",
       "tagNone": "{mode} etiqueta (ninguna elegida)"
+    },
+    "header": {
+      "back": "Volver a Flujos",
+      "namePlaceholder": "Nombre del flujo",
+      "nameLabel": "Nombre del flujo",
+      "edited": "Editado",
+      "editedHint": "Cambios sin guardar: pulsa Guardar para conservarlos",
+      "runs": "Ejecuciones",
+      "delete": "Eliminar",
+      "pause": "Pausar",
+      "activate": "Activar",
+      "fixBeforeActivating": "Corrige los problemas de abajo antes de activar",
+      "save": "Guardar",
+      "descriptionPlaceholder": "Agrega una descripción breve (interna: los clientes no la ven)",
+      "descriptionLabel": "Descripción del flujo",
+      "statusDraft": "Borrador",
+      "statusActive": "Activo",
+      "statusArchived": "Archivado",
+      "leave": {
+        "title": "¿Salir sin guardar?",
+        "description": "Tienes cambios sin guardar. Si sales ahora, se perderán.",
+        "stay": "Seguir editando",
+        "leave": "Salir sin guardar"
+      },
+      "deleteTitle": "¿Eliminar «{name}»?",
+      "deleteDescription": "Las ejecuciones activas terminan de inmediato. No se puede deshacer.",
+      "cancel": "Cancelar"
+    },
+    "issues": {
+      "name": "Falta el nombre del flujo.",
+      "entryMissing": "Elige el nodo de entrada antes de activar.",
+      "noNodes": "Agrega al menos un nodo antes de activar.",
+      "entryUnknown": "El nodo de entrada «{key}» ya no existe.",
+      "duplicateKey": "Dos nodos tienen la clave «{key}».",
+      "unreachable": "El nodo «{key}» no se alcanza desde la entrada.",
+      "noKeywords": "Escribe al menos una palabra clave.",
+      "blankKeywords": "{count, plural, one {Hay # palabra clave vacía y no coincidirá con nada.} other {Hay # palabras clave vacías y no coincidirán con nada.}}",
+      "needsText": "Este nodo necesita un texto.",
+      "needsNext": "Este nodo debe apuntar a un siguiente nodo.",
+      "unknownTarget": "Apunta a un nodo que no existe: «{key}».",
+      "mediaType": "Elige si es imagen, video o documento.",
+      "mediaFile": "Sube un archivo antes de activar.",
+      "captionTooLong": "El pie supera los {max} caracteres (límite de WhatsApp).",
+      "needsButton": "Agrega al menos un botón.",
+      "tooManyButtons": "WhatsApp admite como máximo {max} botones por mensaje.",
+      "itemNeedsId": "Al elemento {n} le falta el id de respuesta.",
+      "duplicateId": "Dos elementos comparten el id «{key}».",
+      "itemNeedsTitle": "Al elemento {n} le falta el título.",
+      "itemTitleTooLong": "El título del elemento {n} supera los {max} caracteres.",
+      "itemNeedsNext": "Al elemento {n} le falta el siguiente nodo.",
+      "itemUnknownTarget": "El elemento {n} apunta a un nodo que no existe.",
+      "itemDescriptionTooLong": "La descripción del elemento {n} supera los {max} caracteres.",
+      "listButtonLabel": "Falta el texto del botón de la lista.",
+      "needsRow": "Agrega al menos una fila.",
+      "tooManyRows": "Una lista admite como máximo {max} filas en total.",
+      "collectPrompt": "Escribe la pregunta que verá el cliente.",
+      "varKeyMissing": "Falta el nombre de la variable donde se guarda la respuesta.",
+      "varKeyInvalid": "El nombre de la variable solo admite letras, números y guion bajo, y no puede empezar por un número.",
+      "condSubject": "Elige qué evalúa la condición.",
+      "condKey": "Completa el dato que se evalúa.",
+      "condOperator": "Elige el operador.",
+      "condValue": "Este operador necesita un valor para comparar.",
+      "condBranch": "Falta el nodo de la rama «{branch, select, true {sí} other {no}}».",
+      "condUnknownTarget": "Una rama de la condición apunta a un nodo que no existe.",
+      "tagMode": "Elige si se agrega o se quita la etiqueta.",
+      "tagMissing": "Elige la etiqueta.",
+      "unknownType": "Este tipo de nodo no se reconoce.",
+      "cycle": "Estos nodos forman un bucle que no espera respuesta del cliente y le enviaría mensajes sin parar: {nodes}. Pasa por un menú, una lista o una pregunta.",
+      "generic": "Revisa este nodo."
+    },
+    "templates": {
+      "welcome_menu": {
+        "name": "Menú de bienvenida",
+        "description": "Saluda a quien escribe una palabra clave y lo deriva a la persona correcta según sea cliente nuevo o actual."
+      },
+      "faq_bot": {
+        "name": "Preguntas frecuentes",
+        "description": "Responde dudas comunes automáticamente. El cliente elige un tema de una lista, el bot responde y termina."
+      },
+      "lead_capture": {
+        "name": "Captura de contactos",
+        "description": "Saluda a quien escribe por primera vez, pide nombre, correo y empresa, y pasa la conversación a ventas con las respuestas en la nota."
+      }
     }
   },
   "Settings": {

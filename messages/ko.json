@@ -1285,12 +1285,16 @@
       "triggerKeywordNone": "키워드로 트리거 (설정 안 됨)",
       "triggerKeyword": "트리거 조건: {keywords}",
       "triggerFirstInbound": "연락처의 첫 수신 메시지에서 트리거됨",
-      "triggerManual": "수동 트리거"
+      "triggerManual": "수동 트리거",
+      "retry": "다시 시도",
+      "editNamed": "{name} 편집",
+      "deleteNamed": "{name} 삭제"
     },
     "edit": {
       "notFound": "플로우를 찾을 수 없습니다.",
       "backToFlows": "← 플로우로 돌아가기",
-      "loadError": "플로우를 불러올 수 없습니다."
+      "loadError": "플로우를 불러올 수 없습니다.",
+      "retry": "다시 시도"
     },
     "logs": {
       "title": "실행 기록",
@@ -1309,7 +1313,18 @@
       "statusHandedOff": "인계됨",
       "statusTimedOut": "시간 초과",
       "statusPaused": "상담원이 일시 중지함",
-      "statusFailed": "실패"
+      "statusFailed": "실패",
+      "events": {
+        "started": "시작",
+        "node_entered": "노드 진입",
+        "message_sent": "메시지 전송",
+        "reply_received": "답장 수신",
+        "fallback_fired": "대체 응답 사용",
+        "handoff": "상담원 전환",
+        "timeout": "시간 초과",
+        "error": "오류",
+        "completed": "완료"
+      }
     },
     "builder": {
       "triggerTitle": "트리거",
@@ -1394,7 +1409,31 @@
         "filenamePlaceholder": "invoice.pdf",
         "advanceAfterSending": "전송 후 다음 진행",
         "pickNextNode": "다음 노드를 선택하세요…",
-        "none": "— 없음 —"
+        "none": "— 없음 —",
+        "defaultOption": "옵션",
+        "defaultOptionN": "옵션 {n}",
+        "defaultYes": "예",
+        "defaultViewOptions": "옵션 보기",
+        "replyIdOf": "버튼 {n}의 답장 ID",
+        "replyIdPlaceholder": "id",
+        "buttonTitleOf": "버튼 {n}의 이름",
+        "buttonNextOf": "버튼 {n}의 다음 노드",
+        "removeButtonOf": "버튼 {n} 삭제",
+        "sectionTitleOf": "섹션 {n}의 제목",
+        "removeSectionOf": "섹션 {n} 삭제",
+        "rowReplyIdOf": "섹션 {s}의 항목 {n} 답장 ID",
+        "rowTitleOf": "섹션 {s}의 항목 {n} 제목",
+        "rowNextOf": "섹션 {s}의 항목 {n} 다음 노드",
+        "removeRowOf": "섹션 {s}의 항목 {n} 삭제",
+        "contactFields": {
+          "name": "이름",
+          "email": "이메일",
+          "phone": "전화번호",
+          "company": "회사"
+        },
+        "fileTooBig": "파일이 {size}MB이며 제한은 {max}MB입니다.",
+        "uploaded": "파일을 업로드했습니다.",
+        "uploadFailed": "파일을 업로드하지 못했습니다. 다시 시도하세요."
       },
       "categories": {
         "messaging": "메시징",
@@ -1442,7 +1481,31 @@
           "label": "종료",
           "blurb": "플로우를 종료합니다"
         }
-      }
+      },
+      "canvas": {
+        "arrange": "노드 정렬",
+        "nodeRole": "노드",
+        "edgeRole": "연결",
+        "nodeHelp": "Enter로 노드를 열어 편집합니다. 스페이스로 선택하며, 선택한 노드는 화살표 키로 이동하고 Delete로 삭제하고 Esc로 취소합니다.",
+        "edgeHelp": "스페이스로 연결을 선택하며, 선택한 연결은 Delete로 삭제하고 Esc로 취소합니다.",
+        "edge": "{from}에서 {to}(으)로 연결{label, select, other { ({label})}}",
+        "moved": "노드를 {direction} 이동했습니다. 새 위치: x {x}, y {y}",
+        "directions": {
+          "up": "위로",
+          "down": "아래로",
+          "left": "왼쪽으로",
+          "right": "오른쪽으로"
+        },
+        "controls": "캔버스 컨트롤",
+        "zoomIn": "확대",
+        "zoomOut": "축소",
+        "fitView": "전체 보기",
+        "interactive": "편집 켜기/끄기",
+        "minimap": "플로우 미니맵",
+        "handle": "연결 지점"
+      },
+      "hasErrors": "오류 있음",
+      "viewLabel": "편집기 보기"
     },
     "validation": {
       "noIssues": "문제가 없습니다. 활성화할 준비가 되었습니다.",
@@ -1454,7 +1517,15 @@
       "fixIssues": "활성화하기 전에 아래 문제를 해결하세요.",
       "statusActivated": "플로우가 활성화되었습니다.",
       "statusArchived": "보관되었습니다.",
-      "statusDraft": "초안으로 저장되었습니다."
+      "statusDraft": "초안으로 저장되었습니다.",
+      "errors": {
+        "saveFailed": "플로우를 저장하지 못했습니다. 변경 사항은 그대로 있습니다. 다시 시도하세요.",
+        "statusFailed": "플로우 상태를 변경하지 못했습니다.",
+        "deleteFailed": "플로우를 삭제하지 못했습니다.",
+        "unauthorized": "세션이 종료되었습니다. 다시 로그인하세요.",
+        "forbidden": "현재 역할로는 이 작업을 할 수 없습니다.",
+        "notFound": "이 플로우는 더 이상 존재하지 않습니다."
+      }
     },
     "summary": {
       "options": "옵션 {count}개",
@@ -1473,6 +1544,89 @@
       "modeRemove": "제거",
       "tagPicked": "{tag} 태그 {mode}…",
       "tagNone": "태그 {mode} (선택된 태그 없음)"
+    },
+    "header": {
+      "back": "플로우로 돌아가기",
+      "namePlaceholder": "플로우 이름",
+      "nameLabel": "플로우 이름",
+      "edited": "수정됨",
+      "editedHint": "저장하지 않은 변경 사항: 저장을 눌러 보관하세요",
+      "runs": "실행 기록",
+      "delete": "삭제",
+      "pause": "일시중지",
+      "activate": "활성화",
+      "fixBeforeActivating": "활성화하기 전에 아래 문제를 해결하세요",
+      "save": "저장",
+      "descriptionPlaceholder": "간단한 설명을 추가하세요 (내부용: 고객에게는 보이지 않음)",
+      "descriptionLabel": "플로우 설명",
+      "statusDraft": "초안",
+      "statusActive": "활성",
+      "statusArchived": "보관됨",
+      "leave": {
+        "title": "저장하지 않고 나갈까요?",
+        "description": "저장하지 않은 변경 사항이 있습니다. 지금 나가면 사라집니다.",
+        "stay": "계속 편집",
+        "leave": "저장하지 않고 나가기"
+      },
+      "deleteTitle": "\"{name}\" 삭제할까요?",
+      "deleteDescription": "진행 중인 실행이 즉시 종료됩니다. 되돌릴 수 없습니다.",
+      "cancel": "취소"
+    },
+    "issues": {
+      "name": "플로우 이름이 필요합니다.",
+      "entryMissing": "활성화하기 전에 시작 노드를 선택하세요.",
+      "noNodes": "활성화하기 전에 노드를 하나 이상 추가하세요.",
+      "entryUnknown": "시작 노드 \"{key}\"가 더 이상 존재하지 않습니다.",
+      "duplicateKey": "두 노드가 \"{key}\" 키를 함께 사용합니다.",
+      "unreachable": "노드 \"{key}\"에 시작 노드에서 도달할 수 없습니다.",
+      "noKeywords": "키워드를 하나 이상 입력하세요.",
+      "blankKeywords": "비어 있는 키워드 {count}개는 아무것과도 일치하지 않습니다.",
+      "needsText": "이 노드에는 텍스트가 필요합니다.",
+      "needsNext": "이 노드는 다음 노드를 가리켜야 합니다.",
+      "unknownTarget": "존재하지 않는 노드를 가리킵니다: \"{key}\".",
+      "mediaType": "이미지, 동영상, 문서 중에서 선택하세요.",
+      "mediaFile": "활성화하기 전에 파일을 업로드하세요.",
+      "captionTooLong": "설명이 {max}자를 넘었습니다 (WhatsApp 제한).",
+      "needsButton": "버튼을 하나 이상 추가하세요.",
+      "tooManyButtons": "WhatsApp은 메시지당 버튼을 최대 {max}개까지 허용합니다.",
+      "itemNeedsId": "{n}번 항목에 답장 ID가 필요합니다.",
+      "duplicateId": "두 항목이 ID \"{key}\"를 함께 사용합니다.",
+      "itemNeedsTitle": "{n}번 항목에 제목이 필요합니다.",
+      "itemTitleTooLong": "{n}번 항목의 제목이 {max}자를 넘었습니다.",
+      "itemNeedsNext": "{n}번 항목에 다음 노드가 필요합니다.",
+      "itemUnknownTarget": "{n}번 항목이 존재하지 않는 노드를 가리킵니다.",
+      "itemDescriptionTooLong": "{n}번 항목의 설명이 {max}자를 넘었습니다.",
+      "listButtonLabel": "목록 버튼 이름이 필요합니다.",
+      "needsRow": "항목을 하나 이상 추가하세요.",
+      "tooManyRows": "목록은 항목을 모두 합쳐 최대 {max}개까지 허용합니다.",
+      "collectPrompt": "고객에게 보낼 질문을 입력하세요.",
+      "varKeyMissing": "답변을 저장할 변수 이름이 필요합니다.",
+      "varKeyInvalid": "변수 이름에는 영문자, 숫자, 밑줄만 쓸 수 있으며 숫자로 시작할 수 없습니다.",
+      "condSubject": "조건이 확인할 대상을 선택하세요.",
+      "condKey": "확인할 값을 입력하세요.",
+      "condOperator": "연산자를 선택하세요.",
+      "condValue": "이 연산자에는 비교할 값이 필요합니다.",
+      "condBranch": "\"{branch, select, true {예} other {아니요}}\" 분기에 노드가 필요합니다.",
+      "condUnknownTarget": "조건의 한 분기가 존재하지 않는 노드를 가리킵니다.",
+      "tagMode": "태그를 추가할지 제거할지 선택하세요.",
+      "tagMissing": "태그를 선택하세요.",
+      "unknownType": "알 수 없는 노드 유형입니다.",
+      "cycle": "이 노드들은 고객의 응답을 기다리지 않는 반복 구조라 메시지를 계속 보내게 됩니다: {nodes}. 메뉴, 목록 또는 질문을 거치도록 하세요.",
+      "generic": "이 노드를 확인하세요."
+    },
+    "templates": {
+      "welcome_menu": {
+        "name": "환영 메뉴",
+        "description": "키워드를 입력한 고객에게 인사하고 신규 고객인지 기존 고객인지에 따라 알맞은 상담원에게 연결합니다."
+      },
+      "faq_bot": {
+        "name": "자주 묻는 질문",
+        "description": "자주 묻는 질문에 자동으로 답합니다. 고객이 목록에서 주제를 고르면 봇이 답하고 끝납니다."
+      },
+      "lead_capture": {
+        "name": "잠재 고객 수집",
+        "description": "처음 문의한 고객에게 인사하고 이름, 이메일, 회사를 받은 뒤 답변을 메모에 담아 영업팀에 넘깁니다."
+      }
     }
   },
   "Settings": {

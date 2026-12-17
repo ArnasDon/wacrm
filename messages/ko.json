@@ -1683,7 +1683,29 @@
       "toastInvalidImage": "헤더 이미지는 JPEG 또는 PNG여야 합니다.",
       "toastImageTooLarge": "이미지 크기가 {size}MB입니다 — Meta 제한은 5MB입니다.",
       "toastUploadSuccess": "이미지가 업로드되었습니다.",
-      "toastUploadFailed": "업로드에 실패했습니다."
+      "toastUploadFailed": "업로드에 실패했습니다.",
+      "categories": {
+        "Marketing": "마케팅",
+        "Utility": "유틸리티",
+        "Authentication": "인증"
+      },
+      "status": {
+        "DRAFT": "초안",
+        "PENDING": "대기 중",
+        "APPROVED": "승인됨",
+        "REJECTED": "거절됨",
+        "PAUSED": "일시 중지됨",
+        "DISABLED": "비활성화됨",
+        "IN_APPEAL": "이의 신청 중",
+        "PENDING_DELETION": "삭제 대기 중"
+      },
+      "qualityScore": "Meta 품질 점수",
+      "headerTextAria": "헤더 텍스트",
+      "headerImageAlt": "헤더 샘플 이미지",
+      "toastSyncMore": ", 외 {count}개",
+      "btnTypeAria": "버튼 {n}의 유형",
+      "btnLabelAria": "버튼 {n}의 텍스트",
+      "removeButtonAria": "버튼 {n} 삭제"
     },
     "roles": {
       "admin": "관리자",

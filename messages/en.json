@@ -2091,7 +2091,29 @@
       "toastInvalidImage": "Header image must be a JPEG or PNG.",
       "toastImageTooLarge": "Image is {size} MB — Meta's limit is 5 MB.",
       "toastUploadSuccess": "Image uploaded.",
-      "toastUploadFailed": "Upload failed."
+      "toastUploadFailed": "Upload failed.",
+      "categories": {
+        "Marketing": "Marketing",
+        "Utility": "Utility",
+        "Authentication": "Authentication"
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "PENDING": "Pending",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected",
+        "PAUSED": "Paused",
+        "DISABLED": "Disabled",
+        "IN_APPEAL": "In appeal",
+        "PENDING_DELETION": "Pending deletion"
+      },
+      "qualityScore": "Quality score from Meta",
+      "headerTextAria": "Header text",
+      "headerImageAlt": "Header sample image",
+      "toastSyncMore": ", +{count} more",
+      "btnTypeAria": "Type of button {n}",
+      "btnLabelAria": "Text of button {n}",
+      "removeButtonAria": "Remove button {n}"
     },
     "permissions": {
       "title": "Role permissions",

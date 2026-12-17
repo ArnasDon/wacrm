@@ -2091,7 +2091,29 @@
       "toastInvalidImage": "La imagen del encabezado debe ser JPEG o PNG.",
       "toastImageTooLarge": "La imagen pesa {size} MB — el límite de Meta es 5 MB.",
       "toastUploadSuccess": "Imagen subida.",
-      "toastUploadFailed": "La subida falló."
+      "toastUploadFailed": "La subida falló.",
+      "categories": {
+        "Marketing": "Marketing",
+        "Utility": "Utilidad",
+        "Authentication": "Autenticación"
+      },
+      "status": {
+        "DRAFT": "Borrador",
+        "PENDING": "Pendiente",
+        "APPROVED": "Aprobada",
+        "REJECTED": "Rechazada",
+        "PAUSED": "Pausada",
+        "DISABLED": "Desactivada",
+        "IN_APPEAL": "En apelación",
+        "PENDING_DELETION": "Pendiente de eliminar"
+      },
+      "qualityScore": "Calidad según Meta",
+      "headerTextAria": "Texto del encabezado",
+      "headerImageAlt": "Imagen de muestra del encabezado",
+      "toastSyncMore": ", y {count} más",
+      "btnTypeAria": "Tipo del botón {n}",
+      "btnLabelAria": "Texto del botón {n}",
+      "removeButtonAria": "Quitar el botón {n}"
     },
     "permissions": {
       "title": "Permisos por rol",

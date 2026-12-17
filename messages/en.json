@@ -3280,6 +3280,15 @@
       "created": "Quick reply created.",
       "updated": "Quick reply updated.",
       "deleteConfirm": "Delete this quick reply?"
+    },
+    "timezone": {
+      "title": "Business time zone",
+      "description": "Sets the hours the whole team sees, where each day starts in reports, and the hours automations go by.",
+      "label": "Time zone",
+      "now": "It is {time} there now.",
+      "save": "Save time zone",
+      "saved": "Time zone saved",
+      "adminOnly": "Only the owner or an admin can change it."
     }
   },
   "Interactive": {

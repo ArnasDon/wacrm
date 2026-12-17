@@ -3280,6 +3280,15 @@
       "created": "Respuesta rápida creada.",
       "updated": "Respuesta rápida actualizada.",
       "deleteConfirm": "¿Eliminar esta respuesta rápida?"
+    },
+    "timezone": {
+      "title": "Zona horaria de la empresa",
+      "description": "Decide las horas que ve todo el equipo, dónde empieza cada día en los informes y los horarios de las automatizaciones.",
+      "label": "Zona horaria",
+      "now": "Ahora son las {time} en esa zona.",
+      "save": "Guardar zona horaria",
+      "saved": "Zona horaria guardada",
+      "adminOnly": "Solo el propietario o un administrador pueden cambiarla."
     }
   },
   "Interactive": {

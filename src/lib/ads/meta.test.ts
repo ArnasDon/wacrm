@@ -167,18 +167,18 @@ describe('verifyAdAccount', () => {
     queue = [
       {
         ok: true,
-        body: { name: 'Kibo Ads', currency: 'PEN', timezone_name: 'America/Lima' },
+        body: { name: 'Acme Ads', currency: 'PEN', timezone_name: 'America/Lima' },
       },
     ]
 
     const account = await verifyAdAccount({ adAccountId: 'act_1', accessToken: 't' })
 
-    expect(account).toEqual({ name: 'Kibo Ads', currency: 'PEN', timezone: 'America/Lima' })
+    expect(account).toEqual({ name: 'Acme Ads', currency: 'PEN', timezone: 'America/Lima' })
     expect(requestedUrls[0]).toContain('timezone_name')
   })
 
   it('tolerates an account with no timezone reported', async () => {
-    queue = [{ ok: true, body: { name: 'Kibo Ads', currency: 'PEN' } }]
+    queue = [{ ok: true, body: { name: 'Acme Ads', currency: 'PEN' } }]
     const account = await verifyAdAccount({ adAccountId: 'act_1', accessToken: 't' })
     expect(account.timezone).toBeNull()
   })

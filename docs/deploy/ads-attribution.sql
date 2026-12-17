@@ -539,7 +539,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_account_closed_at
 -- own: Google Ads, a landing page, a printed flyer. Meta gives us an
 -- ad id on the first inbound message for free (migration 037); none
 -- of these do. A tracked link is how we get the same signal manually:
--- `crm.agenciakibo.com/l/<slug>` redirects to a pre-filled
+-- `crm.example.com/l/<slug>` redirects to a pre-filled
 -- `wa.me/<number>?text=...` whose text carries a short opaque code
 -- (`[#a1b2c3]`, see src/lib/attribution/ref-token.ts). The webhook
 -- looks for that code on the first message when there’s no Meta

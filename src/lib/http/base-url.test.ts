@@ -25,31 +25,31 @@ describe("resolveRequestOrigin", () => {
   it("uses x-forwarded-host + x-forwarded-proto when present", () => {
     const out = resolveRequestOrigin(
       req("http://internal:3000/x", {
-        "x-forwarded-host": "crm.agenciakibo.com",
+        "x-forwarded-host": "crm.example.com",
         "x-forwarded-proto": "https",
       }),
       opts,
     );
-    expect(out).toBe("https://crm.agenciakibo.com");
+    expect(out).toBe("https://crm.example.com");
   });
 
   it("defaults forwarded-host to https when no proto header is sent", () => {
     const out = resolveRequestOrigin(
-      req("http://internal:3000/x", { "x-forwarded-host": "crm.agenciakibo.com" }),
+      req("http://internal:3000/x", { "x-forwarded-host": "crm.example.com" }),
       opts,
     );
-    expect(out).toBe("https://crm.agenciakibo.com");
+    expect(out).toBe("https://crm.example.com");
   });
 
   it("takes the first value from a comma-separated forwarded-host chain", () => {
     // Multiple proxies each append their own hop; the client-facing one is first.
     const out = resolveRequestOrigin(
       req("http://internal:3000/x", {
-        "x-forwarded-host": "crm.agenciakibo.com, internal-lb",
+        "x-forwarded-host": "crm.example.com, internal-lb",
       }),
       opts,
     );
-    expect(out).toBe("https://crm.agenciakibo.com");
+    expect(out).toBe("https://crm.example.com");
   });
 
   it("falls back to Host + request protocol when there is no proxy", () => {
@@ -74,7 +74,7 @@ describe("resolveRequestOrigin", () => {
   });
 
   it("rejects a non-allow-listed forwarded-host and falls back", () => {
-    process.env.ALLOWED_INVITE_HOSTS = "crm.agenciakibo.com,crm-staging.agenciakibo.com";
+    process.env.ALLOWED_INVITE_HOSTS = "crm.example.com,crm-staging.example.com";
     const out = resolveRequestOrigin(
       req("http://internal:3000/x", { "x-forwarded-host": "phishing.example" }),
       opts,
@@ -83,26 +83,26 @@ describe("resolveRequestOrigin", () => {
   });
 
   it("accepts an allow-listed forwarded-host case-insensitively", () => {
-    process.env.ALLOWED_INVITE_HOSTS = "crm.agenciakibo.com";
+    process.env.ALLOWED_INVITE_HOSTS = "crm.example.com";
     const out = resolveRequestOrigin(
       req("http://internal:3000/x", {
-        "x-forwarded-host": "CRM.AgenciaKibo.com",
+        "x-forwarded-host": "CRM.Example.com",
         "x-forwarded-proto": "https",
       }),
       opts,
     );
-    expect(out).toBe("https://CRM.AgenciaKibo.com");
+    expect(out).toBe("https://CRM.Example.com");
   });
 
   it("falls through from a rejected forwarded-host to an allow-listed Host header", () => {
-    process.env.ALLOWED_INVITE_HOSTS = "crm.agenciakibo.com";
+    process.env.ALLOWED_INVITE_HOSTS = "crm.example.com";
     const out = resolveRequestOrigin(
-      req("https://crm.agenciakibo.com/x", {
+      req("https://crm.example.com/x", {
         "x-forwarded-host": "spoofed.example",
-        host: "crm.agenciakibo.com",
+        host: "crm.example.com",
       }),
       opts,
     );
-    expect(out).toBe("https://crm.agenciakibo.com");
+    expect(out).toBe("https://crm.example.com");
   });
 });

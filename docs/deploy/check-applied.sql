@@ -384,6 +384,35 @@ WITH checks AS (
     'docs/deploy/wacrm-next-2-main.sql'
   UNION ALL
   SELECT
+    -- MISSING aqui significa que el alta de perfiles o el listado de
+    -- archivos siguen como antes: aplicar antes de publicar nada.
+    '070 tenant isolation',
+    NOT EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'profiles' AND policyname = 'profiles_insert')
+      AND NOT EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'storage' AND tablename = 'objects'
+              AND policyname IN ('Avatars are publicly readable', 'Flow media is publicly readable', 'Chat media is publicly readable'))
+      AND EXISTS (SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'whatsapp_config'
+              AND column_name = 'webhook_token' AND column_default IS NOT NULL),
+    'supabase/migrations/070_tenant_isolation.sql'
+  UNION ALL
+  SELECT
+    '071 member offboarding',
+    EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'public' AND p.proname = 'remove_account_member' AND p.prosrc LIKE '%api_keys%'),
+    'supabase/migrations/071_member_offboarding.sql'
+  UNION ALL
+  SELECT
+    -- Va DESPUES de desplegar: MISSING es normal hasta entonces.
+    '072 broadcast and flow roles',
+    NOT has_table_privilege('authenticated', 'public.flows', 'UPDATE')
+      AND EXISTS (SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public' AND tablename = 'broadcasts'
+              AND policyname = 'broadcasts_insert' AND with_check LIKE '%admin%'),
+    'supabase/migrations/072_broadcast_flow_roles.sql'
+  UNION ALL
+  SELECT
     -- No es una migracion: es el cierre que queda pendiente mientras la
     -- aplicacion anterior siga usando esta base. MISSING aqui es normal
     -- durante la transicion y no debe serlo despues. Comprueba ausencias:

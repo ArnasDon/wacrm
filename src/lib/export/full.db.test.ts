@@ -92,7 +92,8 @@ async function fullContact(company: Company) {
     "broadcast_recipients", "flow_runs", "messages", "message_reactions",
   ];
   const marks: Record<string, string> = Object.fromEntries(tables.map((table) => [table, mark(table)]));
-  return { contactId, phone, marks: { ...marks, call_sessions: call.id } };
+  marks.call_sessions = call.id;
+  return { contactId, phone, marks };
 }
 
 describe("exportación completa", () => {

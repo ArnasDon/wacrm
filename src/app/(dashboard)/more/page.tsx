@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Bot, BriefcaseBusiness, ChevronRight, LayoutDashboard, LogOut, Megaphone, Moon, Phone, Radio, Settings, Sun, Users, Workflow, Zap } from "lucide-react";
+import { Bot, BriefcaseBusiness, ChevronRight, LayoutDashboard, LogOut, Megaphone, Moon, Phone, Radio, Scale, Settings, Sun, Users, Workflow, Zap } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import { useWorkspacePermissions } from "@/hooks/use-workspace-permissions";
@@ -59,6 +59,8 @@ export default function MorePage() {
           <Link href="/settings?tab=calls" className="flex min-h-12 items-center gap-3 border-b text-sm"><Phone className="text-muted-foreground size-5" />{t("callSettings")}<ChevronRight className="text-muted-foreground ml-auto size-4" /></Link>
         )}
         <Link href="/settings" className="flex min-h-12 items-center gap-3 border-b text-sm"><Settings className="text-muted-foreground size-5" />{nav("settings")}<ChevronRight className="text-muted-foreground ml-auto size-4" /></Link>
+        {/* Un texto, no una pantalla: fuera del router. */}
+        <a href="/more/licenses" target="_blank" rel="noopener" className="flex min-h-12 items-center gap-3 border-b text-sm"><Scale className="text-muted-foreground size-5" />{t("licenses")}<ChevronRight className="text-muted-foreground ml-auto size-4" /></a>
         <button type="button" onClick={() => void signOut()} className="flex min-h-12 w-full items-center gap-3 text-left text-sm"><LogOut className="text-muted-foreground size-5" />{nav("menuSignOut")}</button>
       </section>
     </div>

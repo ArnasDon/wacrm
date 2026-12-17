@@ -13,6 +13,7 @@
     "dark": "어둡게",
     "light": "밝게",
     "callSettings": "통화",
+    "licenses": "오픈소스 라이선스",
     "install": "앱 설치",
     "installInstructions": "iPhone의 Safari에서 공유 메뉴를 열고 홈 화면에 추가를 선택하세요. Android에서는 브라우저 메뉴에서 앱 설치를 선택하세요.",
     "installRequested": "설치를 요청했습니다",

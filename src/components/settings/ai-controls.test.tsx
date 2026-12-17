@@ -17,7 +17,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(
     String(url).includes("knowledge")
       ? { documents: [{ id: "d1", title: "Horarios", updated_at: "2026-01-01T00:00:00Z" }] }
-      : { configured: false },
+      : String(url).includes("summary")
+        ? { ai: "ready", missing: 0, outdated: 0, minutes: 0, run: null }
+        : { configured: false },
   )));
 });
 afterEach(() => {

@@ -85,6 +85,8 @@ import { useInertOutside } from "./use-inert-outside"
 export interface BuilderStep {
   /** Client id; the API assigns real UUIDs server-side. */
   cid: string
+  /** The saved step it comes from, when it has been saved. */
+  id?: string
   step_type: AutomationStepType
   step_config: Record<string, unknown>
   branches?: { yes: BuilderStep[]; no: BuilderStep[] }
@@ -217,6 +219,8 @@ interface AutomationResources {
   customFields: CustomField[]
   pipelines: PipelineOption[]
   stages: PipelineStageOption[]
+  /** The company's clock, for conditions by hour. Null until it is known. */
+  timeZone: string | null
 }
 
 interface PipelineOption {
@@ -238,6 +242,7 @@ const ResourcesContext = createContext<AutomationResources>({
   customFields: [],
   pipelines: [],
   stages: [],
+  timeZone: null,
 })
 
 function useResources(): AutomationResources {
@@ -251,6 +256,7 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
   const [customFields, setCustomFields] = useState<CustomField[]>([])
   const [pipelines, setPipelines] = useState<PipelineOption[]>([])
   const [stages, setStages] = useState<PipelineStageOption[]>([])
+  const [timeZone, setTimeZone] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -261,7 +267,7 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
     // actually be sent (anything else 400s at send time), matching the
     // broadcast picker.
     void (async () => {
-      const [tagsRes, templatesRes, customFieldsRes, pipelinesRes, stagesRes] =
+      const [tagsRes, templatesRes, customFieldsRes, pipelinesRes, stagesRes, accountRes] =
         await Promise.all([
           supabase.from("tags").select("*").order("name"),
           supabase
@@ -275,8 +281,10 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
             .from("pipeline_stages")
             .select("id, name, pipeline_id, position")
             .order("position"),
+          supabase.from("accounts").select("timezone").order("created_at"),
         ])
       if (cancelled) return
+      setTimeZone((accountRes.data as { timezone?: string }[] | null)?.[0]?.timezone ?? null)
       setTags((tagsRes.data as TagRecord[] | null) ?? [])
       setTemplates((templatesRes.data as MessageTemplate[] | null) ?? [])
       setCustomFields((customFieldsRes.data as CustomField[] | null) ?? [])
@@ -305,7 +313,7 @@ function ResourcesProvider({ children }: { children: ReactNode }) {
 
   return (
     <ResourcesContext.Provider
-      value={{ tags, members, templates, customFields, pipelines, stages }}
+      value={{ tags, members, templates, customFields, pipelines, stages, timeZone }}
     >
       {children}
     </ResourcesContext.Provider>
@@ -1557,6 +1565,7 @@ function StepEditor({
   onChange: (s: BuilderStep) => void
 }) {
   const t = useTranslations("Automations.builder")
+  const { timeZone } = useResources()
   const cfg = step.step_config
   const set = (patch: Record<string, unknown>) =>
     onChange({ ...step, step_config: { ...cfg, ...patch } })
@@ -1812,7 +1821,15 @@ function StepEditor({
               </select>
             )}
           </FieldBlock>
-          <FieldBlock label={t("config.operandLabel")} field="operand">
+          <FieldBlock
+            label={t("config.operandLabel")}
+            field="operand"
+            hint={
+              cfg.subject === "time_of_day" && timeZone
+                ? t("config.timeZoneHint", { zone: timeZone.replaceAll("_", " ") })
+                : undefined
+            }
+          >
             {(control) => (
               <Input
                 {...control}
@@ -2112,6 +2129,7 @@ function moveInBranches(
 // ------------------------------------------------------------
 
 interface ApiStep {
+  id?: string
   step_type: string
   step_config: Record<string, unknown>
   branches?: { yes?: ApiStep[]; no?: ApiStep[] }
@@ -2119,6 +2137,8 @@ interface ApiStep {
 
 function toApiSteps(steps: BuilderStep[]): ApiStep[] {
   return steps.map((s) => ({
+    // Kept across saves: a contact waiting on this step goes on from it.
+    id: s.id,
     step_type: s.step_type,
     step_config: s.step_config,
     branches: s.branches
@@ -2141,6 +2161,7 @@ export interface ServerStepNode {
 export function fromServerSteps(nodes: ServerStepNode[]): BuilderStep[] {
   return nodes.map((n) => ({
     cid: cid(),
+    id: n.id,
     step_type: n.step_type as AutomationStepType,
     step_config: n.step_config ?? {},
     branches:

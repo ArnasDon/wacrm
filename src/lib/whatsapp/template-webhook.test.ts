@@ -177,6 +177,27 @@ describe('handleTemplateWebhookChange — status update', () => {
     expect(calls).toHaveLength(0);
   });
 
+  const statusEvent = (event: string) => ({
+    field: 'message_template_status_update',
+    value: { event, message_template_id: 12345, message_template_name: 'order_confirmation' },
+  });
+
+  it('fails when the status could not be saved, so the delivery is tried again', async () => {
+    const { stub } = makeSupabaseStub({ data: null, error: { message: 'down' } });
+    await expect(handleTemplateWebhookChange(statusEvent('APPROVED'), stub, ACCOUNTS)).rejects.toMatchObject({
+      message: 'down',
+    });
+  });
+
+  it('a reinstated template is approved again; a quality warning changes nothing', async () => {
+    const { stub, calls } = makeSupabaseStub();
+    await handleTemplateWebhookChange(statusEvent('FLAGGED'), stub, ACCOUNTS);
+    expect(calls).toHaveLength(0);
+    await handleTemplateWebhookChange(statusEvent('REINSTATED'), stub, ACCOUNTS);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ update: { status: 'APPROVED' } });
+  });
+
   it('logs a warning when the row is unknown locally (zero matches)', async () => {
     const warn = vi.spyOn(console, 'warn');
     const { stub } = makeSupabaseStub({ data: [], error: null });

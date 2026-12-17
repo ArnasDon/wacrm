@@ -64,6 +64,23 @@
       "handoffRequired": "La IA pide que responda una persona. Escribe tú la respuesta o revisa la base de conocimiento.",
       "emptyResponse": "La IA no devolvió ningún texto. Inténtalo de nuevo.",
       "noMessages": "Todavía no hay mensajes a los que responder."
+    },
+    "problem": {
+      "screenTitle": "Esta pantalla no se pudo mostrar",
+      "screenText": "Tus datos están a salvo. Vuelve a intentarlo; si sigue igual, recarga la página.",
+      "appTitle": "La aplicación no se pudo mostrar",
+      "retry": "Reintentar",
+      "reload": "Recargar la página",
+      "notFoundTitle": "No encontramos esta página",
+      "notFoundText": "La dirección no existe o ya no está disponible.",
+      "goHome": "Ir al inicio",
+      "reference": "Referencia: {digest}"
+    },
+    "operations": {
+      "compat_bridge_open": "Sigue abierto el acceso que necesita la versión anterior: cualquier miembro puede leer credenciales cifradas. Cuando esa instalación esté apagada, aplica docs/deploy/wacrm-next-4-compat-close.sql.",
+      "operations_alert": "La instalación necesita atención: {detail}",
+      "ads_sync_stale": "Los anuncios llevan más de 48 horas sin sincronizar. El gasto y el ROI pueden estar incompletos.",
+      "dismiss": "Ocultar aviso"
     }
   },
   "Mobile": {
@@ -1410,7 +1427,11 @@
       "delivered": "Entregado",
       "read": "Leído",
       "replied": "Respondido",
-      "unknown": "Desconocido"
+      "unknown": "Desconocido",
+      "paused": "En pausa",
+      "cancelled": "Cancelada",
+      "unconfirmed": "Sin confirmar",
+      "skipped": "No enviado"
     },
     "detail": {
       "backToBroadcasts": "Volver a Difusiones",
@@ -1468,7 +1489,10 @@
       "toastFailedDraft": "No se pudo guardar el borrador. Inténtalo de nuevo.",
       "toastDraftSaved": "Borrador guardado",
       "toastAudienceChanged": "La audiencia cambió desde que la confirmaste. Revisa el número y vuelve a enviar.",
-      "toastSendFailed": "No se pudo enviar la difusión. Revisa la conexión de WhatsApp e inténtalo de nuevo."
+      "toastSendFailed": "No se pudo enviar la difusión. Revisa la conexión de WhatsApp e inténtalo de nuevo.",
+      "toastUnconfirmed": "No sabemos si la difusión se creó. Vuelve a pulsar «Enviar» en unos segundos: no se enviará dos veces.",
+      "toastAlreadyLaunched": "La difusión ya se había creado en el intento anterior, sin tus últimos cambios. No se ha enviado otra.",
+      "draftNotLoaded": "No se pudo abrir el borrador. Inténtalo de nuevo."
     },
     "wizard": {
       "next": "Siguiente",
@@ -1568,7 +1592,7 @@
         "variablesMapped": "{count} asignadas",
         "saveDraft": "Guardar como borrador",
         "sendNow": "Enviar difusión",
-        "sending": "Enviando...",
+        "sending": "Preparando la difusión…",
         "preparing": "Preparando...",
         "progressDesc": "Procesando {current} de {total} destinatarios...",
         "toastFailedPreview": "No se pudieron cargar los datos de vista previa",
@@ -1584,6 +1608,60 @@
         "error": "No se pudo calcular la audiencia.",
         "retry": "Reintentar"
       }
+    },
+    "controls": {
+      "sending": "La difusión sigue aunque cierres esta página.",
+      "fromBrowser": "Esta difusión se enviaba desde una pestaña del navegador. Si esa pestaña se cerró, ya no avanza: cancélala para cerrarla. No se puede reanudar porque parte de los pendientes pudo recibirla.",
+      "draft": "Borrador sin enviar.",
+      "continueDraft": "Continuar",
+      "pause": "Pausar",
+      "resume": "Reanudar",
+      "cancel": "Cancelar difusión",
+      "cancelPrompt": "No se enviará a los pendientes y no se podrá reanudar.",
+      "cancelConfirm": "Sí, cancelar",
+      "keep": "Volver",
+      "changed": "La difusión ya había cambiado de estado.",
+      "failed": "No se pudo hacer el cambio. Inténtalo de nuevo.",
+      "done": {
+        "pause": "Difusión en pausa",
+        "resume": "Difusión reanudada",
+        "cancel": "Difusión cancelada"
+      },
+      "reason": {
+        "user": "En pausa. Al reanudar, solo se envía a los pendientes.",
+        "creating": "No se terminó de preparar y no se envió a nadie. Cancélala y vuelve a crearla.",
+        "not_configured": "En pausa: WhatsApp no está conectado. Conéctalo en Ajustes y reanuda.",
+        "template": "En pausa: la plantilla guardada está dañada. Sincronízala en Ajustes y reanuda.",
+        "meta_blocked": "En pausa: Meta no deja enviar desde esta línea. Revisa la conexión, el pago o los avisos de tu cuenta de WhatsApp y reanuda.",
+        "error": "En pausa por un fallo repetido. Reanuda para continuar con los pendientes."
+      }
+    },
+    "outcome": {
+      "no_answer": "WhatsApp no confirmó el envío. Puede haber llegado, por eso no se repite.",
+      "interrupted": "El envío se interrumpió en este contacto. Puede haber llegado, por eso no se repite.",
+      "opted_out": "Pidió no recibir difusiones",
+      "no_phone": "Contacto sin teléfono",
+      "contact_deleted": "El contacto ya no existe",
+      "cancelled": "La difusión se canceló antes"
+    },
+    "optOut": {
+      "button": "Bajas",
+      "title": "Bajas de difusiones",
+      "description": "Quien envíe uno de estos mensajes deja de recibir difusiones. Los chats y las respuestas no cambian.",
+      "words": "Mensajes de baja",
+      "wordsHint": "Uno por línea. Cuenta solo si es el mensaje completo; no importan mayúsculas, acentos ni signos.",
+      "useDefaults": "Usar los predeterminados",
+      "save": "Guardar",
+      "saved": "Bajas guardadas",
+      "failed": "No se pudo guardar. Inténtalo de nuevo.",
+      "loadFailed": "No se pudieron cargar las palabras.",
+      "loading": "Cargando",
+      "stateIn": "Recibe difusiones",
+      "stateOut": "No recibe difusiones",
+      "optOut": "Dar de baja",
+      "optIn": "Volver a incluir",
+      "optedOut": "No recibirá más difusiones",
+      "optedIn": "Volverá a recibir difusiones"
     }
   },
   "Automations": {
@@ -1641,7 +1719,8 @@
       "status": {
         "success": "correcta",
         "partial": "parcial",
-        "failed": "fallida"
+        "failed": "fallida",
+        "running": "en curso"
       },
       "back": "Atrás",
       "backAria": "Atrás",
@@ -1805,7 +1884,8 @@
         "matchType": "Tipo de coincidencia",
         "matchContains": "Contiene",
         "matchExact": "Exacta",
-        "closeConversationHint": "Establece el estado de la conversación en \"cerrada\". No requiere configuración."
+        "closeConversationHint": "Establece el estado de la conversación en \"cerrada\". No requiere configuración.",
+        "timeZoneHint": "Hora de {zone}, la zona de tu empresa. Por ejemplo, 18:00-09:00."
       },
       "nameLabel": "Nombre de la automatización",
       "unsaved": "Cambios sin guardar",
@@ -1859,7 +1939,8 @@
           "triggerUnavailable": "Este disparador no está disponible. Elige otro.",
           "replyIds": "Escribe al menos un id de respuesta.",
           "replyIdsBlank": "Hay ids de respuesta vacíos: quítalos.",
-          "generic": "Revisa este punto."
+          "generic": "Revisa este punto.",
+          "messageTooLong": "El texto supera los 4096 caracteres (límite de WhatsApp)."
         }
       },
       "preview": {
@@ -2166,7 +2247,9 @@
         "deleteFailed": "No se pudo eliminar el flujo.",
         "unauthorized": "Tu sesión terminó. Vuelve a iniciar sesión.",
         "forbidden": "Tu rol no permite hacer esto.",
-        "notFound": "Este flujo ya no existe."
+        "notFound": "Este flujo ya no existe.",
+        "changed": "El flujo cambió de estado mientras lo editabas. Vuelve a cargar la página e inténtalo de nuevo.",
+        "invalid": "Este flujo está activo y tiene problemas por corregir. No se guardó: sigue vigente la versión anterior."
       }
     },
     "summary": {
@@ -2254,7 +2337,12 @@
       "tagMissing": "Elige la etiqueta.",
       "unknownType": "Este tipo de nodo no se reconoce.",
       "cycle": "Estos nodos forman un bucle que no espera respuesta del cliente y le enviaría mensajes sin parar: {nodes}. Pasa por un menú, una lista o una pregunta.",
-      "generic": "Revisa este nodo."
+      "generic": "Revisa este nodo.",
+      "textTooLong": "El texto supera los {max} caracteres (límite de WhatsApp).",
+      "headerTooLong": "El encabezado supera los {max} caracteres.",
+      "footerTooLong": "El pie supera los {max} caracteres.",
+      "listButtonTooLong": "El texto del botón de la lista supera los {max} caracteres.",
+      "tooManySections": "Una lista admite como máximo {max} secciones."
     },
     "templates": {
       "welcome_menu": {

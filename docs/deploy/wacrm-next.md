@@ -100,7 +100,8 @@ volcar > completo.dump
 unset PROD_URL
 ```
 
-`completo.dump` es el de emergencia. Ninguno incluye los archivos de Storage.
+`completo.dump` es el de emergencia. Ninguno incluye los archivos de Storage
+ni las claves: ver [respaldo.md](../operations/respaldo.md).
 
 **Crear el stack desechable** (una vez, desde la raíz del repositorio):
 
@@ -177,6 +178,15 @@ Cada minuto, con el encabezado `x-cron-secret` igual a
 | `GET` | `/api/automations/cron` | No vuelven los chats pospuestos ni siguen las automatizaciones con espera |
 | `GET` | `/api/ai/summary/cron` | No hay resúmenes ni se purga la memoria vencida |
 
+Y cada cinco minutos, con el mismo encabezado:
+
+| Método | Ruta | Si falta |
+|---|---|---|
+| `GET` | `/api/flows/cron` | Un flujo abandonado sigue abierto y toma mensajes de días después como respuesta |
+
+La lista completa y al día está en
+[tareas-programadas.md](../operations/tareas-programadas.md).
+
 Apuntarlas a la instalación nueva. Comprobar que cada una responde 200, y 401
 sin el encabezado.
 
@@ -191,6 +201,11 @@ sin el encabezado.
 - [ ] El panel de inicio carga en pocos segundos con un agente.
 - [ ] Un usuario de una empresa no ve nada de la otra.
 - [ ] Sin errores `42501` ni `permission denied` en los registros.
+
+Mientras el puente siga abierto, el servidor lo recuerda una vez al día en el
+registro (`compat_bridge_open`) y, con `OPERATOR_ACCOUNT_ID` definida, al
+propietario de esa empresa dentro de la aplicación. **Anotar aquí la fecha
+prevista de cierre y quién lo hace:** ____
 
 **Cerrar el puente** cuando la instalación anterior esté apagada: ejecutar
 `wacrm-next-4-compat-close.sql` y confirmar que `check-applied.sql` queda

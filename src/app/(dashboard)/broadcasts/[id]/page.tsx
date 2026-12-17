@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -34,10 +33,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { CampaignControls } from '@/components/broadcasts/campaign-controls';
 import {
-  getBroadcastStatus,
-  getRecipientStatus,
-} from '@/lib/broadcast-status';
+  campaignRecipientStatus,
+  campaignStatus,
+  isUnderWay,
+  known,
+  OUTCOMES,
+  type Campaign,
+  type CampaignRecipient,
+} from '@/components/broadcasts/campaign-status';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useFailureText } from '@/components/inbox/use-failure-text';
 import { recipientFailure } from '@/lib/inbox/failure-reason';
@@ -71,14 +76,20 @@ function StatCard({ label, value, total, icon, color }: StatCardProps) {
   );
 }
 
-const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
+const RECIPIENT_STATUSES = [
   'pending',
+  'sending',
   'sent',
   'delivered',
   'read',
   'replied',
   'failed',
+  'unconfirmed',
+  'skipped',
 ];
+
+/** How often a campaign under way is read again. */
+const POLL_MS = 4_000;
 
 import { downloadBlob, toCsv } from '@/lib/export/csv';
 
@@ -92,55 +103,76 @@ export default function BroadcastDetailPage() {
   const failureOf = (said: string | null | undefined) =>
     said ? (failureText(recipientFailure(said)) ?? tErrors('unknown')) : null;
   const tStatus = useTranslations('Broadcasts.status');
+  const tOutcome = useTranslations('Broadcasts.outcome');
   const broadcastId = params.id as string;
   const { accountRole } = useAuth();
   const canDelete = accountRole ? canLaunchBroadcasts(accountRole) : false;
 
-  const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
-  const [recipients, setRecipients] = useState<BroadcastRecipient[]>([]);
+  const [broadcast, setBroadcast] = useState<Campaign | null>(null);
+  const [recipients, setRecipients] = useState<CampaignRecipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
-    'all',
-  );
+  const [statusFilter, setStatusFilter] = useState('all');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const supabase = createClient();
+  const fetchData = useCallback(async () => {
+    try {
+      const supabase = createClient();
 
-        const { data: bc, error: bcError } = await supabase
-          .from('broadcasts')
-          .select('*')
-          .eq('id', broadcastId)
-          .single();
+      const { data: bc, error: bcError } = await supabase
+        .from('broadcasts')
+        .select('*')
+        .eq('id', broadcastId)
+        .single();
 
-        if (bcError) throw bcError;
-        setBroadcast(bc);
+      if (bcError) throw bcError;
 
-        const recs = await fetchAllPages<BroadcastRecipient>((from, to) =>
-          supabase
-            .from('broadcast_recipients')
-            .select('*, contact:contacts(*)')
-            .eq('broadcast_id', broadcastId)
-            .order('created_at', { ascending: false })
-            .order('id')
-            .range(from, to),
-        );
-        setRecipients(recs);
-      } catch {
-        // The provider's own text is not for the person: say what happened.
-        setError(t('loadError'));
-      } finally {
-        setLoading(false);
-      }
+      const recs = await fetchAllPages<CampaignRecipient>((from, to) =>
+        supabase
+          .from('broadcast_recipients')
+          .select('*, contact:contacts(*)')
+          .eq('broadcast_id', broadcastId)
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to),
+      );
+      setBroadcast(bc);
+      setRecipients(recs);
+      setError(null);
+    } catch {
+      // The provider's own text is not for the person: say what happened.
+      setError(t('loadError'));
+    } finally {
+      setLoading(false);
     }
+  }, [broadcastId, t]);
 
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [broadcastId]);
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  // The server sends on its own. Looking at it only refreshes the numbers
+  // and, if a restart left it without anyone working on it, wakes it up.
+  const underWay = broadcast !== null && isUnderWay(broadcast);
+  const onServer = broadcast?.delivery_mode === 'server';
+  useEffect(() => {
+    if (!underWay) return;
+    const wake = () => {
+      if (onServer)
+        void fetch(`/api/whatsapp/broadcast/campaigns/${broadcastId}`, { method: 'POST' }).catch(() => {});
+    };
+    wake();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void fetchData();
+    }, POLL_MS);
+    const waking = setInterval(wake, 60_000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(waking);
+    };
+  }, [underWay, onServer, broadcastId, fetchData]);
 
   const filteredRecipients = useMemo(
     () =>
@@ -149,6 +181,12 @@ export default function BroadcastDetailPage() {
         : recipients.filter((r) => r.status === statusFilter),
     [recipients, statusFilter],
   );
+
+  /** Why someone did not get it: ours in their language, or Meta's words. */
+  function explain(recipient: CampaignRecipient): string {
+    const outcome = known(OUTCOMES, recipient.outcome_code);
+    return outcome ? tOutcome(outcome) : failureOf(recipient.error_message) ?? '';
+  }
 
   function handleExport() {
     if (!broadcast) return;
@@ -168,7 +206,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      failureOf(r.error_message) ?? '',
+      explain(r),
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -204,7 +242,7 @@ export default function BroadcastDetailPage() {
     );
   }
 
-  if (error || !broadcast) {
+  if (!broadcast) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2">
         <p className="text-sm text-destructive">{error ?? t('notFound')}</p>
@@ -215,7 +253,7 @@ export default function BroadcastDetailPage() {
     );
   }
 
-  const status = getBroadcastStatus(broadcast.status);
+  const status = campaignStatus(broadcast.status);
 
   const funnelSteps: FunnelStep[] = [
     { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
@@ -302,6 +340,12 @@ export default function BroadcastDetailPage() {
         )}
       </div>
 
+      <CampaignControls
+        campaign={broadcast}
+        canManage={canDelete}
+        onChanged={() => void fetchData()}
+      />
+
       {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <StatCard
@@ -372,7 +416,7 @@ export default function BroadcastDetailPage() {
                 <Filter className="h-3.5 w-3.5" />
                 {statusFilter === 'all'
                   ? t('allStatuses')
-                  : tStatus(getRecipientStatus(statusFilter).label)}
+                  : tStatus(campaignRecipientStatus(statusFilter).label)}
                 <ChevronDown className="h-3 w-3" />
               </DropdownMenuTrigger>
               <DropdownMenuContent className="border-border bg-popover">
@@ -394,7 +438,7 @@ export default function BroadcastDetailPage() {
                         : 'text-popover-foreground'
                     }
                   >
-                    {tStatus(getRecipientStatus(s).label)}
+                    {tStatus(campaignRecipientStatus(s).label)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -437,7 +481,7 @@ export default function BroadcastDetailPage() {
               </TableHeader>
               <TableBody>
                 {filteredRecipients.map((recipient) => {
-                  const rStatus = getRecipientStatus(recipient.status);
+                  const rStatus = campaignRecipientStatus(recipient.status);
                   return (
                     <TableRow key={recipient.id} className="border-border">
                       <TableCell className="font-medium text-foreground">
@@ -468,8 +512,13 @@ export default function BroadcastDetailPage() {
                           ? format.dateTime(new Date(recipient.read_at), DATE_AND_TIME)
                           : '-'}
                       </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-destructive">
-                        {failureOf(recipient.error_message) ?? '-'}
+                      <TableCell
+                        title={explain(recipient) || undefined}
+                        className={`max-w-xs truncate text-xs ${
+                          recipient.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {explain(recipient) || '-'}
                       </TableCell>
                     </TableRow>
                   );

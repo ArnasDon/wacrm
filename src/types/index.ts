@@ -201,7 +201,8 @@ export interface Conversation {
 // Notifications (migration 027, deal_assigned added in 041)
 // ============================================================
 
-export type NotificationType = 'conversation_assigned' | 'deal_assigned' | 'task_due' | 'ai_handoff' | 'missed_call';
+export type NotificationType = 'conversation_assigned' | 'deal_assigned' | 'task_due' | 'ai_handoff' | 'missed_call'
+  | 'webhook_failing';
 
 export interface Notification {
   id: string;
@@ -505,7 +506,7 @@ export type AutomationStepType =
   | 'send_webhook'
   | 'close_conversation';
 
-export type AutomationLogStatus = 'success' | 'partial' | 'failed';
+export type AutomationLogStatus = 'running' | 'success' | 'partial' | 'failed';
 
 export interface KeywordMatchTriggerConfig {
   keywords: string[];

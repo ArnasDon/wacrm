@@ -46,7 +46,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { validateFlowForActivation } from "@/lib/flows/validate";
-import { cycleIssues } from "./cycles";
 import type { FlowIssue } from "./flow-issues";
 import { useTranslations } from "next-intl";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
@@ -129,6 +128,8 @@ function errorKey(status: number, fallback: string): string {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
   if (status === 404) return "notFound";
+  if (status === 409) return "changed";
+  if (status === 422) return "invalid";
   return fallback;
 }
 
@@ -336,8 +337,8 @@ export function FlowEditorProvider({
 
   // ---- Validation ----
   const issues = useMemo<FlowIssue[]>(
-    () => [
-      ...validateFlowForActivation(
+    () =>
+      validateFlowForActivation(
         {
           name: state.name,
           trigger_type: state.trigger_type,
@@ -346,9 +347,6 @@ export function FlowEditorProvider({
         },
         state.nodes,
       ),
-      // A loop with no wait would message the same person again and again.
-      ...cycleIssues(state.nodes),
-    ],
     [state],
   );
   const canActivate = useMemo(

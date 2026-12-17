@@ -11,8 +11,31 @@ import {
   sendMessageToConversation,
   validateSendMessageParams,
   SendMessageError,
+  type SendMessageResult,
 } from '@/lib/whatsapp/send-message';
+import {
+  findReplay,
+  hashRequest,
+  readIdempotencyKey,
+} from '@/lib/whatsapp/send-message-request';
 import { describeError } from '@/lib/whatsapp/webhook-processing-log';
+
+const respond = (result: SendMessageResult) => ({
+  status: 200,
+  body: {
+    success: true,
+    message_id: result.messageId,
+    // The inbox orders and looks up messages by this, not by its own clock.
+    created_at: result.createdAt,
+    whatsapp_message_id: result.whatsappMessageId,
+  },
+});
+
+function sendErrorResponse(err: SendMessageError) {
+  // The first attempt is still running: whoever asks cannot know how it ends.
+  const status = err.code === 'idempotency_in_progress' ? 504 : err.status;
+  return NextResponse.json({ error: err.message, code: err.code }, { status });
+}
 
 // The dashboard's outbound-send endpoint. It owns auth, per-user rate
 // limiting, and the two ways the UI targets a thread — an existing
@@ -68,6 +91,10 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
       );
     }
 
+    // The inbox sends one key per message, so that retrying after a lost
+    // answer never sends it twice.
+    const identity = { scope: 'inbox.message', key: null as string | null, hash: null as string | null };
+
     // Validate the message shape up front — before the contact_id path
     // finds-or-creates a conversation — so an invalid payload 400s
     // without leaving an orphan empty conversation behind.
@@ -79,13 +106,14 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
         templateName: template_name,
         interactivePayload: interactive_payload,
       });
-    } catch (err) {
-      if (err instanceof SendMessageError) {
-        return NextResponse.json(
-          { error: err.message, code: err.code },
-          { status: err.status }
-        );
+      identity.key = readIdempotencyKey(request, body.idempotency_key);
+      if (identity.key) {
+        identity.hash = hashRequest({ ...body, user: userId });
+        const replay = await findReplay(accountId, identity);
+        if (replay) return NextResponse.json(replay.body, { status: replay.status });
       }
+    } catch (err) {
+      if (err instanceof SendMessageError) return sendErrorResponse(err);
       throw err;
     }
 
@@ -162,22 +190,13 @@ export const POST = withRoute({ minRole: 'agent', permissions: ['conversations.r
         interactivePayload: interactive_payload,
         replyToMessageId: reply_to_message_id,
         senderId: userId,
+        request: { ...identity, respond },
       }, supabaseAdmin());
 
-      return NextResponse.json({
-        success: true,
-        message_id: result.messageId,
-        // The inbox orders and looks up messages by this, not by its own clock.
-        created_at: result.createdAt,
-        whatsapp_message_id: result.whatsappMessageId,
-      });
+      const { status, body: answer } = result.replay ?? respond(result);
+      return NextResponse.json(answer, { status });
     } catch (err) {
-      if (err instanceof SendMessageError) {
-        return NextResponse.json(
-          { error: err.message, code: err.code },
-          { status: err.status }
-        );
-      }
+      if (err instanceof SendMessageError) return sendErrorResponse(err);
       throw err;
     }
   } catch (error) {

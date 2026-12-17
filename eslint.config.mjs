@@ -5,6 +5,16 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    // A message's journey is followed through @/lib/observability/log, which
+    // carries the company and masks phones; console does neither.
+    files: [
+      "src/lib/whatsapp/{webhook-processing,send-message}*.ts",
+      "src/lib/automations/engine*.ts",
+      "src/lib/flows/engine*.ts",
+    ],
+    rules: { "no-console": "error" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

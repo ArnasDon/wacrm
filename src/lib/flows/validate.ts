@@ -9,7 +9,8 @@
  *
  * Three rule categories:
  *   1. Trigger sanity — keyword flows need keywords, etc.
- *   2. Graph integrity — entry node exists, all next_node_key
+ *   2. Graph integrity — entry node exists, no loop runs without waiting
+ *      for the customer, all next_node_key
  *      references resolve, no unreachable nodes, non-terminal nodes
  *      have an outgoing edge.
  *   3. Meta API limits — button title ≤20 chars, ≤3 buttons per
@@ -23,7 +24,22 @@
  * `node_key`; trigger-scoped use `scope: 'trigger'`.
  */
 
+import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/meta-api";
+
+export type FlowIssueCode =
+  | "name" | "entryMissing" | "noNodes" | "entryUnknown" | "duplicateKey" | "unreachable"
+  | "noKeywords" | "blankKeywords" | "needsText" | "textTooLong" | "needsNext" | "unknownTarget"
+  | "mediaType" | "mediaFile" | "captionTooLong" | "needsButton" | "tooManyButtons"
+  | "headerTooLong" | "footerTooLong" | "itemNeedsId" | "duplicateId" | "itemNeedsTitle"
+  | "itemTitleTooLong" | "itemNeedsNext" | "itemUnknownTarget" | "itemDescriptionTooLong"
+  | "listButtonLabel" | "listButtonTooLong" | "tooManySections" | "needsRow" | "tooManyRows"
+  | "collectPrompt" | "varKeyMissing" | "varKeyInvalid" | "condSubject" | "condKey"
+  | "condOperator" | "condValue" | "condBranch" | "condUnknownTarget" | "tagMode" | "tagMissing"
+  | "unknownType" | "cycle" | "generic";
+
+/** WhatsApp's limit for a plain text message. */
+const TEXT_MAX_LENGTH = 4096;
 
 export interface ValidationIssue {
   severity: "error" | "warning";
@@ -32,6 +48,11 @@ export interface ValidationIssue {
   node_key?: string;
   /** Dotted path to the bad field, e.g. 'buttons.0.title'. */
   field?: string;
+  /** Stable reason; the screen words it from here (`Flows.issues.<code>`). */
+  code: FlowIssueCode;
+  /** The numbers and names the reason carries. */
+  params?: Record<string, string | number>;
+  /** English, for API callers and logs. */
   message: string;
 }
 
@@ -60,6 +81,7 @@ export function validateFlowForActivation(
       severity: "error",
       scope: "flow",
       field: "name",
+      code: "name",
       message: "Flow name is required.",
     });
   }
@@ -73,6 +95,7 @@ export function validateFlowForActivation(
       severity: "error",
       scope: "flow",
       field: "entry_node_id",
+      code: "entryMissing",
       message: "Pick an entry node before activating.",
     });
   }
@@ -82,6 +105,7 @@ export function validateFlowForActivation(
     issues.push({
       severity: "error",
       scope: "flow",
+      code: "noNodes",
       message: "A flow needs at least one node before activation.",
     });
   }
@@ -91,6 +115,8 @@ export function validateFlowForActivation(
       severity: "error",
       scope: "flow",
       field: "entry_node_id",
+      code: "entryUnknown",
+      params: { key: flow.entry_node_id },
       message: `Entry node "${flow.entry_node_id}" doesn't exist.`,
     });
   }
@@ -104,6 +130,8 @@ export function validateFlowForActivation(
         severity: "error",
         scope: "node",
         node_key: n.node_key,
+        code: "duplicateKey",
+        params: { key: n.node_key },
         message: `Duplicate node_key "${n.node_key}".`,
       });
     }
@@ -114,6 +142,8 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys));
   }
+
+  issues.push(...cycleIssues(nodes));
 
   // Reachability — every non-orphan node must be reachable from the
   // entry. Done after per-node validation so we don't double-report
@@ -126,6 +156,8 @@ export function validateFlowForActivation(
           severity: "warning",
           scope: "node",
           node_key: n.node_key,
+          code: "unreachable",
+          params: { key: n.node_key },
           message: `Node "${n.node_key}" is unreachable from the entry node.`,
         });
       }
@@ -154,6 +186,7 @@ function validateTrigger(
         severity: "error",
         scope: "trigger",
         field: "trigger_config.keywords",
+        code: "noKeywords",
         message: "Keyword triggers need at least one keyword.",
       });
     } else {
@@ -168,6 +201,8 @@ function validateTrigger(
           severity: "warning",
           scope: "trigger",
           field: "trigger_config.keywords",
+          code: "blankKeywords",
+          params: { count: blanks },
           message: `${blanks} keyword${blanks === 1 ? " is" : "s are"} blank — they won't match anything.`,
         });
       }
@@ -197,6 +232,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "needsNext",
           message: "Start node must point to a next node.",
         });
       } else if (!knownKeys.has(cfg.next_node_key)) {
@@ -205,6 +241,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "unknownTarget",
+          params: { key: cfg.next_node_key },
           message: `Start points to non-existent node "${cfg.next_node_key}".`,
         });
       }
@@ -219,15 +257,18 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "text",
+          code: "needsText",
           message: "Send-message node needs a text body.",
         });
       }
+      issues.push(...tooLong(node, "text", cfg.text, TEXT_MAX_LENGTH, "textTooLong"));
       if (!cfg.next_node_key) {
         issues.push({
           severity: "error",
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "needsNext",
           message: "Send-message node must point to a next node.",
         });
       } else if (!knownKeys.has(cfg.next_node_key)) {
@@ -236,6 +277,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "unknownTarget",
+          params: { key: cfg.next_node_key },
           message: `Send-message points to non-existent node "${cfg.next_node_key}".`,
         });
       }
@@ -258,6 +301,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "media_type",
+          code: "mediaType",
           message: "Send-media node needs a media type (image, video, or document).",
         });
       }
@@ -267,6 +311,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "media_url",
+          code: "mediaFile",
           message: "Send-media node needs a file (upload one before activating).",
         });
       }
@@ -278,6 +323,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "caption",
+          code: "captionTooLong",
+          params: { max: INTERACTIVE_LIMITS.bodyMaxLength },
           message: `Caption exceeds ${INTERACTIVE_LIMITS.bodyMaxLength} chars (WhatsApp limit).`,
         });
       }
@@ -287,6 +334,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "needsNext",
           message: "Send-media node must point to a next node.",
         });
       } else if (!knownKeys.has(cfg.next_node_key)) {
@@ -295,6 +343,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "unknownTarget",
+          params: { key: cfg.next_node_key },
           message: `Send-media points to non-existent node "${cfg.next_node_key}".`,
         });
       }
@@ -304,6 +354,8 @@ function validateNode(
     case "send_buttons": {
       const cfg = node.config as {
         text?: string;
+        header_text?: string;
+        footer_text?: string;
         buttons?: Array<{
           reply_id?: string;
           title?: string;
@@ -316,9 +368,15 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "text",
+          code: "needsText",
           message: "Send-buttons node needs a text body.",
         });
       }
+      issues.push(
+        ...tooLong(node, "text", cfg.text, INTERACTIVE_LIMITS.bodyMaxLength, "textTooLong"),
+        ...tooLong(node, "header_text", cfg.header_text, INTERACTIVE_LIMITS.headerTextMaxLength, "headerTooLong"),
+        ...tooLong(node, "footer_text", cfg.footer_text, INTERACTIVE_LIMITS.footerMaxLength, "footerTooLong"),
+      );
       const btns = cfg.buttons ?? [];
       if (btns.length < 1) {
         issues.push({
@@ -326,6 +384,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "buttons",
+          code: "needsButton",
           message: "Send-buttons needs at least one button.",
         });
       }
@@ -335,6 +394,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "buttons",
+          code: "tooManyButtons",
+          params: { max: INTERACTIVE_LIMITS.maxButtons },
           message: `WhatsApp allows at most ${INTERACTIVE_LIMITS.maxButtons} buttons per message.`,
         });
       }
@@ -347,6 +408,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: `${field}.reply_id`,
+            code: "itemNeedsId",
+            params: { n: i + 1 },
             message: `Button ${i + 1} needs a reply id.`,
           });
         } else if (seenIds.has(b.reply_id)) {
@@ -355,6 +418,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: `${field}.reply_id`,
+            code: "duplicateId",
+            params: { key: b.reply_id },
             message: `Duplicate button reply id "${b.reply_id}".`,
           });
         }
@@ -366,6 +431,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: `${field}.title`,
+            code: "itemNeedsTitle",
+            params: { n: i + 1 },
             message: `Button ${i + 1} needs a title.`,
           });
         } else if (b.title.length > INTERACTIVE_LIMITS.buttonTitleMaxLength) {
@@ -374,6 +441,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: `${field}.title`,
+            code: "itemTitleTooLong",
+            params: { n: i + 1, max: INTERACTIVE_LIMITS.buttonTitleMaxLength },
             message: `Button ${i + 1} title is over ${INTERACTIVE_LIMITS.buttonTitleMaxLength} chars (WhatsApp limit).`,
           });
         }
@@ -384,6 +453,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: `${field}.next_node_key`,
+            code: "itemNeedsNext",
+            params: { n: i + 1 },
             message: `Button ${i + 1} needs a next node.`,
           });
         } else if (!knownKeys.has(b.next_node_key)) {
@@ -392,6 +463,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: `${field}.next_node_key`,
+            code: "itemUnknownTarget",
+            params: { n: i + 1 },
             message: `Button ${i + 1} points to non-existent node "${b.next_node_key}".`,
           });
         }
@@ -402,6 +475,8 @@ function validateNode(
     case "send_list": {
       const cfg = node.config as {
         text?: string;
+        header_text?: string;
+        footer_text?: string;
         button_label?: string;
         sections?: Array<{
           title?: string;
@@ -419,19 +494,40 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "text",
+          code: "needsText",
           message: "Send-list node needs a text body.",
         });
       }
+      issues.push(
+        ...tooLong(node, "text", cfg.text, INTERACTIVE_LIMITS.bodyMaxLength, "textTooLong"),
+        ...tooLong(node, "header_text", cfg.header_text, INTERACTIVE_LIMITS.headerTextMaxLength, "headerTooLong"),
+        ...tooLong(node, "footer_text", cfg.footer_text, INTERACTIVE_LIMITS.footerMaxLength, "footerTooLong"),
+      );
       if (!cfg.button_label?.trim()) {
         issues.push({
           severity: "error",
           scope: "node",
           node_key: node.node_key,
           field: "button_label",
+          code: "listButtonLabel",
           message: "Send-list needs a button label (the tap-to-expand text).",
         });
       }
+      issues.push(
+        ...tooLong(node, "button_label", cfg.button_label, INTERACTIVE_LIMITS.buttonTitleMaxLength, "listButtonTooLong"),
+      );
       const sections = cfg.sections ?? [];
+      if (sections.length > INTERACTIVE_LIMITS.maxListSections) {
+        issues.push({
+          severity: "error",
+          scope: "node",
+          node_key: node.node_key,
+          field: "sections",
+          code: "tooManySections",
+          params: { max: INTERACTIVE_LIMITS.maxListSections },
+          message: `Send-list allows at most ${INTERACTIVE_LIMITS.maxListSections} sections.`,
+        });
+      }
       const totalRows = sections.reduce(
         (sum, s) => sum + (s.rows?.length ?? 0),
         0,
@@ -442,6 +538,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "sections",
+          code: "needsRow",
           message: "Send-list needs at least one row.",
         });
       }
@@ -451,6 +548,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "sections",
+          code: "tooManyRows",
+          params: { max: INTERACTIVE_LIMITS.maxListRowsTotal },
           message: `Send-list allows at most ${INTERACTIVE_LIMITS.maxListRowsTotal} rows total across sections.`,
         });
       }
@@ -465,6 +564,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.reply_id`,
+              code: "itemNeedsId",
+              params: { n: ri + 1 },
               message: `Row ${ri + 1} in section ${si + 1} needs a reply id.`,
             });
           } else if (seenIds.has(row.reply_id)) {
@@ -473,6 +574,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.reply_id`,
+              code: "duplicateId",
+              params: { key: row.reply_id },
               message: `Duplicate list row id "${row.reply_id}".`,
             });
           }
@@ -484,6 +587,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.title`,
+              code: "itemNeedsTitle",
+              params: { n: ri + 1 },
               message: `Row ${ri + 1} needs a title.`,
             });
           } else if (
@@ -494,6 +599,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.title`,
+              code: "itemTitleTooLong",
+              params: { n: ri + 1, max: INTERACTIVE_LIMITS.listRowTitleMaxLength },
               message: `Row ${ri + 1} title exceeds ${INTERACTIVE_LIMITS.listRowTitleMaxLength} chars.`,
             });
           }
@@ -507,6 +614,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.description`,
+              code: "itemDescriptionTooLong",
+              params: { n: ri + 1, max: INTERACTIVE_LIMITS.listRowDescriptionMaxLength },
               message: `Row ${ri + 1} description exceeds ${INTERACTIVE_LIMITS.listRowDescriptionMaxLength} chars.`,
             });
           }
@@ -516,6 +625,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.next_node_key`,
+              code: "itemNeedsNext",
+              params: { n: ri + 1 },
               message: `Row ${ri + 1} needs a next node.`,
             });
           } else if (!knownKeys.has(row.next_node_key)) {
@@ -524,6 +635,8 @@ function validateNode(
               scope: "node",
               node_key: node.node_key,
               field: `${field}.next_node_key`,
+              code: "itemUnknownTarget",
+              params: { n: ri + 1 },
               message: `Row ${ri + 1} points to non-existent node "${row.next_node_key}".`,
             });
           }
@@ -544,15 +657,18 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "prompt_text",
+          code: "collectPrompt",
           message: "Collect-input needs a prompt to send the customer.",
         });
       }
+      issues.push(...tooLong(node, "prompt_text", cfg.prompt_text, TEXT_MAX_LENGTH, "textTooLong"));
       if (!cfg.var_key?.trim()) {
         issues.push({
           severity: "error",
           scope: "node",
           node_key: node.node_key,
           field: "var_key",
+          code: "varKeyMissing",
           message: "Collect-input needs a var_key to store the answer under.",
         });
       } else if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(cfg.var_key)) {
@@ -561,6 +677,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "var_key",
+          code: "varKeyInvalid",
           message: `var_key "${cfg.var_key}" must be alphanumeric+underscore and start with a letter or underscore.`,
         });
       }
@@ -570,6 +687,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "needsNext",
           message: "Collect-input must point to a next node.",
         });
       } else if (!knownKeys.has(cfg.next_node_key)) {
@@ -578,6 +696,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "unknownTarget",
+          params: { key: cfg.next_node_key },
           message: `Collect-input points to non-existent node "${cfg.next_node_key}".`,
         });
       }
@@ -599,6 +719,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "subject",
+          code: "condSubject",
           message: "Condition needs a subject (var / tag / contact_field).",
         });
       }
@@ -608,6 +729,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "subject_key",
+          code: "condKey",
           message: "Condition needs a subject_key (var name, tag id, or field name).",
         });
       }
@@ -620,6 +742,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "operator",
+          code: "condOperator",
           message: "Condition needs an operator.",
         });
       } else if (
@@ -631,6 +754,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "value",
+          code: "condValue",
           message: `Operator "${cfg.operator}" usually expects a comparison value — empty value will only match empty subjects.`,
         });
       }
@@ -642,6 +766,8 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: branch,
+            code: "condBranch",
+            params: { branch: branch === "true_next" ? "true" : "false" },
             message: `Condition needs a node for the "${branch === "true_next" ? "true" : "false"}" branch.`,
           });
         } else if (!knownKeys.has(key)) {
@@ -650,6 +776,7 @@ function validateNode(
             scope: "node",
             node_key: node.node_key,
             field: branch,
+            code: "condUnknownTarget",
             message: `Condition's "${branch}" points to non-existent node "${key}".`,
           });
         }
@@ -669,6 +796,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "mode",
+          code: "tagMode",
           message: "Set-tag needs a mode (add or remove).",
         });
       }
@@ -678,6 +806,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "tag_id",
+          code: "tagMissing",
           message: "Set-tag needs a tag to apply.",
         });
       }
@@ -687,6 +816,7 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "needsNext",
           message: "Set-tag must point to a next node.",
         });
       } else if (!knownKeys.has(cfg.next_node_key)) {
@@ -695,6 +825,8 @@ function validateNode(
           scope: "node",
           node_key: node.node_key,
           field: "next_node_key",
+          code: "unknownTarget",
+          params: { key: cfg.next_node_key },
           message: `Set-tag points to non-existent node "${cfg.next_node_key}".`,
         });
       }
@@ -712,11 +844,77 @@ function validateNode(
         severity: "error",
         scope: "node",
         node_key: node.node_key,
+        code: "unknownType",
         message: `Unknown node type "${node.node_type}".`,
       });
   }
 
+  // The last word is the same check the sender runs, so nothing it would
+  // refuse can be activated.
+  if (!issues.some((i) => i.severity === "error")) {
+    const payload = interactivePayload(node);
+    const check = payload ? validateInteractivePayload(payload) : null;
+    if (check && !check.ok) {
+      issues.push({
+        severity: "error",
+        scope: "node",
+        node_key: node.node_key,
+        code: "generic",
+        message: check.error,
+      });
+    }
+  }
+
   return issues;
+}
+
+function tooLong(
+  node: NodeInput,
+  field: string,
+  text: string | undefined,
+  max: number,
+  code: FlowIssueCode,
+): ValidationIssue[] {
+  if (!text || text.length <= max) return [];
+  return [
+    {
+      severity: "error",
+      scope: "node",
+      node_key: node.node_key,
+      field,
+      code,
+      params: { max },
+      message: `${field} exceeds ${max} chars (WhatsApp limit).`,
+    },
+  ];
+}
+
+/** A menu node as the message that will be sent; null for the rest. */
+function interactivePayload(node: NodeInput): Record<string, unknown> | null {
+  const cfg = node.config as {
+    text?: string;
+    header_text?: string;
+    footer_text?: string;
+    button_label?: string;
+    buttons?: Array<{ reply_id: string; title: string }>;
+    sections?: Array<{ title?: string; rows: Array<{ reply_id: string; title: string; description?: string }> }>;
+  };
+  const common = { body: cfg.text, header: cfg.header_text, footer: cfg.footer_text };
+  if (node.node_type === "send_buttons") {
+    return { ...common, kind: "buttons", buttons: (cfg.buttons ?? []).map((b) => ({ id: b.reply_id, title: b.title })) };
+  }
+  if (node.node_type === "send_list") {
+    return {
+      ...common,
+      kind: "list",
+      button_label: cfg.button_label,
+      sections: (cfg.sections ?? []).map((section) => ({
+        title: section.title,
+        rows: (section.rows ?? []).map((r) => ({ id: r.reply_id, title: r.title, description: r.description })),
+      })),
+    };
+  }
+  return null;
 }
 
 // ============================================================
@@ -790,4 +988,73 @@ function outgoingEdges(node: NodeInput): string[] {
     default:
       return [];
   }
+}
+
+// ============================================================
+// Cycles
+// ============================================================
+
+/** Nodes that stop and wait for the customer: a loop through one of them is
+ *  a menu, not a runaway. */
+const WAITS_FOR_REPLY = new Set(["send_buttons", "send_list", "collect_input"]);
+
+/**
+ * Loops that never wait for the customer would send messages over and over to
+ * one person. Returns one issue per loop, on its first node (COV-001).
+ */
+export function cycleIssues(nodes: NodeInput[]): ValidationIssue[] {
+  const running = new Set(nodes.filter((n) => !WAITS_FOR_REPLY.has(n.node_type)).map((n) => n.node_key));
+  const next = new Map<string, string[]>();
+  for (const node of nodes) {
+    if (!running.has(node.node_key)) continue;
+    next.set(node.node_key, outgoingEdges(node).filter((target) => running.has(target)));
+  }
+
+  // Tarjan's strongly connected components over the nodes that do not wait.
+  let counter = 0;
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const loops: string[][] = [];
+  const visit = (key: string) => {
+    index.set(key, counter);
+    low.set(key, counter);
+    counter += 1;
+    stack.push(key);
+    onStack.add(key);
+    for (const target of next.get(key) ?? []) {
+      if (!index.has(target)) {
+        visit(target);
+        low.set(key, Math.min(low.get(key)!, low.get(target)!));
+      } else if (onStack.has(target)) {
+        low.set(key, Math.min(low.get(key)!, index.get(target)!));
+      }
+    }
+    if (low.get(key) === index.get(key)) {
+      const group: string[] = [];
+      let member: string;
+      do {
+        member = stack.pop()!;
+        onStack.delete(member);
+        group.push(member);
+      } while (member !== key);
+      if (group.length > 1 || (next.get(key) ?? []).includes(key)) loops.push(group);
+    }
+  };
+  for (const key of running) if (!index.has(key)) visit(key);
+
+  const order = new Map(nodes.map((n, i) => [n.node_key, i]));
+  return loops.map((group) => {
+    const keys = group.sort((a, b) => order.get(a)! - order.get(b)!);
+    return {
+      severity: "error" as const,
+      scope: "node" as const,
+      node_key: keys[0],
+      field: "next_node_key",
+      message: `Loop without a reply: ${keys.join(" → ")}`,
+      code: "cycle" as const,
+      params: { nodes: keys.join(" → ") },
+    };
+  });
 }

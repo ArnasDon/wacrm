@@ -19,6 +19,8 @@ import { useMfaGate } from "@/hooks/use-mfa-gate";
 import { recordAuthTrace } from "@/lib/diagnostics/auth-trace";
 import { buildLoginPath } from "@/lib/auth/next-path";
 import { useInboxViewport } from "@/hooks/use-inbox-viewport";
+import { useClientErrorReports } from "@/lib/observability/client-errors";
+import { OwnerNotices } from "@/lib/observability/owner-notices";
 import { play } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +40,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   // 403 en la API. No desmonta nada, así que no toca la garantía de
   // P0-BUG-02 sobre mantener el árbol montado.
   useMfaGate();
+  useClientErrorReports();
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
@@ -163,6 +166,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <PwaServiceWorker />
           <div className="hidden lg:block"><Header onOpenSidebar={() => setSidebarOpen(true)} /></div>
           <MobileHeader onOpenSidebar={() => setSidebarOpen(true)} />
+          <OwnerNotices />
           {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
           <main
             ref={mainRef}

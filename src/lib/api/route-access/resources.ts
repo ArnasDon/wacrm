@@ -134,6 +134,9 @@ export function resourcesOf(company: Company) {
         status: "APPROVED",
         meta_template_id: randomUUID(),
       }),
+    async sendingBroadcast() {
+      return await add("broadcasts", { ...authored, name: mark, template_name: "promo", status: "sending" });
+    },
     async broadcast() {
       const contact_id = await r.contact();
       const broadcast_id = await add("broadcasts", { ...authored, name: mark, template_name: "promo" });

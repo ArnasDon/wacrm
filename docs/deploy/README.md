@@ -44,7 +44,7 @@ para construir y probar esta entrega, igual que en CI.
 
 ### `full-install.sql` — instalación nueva
 
-Contiene las 77 migraciones (001 a 077) en orden, en un solo archivo. Es lo
+Contiene las 81 migraciones (001 a 081) en orden, en un solo archivo. Es lo
 que hay que correr cuando se levanta el CRM en una cuenta de Supabase nueva:
 otro cliente, otro entorno, una migración de proveedor.
 
@@ -89,6 +89,21 @@ forense, la repetición no.
 > sentencias del lado del cliente. Cada migración empieza con un banner
 > `-- ####` y son independientes en ese orden, así que se puede correr por
 > tramos copiando de banner a banner.
+
+### Números de migración
+
+- Un número, un archivo. Antes de elegir el siguiente, mirar
+  `supabase/migrations/` en `main`.
+- **Un parche del proyecto original no conserva su número.** Las dos historias
+  usan los mismos desde la 037, y `schema_release` no sabría distinguirlos: lo
+  daría por aplicado. Se renumera con el siguiente libre y su cabecera cita el
+  original, por ejemplo `-- Origen: upstream 055_authz_membership_holes`.
+- Toda migración termina registrándose en `schema_release`. La aplicación
+  compara ese registro con sus propios archivos: si falta una, `/api/health`
+  responde 503 y una instalación con esa comprobación activa conserva la versión
+  anterior ([arranque y salud](../operations/arranque-y-salud.md)).
+- Si una migración se aplica **después** de desplegar, añadir su número a
+  `AFTER_DEPLOY` en `src/lib/observability/schema.ts`.
 
 ### Bundles por release — base existente
 

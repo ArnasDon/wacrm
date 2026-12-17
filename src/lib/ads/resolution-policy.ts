@@ -115,6 +115,10 @@ export function selectAdsToResolve({ candidates, now, max }: SelectAdsArgs): str
     .filter((c) => isDueForRetry(c, now))
     .sort((a, b) => {
       if (a.attempts !== b.attempts) return a.attempts - b.attempts
+      // Tries that did not count (see sync.ts) leave `attempts` as it was:
+      // whoever has waited longest goes first, or they would block the rest.
+      const waited = (a.lastAttemptAt?.getTime() ?? 0) - (b.lastAttemptAt?.getTime() ?? 0)
+      if (waited !== 0) return waited
       // Stable, deterministic tiebreak so tests don't depend on input
       // order and two runs pick the same ads.
       return a.adId.localeCompare(b.adId)

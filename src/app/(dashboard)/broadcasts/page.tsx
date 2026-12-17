@@ -19,7 +19,8 @@ import { Radio, Plus, Loader2 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { canLaunchBroadcasts } from '@/lib/auth/roles';
 import { GatedButton } from '@/components/ui/gated-button';
-import { getBroadcastStatus } from '@/lib/broadcast-status';
+import { campaignStatus } from '@/components/broadcasts/campaign-status';
+import { OptOutSettings } from '@/components/broadcasts/opt-out-settings';
 import { useFormatter, useTranslations } from 'next-intl';
 
 /**
@@ -195,15 +196,18 @@ export default function BroadcastsPage() {
             {t('subtitle')}
           </p>
         </div>
-        <GatedButton
-          canAct={canCreate}
-          gateReason="create broadcasts"
-          onClick={() => router.push('/broadcasts/new')}
-          className="bg-primary text-primary-foreground hover:bg-primary/90"
-        >
-          <Plus className="h-4 w-4" />
-          {t('newBroadcast')}
-        </GatedButton>
+        <div className="flex flex-wrap items-center gap-2">
+          {canCreate && <OptOutSettings />}
+          <GatedButton
+            canAct={canCreate}
+            gateReason="create broadcasts"
+            onClick={() => router.push('/broadcasts/new')}
+            className="bg-primary text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus className="h-4 w-4" />
+            {t('newBroadcast')}
+          </GatedButton>
+        </div>
       </div>
 
       {broadcasts.length === 0 ? (
@@ -241,7 +245,7 @@ export default function BroadcastsPage() {
             </TableHeader>
             <TableBody>
               {broadcasts.map((broadcast) => {
-                const status = getBroadcastStatus(broadcast.status);
+                const status = campaignStatus(broadcast.status);
                 return (
                   <TableRow
                     key={broadcast.id}

@@ -11,6 +11,7 @@ import { NextResponse } from 'next/server';
 import { assertAccountPermission, requirePermission } from '@/lib/auth/permissions-server';
 
 import { toErrorResponse } from '@/lib/auth/account';
+import { recordAudit } from '@/lib/audit/record';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { toCsv } from '@/lib/export/csv';
 import { fetchAllPages } from '@/lib/export/paginate';
@@ -81,6 +82,7 @@ export async function GET() {
       ]);
     }
 
+    await recordAudit(ctx, 'contacts.exported', { rows: rows.length - 1 });
     const csvContent = toCsv(rows);
 
     return new NextResponse(csvContent, {

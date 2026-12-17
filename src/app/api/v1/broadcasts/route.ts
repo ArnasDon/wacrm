@@ -13,9 +13,11 @@
 //     ]
 //   }
 //
-// The broadcast + its recipient rows are persisted synchronously, then
-// the Meta fan-out runs in `after()` so the request returns fast. Poll
-// `GET /api/v1/broadcasts/{id}` for progress.
+// Header `Idempotency-Key` (optional): repeating the request with the same key
+// returns the first response and creates nothing.
+//
+// The campaign is stored and queued before answering; the server sends it
+// and takes it up again after a restart. Poll `GET /api/v1/broadcasts/{id}`.
 //
 // Response (202):
 //   { "data": { "broadcast_id", "status": "sending",
@@ -25,24 +27,13 @@
 import { after } from 'next/server';
 
 import { requireApiKey } from '@/lib/auth/api-context';
-
-// The `after()` fan-out below sends to every recipient sequentially and
-// runs within this route's max duration (the same constraint the
-// webhook route documents). Give it headroom beyond the platform
-// default so a modest batch isn't cut off mid-send — which would leave
-// recipient rows 'pending' and the broadcast stuck 'sending'. This is a
-// bound, not a guarantee: a near-cap (MAX_RECIPIENTS) audience can
-// still exceed 60s, so very large sends should be split across
-// requests. A durable queue/cron drain is the complete fix (follow-up).
-export const maxDuration = 60;
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { readJsonObject } from '@/lib/api/v1/request';
 import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
-import {
-  createBroadcast,
-  deliverBroadcast,
-  BroadcastError,
-} from '@/lib/whatsapp/broadcast-core';
+import { BroadcastError, createBroadcast, driveCampaign } from '@/lib/whatsapp/broadcast-core';
+import { launchOnce } from '@/lib/whatsapp/campaign-request';
+import { SendMessageError } from '@/lib/whatsapp/send-message-error';
+import { hashRequest, readIdempotencyKey } from '@/lib/whatsapp/send-message-request';
 
 export async function POST(request: Request) {
   try {
@@ -54,38 +45,31 @@ export async function POST(request: Request) {
       typeof body.template_name === 'string' ? body.template_name : '';
     const recipients = Array.isArray(body.recipients) ? body.recipients : [];
 
-    const auditUserId = await resolveAuditUserId(ctx.supabase, ctx.accountId);
-
-    const plan = await createBroadcast(ctx.supabase, ctx.accountId, auditUserId, {
-      name: typeof body.name === 'string' ? body.name : null,
-      templateName,
-      templateLanguage:
-        typeof body.template_language === 'string'
-          ? body.template_language
-          : null,
-      recipients: recipients.map((r) => ({
-        to: typeof r?.to === 'string' ? r.to : '',
-        params: Array.isArray(r?.params) ? r.params : undefined,
-      })),
-    });
-
-    // Fan out after the response is sent. Uses the same service-role
-    // client — no request-scoped auth needed for the Meta calls or
-    // the account-scoped row updates.
-    after(() => deliverBroadcast(ctx.supabase, plan));
-
-    return ok(
-      {
-        broadcast_id: plan.broadcastId,
-        status: 'sending',
-        total_recipients: plan.planned.length,
-        accepted: plan.planned.length,
-        rejected: plan.rejected,
-      },
-      202
+    const key = readIdempotencyKey(request);
+    const { answer, repeated } = await launchOnce(
+      ctx.accountId,
+      { scope: 'api.broadcast', key, hash: key && hashRequest(body) },
+      async (claim) => {
+        const auditUserId = await resolveAuditUserId(ctx.supabase, ctx.accountId);
+        return createBroadcast(ctx.supabase, ctx.accountId, auditUserId, {
+          ...claim,
+          name: typeof body.name === 'string' ? body.name : null,
+          templateName,
+          templateLanguage:
+            typeof body.template_language === 'string' ? body.template_language : null,
+          recipients: recipients.map((r) => ({
+            to: typeof r?.to === 'string' ? r.to : '',
+            params: Array.isArray(r?.params) ? r.params : undefined,
+          })),
+        });
+      }
     );
+    const response = ok(answer, 202);
+    if (repeated) response.headers.set('Idempotent-Replayed', 'true');
+    else after(() => driveCampaign(ctx.accountId, answer.broadcast_id));
+    return response;
   } catch (err) {
-    if (err instanceof BroadcastError) {
+    if (err instanceof BroadcastError || err instanceof SendMessageError) {
       return fail(err.code, err.message, err.status);
     }
     if (err instanceof ContactError) {

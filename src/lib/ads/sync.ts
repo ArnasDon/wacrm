@@ -3,18 +3,19 @@
  * ad ids captured by the WhatsApp webhook (migration 037) into the
  * campaign that paid for them.
  *
- * Three passes per `ad_accounts` row, in this order:
+ * Two passes per `ad_accounts` row and a third per company, in this order:
  *
  *   1. Campaigns  — upsert every ACTIVE/PAUSED campaign. Runs first
  *      because pass 3 needs a campaign row to attach a resolved ad to.
- *   2. Insights    — upsert daily spend/impressions/clicks for a
- *      trailing window. Re-covers the last few days on every run (not
- *      just "since last sync") because Meta revises a day's numbers
- *      for a short window after it ends; re-fetching is how those
- *      revisions reach us.
+ *   2. Insights    — upsert daily spend/impressions/clicks since the last
+ *      good sync. Always re-covers the last few days because Meta revises
+ *      a day's numbers for a short window after it ends; re-fetching is
+ *      how those revisions reach us.
  *   3. Ad resolution — for every ad id on a contact that has no
  *      campaign yet, ask Meta what campaign it belongs to and backfill
- *      `contacts` and `attribution_events`. Capped per run: this is one
+ *      `contacts` and `attribution_events`. A contact does not say which
+ *      ad account paid for it, so every account of the company is asked
+ *      before the ad counts as a failed attempt. Capped per run: this is one
  *      Graph API call per ad, and a spike of new ads (a fresh campaign
  *      launch) should not turn one sync run into an unbounded loop
  *      against Meta's rate limits. Which ads are due — including how
@@ -51,6 +52,22 @@ const MAX_AD_RESOLUTIONS_PER_RUN = 25
 // timezone and UTC disagree about which day it is.
 const INSIGHTS_WINDOW_DAYS = 4
 
+// A gap longer than this is not refilled: the cost of a pass has to be bounded.
+const MAX_INSIGHTS_WINDOW_DAYS = 90
+
+// Days asked for at once. Insights come per campaign and day, and the client
+// stops following pages after a limit.
+const INSIGHTS_CHUNK_DAYS = 30
+
+/**
+ * Trailing days of insights to ask for: the usual window, plus the days since
+ * the last sync that finished well, so a stopped schedule leaves no hole.
+ */
+export function insightsWindowDays(lastGoodSync: string, now = new Date()): number {
+  const gap = Math.ceil((now.getTime() - new Date(lastGoodSync).getTime()) / 86_400_000)
+  return Math.min(INSIGHTS_WINDOW_DAYS + Math.max(gap - 1, 0), MAX_INSIGHTS_WINDOW_DAYS)
+}
+
 export interface SyncResult {
   adAccountId: string
   campaignsSynced: number
@@ -75,14 +92,24 @@ interface AdAccountRow {
   external_id: string
   access_token_encrypted: string | null
   currency: string
+  last_synced_at: string | null
+  created_at: string
+}
+
+/** An account whose token can be read, with the result it is filling in. */
+interface UsableAccount {
+  row: AdAccountRow
+  accessToken: string
+  result: SyncResult
 }
 
 /**
- * Sync every connected Meta ad account for one CRM account, or every
- * account when `accountId` is omitted (the cron path). Errors on one
- * ad account never abort the others — each result carries its own
- * `error`, and the caller (the API route) decides how to report a
- * partial failure.
+ * Sync every Meta ad account for one CRM account, or every account when
+ * `accountId` is omitted (the cron path). An account in `error` is tried
+ * again: the status says how the last run ended, and only `disconnected`
+ * leaves it out. Errors on one ad account never abort the others — each
+ * result carries its own `error`, and the caller (the API route) decides
+ * how to report a partial failure.
  */
 export async function syncAllAdAccounts(
   db: SupabaseClient,
@@ -90,74 +117,89 @@ export async function syncAllAdAccounts(
 ): Promise<SyncResult[]> {
   let query = db
     .from('ad_accounts')
-    .select('id, account_id, platform, external_id, access_token_encrypted, currency')
+    .select('id, account_id, platform, external_id, access_token_encrypted, currency, last_synced_at, created_at')
     .eq('platform', 'meta')
-    .eq('status', 'connected')
+    .neq('status', 'disconnected')
+    .order('created_at')
 
   if (accountId) query = query.eq('account_id', accountId)
 
   const { data, error } = await query
   if (error) throw new Error(`Failed to list ad accounts: ${error.message}`)
 
-  const rows = (data ?? []) as AdAccountRow[]
+  const companies = new Map<string, AdAccountRow[]>()
+  for (const row of (data ?? []) as AdAccountRow[]) {
+    companies.set(row.account_id, [...(companies.get(row.account_id) ?? []), row])
+  }
   const results: SyncResult[] = []
-  for (const row of rows) {
-    results.push(await syncOneAdAccount(db, row))
+  for (const rows of companies.values()) {
+    results.push(...(await syncCompany(db, rows)))
   }
   return results
 }
 
-async function syncOneAdAccount(
-  db: SupabaseClient,
-  row: AdAccountRow,
-): Promise<SyncResult> {
-  const result: SyncResult = {
-    adAccountId: row.id,
-    campaignsSynced: 0,
-    metricsDaysSynced: 0,
-    adsResolved: 0,
-    adsFailed: 0,
-    adsBackfilled: 0,
-    error: null,
+async function syncCompany(db: SupabaseClient, rows: AdAccountRow[]): Promise<SyncResult[]> {
+  const results: SyncResult[] = []
+  const usable: UsableAccount[] = []
+
+  for (const row of rows) {
+    const result: SyncResult = {
+      adAccountId: row.id,
+      campaignsSynced: 0,
+      metricsDaysSynced: 0,
+      adsResolved: 0,
+      adsFailed: 0,
+      adsBackfilled: 0,
+      error: null,
+    }
+    results.push(result)
+
+    if (!row.access_token_encrypted) {
+      result.error = 'No access token stored for this ad account'
+      continue
+    }
+    let accessToken: string
+    try {
+      accessToken = decrypt(row.access_token_encrypted)
+    } catch {
+      result.error = 'Stored access token could not be decrypted'
+      continue
+    }
+    usable.push({ row, accessToken, result })
+
+    try {
+      result.campaignsSynced = await syncCampaigns(db, row, accessToken)
+      result.metricsDaysSynced = await syncInsights(db, row, accessToken)
+    } catch (err) {
+      result.error = err instanceof Error ? err.message : 'Unknown sync error'
+    }
   }
 
-  if (!row.access_token_encrypted) {
-    result.error = 'No access token stored for this ad account'
-    return result
+  if (usable.length > 0) {
+    try {
+      // An account that could not answer may be the one that knows the ad.
+      await resolveUnresolvedAds(db, usable, results.every((result) => !result.error))
+      // AFTER the resolution pass, so an ad resolved just now also gets
+      // its older contacts attached in the same run.
+      usable[0].result.adsBackfilled = await backfillResolvedAds(db, usable[0].row)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unknown sync error'
+      for (const { result } of usable) result.error ??= message
+    }
   }
 
-  let accessToken: string
-  try {
-    accessToken = decrypt(row.access_token_encrypted)
-  } catch {
-    result.error = 'Stored access token could not be decrypted'
-    return result
-  }
-
-  try {
-    result.campaignsSynced = await syncCampaigns(db, row, accessToken)
-    result.metricsDaysSynced = await syncInsights(db, row, accessToken)
-    const { resolved, failed } = await resolveUnresolvedAds(db, row, accessToken)
-    result.adsResolved = resolved
-    result.adsFailed = failed
-    // AFTER the resolution pass, so an ad resolved just now also gets
-    // its older contacts attached in the same run.
-    result.adsBackfilled = await backfillResolvedAds(db, row)
-
-    await db
+  for (const result of results) {
+    const { error } = await db
       .from('ad_accounts')
-      .update({ last_synced_at: new Date().toISOString(), last_error: null, status: 'connected' })
-      .eq('id', row.id)
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown sync error'
-    result.error = message
-    await db
-      .from('ad_accounts')
-      .update({ last_error: message, status: 'error' })
-      .eq('id', row.id)
+      .update(
+        result.error
+          ? { last_error: result.error, status: 'error' }
+          : { last_synced_at: new Date().toISOString(), last_error: null, status: 'connected' },
+      )
+      .eq('id', result.adAccountId)
+    if (error) result.error ??= `Failed to save the sync result: ${error.message}`
   }
-
-  return result
+  return results
 }
 
 /**
@@ -304,15 +346,19 @@ async function syncInsights(
   // own `date_start` (the ad account's timezone) — this only bounds what
   // we ask for, which is why a slightly generous window is the right
   // call rather than a precise one.
-  const until = utcDayKey(new Date())
-  const since = utcDayKeyDaysAgo(INSIGHTS_WINDOW_DAYS - 1)
-
-  const insights = await fetchCampaignInsights({
-    adAccountId: row.external_id,
-    accessToken,
-    since,
-    until,
-  })
+  const insights: Awaited<ReturnType<typeof fetchCampaignInsights>> = []
+  // Never synced: from the day it was connected.
+  let pending = insightsWindowDays(row.last_synced_at ?? row.created_at)
+  while (pending > 0) {
+    const rest = Math.max(pending - INSIGHTS_CHUNK_DAYS, 0)
+    insights.push(...(await fetchCampaignInsights({
+      adAccountId: row.external_id,
+      accessToken,
+      since: utcDayKeyDaysAgo(pending - 1),
+      until: rest === 0 ? utcDayKey(new Date()) : utcDayKeyDaysAgo(rest),
+    })))
+    pending = rest
+  }
   if (insights.length === 0) return 0
 
   // Insights reference campaigns by Meta's external_id; ad_metrics_daily
@@ -378,9 +424,11 @@ async function syncInsights(
 
 async function resolveUnresolvedAds(
   db: SupabaseClient,
-  row: AdAccountRow,
-  accessToken: string,
-): Promise<{ resolved: number; failed: number }> {
+  accounts: UsableAccount[],
+  /** Whether every account of the company could be asked. */
+  conclusive: boolean,
+): Promise<void> {
+  const companyId = accounts[0].row.account_id
   // Ad ids the webhook has seen but never resolved to a campaign,
   // scoped to this account. Sourced from contacts.source_ad_id
   // (migration 037) rather than attribution_events, since that's what
@@ -388,7 +436,7 @@ async function resolveUnresolvedAds(
   const { data: unresolvedContacts, error: contactsError } = await db
     .from('contacts')
     .select('source_ad_id')
-    .eq('account_id', row.account_id)
+    .eq('account_id', companyId)
     .not('source_ad_id', 'is', null)
     .is('source_campaign_id', null)
     .limit(500)
@@ -401,17 +449,18 @@ async function resolveUnresolvedAds(
       ((unresolvedContacts ?? []) as { source_ad_id: string }[]).map((c) => c.source_ad_id),
     ),
   )
-  if (adIds.length === 0) return { resolved: 0, failed: 0 }
+  if (adIds.length === 0) return
 
   // What we already know about these ads. Crucially this is *not* a
   // "have we seen it before" check any more: a row exists after a
   // failure too, and treating that as final made every transient error
   // permanent. selectAdsToResolve decides using attempts + backoff.
-  const { data: seenRows } = await db
+  const { data: seenRows, error: seenError } = await db
     .from('ad_entities')
     .select('ad_id, campaign_id, attempts, last_attempt_at')
-    .eq('account_id', row.account_id)
+    .eq('account_id', companyId)
     .in('ad_id', adIds)
+  if (seenError) throw new Error(`Failed to load ad attempts: ${seenError.message}`)
 
   const seenByAdId = new Map(
     (
@@ -439,84 +488,82 @@ async function resolveUnresolvedAds(
     max: MAX_AD_RESOLUTIONS_PER_RUN,
   })
 
-  let resolved = 0
-  let failed = 0
-
   for (const adId of toResolve) {
     const attemptsSoFar = seenByAdId.get(adId)?.attempts ?? 0
-    // Counted before the call, so a thrown error still records the try —
-    // otherwise a consistently failing ad would retry forever.
-    const attempts = attemptsSoFar + 1
     const attemptedAt = new Date().toISOString()
+    const { match, info, message } = await askEveryAccount(db, accounts, adId)
 
-    try {
-      const info = await resolveAd({ adId, accessToken })
-
-      let campaignRowId: string | null = null
-      if (info.campaignId) {
-        const { data: campaignRow } = await db
-          .from('ad_campaigns')
-          .select('id')
-          .eq('ad_account_id', row.id)
-          .eq('external_id', info.campaignId)
-          .maybeSingle()
-        campaignRowId = (campaignRow as { id: string } | null)?.id ?? null
-      }
-
-      await db.from('ad_entities').upsert(
-        {
-          account_id: row.account_id,
-          ad_account_id: row.id,
-          ad_id: adId,
-          ad_name: info.adName,
-          adset_id: info.adsetId,
-          adset_name: info.adsetName,
-          campaign_id: campaignRowId,
-          last_error: campaignRowId ? null : 'Ad resolved but its campaign is not synced yet',
-          attempts,
-          last_attempt_at: attemptedAt,
-          // Only a real resolution stamps this; `last_attempt_at` is
-          // what "we tried" means now.
-          resolved_at: campaignRowId ? attemptedAt : null,
-        },
-        { onConflict: 'account_id,ad_id' },
-      )
-
-      if (campaignRowId) {
-        // Both tables: contacts is what the /campaigns reports read, and
-        // attribution_events is the append-only log that migration 037's
-        // idx_attribution_events_unresolved exists to scan.
-        await db
-          .from('contacts')
-          .update({ source_campaign_id: info.campaignId })
-          .eq('account_id', row.account_id)
-          .eq('source_ad_id', adId)
-        await db
-          .from('attribution_events')
-          .update({ campaign_id: info.campaignId })
-          .eq('account_id', row.account_id)
-          .eq('ad_id', adId)
-          .is('campaign_id', null)
-        resolved += 1
-      } else {
-        failed += 1
-      }
-    } catch (err) {
-      failed += 1
-      const message = err instanceof Error ? err.message : 'Unknown error resolving ad'
-      await db.from('ad_entities').upsert(
-        {
-          account_id: row.account_id,
-          ad_account_id: row.id,
-          ad_id: adId,
-          last_error: message,
-          attempts,
-          last_attempt_at: attemptedAt,
-        },
-        { onConflict: 'account_id,ad_id' },
-      )
+    const { error: saveError } = await db.from('ad_entities').upsert(
+      {
+        account_id: companyId,
+        ad_account_id: (match?.account ?? accounts[0]).row.id,
+        ad_id: adId,
+        ...(info && { ad_name: info.adName, adset_id: info.adsetId, adset_name: info.adsetName }),
+        campaign_id: match?.campaignRowId ?? null,
+        last_error: match ? null : message,
+        attempts: match || conclusive ? attemptsSoFar + 1 : attemptsSoFar,
+        last_attempt_at: attemptedAt,
+        // Only a real resolution stamps this; `last_attempt_at` is
+        // what "we tried" means now.
+        resolved_at: match ? attemptedAt : null,
+      },
+      { onConflict: 'account_id,ad_id' },
+    )
+    if (saveError) throw new Error(`Failed to save ad resolution: ${saveError.message}`)
+    if (!match) {
+      accounts[0].result.adsFailed += 1
+      continue
     }
-  }
 
-  return { resolved, failed }
+    // Both tables: contacts is what the /campaigns reports read, and
+    // attribution_events is the append-only log that migration 037's
+    // idx_attribution_events_unresolved exists to scan.
+    const contacts = await db
+      .from('contacts')
+      .update({ source_campaign_id: info.campaignId })
+      .eq('account_id', companyId)
+      .eq('source_ad_id', adId)
+    const events = await db
+      .from('attribution_events')
+      .update({ campaign_id: info.campaignId })
+      .eq('account_id', companyId)
+      .eq('ad_id', adId)
+      .is('campaign_id', null)
+    const failure = contacts.error ?? events.error
+    if (failure) throw new Error(`Failed to attribute contacts: ${failure.message}`)
+    match.account.result.adsResolved += 1
+  }
+}
+
+/** Asks each account about an ad until one gives a campaign this company has. */
+async function askEveryAccount(db: SupabaseClient, accounts: UsableAccount[], adId: string) {
+  let info: Awaited<ReturnType<typeof resolveAd>> | null = null
+  let message = 'Unknown error resolving ad'
+  for (const { accessToken } of accounts) {
+    let answer: Awaited<ReturnType<typeof resolveAd>>
+    try {
+      answer = await resolveAd({ adId, accessToken })
+    } catch (err) {
+      if (!info && err instanceof Error) message = err.message
+      continue
+    }
+    info = answer
+    message = 'Ad resolved but its campaign is not synced yet'
+    if (!answer.campaignId) continue
+
+    // The token of one account can often read the ads of another: the campaign
+    // decides whose it is.
+    const { data, error } = await db
+      .from('ad_campaigns')
+      .select('id, ad_account_id')
+      .in('ad_account_id', accounts.map(({ row }) => row.id))
+      .eq('external_id', answer.campaignId)
+      .limit(1)
+      .maybeSingle()
+    if (error) throw new Error(`Failed to look up the campaign of an ad: ${error.message}`)
+    if (!data) continue
+    const account = accounts.find(({ row }) => row.id === data.ad_account_id)!
+    return { match: { account, campaignRowId: data.id as string }, info: answer, message }
+  }
+  return { match: null, info, message }
 }

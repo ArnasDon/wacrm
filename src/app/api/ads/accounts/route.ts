@@ -136,7 +136,7 @@ export async function POST(request: Request) {
 
     // Browser sessions cannot read the stored token, and an upsert that
     // replaces it needs to. The owner check above is the authorization.
-    const { data, error } = await supabaseAdmin()
+    const { data, error } = await supabaseAdmin(ctx.userId)
       .from('ad_accounts')
       .upsert(
         {

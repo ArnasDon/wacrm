@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isUuid } from '@/lib/http/uuid';
 import { withRoute } from '@/lib/auth/guard';
 
 /**
@@ -21,15 +22,19 @@ export const GET = withRoute(
   { minRole: 'admin' },
   async (ctx, _request, context: { params: Promise<{ id: string }> }) => {
     const { id } = await context.params;
+    if (!isUuid(id)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
     const { supabase } = ctx;
 
     // Confirm flow exists + caller owns it (RLS does this) before doing
     // the run query — gives us a clean 404 instead of empty array.
-    const { data: flow } = await supabase
+    const { data: flow, error: flowErr } = await supabase
       .from('flows')
       .select('id, name')
       .eq('id', id)
       .maybeSingle();
+    if (flowErr) {
+      return NextResponse.json({ error: 'Failed to load the flow' }, { status: 500 });
+    }
     if (!flow) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeStatus } from './template-status-normalize';
+import { normalizeStatus, statusFromEvent } from './template-status-normalize';
 
 describe('normalizeStatus', () => {
   it('passes through known Meta statuses verbatim', () => {
@@ -16,5 +16,16 @@ describe('normalizeStatus', () => {
   it('falls back to PENDING for unknown values (so the row is still visible)', () => {
     expect(normalizeStatus('SOMETHING_NEW')).toBe('PENDING');
     expect(normalizeStatus('')).toBe('PENDING');
+  });
+});
+
+describe('statusFromEvent', () => {
+  it('a reinstated template can be used again', () => {
+    expect(statusFromEvent('REINSTATED')).toBe('APPROVED');
+    expect(normalizeStatus('REINSTATED')).toBe('APPROVED');
+  });
+  it('says nothing for events that do not change the status', () => {
+    expect(statusFromEvent('FLAGGED')).toBeNull();
+    expect(statusFromEvent('SOMETHING_NEW')).toBeNull();
   });
 });

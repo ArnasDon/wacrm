@@ -55,7 +55,7 @@ export async function ensureManualAdAccount({
   platform: ManualPlatform
   currency: string
 }): Promise<{ id: string; error?: undefined } | { id?: undefined; error: string }> {
-  const { data, error } = await supabaseAdmin()
+  const { data, error } = await supabaseAdmin(userId)
     .from('ad_accounts')
     .upsert(
       {

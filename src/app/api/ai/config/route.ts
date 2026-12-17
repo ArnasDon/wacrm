@@ -95,7 +95,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const { accountId, userId, role, supabase: viewer } = await requireRole('admin')
-    const supabase = supabaseAdmin()
+    const supabase = supabaseAdmin(userId)
 
     const limit = checkRateLimit(`ai-config:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
@@ -324,8 +324,8 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { accountId } = await requireRole('owner')
-    const supabase = supabaseAdmin()
+    const { accountId, userId } = await requireRole('owner')
+    const supabase = supabaseAdmin(userId)
     const { error } = await supabase
       .from('ai_configs')
       .delete()

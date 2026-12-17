@@ -39,11 +39,25 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   sanitizePhoneForMeta,
   isValidE164,
-  phoneVariants,
-  isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
+import { log } from '@/lib/observability/log';
+import { SendMessageError } from '@/lib/whatsapp/send-message-error';
+import {
+  sendFailureKind,
+  sendWithPhoneVariants,
+  storeSentMessage,
+} from '@/lib/whatsapp/send-message-common';
+import {
+  claimSend,
+  finishSend,
+  releaseSend,
+  unconfirmedError,
+  type RequestIdentity,
+  type SendRequestRow,
+  type StoredResponse,
+} from '@/lib/whatsapp/send-message-request';
+import { loadTemplateRow, TemplateMalformedError } from '@/lib/whatsapp/template-row';
 import type { MessageTemplate } from '@/types';
-import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 
 const MEDIA_KINDS = ['image', 'video', 'document', 'audio'] as const;
 const VALID_MESSAGE_TYPES = [
@@ -53,21 +67,7 @@ const VALID_MESSAGE_TYPES = [
   ...MEDIA_KINDS,
 ] as const;
 
-/**
- * Typed failure with a machine `code` and a suggested HTTP `status`.
- * Callers map it to their own response shape (`toErrorResponse` for
- * the dashboard route, the v1 envelope for the public endpoint).
- */
-export class SendMessageError extends Error {
-  readonly code: string;
-  readonly status: number;
-  constructor(code: string, message: string, status: number) {
-    super(message);
-    this.name = 'SendMessageError';
-    this.code = code;
-    this.status = status;
-  }
-}
+export { SendMessageError };
 
 export interface SendMessageParams {
   conversationId: string;
@@ -89,15 +89,24 @@ export interface SendMessageParams {
    * the session, never from the request body. Omit it for API-key sends.
    */
   senderId?: string | null;
+  /**
+   * Identity of the request, to answer a repeat with the first answer.
+   * `respond` builds the answer that is kept.
+   */
+  request?: RequestIdentity & {
+    respond: (result: SendMessageResult) => StoredResponse;
+  };
 }
 
 export interface SendMessageResult {
   /** Our `messages.id` (the persisted row). */
   messageId: string;
-  /** When it was stored, on the database's clock. */
+  /** When it was stored: the inbox orders and looks up messages by this. */
   createdAt: string;
   /** Meta's `wamid` for the delivered message. */
   whatsappMessageId: string;
+  /** Set when this was a repeat: the answer given the first time. */
+  replay?: StoredResponse;
 }
 
 /**
@@ -285,10 +294,7 @@ export async function sendMessageToConversation(
       .eq('access_token', config.access_token)
       .then(({ error }: { error: { message: string } | null }) => {
         if (error) {
-          console.warn(
-            '[send-message] access_token GCM upgrade failed:',
-            error.message
-          );
+          log.warn('credential.upgrade_failed', { accountId, error });
         }
       });
   }
@@ -313,38 +319,31 @@ export async function sendMessageToConversation(
       );
     }
     if (!parent.message_id) {
-      console.warn(
-        '[send-message] reply target has no Meta message_id; sending without context'
-      );
+      log.warn('message.reply_context_missing', { accountId, conversationId });
     } else {
       contextMessageId = parent.message_id;
     }
   }
 
-  // Template row (for header + button components). isMessageTemplate
-  // guards against a malformed local row crashing the send-builder.
+  // Template row (for header + button components).
   let templateRow: MessageTemplate | null = null;
   if (messageType === 'template' && templateName) {
-    const { data } = await db
-      .from('message_templates')
-      .select('*')
-      .eq('account_id', accountId)
-      .eq('name', templateName)
-      .eq('language', templateLanguage || 'en_US')
-      .maybeSingle();
-    if (data && !isMessageTemplate(data)) {
+    try {
+      templateRow = await loadTemplateRow(db, accountId, templateName, templateLanguage);
+    } catch (err) {
+      const malformed = err instanceof TemplateMalformedError;
+      if (!malformed) log.error('template.not_read', { accountId, error: err });
       throw new SendMessageError(
-        'template_malformed',
-        'Template row is malformed locally — run "Sync from Meta" in Settings to repair it.',
+        malformed ? 'template_malformed' : 'internal',
+        malformed ? err.message : 'Could not read the template. Nothing was sent.',
         500
       );
     }
-    templateRow = data ?? null;
   }
 
-  const attempt = async (phone: string): Promise<string> => {
+  const attempt = async (phone: string): Promise<{ messageId: string }> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
+      return sendTemplateMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -355,10 +354,9 @@ export async function sendMessageToConversation(
         params: templateParams || [],
         contextMessageId,
       });
-      return result.messageId;
     }
     if (isMediaKind) {
-      const result = await sendMediaMessage({
+      return sendMediaMessage({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -368,12 +366,11 @@ export async function sendMessageToConversation(
         filename: filename || undefined,
         contextMessageId,
       });
-      return result.messageId;
     }
     if (messageType === 'interactive') {
       const p = interactivePayload!;
       if (p.kind === 'buttons') {
-        const result = await sendInteractiveButtons({
+        return sendInteractiveButtons({
           phoneNumberId: config.phone_number_id,
           accessToken,
           to: phone,
@@ -383,9 +380,8 @@ export async function sendMessageToConversation(
           buttons: p.buttons,
           contextMessageId,
         });
-        return result.messageId;
       }
-      const result = await sendInteractiveList({
+      return sendInteractiveList({
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
@@ -396,17 +392,21 @@ export async function sendMessageToConversation(
         sections: p.sections,
         contextMessageId,
       });
-      return result.messageId;
     }
-    const result = await sendTextMessage({
+    return sendTextMessage({
       phoneNumberId: config.phone_number_id,
       accessToken,
       to: phone,
       text: contentText!,
       contextMessageId,
     });
-    return result.messageId;
   };
+
+  const request = params.request ?? null;
+  const claim = await claimSend(accountId, request ?? { scope: 'message' });
+  if (claim.state !== 'new') {
+    return repeatedSend(accountId, claim.row, request!.respond);
+  }
 
   // A person is answering: drop the AI reply still being prepared for this
   // thread. Done before the send, so it cannot go out while Meta is working.
@@ -417,60 +417,27 @@ export async function sendMessageToConversation(
       .eq('id', conversationId)
       .eq('account_id', accountId);
     if (cancelError) {
-      console.error('[send-message] could not cancel the AI reply:', cancelError.code);
+      log.error('ai.cancel_failed', { accountId, conversationId, error: cancelError });
     }
   }
 
-  // Send via Meta — retry across phone-number variants if Meta rejects
-  // with "recipient not in allowed list"; persist a working variant
-  // back to the contact so the next send goes straight through.
-  let waMessageId = '';
-  let workingPhone = sanitizedPhone;
+  let waMessageId: string;
   try {
-    const variants = phoneVariants(sanitizedPhone);
-    let lastError: unknown = null;
-
-    for (const variant of variants) {
-      try {
-        waMessageId = await attempt(variant);
-        workingPhone = variant;
-        lastError = null;
-        break;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        if (!isRecipientNotAllowedError(message)) {
-          throw err;
-        }
-        lastError = err;
-        console.warn(
-          '[send-message] phone variant rejected by Meta, trying next…'
-        );
-      }
-    }
-
-    if (lastError) throw lastError;
+    waMessageId = await sendWithPhoneVariants(sanitizedPhone, attempt, {
+      db,
+      id: contact.id,
+      accountId,
+    });
   } catch (err) {
-    // Meta did not answer in time, so the message may have been delivered.
-    if ((err as { outcomeUnknown?: boolean } | null)?.outcomeUnknown === true) {
-      console.error('[send-message] Meta did not confirm the send in time');
-      throw new SendMessageError(
-        'send_unconfirmed',
-        'WhatsApp did not confirm this message in time, and it may have been delivered. Check the chat before sending it again.',
-        504
-      );
+    const failure = sendFailureKind(err);
+    log.warn('message.not_sent', { accountId, conversationId, code: failure, error: err });
+    if (failure === 'unknown') {
+      await finishSend(claim.id, { status: 'unconfirmed' });
+      throw unconfirmedError();
     }
-    const message =
-      err instanceof Error ? err.message : 'Unknown Meta API error';
-    console.error('[send-message] Meta send failed for all variants:', message);
+    await releaseSend(claim.id);
+    const message = err instanceof Error ? err.message : 'Unknown Meta API error';
     throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502);
-  }
-
-  if (workingPhone !== sanitizedPhone) {
-    console.log('[send-message] Auto-corrected contact phone:', contact.id);
-    await db
-      .from('contacts')
-      .update({ phone: workingPhone })
-      .eq('id', contact.id);
   }
 
   // Persist the sent message. Field names MUST match the messages
@@ -481,9 +448,12 @@ export async function sendMessageToConversation(
   const interactiveBody =
     messageType === 'interactive' ? interactivePayload!.body : null;
 
-  const { data: messageRecord, error: msgError } = await supabaseAdmin()
-    .from('messages')
-    .insert({
+  // Meta accepted it, so from here on nothing turns this into a failure.
+  const createdAt = new Date().toISOString();
+  try {
+    await storeSentMessage(accountId, {
+      id: claim.id,
+      created_at: createdAt,
       conversation_id: conversationId,
       sender_type: 'agent',
       sender_id: senderId ?? null,
@@ -491,24 +461,20 @@ export async function sendMessageToConversation(
       content_text: interactiveBody ?? contentText ?? null,
       media_url: mediaUrl || null,
       template_name: templateName || null,
-      interactive_payload:
-        messageType === 'interactive' ? interactivePayload : null,
+      interactive_payload: messageType === 'interactive' ? interactivePayload : null,
       message_id: waMessageId,
       status: 'sent',
       reply_to_message_id: replyToMessageId || null,
-    })
-    .select()
-    .single();
-
-  if (msgError) {
-    // Only the code: `details` carries the rejected row, text included.
-    console.error('[send-message] error inserting sent message:', msgError.code);
-    throw new SendMessageError(
-      'db_error',
-      `Message sent to Meta but failed to save to DB: ${msgError.message}`,
-      500
-    );
+    });
+  } catch (err) {
+    log.error('message.not_saved', { accountId, conversationId, wamid: waMessageId, error: err });
   }
+  const result: SendMessageResult = { messageId: claim.id, createdAt, whatsappMessageId: waMessageId };
+  await finishSend(claim.id, {
+    status: 'done',
+    whatsappMessageId: waMessageId,
+    response: request?.respond(result),
+  });
 
   const lastMessageText =
     messageType === 'interactive'
@@ -538,18 +504,60 @@ export async function sendMessageToConversation(
       .eq('contact_id', contact.id)
       .eq('status', 'active');
     if (pauseErr) {
-      console.error('[flows] pause-on-agent-send failed:', pauseErr.message);
+      log.error('flow.pause_failed', { accountId, conversationId, error: pauseErr });
     }
   } catch (err) {
-    console.error(
-      '[flows] pause-on-agent-send threw:',
-      err instanceof Error ? err.message : err
-    );
+    log.error('flow.pause_failed', { accountId, conversationId, error: err });
   }
 
-  return {
-    messageId: messageRecord.id,
-    createdAt: messageRecord.created_at,
-    whatsappMessageId: waMessageId,
-  };
+  return result;
+}
+
+/** What to answer to a request that was already made once. */
+async function repeatedSend(
+  accountId: string,
+  row: SendRequestRow,
+  respond: (result: SendMessageResult) => StoredResponse
+): Promise<SendMessageResult> {
+  if (row.status === 'done' && row.response_status) {
+    return {
+      messageId: row.id,
+      createdAt: row.created_at,
+      whatsappMessageId: row.whatsapp_message_id ?? '',
+      replay: { status: row.response_status, body: row.response },
+    };
+  }
+  if (row.status === 'unconfirmed') throw unconfirmedError();
+
+  // The first one was cut short. If it got to store the message, or to leave
+  // it waiting to be stored, it went out.
+  const { data: message, error } = await supabaseAdmin()
+    .from('messages')
+    .select('message_id, created_at')
+    .eq('id', row.id)
+    .maybeSingle();
+  if (error) throw error;
+  let whatsappMessageId = message?.message_id as string | undefined;
+  let createdAt = message?.created_at as string | undefined;
+  if (!whatsappMessageId) {
+    const { data: waiting, error: jobError } = await supabaseAdmin()
+      .from('background_jobs')
+      .select('payload')
+      .eq('account_id', accountId)
+      .eq('kind', 'message.save')
+      .eq('dedupe_key', row.id)
+      .maybeSingle();
+    if (jobError) throw jobError;
+    const payload = waiting?.payload as { message_id?: string; created_at?: string } | undefined;
+    whatsappMessageId = payload?.message_id;
+    createdAt = payload?.created_at;
+  }
+  if (!whatsappMessageId) {
+    await finishSend(row.id, { status: 'unconfirmed' });
+    throw unconfirmedError();
+  }
+  const result = { messageId: row.id, createdAt: createdAt ?? row.created_at, whatsappMessageId };
+  const replay = respond(result);
+  await finishSend(row.id, { status: 'done', whatsappMessageId, response: replay });
+  return { ...result, replay };
 }

@@ -21,6 +21,7 @@ const TYPE_ICON: Record<Notification["type"] | "missed_call", typeof Bell> = {
   task_due: CalendarCheck,
   ai_handoff: Bell,
   missed_call: PhoneMissed,
+  webhook_failing: Bell,
 };
 
 // The database writes a title and a body in one language; what is known by

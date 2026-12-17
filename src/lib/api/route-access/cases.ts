@@ -3,7 +3,8 @@
 // sistema de archivos y falla, diciendo qué añadir aquí, si encuentra uno sin declarar.
 import type { WorkspacePermission } from "@/lib/auth/permissions";
 import type { ApiScope } from "@/lib/api-keys/scopes";
-import type { ProviderCall, Role } from "@/test/db/harness";
+import { CRONS } from "@/lib/observability/crons";
+import { admin as service, must, type ProviderCall, type Role } from "@/test/db/harness";
 
 import type { Resources } from "./resources";
 
@@ -67,6 +68,14 @@ const catalogue = () => Response.json({ success: true, id: uuid(), status: "PEND
 const byId =
   (pick: (r: Resources) => Promise<string>, rest: Omit<Call, "params"> = {}, param = "id"): BuildCall =>
   async (_own, other) => ({ params: { [param]: await pick(other) }, ...rest });
+
+/** Con tareas sin correr, como en esta base, el estado es 503. Las dos rutas comparten lectura. */
+const cronsJustRan: BuildCall = async () => {
+  const now = new Date().toISOString();
+  const beats = CRONS.map(({ name }) => ({ name, last_run_at: now, last_ok_at: now, consecutive_failures: 0, oldest_pending_at: null }));
+  await must(service.from("cron_heartbeats").upsert(beats).select("name"));
+  return {};
+};
 
 /** Llamada de `other` que atendía quien llama: cambiar de empresa no la conserva. */
 const claimedBy = async (own: Resources, other: Resources, fields: Record<string, unknown> = {}) =>
@@ -225,6 +234,14 @@ export const ROUTES: Record<string, RouteCase> = {
   "automations/[id]#DELETE": { access: agent, call: byId((r) => r.automation()) },
   "automations/[id]/duplicate#POST": { access: agent, call: byId((r) => r.automation()) },
   "automations/cron#GET": { access: "cron" },
+  "backup/cron#GET": { access: "cron" },
+  "jobs/cron#GET": { access: "cron" },
+  "maintenance/cron#GET": { access: "cron" },
+  "health#GET": { access: { open: "Comprobación de salud: solo un estado", stranger: 200 }, call: cronsJustRan },
+  "health/live#GET": { access: { open: "Comprobación de salud: solo un estado", stranger: 200 } },
+  "health/operations#GET": { access: { open: "Comprobación de salud: solo un estado", stranger: 200 }, call: cronsJustRan },
+  "health/client-error#POST": { access: { open: "Un error del navegador puede ocurrir sin sesión", stranger: 204 } },
+  "health/notices#GET": { access: owner },
   "automations/engine#POST": {
     access: agent,
     call: async (own, other) => {
@@ -427,6 +444,24 @@ export const ROUTES: Record<string, RouteCase> = {
   "whatsapp/broadcast#POST": {
     access: admin,
     call: () => ({ body: { recipients: [{ phone: phone() }], template_name: "promo", template_language: "es" } }),
+  },
+  "whatsapp/broadcast/campaigns#POST": {
+    access: admin,
+    call: () => ({ body: { name: "Julio", template_name: "promo", audience: { type: "all" } } }),
+  },
+  "whatsapp/broadcast/campaigns/[id]#PATCH": {
+    access: admin,
+    call: byId((r) => r.sendingBroadcast(), { body: { action: "cancel" } }),
+  },
+  "whatsapp/broadcast/campaigns/[id]#POST": {
+    access: viewer,
+    call: byId((r) => r.broadcast()),
+  },
+  "whatsapp/broadcast/opt-outs#GET": { access: viewer },
+  "whatsapp/broadcast/opt-outs#PUT": { access: admin, call: () => ({ body: { keywords: ["baja"] } }) },
+  "whatsapp/broadcast/opt-outs#POST": {
+    access: { role: "agent", permission: "contacts.write" },
+    call: async (_own, other) => ({ body: { contact_id: await other.contact(), opted_out: true } }),
   },
   "whatsapp/config#GET": { access: viewer },
   "whatsapp/config#POST": {

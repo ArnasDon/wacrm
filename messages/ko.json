@@ -980,7 +980,11 @@
       "delivered": "전달됨",
       "read": "읽음",
       "replied": "응답함",
-      "unknown": "알 수 없음"
+      "unknown": "알 수 없음",
+      "paused": "일시중지됨",
+      "cancelled": "취소됨",
+      "unconfirmed": "확인되지 않음",
+      "skipped": "보내지 않음"
     },
     "detail": {
       "backToBroadcasts": "브로드캐스트로 돌아가기",
@@ -1038,7 +1042,10 @@
       "toastFailedDraft": "초안을 저장하지 못했습니다. 다시 시도하세요.",
       "toastDraftSaved": "초안이 저장되었습니다",
       "toastAudienceChanged": "확인한 이후 대상이 변경되었습니다. 인원수를 확인하고 다시 전송하세요.",
-      "toastSendFailed": "브로드캐스트를 보내지 못했습니다. WhatsApp 연결을 확인하고 다시 시도하세요."
+      "toastSendFailed": "브로드캐스트를 보내지 못했습니다. WhatsApp 연결을 확인하고 다시 시도하세요.",
+      "toastUnconfirmed": "브로드캐스트가 생성되었는지 확인할 수 없습니다. 몇 초 후 다시 전송을 누르세요. 중복 전송되지 않습니다.",
+      "toastAlreadyLaunched": "이전 시도에서 브로드캐스트가 이미 생성되었으며 마지막 변경 사항은 반영되지 않았습니다. 추가로 전송되지 않았습니다.",
+      "draftNotLoaded": "임시 저장을 열 수 없습니다. 다시 시도하세요."
     },
     "wizard": {
       "next": "다음",
@@ -1138,7 +1145,7 @@
         "variablesMapped": "{count}개 매핑됨",
         "saveDraft": "초안으로 저장",
         "sendNow": "브로드캐스트 전송",
-        "sending": "전송 중...",
+        "sending": "브로드캐스트를 준비하는 중…",
         "preparing": "준비 중...",
         "progressDesc": "수신자 {total}명 중 {current}명 처리 중...",
         "toastFailedPreview": "미리보기 데이터를 불러오지 못했습니다",
@@ -1154,6 +1161,60 @@
         "error": "대상을 계산하지 못했습니다.",
         "retry": "다시 시도"
       }
+    },
+    "controls": {
+      "sending": "이 페이지를 닫아도 브로드캐스트는 계속됩니다.",
+      "fromBrowser": "이 브로드캐스트는 브라우저 탭에서 보내던 것입니다. 탭이 닫혔다면 더 이상 진행되지 않으니 취소해서 종료하세요. 대기 중인 일부 연락처가 이미 받았을 수 있어 다시 시작할 수 없습니다.",
+      "draft": "아직 보내지 않은 임시 저장입니다.",
+      "continueDraft": "계속하기",
+      "pause": "일시중지",
+      "resume": "다시 시작",
+      "cancel": "브로드캐스트 취소",
+      "cancelPrompt": "대기 중인 연락처에는 보내지 않으며 다시 시작할 수 없습니다.",
+      "cancelConfirm": "네, 취소합니다",
+      "keep": "돌아가기",
+      "changed": "브로드캐스트 상태가 이미 바뀌었습니다.",
+      "failed": "변경할 수 없습니다. 다시 시도하세요.",
+      "done": {
+        "pause": "브로드캐스트를 일시중지했습니다",
+        "resume": "브로드캐스트를 다시 시작했습니다",
+        "cancel": "브로드캐스트를 취소했습니다"
+      },
+      "reason": {
+        "user": "일시중지됨. 다시 시작하면 대기 중인 연락처에만 보냅니다.",
+        "creating": "준비가 끝나지 않아 아무에게도 보내지 않았습니다. 취소하고 다시 만드세요.",
+        "not_configured": "일시중지됨: WhatsApp이 연결되어 있지 않습니다. 설정에서 연결한 뒤 다시 시작하세요.",
+        "template": "일시중지됨: 저장된 템플릿이 손상되었습니다. 설정에서 동기화한 뒤 다시 시작하세요.",
+        "meta_blocked": "일시중지됨: Meta가 이 번호의 발송을 막고 있습니다. WhatsApp 계정의 연결, 결제 수단 또는 알림을 확인한 뒤 다시 시작하세요.",
+        "error": "오류가 반복되어 일시중지됨. 다시 시작하면 대기 중인 연락처부터 계속합니다."
+      }
+    },
+    "outcome": {
+      "no_answer": "WhatsApp이 발송을 확인하지 않았습니다. 도착했을 수 있어 다시 보내지 않습니다.",
+      "interrupted": "이 연락처에서 발송이 중단되었습니다. 도착했을 수 있어 다시 보내지 않습니다.",
+      "opted_out": "브로드캐스트 수신을 거부함",
+      "no_phone": "전화번호가 없는 연락처",
+      "contact_deleted": "연락처가 더 이상 없습니다",
+      "cancelled": "그 전에 브로드캐스트가 취소됨"
+    },
+    "optOut": {
+      "button": "수신거부",
+      "title": "브로드캐스트 수신거부",
+      "description": "이 메시지 중 하나를 보낸 사람은 더 이상 브로드캐스트를 받지 않습니다. 채팅과 답장은 그대로입니다.",
+      "words": "수신거부 메시지",
+      "wordsHint": "한 줄에 하나씩. 메시지 전체가 일치할 때만 적용되며 대소문자, 악센트, 문장 부호는 상관없습니다.",
+      "useDefaults": "기본값 사용",
+      "save": "저장",
+      "saved": "수신거부 설정을 저장했습니다",
+      "failed": "저장할 수 없습니다. 다시 시도하세요.",
+      "loadFailed": "단어를 불러올 수 없습니다.",
+      "loading": "불러오는 중",
+      "stateIn": "브로드캐스트를 받음",
+      "stateOut": "브로드캐스트를 받지 않음",
+      "optOut": "수신거부 처리",
+      "optIn": "다시 포함",
+      "optedOut": "더 이상 브로드캐스트를 받지 않습니다",
+      "optedIn": "다시 브로드캐스트를 받습니다"
     }
   },
   "Automations": {
@@ -1211,7 +1272,8 @@
       "status": {
         "success": "성공",
         "partial": "부분 성공",
-        "failed": "실패"
+        "failed": "실패",
+        "running": "진행 중"
       },
       "back": "뒤로",
       "backAria": "뒤로",
@@ -1375,7 +1437,8 @@
         "assignmentLabel": "담당자",
         "assignmentModes": {
           "none": "배정하지 않음"
-        }
+        },
+        "timeZoneHint": "회사 시간대인 {zone} 기준입니다. 예: 18:00-09:00."
       },
       "nameLabel": "자동화 이름",
       "unsaved": "저장하지 않은 변경 사항",
@@ -1429,7 +1492,8 @@
           "triggerUnavailable": "이 트리거는 사용할 수 없습니다. 다른 것을 선택하세요.",
           "replyIds": "답장 ID를 하나 이상 입력하세요.",
           "replyIdsBlank": "비어 있는 답장 ID가 있습니다. 삭제하세요.",
-          "generic": "이 항목을 확인하세요."
+          "generic": "이 항목을 확인하세요.",
+          "messageTooLong": "텍스트가 4096자를 초과합니다 (WhatsApp 제한)."
         }
       },
       "preview": {
@@ -1736,7 +1800,9 @@
         "deleteFailed": "플로우를 삭제하지 못했습니다.",
         "unauthorized": "세션이 종료되었습니다. 다시 로그인하세요.",
         "forbidden": "현재 역할로는 이 작업을 할 수 없습니다.",
-        "notFound": "이 플로우는 더 이상 존재하지 않습니다."
+        "notFound": "이 플로우는 더 이상 존재하지 않습니다.",
+        "changed": "편집하는 동안 플로우 상태가 변경되었습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
+        "invalid": "활성 상태인 플로우에 수정할 문제가 있습니다. 저장되지 않았으며 이전 버전이 계속 실행됩니다."
       }
     },
     "summary": {
@@ -1824,7 +1890,12 @@
       "tagMissing": "태그를 선택하세요.",
       "unknownType": "알 수 없는 노드 유형입니다.",
       "cycle": "이 노드들은 고객의 응답을 기다리지 않는 반복 구조라 메시지를 계속 보내게 됩니다: {nodes}. 메뉴, 목록 또는 질문을 거치도록 하세요.",
-      "generic": "이 노드를 확인하세요."
+      "generic": "이 노드를 확인하세요.",
+      "textTooLong": "텍스트가 {max}자를 초과합니다 (WhatsApp 제한).",
+      "headerTooLong": "머리글이 {max}자를 초과합니다.",
+      "footerTooLong": "바닥글이 {max}자를 초과합니다.",
+      "listButtonTooLong": "목록 버튼 텍스트가 {max}자를 초과합니다.",
+      "tooManySections": "목록에는 섹션을 최대 {max}개까지 넣을 수 있습니다."
     },
     "templates": {
       "welcome_menu": {
@@ -2966,6 +3037,23 @@
       "handoffRequired": "AI가 직접 답변이 필요하다고 판단했습니다. 직접 답변을 작성하거나 지식 베이스를 확인하세요.",
       "emptyResponse": "AI가 내용을 반환하지 않았습니다. 다시 시도하세요.",
       "noMessages": "아직 답변할 메시지가 없습니다."
+    },
+    "problem": {
+      "screenTitle": "이 화면을 표시할 수 없습니다",
+      "screenText": "데이터는 안전합니다. 다시 시도하고, 계속되면 페이지를 새로고침하세요.",
+      "appTitle": "앱을 표시할 수 없습니다",
+      "retry": "다시 시도",
+      "reload": "페이지 새로고침",
+      "notFoundTitle": "페이지를 찾을 수 없습니다",
+      "notFoundText": "주소가 존재하지 않거나 더 이상 사용할 수 없습니다.",
+      "goHome": "홈으로 이동",
+      "reference": "참조: {digest}"
+    },
+    "operations": {
+      "compat_bridge_open": "이전 버전에 필요한 접근이 아직 열려 있어 모든 구성원이 암호화된 자격 증명을 읽을 수 있습니다. 해당 설치를 종료한 뒤 docs/deploy/wacrm-next-4-compat-close.sql을 적용하세요.",
+      "operations_alert": "설치에 확인이 필요합니다: {detail}",
+      "ads_sync_stale": "광고가 48시간 넘게 동기화되지 않았습니다. 지출과 ROI가 불완전할 수 있습니다.",
+      "dismiss": "알림 숨기기"
     }
   },
   "Notifications": {

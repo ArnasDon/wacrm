@@ -134,7 +134,7 @@ export async function PUT(request: Request) {
       )
     }
 
-    const { data, error } = await supabaseAdmin()
+    const { data, error } = await supabaseAdmin(ctx.userId)
       .from('whatsapp_config')
       .update(update)
       .eq('account_id', ctx.accountId)
@@ -156,7 +156,7 @@ export async function DELETE() {
   try {
     const ctx = await requireRole('owner')
 
-    const { data, error } = await supabaseAdmin()
+    const { data, error } = await supabaseAdmin(ctx.userId)
       .from('whatsapp_config')
       .update({ meta_app_id: null, meta_app_secret_encrypted: null })
       .eq('account_id', ctx.accountId)

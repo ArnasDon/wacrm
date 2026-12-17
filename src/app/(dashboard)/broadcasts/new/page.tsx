@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { toast } from 'sonner';
@@ -14,7 +14,11 @@ import {
   AudienceChangedError,
   type AudienceConfig,
 } from '@/components/broadcasts/audience';
-import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
+import {
+  CampaignAlreadyLaunchedError,
+  CampaignUnconfirmedError,
+  useBroadcastSending,
+} from '@/hooks/use-broadcast-sending';
 import { useRequireRole } from '@/hooks/use-require-role';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -27,11 +31,19 @@ const steps = [
 ] as const;
 
 export default function NewBroadcastPage() {
+  return (
+    <Suspense>
+      <NewBroadcast />
+    </Suspense>
+  );
+}
+
+function NewBroadcast() {
   const router = useRouter();
   const allowed = useRequireRole('admin');
   const t = useTranslations('Broadcasts.new');
   const { accountId } = useAuth();
-  const { createAndSendBroadcast, isProcessing, progress } = useBroadcastSending();
+  const { createAndSendBroadcast, isProcessing } = useBroadcastSending();
 
   const [currentStep, setCurrentStep] = useState(0);
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
@@ -41,6 +53,45 @@ export default function NewBroadcastPage() {
   >({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [name, setName] = useState('');
+
+  // A draft opens with everything it was saved with.
+  const draftId = useSearchParams().get('draft');
+  useEffect(() => {
+    if (!draftId || !allowed) return;
+    let current = true;
+    void (async () => {
+      const supabase = createClient();
+      const { data: draft, error } = await supabase
+        .from('broadcasts')
+        .select('name, template_name, template_language, template_variables, audience_filter, header_media_url')
+        .eq('id', draftId)
+        .eq('status', 'draft')
+        .maybeSingle();
+      const { data: saved, error: templateError } = draft
+        ? await supabase
+            .from('message_templates')
+            .select('*')
+            .eq('name', draft.template_name)
+            .eq('language', draft.template_language)
+            .maybeSingle()
+        : { data: null, error: null };
+      if (!current) return;
+      if (error || templateError || !draft) {
+        toast.error(t('draftNotLoaded'));
+        return;
+      }
+      setName(draft.name);
+      if (draft.audience_filter) setAudience(draft.audience_filter);
+      setVariables(draft.template_variables ?? {});
+      setHeaderMediaUrl(draft.header_media_url ?? '');
+      // Without its template, the first step is choosing another one.
+      if (saved) setTemplate(saved);
+      setCurrentStep(saved ? 3 : 0);
+    })();
+    return () => {
+      current = false;
+    };
+  }, [draftId, allowed, t]);
 
   async function handleSend(confirmedRecipients: number) {
     if (!template) return;
@@ -53,11 +104,21 @@ export default function NewBroadcastPage() {
         variables,
         headerMediaUrl,
         confirmedRecipients,
+        draftId: draftId ?? undefined,
       });
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
       if (err instanceof AudienceChangedError) {
         toast.error(t('toastAudienceChanged'));
+        return;
+      }
+      if (err instanceof CampaignAlreadyLaunchedError) {
+        toast.warning(t('toastAlreadyLaunched'));
+        router.push(`/broadcasts/${err.broadcastId}`);
+        return;
+      }
+      if (err instanceof CampaignUnconfirmedError) {
+        toast.error(t('toastUnconfirmed'));
         return;
       }
       // The hook's own message is internal and in English: log it, and tell
@@ -67,15 +128,7 @@ export default function NewBroadcastPage() {
     }
   }
 
-  /**
-   * Writes a draft broadcast row — no recipients, no sending. The user
-   * can revisit it via the list page to finish the flow later. We
-   * don't persist the in-progress audience/variable config here
-   * because the current schema doesn't carry it past `audience_filter`
-   * and `template_variables`; those are enough for the user to
-   * recognize the draft but not to exactly round-trip into the wizard.
-   * A full resume-draft UX is a future polish.
-   */
+  /** Keeps the campaign as it is, with nobody in it and nothing sent. */
   async function handleSaveDraft() {
     if (!template || !name.trim()) {
       toast.error(t('toastGiveName'));
@@ -95,17 +148,15 @@ export default function NewBroadcastPage() {
       return;
     }
 
-    const { error } = await supabase.from('broadcasts').insert({
+    const draft = {
       user_id: user.id,
       account_id: accountId,
       name: name.trim(),
       template_name: template.name,
       template_language: template.language ?? 'en_US',
       template_variables: variables,
-      audience_filter: {
-        type: audience.type,
-        tagIds: audience.tagIds,
-      },
+      audience_filter: audience,
+      header_media_url: headerMediaUrl.trim() || null,
       status: 'draft',
       total_recipients: 0,
       sent_count: 0,
@@ -113,7 +164,10 @@ export default function NewBroadcastPage() {
       read_count: 0,
       replied_count: 0,
       failed_count: 0,
-    });
+    };
+    const { error } = draftId
+      ? await supabase.from('broadcasts').update(draft).eq('id', draftId).eq('status', 'draft')
+      : await supabase.from('broadcasts').insert(draft);
 
     if (error) {
       console.error('Draft save failed:', error);
@@ -222,7 +276,6 @@ export default function NewBroadcastPage() {
               onSaveDraft={handleSaveDraft}
               onBack={() => setCurrentStep(2)}
               isProcessing={isProcessing}
-              progress={progress}
             />
           )}
         </div>

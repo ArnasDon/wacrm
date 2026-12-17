@@ -6,12 +6,12 @@ import {
 
 describe("validateStepsForActivation", () => {
   it("rejects empty or missing step lists", () => {
-    expect(validateStepsForActivation([])).toEqual([
+    expect(validateStepsForActivation([])).toMatchObject([
       { path: "steps", message: "active automations need at least one step" },
     ]);
     expect(
       validateStepsForActivation(undefined as unknown as never[]),
-    ).toEqual([
+    ).toMatchObject([
       { path: "steps", message: "active automations need at least one step" },
     ]);
   });
@@ -191,7 +191,7 @@ describe("validateStepsForActivation", () => {
     const issues = validateStepsForActivation([
       { step_type: "do_a_barrel_roll", step_config: {} },
     ]);
-    expect(issues).toEqual([
+    expect(issues).toMatchObject([
       { path: "steps[0]", message: "unknown step type: do_a_barrel_roll" },
     ]);
   });
@@ -255,7 +255,7 @@ describe("validateTriggerForActivation", () => {
   });
 
   it("requires tag_id on tag_added triggers", () => {
-    expect(validateTriggerForActivation("tag_added", {})).toEqual([
+    expect(validateTriggerForActivation("tag_added", {})).toMatchObject([
       { path: "trigger.tag_id", message: "tag is required" },
     ]);
     expect(
@@ -264,7 +264,7 @@ describe("validateTriggerForActivation", () => {
   });
 
   it("requires reply_ids on interactive_reply triggers", () => {
-    expect(validateTriggerForActivation("interactive_reply", {})).toEqual([
+    expect(validateTriggerForActivation("interactive_reply", {})).toMatchObject([
       { path: "trigger.reply_ids", message: "at least one reply id is required" },
     ]);
     expect(

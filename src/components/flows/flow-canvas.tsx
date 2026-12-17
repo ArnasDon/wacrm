@@ -57,7 +57,7 @@ import {
   type OnNodeDrag,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Plus, Trash2 } from 'lucide-react';
+import { LayoutGrid, Plus, Trash2 } from 'lucide-react';
 
 import { useTranslations } from 'next-intl';
 
@@ -95,7 +95,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useFlowEditor } from './flow-editor-state';
+import { applyNodePositions, useFlowEditor } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 
 // React-Flow node `data` payload — the bits our custom renderer needs.
@@ -109,9 +109,20 @@ interface NodeData extends Record<string, unknown> {
 
 const NODE_WIDTH = 240;
 // Best-effort default; actual height varies by summary length but
-// dagre needs SOMETHING to compute rank spacing. Underestimating is
-// safer than over (tighter layout that still doesn't overlap).
+// dagre needs SOMETHING to compute rank spacing.
 const NODE_HEIGHT = 90;
+/** Rows a node adds below its summary: one per outgoing slot when it has
+ *  several (buttons, list rows, true/false). */
+const SLOT_ROW_HEIGHT = 24;
+
+/** The height dagre should leave for a node: the measured one when the card
+ *  is already on screen, otherwise an estimate that counts its slot rows, so
+ *  a node with many options does not end up under the next one (UI-009). */
+export function nodeHeight(node: BuilderNode, measured?: number): number {
+  if (measured && measured > 0) return measured;
+  const slots = outgoingSlots(node).length;
+  return NODE_HEIGHT + (slots > 1 ? slots * SLOT_ROW_HEIGHT + 12 : 0);
+}
 
 // ============================================================
 // Custom node — one card per flow node, styled to match the list
@@ -173,7 +184,7 @@ function FlowNodeCard({ data, selected }: NodeProps) {
         // Flash overrides hover/selected colors briefly. Tailwind's
         // built-in `animate-pulse` is too gentle; a ring with the
         // amber accent matches the list view's flash semantics.
-        isFlashed && '!border-amber-400 ring-2 ring-amber-400/60'
+        isFlashed && '!border-warning ring-2 ring-warning/60'
       )}
     >
       {hasTarget && (
@@ -308,7 +319,7 @@ function FlowCanvasInner() {
           builderNodes.map((n) => ({
             id: n.node_key,
             width: NODE_WIDTH,
-            height: NODE_HEIGHT,
+            height: nodeHeight(n),
           })),
           canvasEdges.map((e) => ({ source: e.source, target: e.target })),
           { direction: 'TB' }
@@ -337,6 +348,8 @@ function FlowCanvasInner() {
       return {
         id: n.node_key,
         type: 'flow',
+        ariaLabel: `${t(`nodes.${n.node_type}.label`)}: ${n.node_key}${n.node_key === entryNodeId ? `, ${t('badgeEntry')}` : ''}`,
+        domAttributes: { 'aria-roledescription': t('canvas.nodeRole') },
         position: {
           x: fallback?.x ?? n.position_x ?? 0,
           y: fallback?.y ?? n.position_y ?? 0,
@@ -350,7 +363,7 @@ function FlowCanvasInner() {
     });
 
     return nodes;
-  }, [builderNodes, entryNodeId, flashKey, autoLayoutPositions]);
+  }, [builderNodes, entryNodeId, flashKey, autoLayoutPositions, t]);
 
   const [rfNodes, setRfNodes] = useState<RfNode<NodeData>[]>(derivedRfNodes);
 
@@ -370,6 +383,8 @@ function FlowCanvasInner() {
       target: e.target,
       sourceHandle: e.sourceHandle,
       label: e.label,
+      ariaLabel: t('canvas.edge', { from: e.source, to: e.target, label: String(e.label ?? '') }),
+      domAttributes: { 'aria-roledescription': t('canvas.edgeRole') },
       // Mode-aware via CSS tokens so edge chrome flips with light/dark.
       labelStyle: { fill: 'var(--muted-foreground)', fontSize: 11 },
       labelBgStyle: { fill: 'var(--card)' },
@@ -379,7 +394,7 @@ function FlowCanvasInner() {
     }));
 
     return rfEdges;
-  }, [builderNodes]);
+  }, [builderNodes, t]);
 
   const handleNodesChange = useCallback(
     (changes: NodeChange<RfNode<NodeData>>[]) => {
@@ -510,6 +525,33 @@ function FlowCanvasInner() {
     setState((s) => ({ ...s, entry_node_id: selectedNodeKey }));
   }, [selectedNodeKey, setState]);
 
+  // Enter opens the node the way a click does; Space and the arrows are
+  // React Flow's own (select, move).
+  const handleCanvasKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (event.key === 'Enter' && target.classList.contains('react-flow__node') && target.dataset.id) {
+      setSelectedNodeKey(target.dataset.id);
+    }
+  }, []);
+
+  const ariaLabelConfig = useMemo(
+    () => ({
+      'node.a11yDescription.default': t('canvas.nodeHelp'),
+      'node.a11yDescription.keyboardDisabled': t('canvas.nodeHelp'),
+      'node.a11yDescription.ariaLiveMessage': ({ direction, x, y }: { direction: string; x: number; y: number }) =>
+        t('canvas.moved', { direction: t(`canvas.directions.${direction}`), x: Math.round(x), y: Math.round(y) }),
+      'edge.a11yDescription.default': t('canvas.edgeHelp'),
+      'controls.ariaLabel': t('canvas.controls'),
+      'controls.zoomIn.ariaLabel': t('canvas.zoomIn'),
+      'controls.zoomOut.ariaLabel': t('canvas.zoomOut'),
+      'controls.fitView.ariaLabel': t('canvas.fitView'),
+      'controls.interactive.ariaLabel': t('canvas.interactive'),
+      'minimap.ariaLabel': t('canvas.minimap'),
+      'handle.ariaLabel': t('canvas.handle'),
+    }),
+    [t]
+  );
+
   if (rfNodes.length === 0) {
     return (
       <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-3 text-sm">
@@ -521,8 +563,12 @@ function FlowCanvasInner() {
 
   return (
     <>
-      <div className="h-full w-full overflow-hidden">
+      <div
+        className="h-full w-full overflow-hidden [&_.react-flow__node.selectable:focus-visible]:outline-2 [&_.react-flow__node.selectable:focus-visible]:outline-offset-2 [&_.react-flow__node.selectable:focus-visible]:outline-ring [&_.react-flow__node.selectable:focus-visible]:rounded-xl"
+        onKeyDown={handleCanvasKeyDown}
+      >
         <ReactFlow
+          ariaLabelConfig={ariaLabelConfig}
           nodes={rfNodes}
           edges={rfEdges}
           nodeTypes={NODE_TYPES}
@@ -569,8 +615,9 @@ function FlowCanvasInner() {
             maskColor="color-mix(in oklch, var(--background) 70%, transparent)"
             className="!border-border !bg-card !rounded-xl !border !shadow-[0_6px_20px_-8px_rgba(0,0,0,0.5)]"
           />
-          <Panel position="top-left" className="!top-4 !left-4">
+          <Panel position="top-left" className="!top-4 !left-4 flex items-center gap-2">
             <CanvasAddNodeButton t={t} />
+            <CanvasArrangeButton t={t} />
           </Panel>
         </ReactFlow>
       </div>
@@ -638,7 +685,7 @@ function NodeEditSheet({
             <SheetTitle className="flex items-center gap-2 text-[11px] font-semibold tracking-wider uppercase">
               <span style={{ color: c.text }}>{t(`nodes.${node.node_type}.label`)}</span>
               {isEntry && (
-                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-emerald-300 uppercase">
+                <span className="rounded bg-success/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-success uppercase">
                   {t('badgeEntry')}
                 </span>
               )}
@@ -673,7 +720,7 @@ function NodeEditSheet({
             variant="ghost"
             size="sm"
             onClick={onDelete}
-            className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="h-3.5 w-3.5" />
             {t('deleteNode')}
@@ -703,6 +750,43 @@ const ADD_NODE_TYPES: NodeType[] = [
   'handoff',
   'end',
 ];
+
+/** Lays the nodes out again, the same as the first time a flow opens. It is
+ *  the keyboard's way to move things around without dragging them. */
+function CanvasArrangeButton({ t }: { t: ReturnType<typeof useTranslations> }) {
+  const reactFlow = useReactFlow();
+  const { state, setState } = useFlowEditor();
+  const arrange = () => {
+    const measured = new Map(reactFlow.getNodes().map((n) => [n.id, n.measured?.height]));
+    const positions = autoLayout(
+      state.nodes.map((n) => ({
+        id: n.node_key,
+        width: NODE_WIDTH,
+        height: nodeHeight(n, measured.get(n.node_key)),
+      })),
+      deriveCanvasEdges(state.nodes).map((e) => ({ source: e.source, target: e.target })),
+      { direction: 'TB' }
+    );
+    setState((s) => ({
+      ...s,
+      nodes: applyNodePositions(s.nodes, Object.fromEntries(positions)),
+    }));
+    window.setTimeout(() => void reactFlow.fitView({ padding: 0.2, maxZoom: 1, duration: 300 }), 50);
+  };
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={arrange}
+      disabled={state.nodes.length < 2}
+      className="bg-card shadow-[0_6px_20px_-8px_rgba(0,0,0,0.5)]"
+    >
+      <LayoutGrid className="h-4 w-4" />
+      {t('canvas.arrange')}
+    </Button>
+  );
+}
 
 function CanvasAddNodeButton({ t }: { t: ReturnType<typeof useTranslations> }) {
   const reactFlow = useReactFlow();

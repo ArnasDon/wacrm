@@ -45,10 +45,9 @@ import {
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import {
-  validateFlowForActivation,
-  type ValidationIssue,
-} from "@/lib/flows/validate";
+import { validateFlowForActivation } from "@/lib/flows/validate";
+import { cycleIssues } from "./cycles";
+import type { FlowIssue } from "./flow-issues";
 import { useTranslations } from "next-intl";
 import { unlinkNodeReferences } from "@/lib/flows/edges";
 import type { FlowNodeRow, FlowRow } from "@/lib/flows/types";
@@ -88,7 +87,7 @@ export interface FlowEditorContextValue {
   dirty: boolean;
   saving: boolean;
   activating: boolean;
-  issues: ValidationIssue[];
+  issues: FlowIssue[];
   canActivate: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
@@ -104,8 +103,10 @@ export interface FlowEditorContextValue {
   removeNode: (key: string) => void;
 
   // Actions
-  save: () => Promise<void>;
+  /** Resolves to whether the server kept the changes. */
+  save: () => Promise<boolean>;
   setStatus: (status: BuilderState["status"]) => Promise<void>;
+  /** Deletes without asking: the caller has already confirmed. */
   deleteFlow: () => Promise<void>;
 
   /**
@@ -123,6 +124,14 @@ export interface FlowEditorContextValue {
   requestFlash: (key: string) => void;
 }
 
+/** Our sentence for what the server answered, by status; never its text. */
+function errorKey(status: number, fallback: string): string {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "notFound";
+  return fallback;
+}
+
 // ============================================================
 // Helpers — node_key generation + per-type default configs
 // ============================================================
@@ -134,7 +143,19 @@ export function uniqueNodeKey(base: string, existing: BuilderNode[]): string {
   return `${base}_${i}`;
 }
 
-export function defaultConfigFor(type: NodeType): Record<string, unknown> {
+/** What the customer reads in a node made from scratch. */
+export interface DefaultLabels {
+  yes: string;
+  viewOptions: string;
+  option: string;
+}
+
+const ENGLISH_DEFAULTS: DefaultLabels = { yes: "Yes", viewOptions: "View options", option: "Option 1" };
+
+export function defaultConfigFor(
+  type: NodeType,
+  labels: DefaultLabels = ENGLISH_DEFAULTS,
+): Record<string, unknown> {
   switch (type) {
     case "start":
       return { next_node_key: "" };
@@ -143,17 +164,17 @@ export function defaultConfigFor(type: NodeType): Record<string, unknown> {
     case "send_buttons":
       return {
         text: "",
-        buttons: [{ reply_id: "yes", title: "Yes", next_node_key: "" }],
+        buttons: [{ reply_id: "yes", title: labels.yes, next_node_key: "" }],
       };
     case "send_list":
       return {
         text: "",
-        button_label: "View options",
+        button_label: labels.viewOptions,
         sections: [
           {
             title: "",
             rows: [
-              { reply_id: "row_1", title: "Option 1", next_node_key: "" },
+              { reply_id: "row_1", title: labels.option, next_node_key: "" },
             ],
           },
         ],
@@ -239,6 +260,7 @@ export function FlowEditorProvider({
 }: ProviderProps) {
   const router = useRouter();
   const t = useTranslations("Flows.editorState");
+  const tForm = useTranslations("Flows.builder.form");
 
   const [state, setStateRaw] = useState<BuilderState>(() => ({
     name: initialFlow.name,
@@ -310,9 +332,9 @@ export function FlowEditorProvider({
   }, [dirty]);
 
   // ---- Validation ----
-  const issues = useMemo<ValidationIssue[]>(
-    () =>
-      validateFlowForActivation(
+  const issues = useMemo<FlowIssue[]>(
+    () => [
+      ...validateFlowForActivation(
         {
           name: state.name,
           trigger_type: state.trigger_type,
@@ -321,6 +343,9 @@ export function FlowEditorProvider({
         },
         state.nodes,
       ),
+      // A loop with no wait would message the same person again and again.
+      ...cycleIssues(state.nodes),
+    ],
     [state],
   );
   const canActivate = useMemo(
@@ -329,7 +354,7 @@ export function FlowEditorProvider({
   );
 
   // ---- Save (PUT) ----
-  const save = useCallback(async () => {
+  const save = useCallback(async (): Promise<boolean> => {
     setSaving(true);
     try {
       const res = await fetch(`/api/flows/${initialFlow.id}`, {
@@ -345,17 +370,19 @@ export function FlowEditorProvider({
         }),
       });
       if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new Error(json.error ?? `Save failed: ${res.status}`);
+        toast.error(t(`errors.${errorKey(res.status, "saveFailed")}`));
+        return false;
       }
       setDirty(false);
       toast.success(t("saved"));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Save failed";
-      toast.error(msg);
+      return true;
+    } catch {
+      toast.error(t("errors.saveFailed"));
+      return false;
     } finally {
       setSaving(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFlow.id, state]);
 
   // ---- Activate / Pause / Archive ----
@@ -367,20 +394,18 @@ export function FlowEditorProvider({
       }
       setActivating(true);
       try {
-        // Always save first so the activation validator sees the
-        // latest state — the user shouldn't have to remember "save
-        // then activate".
-        if (next === "active") {
-          await save();
-        }
+        // Save first so the activation validator sees the latest state —
+        // and publish nothing if the save did not go through: the version
+        // that runs would be the old one under a «activated» notice.
+        if (next === "active" && !(await save())) return;
         const res = await fetch(`/api/flows/${initialFlow.id}/activate`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status: next }),
         });
         if (!res.ok) {
-          const json = await res.json().catch(() => ({}));
-          throw new Error(json.error ?? `Status update failed: ${res.status}`);
+          toast.error(t(`errors.${errorKey(res.status, "statusFailed")}`));
+          return;
         }
         setStateRaw((s) => ({ ...s, status: next }));
         toast.success(
@@ -390,33 +415,32 @@ export function FlowEditorProvider({
               ? t("statusArchived")
               : t("statusDraft")
         );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Status update failed";
-        toast.error(msg);
+      } catch {
+        toast.error(t("errors.statusFailed"));
       } finally {
         setActivating(false);
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [canActivate, save, initialFlow.id],
   );
 
   // ---- Delete ----
   const deleteFlow = useCallback(async () => {
-    const yes = window.confirm(
-      `Delete "${state.name}"? Any active runs end immediately. This can't be undone.`,
-    );
-    if (!yes) return;
     try {
       const res = await fetch(`/api/flows/${initialFlow.id}`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error(`Delete failed: ${res.status}`);
+      if (!res.ok) {
+        toast.error(t(`errors.${errorKey(res.status, "deleteFailed")}`));
+        return;
+      }
       router.push("/flows");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Delete failed";
-      toast.error(msg);
+    } catch {
+      toast.error(t("errors.deleteFailed"));
     }
-  }, [initialFlow.id, router, state.name]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFlow.id, router]);
 
   // ---- Node mutations ----
   const updateNode = useCallback(
@@ -483,7 +507,11 @@ export function FlowEditorProvider({
         const next: BuilderNode = {
           node_key,
           node_type: type,
-          config: defaultConfigFor(type),
+          config: defaultConfigFor(type, {
+            yes: tForm("defaultYes"),
+            viewOptions: tForm("defaultViewOptions"),
+            option: tForm("defaultOptionN", { n: 1 }),
+          }),
         };
         return {
           ...s,
@@ -497,6 +525,7 @@ export function FlowEditorProvider({
       });
       return createdKey;
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [setState],
   );
 

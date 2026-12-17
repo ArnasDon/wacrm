@@ -24,7 +24,7 @@
  * renders the advanced rows.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Loader2,
   Paperclip,
@@ -37,6 +37,8 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -139,30 +141,36 @@ export function NodeConfigForm({
             onChange={(v) => onUpdateConfig({ prompt_text: v })}
             rows={2}
           />
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">
-              {t("varKeyLabel")}
-            </label>
-            <Input
-              value={(cfg as { var_key?: string }).var_key ?? ""}
-              onChange={(e) =>
-                onUpdateConfig({
-                  var_key: e.target.value.replace(/[^a-zA-Z0-9_]/g, ""),
-                })
-              }
-              placeholder={t("varKeyPlaceholder")}
-              className="bg-muted font-mono text-xs"
-            />
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              {t("varKeyHelp")}{" "}
-              <code className="rounded bg-muted px-1">
-                {"{{vars."}
-                {(cfg as { var_key?: string }).var_key || "name"}
-                {"}}"}
-              </code>
-              .
-            </p>
-          </div>
+          <Field
+            label={t("varKeyLabel")}
+            labelClassName="text-xs text-muted-foreground"
+            className="gap-1"
+            hint={
+              <>
+                {t("varKeyHelp")}{" "}
+                <code className="rounded bg-muted px-1">
+                  {"{{vars."}
+                  {(cfg as { var_key?: string }).var_key || "name"}
+                  {"}}"}
+                </code>
+                .
+              </>
+            }
+          >
+            {(control) => (
+              <Input
+                {...control}
+                value={(cfg as { var_key?: string }).var_key ?? ""}
+                onChange={(e) =>
+                  onUpdateConfig({
+                    var_key: e.target.value.replace(/[^a-zA-Z0-9_]/g, ""),
+                  })
+                }
+                placeholder={t("varKeyPlaceholder")}
+                className="bg-muted font-mono text-xs"
+              />
+            )}
+          </Field>
           <NextNodeRow
             value={(cfg as { next_node_key?: string }).next_node_key ?? ""}
             allNodes={allNodes}
@@ -254,7 +262,7 @@ function SendButtonsForm({
         ...buttons,
         {
           reply_id: `btn_${buttons.length + 1}`,
-          title: "Option",
+          title: t("defaultOption"),
           next_node_key: "",
         },
       ],
@@ -275,12 +283,10 @@ function SendButtonsForm({
         value={cfg.footer_text ?? ""}
         onChange={(v) => onUpdateConfig({ footer_text: v })}
       />
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <label className="text-xs text-muted-foreground">
-            {t("buttonsHelp")}
-          </label>
-        </div>
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-xs text-muted-foreground">
+          {t("buttonsHelp")}
+        </legend>
         <div className="flex flex-col gap-3">
           {buttons.map((b, i) => (
             <div
@@ -295,37 +301,40 @@ function SendButtonsForm({
               {showAdvanced && (
                 <Input
                   value={b.reply_id}
+                  aria-label={t("replyIdOf", { n: i + 1 })}
                   onChange={(e) =>
                     updateButton(i, {
                       reply_id: slugify(e.target.value, `btn_${i + 1}`),
                     })
                   }
-                  placeholder="reply_id"
+                  placeholder={t("replyIdPlaceholder")}
                   className="bg-muted font-mono text-xs"
                 />
               )}
               <Input
                 value={b.title}
+                aria-label={t("buttonTitleOf", { n: i + 1 })}
                 onChange={(e) => updateButton(i, { title: e.target.value })}
                 placeholder={t("optionTitlePlaceholder")}
                 className="bg-muted"
                 maxLength={20}
               />
               <NodeKeySelect
+                label={t("buttonNextOf", { n: i + 1 })}
                 value={b.next_node_key || null}
                 nodes={allNodes}
                 excludeKey={currentKey}
                 onChange={(v) => updateButton(i, { next_node_key: v ?? "" })}
                 placeholder={t("nextNodePlaceholder")}
               />
-              <Button
-                variant="ghost"
+              <IconButton
+                label={t("removeButtonOf", { n: i + 1 })}
                 size="sm"
                 onClick={() => removeButton(i)}
-                className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-              </Button>
+              </IconButton>
             </div>
           ))}
         </div>
@@ -340,7 +349,7 @@ function SendButtonsForm({
             {t("addButton")}
           </Button>
         )}
-      </div>
+      </fieldset>
     </>
   );
 }
@@ -401,7 +410,7 @@ function SendListForm({
           rows: [
             {
               reply_id: `row_${totalRows + 1}`,
-              title: `Option ${totalRows + 1}`,
+              title: t("defaultOptionN", { n: totalRows + 1 }),
               next_node_key: "",
             },
           ],
@@ -438,7 +447,7 @@ function SendListForm({
                 ...s.rows,
                 {
                   reply_id: `row_${totalRows + 1}`,
-                  title: `Option ${totalRows + 1}`,
+                  title: t("defaultOptionN", { n: totalRows + 1 }),
                   next_node_key: "",
                 },
               ],
@@ -456,7 +465,7 @@ function SendListForm({
   return (
     <>
       <TextRow
-        label="Body text"
+        label={t("bodyText")}
         value={cfg.text ?? ""}
         onChange={(v) => onUpdateConfig({ text: v })}
         rows={3}
@@ -474,10 +483,10 @@ function SendListForm({
         />
       </div>
 
-      <div className="mt-2">
-        <label className="mb-2 block text-xs text-muted-foreground">
+      <fieldset className="mt-2 min-w-0">
+        <legend className="mb-2 text-xs text-muted-foreground">
           {t("rowsHelp")}
-        </label>
+        </legend>
         {sections.map((section, sIdx) => (
           <div
             key={sIdx}
@@ -486,6 +495,7 @@ function SendListForm({
             <div className="mb-2 flex items-center gap-2">
               <Input
                 value={section.title ?? ""}
+                aria-label={t("sectionTitleOf", { n: sIdx + 1 })}
                 onChange={(e) =>
                   updateSection(sIdx, { title: e.target.value })
                 }
@@ -493,15 +503,14 @@ function SendListForm({
                 className="bg-muted text-xs"
               />
               {sections.length > 1 && (
-                <Button
-                  variant="ghost"
+                <IconButton
+                  label={t("removeSectionOf", { n: sIdx + 1 })}
                   size="sm"
                   onClick={() => removeSection(sIdx)}
-                  className="shrink-0 text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                  aria-label="Remove section"
+                  className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                </IconButton>
               )}
             </div>
             {section.rows.map((row, rIdx) => (
@@ -517,6 +526,7 @@ function SendListForm({
                 {showAdvanced && (
                   <Input
                     value={row.reply_id}
+                    aria-label={t("rowReplyIdOf", { s: sIdx + 1, n: rIdx + 1 })}
                     onChange={(e) =>
                       updateRow(sIdx, rIdx, {
                         reply_id: slugify(
@@ -525,12 +535,13 @@ function SendListForm({
                         ),
                       })
                     }
-                    placeholder="reply_id"
+                    placeholder={t("replyIdPlaceholder")}
                     className="bg-muted font-mono text-xs"
                   />
                 )}
                 <Input
                   value={row.title}
+                  aria-label={t("rowTitleOf", { s: sIdx + 1, n: rIdx + 1 })}
                   onChange={(e) =>
                     updateRow(sIdx, rIdx, { title: e.target.value })
                   }
@@ -539,6 +550,7 @@ function SendListForm({
                   maxLength={24}
                 />
                 <NodeKeySelect
+                  label={t("rowNextOf", { s: sIdx + 1, n: rIdx + 1 })}
                   value={row.next_node_key || null}
                   nodes={allNodes}
                   excludeKey={currentKey}
@@ -547,14 +559,14 @@ function SendListForm({
                   }
                   placeholder={t("nextNodePlaceholder")}
                 />
-                <Button
-                  variant="ghost"
+                <IconButton
+                  label={t("removeRowOf", { s: sIdx + 1, n: rIdx + 1 })}
                   size="sm"
                   onClick={() => removeRow(sIdx, rIdx)}
-                  className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+                </IconButton>
               </div>
             ))}
             {totalRows < 10 && (
@@ -579,7 +591,7 @@ function SendListForm({
             {t("addSection")}
           </Button>
         )}
-      </div>
+      </fieldset>
     </>
   );
 }
@@ -625,74 +637,81 @@ function ConditionForm({
   return (
     <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("ifLabel")}</label>
-          <Select
-            value={subject}
-            onValueChange={(v) =>
-              onUpdateConfig({ subject: v as ConditionCfg["subject"] })
-            }
-          >
-            <SelectTrigger className="bg-muted">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="var">{t("capturedVariable")}</SelectItem>
-              <SelectItem value="tag">{t("contactHasTag")}</SelectItem>
-              <SelectItem value="contact_field">{t("contactField")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-xs text-muted-foreground">
-            {subject === "var"
+        <Field label={t("ifLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+          {(control) => (
+            <Select
+              value={subject}
+              onValueChange={(v) =>
+                onUpdateConfig({ subject: v as ConditionCfg["subject"] })
+              }
+            >
+              <SelectTrigger {...control} className="bg-muted">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="var">{t("capturedVariable")}</SelectItem>
+                <SelectItem value="tag">{t("contactHasTag")}</SelectItem>
+                <SelectItem value="contact_field">{t("contactField")}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        <Field
+          label={
+            subject === "var"
               ? t("varName")
               : subject === "tag"
                 ? t("tagLabel")
-                : t("fieldLabel")}
-          </label>
-          {subject === "tag" && tags.length > 0 ? (
-            <Select
-              value={cfg.subject_key ?? ""}
-              onValueChange={(v) => onUpdateConfig({ subject_key: v })}
-            >
-              <SelectTrigger className="bg-muted">
-                <SelectValue placeholder="Pick a tag…" />
-              </SelectTrigger>
-              <SelectContent>
-                {tags.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : subject === "contact_field" ? (
-            <Select
-              value={cfg.subject_key ?? ""}
-              onValueChange={(v) => onUpdateConfig({ subject_key: v })}
-            >
-              <SelectTrigger className="bg-muted">
-                <SelectValue placeholder={t("pickField")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="name">name</SelectItem>
-                <SelectItem value="email">email</SelectItem>
-                <SelectItem value="phone">phone</SelectItem>
-                <SelectItem value="company">company</SelectItem>
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input
-              value={cfg.subject_key ?? ""}
-              onChange={(e) =>
-                onUpdateConfig({ subject_key: e.target.value })
-              }
-              placeholder={subject === "var" ? t("varKeyPlaceholder") : t("tagUuidPlaceholder")}
-              className="bg-muted font-mono text-xs"
-            />
-          )}
-        </div>
+                : t("fieldLabel")
+          }
+          labelClassName="text-xs text-muted-foreground"
+          className="gap-1 md:col-span-2"
+        >
+          {(control) =>
+            subject === "tag" && tags.length > 0 ? (
+              <Select
+                value={cfg.subject_key ?? ""}
+                onValueChange={(v) => onUpdateConfig({ subject_key: v })}
+              >
+                <SelectTrigger {...control} className="bg-muted">
+                  <SelectValue placeholder={t("pickTag")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {tags.map((tag) => (
+                    <SelectItem key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : subject === "contact_field" ? (
+              <Select
+                value={cfg.subject_key ?? ""}
+                onValueChange={(v) => onUpdateConfig({ subject_key: v })}
+              >
+                <SelectTrigger {...control} className="bg-muted">
+                  <SelectValue placeholder={t("pickField")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name">{t("contactFields.name")}</SelectItem>
+                  <SelectItem value="email">{t("contactFields.email")}</SelectItem>
+                  <SelectItem value="phone">{t("contactFields.phone")}</SelectItem>
+                  <SelectItem value="company">{t("contactFields.company")}</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input
+                {...control}
+                value={cfg.subject_key ?? ""}
+                onChange={(e) =>
+                  onUpdateConfig({ subject_key: e.target.value })
+                }
+                placeholder={subject === "var" ? t("varKeyPlaceholder") : t("tagUuidPlaceholder")}
+                className="bg-muted font-mono text-xs"
+              />
+            )
+          }
+        </Field>
       </div>
 
       <div
@@ -701,34 +720,37 @@ function ConditionForm({
           showValue ? "md:grid-cols-2" : "",
         )}
       >
-        <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("operatorLabel")}</label>
-          <Select
-            value={operator}
-            onValueChange={(v) =>
-              onUpdateConfig({ operator: v as ConditionCfg["operator"] })
-            }
-          >
-            <SelectTrigger className="bg-muted">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="present">{t("isPresent")}</SelectItem>
-              <SelectItem value="absent">{t("isAbsent")}</SelectItem>
-              <SelectItem value="equals">{t("equals")}</SelectItem>
-              <SelectItem value="contains">{t("contains")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <Field label={t("operatorLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+          {(control) => (
+            <Select
+              value={operator}
+              onValueChange={(v) =>
+                onUpdateConfig({ operator: v as ConditionCfg["operator"] })
+              }
+            >
+              <SelectTrigger {...control} className="bg-muted">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="present">{t("isPresent")}</SelectItem>
+                <SelectItem value="absent">{t("isAbsent")}</SelectItem>
+                <SelectItem value="equals">{t("equals")}</SelectItem>
+                <SelectItem value="contains">{t("contains")}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
         {showValue && (
-          <div>
-            <label className="mb-1 block text-xs text-muted-foreground">{t("valueLabel")}</label>
-            <Input
-              value={cfg.value ?? ""}
-              onChange={(e) => onUpdateConfig({ value: e.target.value })}
-              className="bg-muted"
-            />
-          </div>
+          <Field label={t("valueLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+            {(control) => (
+              <Input
+                {...control}
+                value={cfg.value ?? ""}
+                onChange={(e) => onUpdateConfig({ value: e.target.value })}
+                className="bg-muted"
+              />
+            )}
+          </Field>
         )}
       </div>
 
@@ -780,50 +802,53 @@ function SetTagForm({
   return (
     <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("actionLabel")}</label>
-          <Select
-            value={cfg.mode ?? "add"}
-            onValueChange={(v) =>
-              onUpdateConfig({ mode: v as SetTagCfg["mode"] })
-            }
-          >
-            <SelectTrigger className="bg-muted">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="add">{t("addTag")}</SelectItem>
-              <SelectItem value="remove">{t("removeTag")}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-muted-foreground">{t("tagLabel")}</label>
-          {tags.length > 0 ? (
+        <Field label={t("actionLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+          {(control) => (
             <Select
-              value={cfg.tag_id ?? ""}
-              onValueChange={(v) => onUpdateConfig({ tag_id: v })}
+              value={cfg.mode ?? "add"}
+              onValueChange={(v) =>
+                onUpdateConfig({ mode: v as SetTagCfg["mode"] })
+              }
             >
-              <SelectTrigger className="bg-muted">
-                <SelectValue placeholder="Pick a tag…" />
+              <SelectTrigger {...control} className="bg-muted">
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {tags.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name}
-                  </SelectItem>
-                ))}
+                <SelectItem value="add">{t("addTag")}</SelectItem>
+                <SelectItem value="remove">{t("removeTag")}</SelectItem>
               </SelectContent>
             </Select>
-          ) : (
-            <Input
-              value={cfg.tag_id ?? ""}
-              onChange={(e) => onUpdateConfig({ tag_id: e.target.value })}
-              placeholder={t("tagUuidPlaceholder")}
-              className="bg-muted font-mono text-xs"
-            />
           )}
-        </div>
+        </Field>
+        <Field label={t("tagLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+          {(control) =>
+            tags.length > 0 ? (
+              <Select
+                value={cfg.tag_id ?? ""}
+                onValueChange={(v) => onUpdateConfig({ tag_id: v })}
+              >
+                <SelectTrigger {...control} className="bg-muted">
+                  <SelectValue placeholder={t("pickTag")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {tags.map((tag) => (
+                    <SelectItem key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input
+                {...control}
+                value={cfg.tag_id ?? ""}
+                onChange={(e) => onUpdateConfig({ tag_id: e.target.value })}
+                placeholder={t("tagUuidPlaceholder")}
+                className="bg-muted font-mono text-xs"
+              />
+            )
+          }
+        </Field>
       </div>
       <NextNodeRow
         value={cfg.next_node_key ?? ""}
@@ -901,6 +926,7 @@ function SendMediaForm({
   t: ReturnType<typeof useTranslations>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaFileId = useId();
   const [uploading, setUploading] = useState(false);
 
   const mediaType = cfg.media_type ?? "image";
@@ -913,7 +939,10 @@ function SendMediaForm({
     async (file: File) => {
       if (file.size > MEDIA_MAX_BYTES) {
         toast.error(
-          `File is ${(file.size / 1024 / 1024).toFixed(1)} MB — limit is 16 MB.`,
+          t("fileTooBig", {
+            size: (file.size / 1024 / 1024).toFixed(1),
+            max: Math.round(MEDIA_MAX_BYTES / 1024 / 1024),
+          }),
         );
         return;
       }
@@ -928,15 +957,16 @@ function SendMediaForm({
           media_url: publicUrl,
           filename: file.name,
         });
-        toast.success("File uploaded.");
+        toast.success(t("uploaded"));
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Upload failed.";
-        toast.error(msg);
+        // The storage error is internal and in English: log it, say ours.
+        console.error("Flow media upload failed:", err);
+        toast.error(t("uploadFailed"));
       } finally {
         setUploading(false);
       }
     },
-    [onUpdateConfig],
+    [onUpdateConfig, t],
   );
 
   const handleClear = () => {
@@ -945,44 +975,45 @@ function SendMediaForm({
 
   return (
     <>
-      <div>
-        <label className="mb-1 block text-xs text-muted-foreground">{t("mediaTypeLabel")}</label>
-        <Select
-          value={mediaType}
-          onValueChange={(v) => {
-            // Changing type clears the existing file — the bucket
-            // accepts different MIME sets per type and a previously
-            // uploaded PDF can't be sent as an image.
-            onUpdateConfig({
-              media_type: v as NonNullable<SendMediaCfg["media_type"]>,
-              media_url: "",
-              filename: "",
-            });
-          }}
-        >
-          <SelectTrigger className="bg-muted">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="image">{t("imageLabel")}</SelectItem>
-            <SelectItem value="video">{t("videoLabel")}</SelectItem>
-            <SelectItem value="document">
-              {t("documentLabel")}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <Field label={t("mediaTypeLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+        {(control) => (
+          <Select
+            value={mediaType}
+            onValueChange={(v) => {
+              // Changing type clears the existing file — the bucket
+              // accepts different MIME sets per type and a previously
+              // uploaded PDF can't be sent as an image.
+              onUpdateConfig({
+                media_type: v as NonNullable<SendMediaCfg["media_type"]>,
+                media_url: "",
+                filename: "",
+              });
+            }}
+          >
+            <SelectTrigger {...control} className="bg-muted">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="image">{t("imageLabel")}</SelectItem>
+              <SelectItem value="video">{t("videoLabel")}</SelectItem>
+              <SelectItem value="document">
+                {t("documentLabel")}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </Field>
 
-      <div>
-        <label className="mb-1 block text-xs text-muted-foreground">{t("fileLabel")}</label>
+      <div role="group" aria-labelledby={`${mediaFileId}-label`}>
+        <span id={`${mediaFileId}-label`} className="mb-1 block text-xs text-muted-foreground">{t("fileLabel")}</span>
         {cfg.media_url ? (
           <div className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs">
-            <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+            <Paperclip className="h-3.5 w-3.5 shrink-0 text-cyan-700 dark:text-cyan-300" />
             <a
               href={cfg.media_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="min-w-0 flex-1 truncate text-foreground hover:text-cyan-300"
+              className="min-w-0 flex-1 truncate text-foreground hover:text-cyan-700 dark:hover:text-cyan-300"
               title={displayName || cfg.media_url}
             >
               {displayName || cfg.media_url}
@@ -990,7 +1021,7 @@ function SendMediaForm({
             <button
               type="button"
               onClick={handleClear}
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               aria-label={t("removeFile")}
               disabled={uploading}
             >
@@ -1039,17 +1070,17 @@ function SendMediaForm({
       />
 
       {isDocument && (
-        <div>
-          <label className="mb-1 block text-xs text-muted-foreground">
-            {t("filenameLabel")}
-          </label>
-          <Input
-            value={cfg.filename ?? ""}
-            onChange={(e) => onUpdateConfig({ filename: e.target.value })}
-            placeholder={t("filenamePlaceholder")}
-            className="bg-muted text-xs"
-          />
-        </div>
+        <Field label={t("filenameLabel")} labelClassName="text-xs text-muted-foreground" className="gap-1">
+          {(control) => (
+            <Input
+              {...control}
+              value={cfg.filename ?? ""}
+              onChange={(e) => onUpdateConfig({ filename: e.target.value })}
+              placeholder={t("filenamePlaceholder")}
+              className="bg-muted text-xs"
+            />
+          )}
+        </Field>
       )}
 
       <NextNodeRow

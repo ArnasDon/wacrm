@@ -30,10 +30,15 @@ export default function FlowEditorPage() {
   const [nodes, setNodes] = useState<FlowNodeRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  // A failed load is not «not found»: say what happened and let them retry.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!params.id) return;
     let cancelled = false;
+    setFailed(false);
+    setLoading(true);
     (async () => {
       try {
         const res = await fetch(`/api/flows/${params.id}`);
@@ -53,6 +58,7 @@ export default function FlowEditorPage() {
       } catch (err) {
         if (!cancelled) {
           console.error(err);
+          setFailed(true);
           toast.error(t("loadError"));
         }
       } finally {
@@ -62,12 +68,26 @@ export default function FlowEditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [params.id]);
+  }, [params.id, attempt]);
 
   if (!allowed || loading) {
     return (
       <div className="flex h-full items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+  if (failed) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3">
+        <p role="alert" className="text-sm text-destructive">{t("loadError")}</p>
+        <button
+          type="button"
+          onClick={() => setAttempt((n) => n + 1)}
+          className="text-sm text-primary hover:underline pointer-coarse:min-h-11"
+        >
+          {t("retry")}
+        </button>
       </div>
     );
   }
@@ -78,7 +98,7 @@ export default function FlowEditorPage() {
         <button
           type="button"
           onClick={() => router.push("/flows")}
-          className="text-sm text-primary hover:opacity-80"
+          className="text-sm text-primary hover:underline pointer-coarse:min-h-11"
         >
           {t("backToFlows")}
         </button>

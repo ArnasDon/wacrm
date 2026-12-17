@@ -32,6 +32,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -66,7 +67,7 @@ const STATUS_LABELS = (t: ReturnType<typeof useTranslations>): Record<FlowRow["s
 
 const STATUS_COLORS: Record<FlowRow["status"], string> = {
   draft: "border-border bg-muted text-muted-foreground",
-  active: "border-emerald-600/40 bg-emerald-500/10 text-emerald-300",
+  active: "border-success/40 bg-success/10 text-success",
   archived: "border-border bg-muted/50 text-muted-foreground",
 };
 
@@ -96,9 +97,15 @@ export default function FlowsPage() {
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
+  // A failed load must not read as «no flows yet».
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const tTemplates = useTranslations("Flows.templates");
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
+    setLoading(true);
     (async () => {
       try {
         const [flowsRes, tmplRes] = await Promise.all([
@@ -121,6 +128,7 @@ export default function FlowsPage() {
       } catch (err) {
         if (!cancelled) {
           console.error(err);
+          setFailed(true);
           toast.error(t("loadError"));
         }
       } finally {
@@ -130,7 +138,8 @@ export default function FlowsPage() {
     return () => {
       cancelled = true;
     };
-  }, [setFlows]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setFlows, attempt]);
 
   async function handleCreate() {
     if (!newName.trim()) return;
@@ -166,16 +175,13 @@ export default function FlowsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ template_slug: slug }),
       });
-      if (!res.ok) {
-        const json = await res.json().catch(() => ({}));
-        throw new Error(json.error ?? `Clone failed: ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`Clone failed: ${res.status}`);
       const json = (await res.json()) as { flow: FlowRow };
       setCreateOpen(false);
       router.push(`/flows/${json.flow.id}`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t("cloneError");
-      toast.error(msg);
+      console.error(err);
+      toast.error(t("cloneError"));
     } finally {
       setCreating(false);
     }
@@ -206,10 +212,10 @@ export default function FlowsPage() {
   return (
     <div className="space-y-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold text-foreground">{t("title")}</h1>
-            <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-300">
+            <span className="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning">
               {t("beta")}
             </span>
           </div>
@@ -227,7 +233,14 @@ export default function FlowsPage() {
         </GatedButton>
       </header>
 
-      {flows.length === 0 ? (
+      {failed && flows.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border bg-card/50 px-6 py-16 text-center">
+          <p role="alert" className="text-sm text-destructive">{t("loadError")}</p>
+          <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+            {t("retry")}
+          </Button>
+        </div>
+      ) : flows.length === 0 ? (
         <EmptyState
           onCreate={() => setCreateOpen(true)}
           canCreate={canCreate}
@@ -278,10 +291,10 @@ export default function FlowsPage() {
                     >
                       <Icon className="h-5 w-5 text-primary" />
                       <span className="text-sm font-semibold text-popover-foreground">
-                        {template.name}
+                        {tTemplates.has(`${template.slug}.name`) ? tTemplates(`${template.slug}.name`) : template.name}
                       </span>
                       <span className="text-xs leading-relaxed text-muted-foreground">
-                        {template.description}
+                        {tTemplates.has(`${template.slug}.description`) ? tTemplates(`${template.slug}.description`) : template.description}
                       </span>
                       <span className="mt-auto border-t border-border pt-2 text-[11px] text-muted-foreground">
                         {t("nodeCount", { count: template.node_count })}
@@ -294,18 +307,24 @@ export default function FlowsPage() {
           )}
 
           <div className="space-y-2 border-t border-border pt-4">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              {t("startBlank")}
-            </p>
-            <Input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t("placeholderName")}
-              className="bg-muted"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleCreate();
-              }}
-            />
+            <Field
+              label={t("startBlank")}
+              labelClassName="text-xs uppercase tracking-wide text-muted-foreground"
+              className="gap-2"
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder={t("placeholderName")}
+                  className="bg-muted"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleCreate();
+                  }}
+                />
+              )}
+            </Field>
           </div>
 
           <DialogFooter>
@@ -411,15 +430,16 @@ function FlowCard({
       </div>
 
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-3">
-        <Button variant="ghost" size="sm" onClick={onEdit}>
+        <Button variant="ghost" size="sm" onClick={onEdit} aria-label={t("editNamed", { name: flow.name })}>
           <Pencil className="h-3.5 w-3.5" />
           {t("edit")}
         </Button>
         <Button
           variant="ghost"
           size="sm"
+          aria-label={t("deleteNamed", { name: flow.name })}
           onClick={onDelete}
-          className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
         >
           <Trash2 className="h-3.5 w-3.5" />
           {t("delete")}

@@ -192,3 +192,14 @@ test('un mensaje que la base rechaza no deja en los registros su teléfono, nomb
     expect(output).not.toContain(secret)
   }
 })
+
+// Los mensajes que no llegan a la IA también dejan constancia (OBS-001).
+test.each([
+  ['un botón', { type: 'button', button: { text: 'Sí', payload: 'SI' } }, 'button_reply'],
+  ['un audio', { type: 'audio', audio: { id: 'A1', mime_type: 'audio/ogg' } }, 'unsupported_type'],
+])('%s deja escrito por qué no contestó la IA', async (_label, content, outcome) => {
+  const id = wamid()
+  await receive({ id, from: phone(), timestamp: String(Math.floor(Date.now() / 1000)), ...content })
+  const rows = await must(admin.from('ai_reply_dispatches').select('outcome').eq('source_id', id))
+  expect(rows).toEqual([{ outcome }])
+})

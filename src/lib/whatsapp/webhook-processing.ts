@@ -820,6 +820,23 @@ async function processMessage(
       source: { kind: 'message', id: message.id, activityAt: new Date(Number(message.timestamp) * 1000).toISOString() },
       inboundMedia,
     })
+  } else {
+    // So that «why didn't the AI answer?» has a row for every message.
+    const { error } = await supabaseAdmin().rpc('record_ai_reply_skip', {
+      p_account: accountId,
+      p_conversation: conversation.id,
+      p_kind: 'message',
+      p_source: message.id,
+      p_activity: new Date(Number(message.timestamp) * 1000).toISOString(),
+      p_outcome: flowConsumed
+        ? 'flow_answered'
+        : !canReply
+          ? 'cannot_reply'
+          : interactiveReplyId
+            ? 'button_reply'
+            : 'unsupported_type',
+    })
+    if (error) console.error('[ai] skip not recorded:', describeError(error))
   }
 
   // message.received webhook (public API). Awaited — not fire-and-forget

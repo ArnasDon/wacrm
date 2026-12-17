@@ -24,6 +24,8 @@
 --   GROUP BY 1, 2, 3, 4 ORDER BY 1, 5 DESC;
 -- `outcome` nulo: empezó y no terminó (el proceso se detuvo a medias).
 
+SET LOCAL lock_timeout = '3s';
+
 -- ------------------------------------------------------------
 -- 1. Resultado de cada mensaje
 -- ------------------------------------------------------------

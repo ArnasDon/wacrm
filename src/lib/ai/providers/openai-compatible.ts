@@ -8,6 +8,7 @@ import {
   type ProviderArgs,
 } from './shared'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
+import { fetchGuardedUrl } from '@/lib/webhooks/guarded-fetch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -95,11 +96,10 @@ export async function generateOpenAiCompatible(
   const { apiKey, model, systemPrompt, messages, timeoutMs, baseUrl } = args
   const endpoint = normalizeOpenAiCompatibleBaseUrl(baseUrl ?? '')
 
+  const outboundOptions = { allowPrivateHosts: allowedPrivateHosts() }
   let deliverable = false
   try {
-    deliverable = await isDeliverableUrl(endpoint, {
-      allowPrivateHosts: allowedPrivateHosts(),
-    })
+    deliverable = await isDeliverableUrl(endpoint, outboundOptions)
   } catch {
     deliverable = false
   }
@@ -113,7 +113,7 @@ export async function generateOpenAiCompatible(
 
   let res: Response
   try {
-    res = await fetch(endpoint, {
+    res = await fetchGuardedUrl(endpoint, {
       method: 'POST',
       redirect: 'manual',
       headers: {
@@ -126,7 +126,7 @@ export async function generateOpenAiCompatible(
         max_tokens: MAX_OUTPUT_TOKENS,
       }),
       signal: AbortSignal.timeout(timeoutMs),
-    })
+    }, outboundOptions)
   } catch (err) {
     throw toNetworkError(err)
   }

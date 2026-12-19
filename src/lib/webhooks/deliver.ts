@@ -25,6 +25,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { buildSignatureHeader } from '@/lib/webhooks/sign';
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf';
+import { fetchGuardedUrl } from '@/lib/webhooks/guarded-fetch';
 import type { WebhookEvent } from '@/lib/webhooks/events';
 
 /** Per-endpoint HTTP timeout. Kept short — this runs in `after()`. */
@@ -111,7 +112,7 @@ async function deliverOne(
   }
 
   try {
-    const res = await fetch(row.url, {
+    const res = await fetchGuardedUrl(row.url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -126,6 +127,7 @@ async function deliverOne(
       redirect: 'manual',
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
+    await res.body?.cancel().catch(() => {});
     if (!res.ok) throw new Error(`endpoint responded ${res.status}`);
 
     // Success: clear the failure streak.

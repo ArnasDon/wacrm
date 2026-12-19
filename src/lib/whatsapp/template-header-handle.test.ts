@@ -31,12 +31,8 @@ function payload(over: Partial<TemplatePayload> = {}): TemplatePayload {
 }
 
 function mediaResponse(type: string | null = 'image/jpeg', size = 1024, ok = true, status = 200): Response {
-  return {
-    ok,
-    status,
-    headers: { get: (h: string) => (h.toLowerCase() === 'content-type' ? type : null) },
-    arrayBuffer: async () => new ArrayBuffer(size),
-  } as unknown as Response;
+  const headers = type ? { 'content-type': type } : undefined
+  return new Response(new Uint8Array(size), { headers, status: ok ? 200 : status })
 }
 
 /** The (fileName, mimeType) pair the helper handed to the Resumable Upload. */

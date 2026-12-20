@@ -4,6 +4,8 @@
 > contacts, sales pipelines, broadcasts, and no-code automations on the
 > official WhatsApp Business API. Fork it, brand it, host it.
 
+**[Install it in 15 minutes: setup guide](https://fabulacrm.tech/docs/getting-started?utm_source=github&utm_medium=readme)**
+
 **Website and docs: [fabulacrm.tech](https://fabulacrm.tech?utm_source=github&utm_medium=readme)** (formerly wacrm.tech) ·
 [Docs](https://fabulacrm.tech/docs?utm_source=github&utm_medium=readme) ·
 [Compare with Kommo, Trengo, Chatwoot and others](https://fabulacrm.tech/alternatives?utm_source=github&utm_medium=readme) ·

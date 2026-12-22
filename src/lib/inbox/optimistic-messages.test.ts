@@ -134,6 +134,22 @@ describe("mergeFetchedPage", () => {
     expect(ids(mergeFetchedPage(prev, fetched, "conv-1"))).toEqual(["real-old", "temp-1"]);
   });
 
+  it("keeps history before a timestamp tie at the page boundary", () => {
+    const older = msg("a");
+    const first = msg("b");
+    expect(ids(mergeFetchedPage([older, first], [first], "conv-1"))).toEqual([
+      "a", "b",
+    ]);
+  });
+
+  it("keeps a realtime insert later in the same millisecond despite a lower id", () => {
+    const last = msg("b", { created_at: "2026-05-18T10:00:00.123456+00:00" });
+    const live = msg("a", { created_at: "2026-05-18T10:00:00.123789Z" });
+    expect(ids(mergeFetchedPage([last, live], [last], "conv-1"))).toEqual([
+      "b", "a",
+    ]);
+  });
+
   it("keeps older loaded pages when the newest page overlaps them", () => {
     const prev = [
       msg("old-1", { created_at: at(1) }),

@@ -78,6 +78,16 @@ function unmatchedTemps(temps: Message[], fetched: Message[]): Message[] {
   });
 }
 
+// Postgres orders the page by (created_at, id). Date drops microseconds.
+function comparePageRows(a: Message, b: Message): number {
+  const ms = createdAtMs(a) - createdAtMs(b);
+  if (ms) return ms;
+  const micros = (row: Message) =>
+    Number((row.created_at.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
+  const delta = micros(a) - micros(b);
+  return delta || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 export function mergeFetchedPage(
   prev: Message[],
   fetched: Message[],
@@ -91,15 +101,15 @@ export function mergeFetchedPage(
   }
 
   const fetchedIds = new Set(fetched.map((m) => m.id));
-  const oldestFetched = createdAtMs(fetched[0]);
-  const newestFetched = createdAtMs(fetched[fetched.length - 1]);
+  const oldestFetched = fetched[0];
+  const newestFetched = fetched[fetched.length - 1];
   const overlapsLocal = localReal.some((m) => fetchedIds.has(m.id));
 
   const olderKept = overlapsLocal
-    ? localReal.filter((m) => !fetchedIds.has(m.id) && createdAtMs(m) < oldestFetched)
+    ? localReal.filter((m) => !fetchedIds.has(m.id) && comparePageRows(m, oldestFetched) < 0)
     : [];
   const newerKept = localReal.filter(
-    (m) => !fetchedIds.has(m.id) && createdAtMs(m) > newestFetched,
+    (m) => !fetchedIds.has(m.id) && comparePageRows(m, newestFetched) > 0,
   );
 
   return [...olderKept, ...fetched, ...newerKept, ...unmatchedTemps(temps, fetched)];

@@ -49,7 +49,12 @@ export interface ParseContactCsvResult {
 export function parseContactCsv(text: string): ParseContactCsvResult {
   // Excel's "CSV UTF-8" starts with a byte-order mark, which would make the
   // first header "\ufeffphone" and hide the phone column.
-  const lines = text.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+  // Trim individual cells, not whole lines: in a tab-separated export a
+  // leading tab represents an empty column, including in the header.
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((line) => line.trim());
   if (lines.length < 2) {
     return {
       rows: [],
@@ -82,10 +87,7 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
   const rows: ParsedContactRow[] = [];
 
   for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-
-    const values = parseCsvLine(line, delimiter);
+    const values = parseCsvLine(lines[i], delimiter);
     // A row with no usable phone is pushed through rather than dropped
     // here — dedupeByPhone (shared with the webhook/manual-form paths)
     // already treats an empty normalized key as invalid, and counting

@@ -3,7 +3,7 @@ import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
-import { buildSystemPrompt } from './defaults'
+import { aiAutoReplyDebounceMs, buildSystemPrompt } from './defaults'
 import { buildHandoffSummary } from './handoff'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
@@ -22,9 +22,9 @@ interface DispatchArgs {
   /** The account's WhatsApp config owner, used for the outbound send's
    *  audit columns (mirrors how the flow runner passes it through). */
   configOwnerUserId: string
-  /** Meta's wamid of the customer message we're replying to. When set,
-   *  a typing indicator (which also marks it read) is shown while the
-   *  reply is generated. Optional so older callers keep working. */
+  /** Meta's wamid of the customer message we're replying to. Enables the
+   *  debounce and the typing indicator (which also marks it read).
+   *  Optional so older callers keep working. */
   inboundMessageId?: string
 }
 
@@ -43,9 +43,7 @@ interface DispatchArgs {
  *   - the per-conversation reply cap is reached
  *   - there's nothing to reply to
  *
- * The 24h WhatsApp session window is inherently open here — we're
- * reacting to a customer message that just landed — so no separate
- * window check is needed.
+ * No 24h-window check needed: we're reacting to a message that just landed.
  */
 export async function dispatchInboundToAiReply(
   args: DispatchArgs,
@@ -93,14 +91,22 @@ export async function dispatchInboundToAiReply(
     // below (this read can race a concurrent inbound).
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
 
+    // Debounce before any paid work; only the newest message's run survives.
+    if (inboundMessageId) {
+      const debounceMs = aiAutoReplyDebounceMs()
+      if (debounceMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, debounceMs))
+        if (await hasNewerInbound(db, conversationId, inboundMessageId)) {
+          return
+        }
+      }
+    }
+
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return
 
-    // Account-wide throttle on the shared BYO key. The per-conversation
-    // cap bounds one thread; this bounds a burst across many threads (a
-    // marketing blast landing 200 replies at once) so we never run the
-    // owner's key past the provider's rate limit. Over the limit → skip
-    // the auto-reply; the inbound still sits in the inbox for a human.
+    // Account-wide throttle so a burst across many threads can't exceed the
+    // provider's rate limit on the owner's key; skipped inbounds wait for a human.
     const acctLimit = checkRateLimit(
       `ai-autoreply:${accountId}`,
       RATE_LIMITS.aiAutoReplyAccount,
@@ -112,12 +118,8 @@ export async function dispatchInboundToAiReply(
       return
     }
 
-    // Every gate has passed — we're committed to attempting a reply, so
-    // show the customer "typing…" (and mark their message read) while the
-    // retrieval + LLM round trips run. Meta clears the indicator after
-    // 25 s or when our reply lands, whichever is first, so there's
-    // nothing to undo on the handoff / no-text path. Strictly
-    // best-effort: a failed indicator must never cost us the reply.
+    // Best-effort "typing…" (also marks the message read); Meta clears it
+    // after 25 s or on our reply. After the debounce so discarded runs don't show it.
     if (inboundMessageId) {
       await showTypingIndicator(db, accountId, inboundMessageId)
     }
@@ -237,6 +239,9 @@ async function hasNewerInbound(
     .eq('conversation_id', conversationId)
     .eq('sender_type', 'customer')
     .order('created_at', { ascending: false })
+    // created_at has whole-second precision (Meta's timestamp), so a burst
+    // can tie; break ties on id so every run agrees on the newest message.
+    .order('id', { ascending: false })
     .limit(1)
   if (error || !data || data.length === 0) return false
   return data[0].message_id !== inboundMessageId

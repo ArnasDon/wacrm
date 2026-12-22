@@ -56,7 +56,7 @@
     "linkifyjs": "^4.4.0",
     "lucide-react": "^1.77.0",
     "next": "16.4.6",
-    "next-intl": "^4.14.9",
+    "next-intl": "^4.17.2",
     "opus-recorder": "^8.0.5",
     "react": "19.2.4",
     "react-dom": "19.2.4",

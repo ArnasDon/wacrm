@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { WacrmClient } from '../client.js';
-import { handle, jsonResult } from './shared.js';
+import { handle, idSchema, jsonResult } from './shared.js';
 
 const templateSchema = z
   .object({
@@ -82,7 +82,7 @@ export function registerWriteTools(server: McpServer, client: WacrmClient): void
       description:
         'Update an existing contact. Only the fields you pass are changed. Pass tags (an array of tag names) to replace the contact’s tags entirely.',
       inputSchema: {
-        id: z.string().describe('Contact id.'),
+        id: idSchema('id').describe('Contact id (UUID).'),
         name: z.string().optional(),
         email: z.string().email().optional(),
         company: z.string().optional(),

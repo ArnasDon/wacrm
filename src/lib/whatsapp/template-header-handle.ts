@@ -2,7 +2,7 @@ import { uploadResumableMedia } from '@/lib/whatsapp/meta-api'
 import { MEDIA_HEADER_SPECS, isMediaHeaderKind } from '@/lib/whatsapp/media-header-types'
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
-import { pinnedFetch } from '@/lib/webhooks/pinned-fetch'
+import { pinnedFetch, ResponseTooLargeError } from '@/lib/webhooks/pinned-fetch'
 import { getT } from '@/lib/i18n/translate'
 import { resolveMetaMediaLink } from '@/lib/storage/media-access'
 
@@ -26,6 +26,18 @@ const t = getT('Validation.templates')
 // One message for the SSRF-guard refusal and a genuinely unreachable
 // host, across all three media kinds — see the guard comment below.
 const unreachableMessage = () => t('headerUrlUnreachable')
+
+async function readSample(
+  res: Response,
+  overLimitMessage: (maxBytes: number) => string,
+): Promise<Uint8Array<ArrayBuffer>> {
+  try {
+    return new Uint8Array(await res.arrayBuffer())
+  } catch (err) {
+    if (err instanceof ResponseTooLargeError) throw new Error(overLimitMessage(err.maxBytes))
+    throw new Error(unreachableMessage())
+  }
+}
 
 export async function ensureMediaHeaderHandle(
   payload: TemplatePayload,
@@ -65,7 +77,7 @@ export async function ensureMediaHeaderHandle(
       // a hung host can't tie up the template-submit handler.
       redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
-    })
+    }, { maxResponseBytes: spec.maxBytes })
   } catch {
     throw new Error(unreachableMessage())
   }
@@ -78,18 +90,11 @@ export async function ensureMediaHeaderHandle(
     throw new Error(t('headerWrongType', { kind, formats: spec.formats, contentType }))
   }
 
-  const bytes = new Uint8Array(await res.arrayBuffer())
+  const bytes = await readSample(res, (maxBytes) =>
+    t('headerTooLarge', { kind, max: maxBytes / 1024 / 1024 }),
+  )
   if (bytes.byteLength === 0) {
     throw new Error(t('headerEmpty', { kind }))
-  }
-  if (bytes.byteLength > spec.maxBytes) {
-    throw new Error(
-      t('headerTooLarge', {
-        kind,
-        size: (bytes.byteLength / 1024 / 1024).toFixed(1),
-        max: spec.maxBytes / 1024 / 1024,
-      }),
-    )
   }
 
   // A sample served without a Content-Type is assumed to be the kind's

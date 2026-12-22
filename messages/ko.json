@@ -2806,7 +2806,7 @@
       "headerUrlStatus": "헤더 {kind} URL이 {status}을(를) 반환했습니다. 공개적으로 접근 가능해야 합니다.",
       "headerWrongType": "헤더 {kind}은(는) {formats} 형식이어야 합니다(현재 {contentType}).",
       "headerEmpty": "헤더 {kind}이(가) 비어 있습니다.",
-      "headerTooLarge": "헤더 {kind}의 크기가 {size} MB입니다 — Meta의 제한은 {max} MB입니다.",
+      "headerTooLarge": "헤더 {kind}의 크기가 Meta의 제한인 {max} MB를 초과합니다.",
       "headerTextValueRequired": "헤더 텍스트 변수 {var}에 값이 필요합니다 — headerText를 전달하세요.",
       "mediaHeaderSendSource": "{type} 헤더는 전송 시 미디어 링크나 id가 필요합니다 — 템플릿에 header_media_url을 설정하거나 headerMediaUrl/headerMediaId를 전달하세요.",
       "bodyValuesMissing": "본문에 변수가 {count}개 있지만 값은 {got}개만 제공되었습니다.",

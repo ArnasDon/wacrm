@@ -1,5 +1,6 @@
 import dns from 'node:dns'
 import { createServer, type Server } from 'node:http'
+import { gzipSync } from 'node:zlib'
 import type { AddressInfo } from 'node:net'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,7 +34,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   uploadResumableMedia: vi.fn(async () => ({ handle: 'HANDLE123' })),
 }))
 
-import { isBlockedDestinationError, pinnedFetch } from './pinned-fetch'
+import { isBlockedDestinationError, pinnedFetch, ResponseTooLargeError } from './pinned-fetch'
 import { dispatchWebhookEvent } from './deliver'
 import { encrypt } from '@/lib/whatsapp/encryption'
 import { generateOpenAiCompatible } from '@/lib/ai/providers/openai-compatible'
@@ -48,7 +49,17 @@ let lookupAnswers: (host: string) => string[] | null = () => null
 const realLookup = dns.lookup
 
 beforeAll(async () => {
-  server = createServer((_req, res) => {
+  server = createServer((req, res) => {
+    if (req.url === '/compressed') {
+      res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' })
+      res.end(gzipSync(Buffer.alloc(20 * 1024 * 1024, 32)))
+      return
+    }
+    if (req.url === '/nothing') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
     res.writeHead(200, { 'content-type': 'image/png' })
     res.end(Buffer.alloc(64, 1))
   })
@@ -199,5 +210,28 @@ describe('DNS rebinding after the up-front check (GHSA-4439-gv39-j8j4)', () => {
     expect(rebinding.lookups).toBeGreaterThanOrEqual(1)
     expect(connections).toBe(0)
     expect(payload.header_handle).toBeUndefined()
+  })
+})
+
+describe('the size of a response', () => {
+  const local = { allowPrivateHosts: new Set(['127.0.0.1']) }
+  const get = (path: string, maxResponseBytes?: number) =>
+    pinnedFetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' }, { ...local, maxResponseBytes })
+
+  it('stops a small compressed reply that unpacks to far more than the limit', async () => {
+    const res = await get('/compressed')
+    expect(res.status).toBe(200)
+    await expect(res.arrayBuffer()).rejects.toBeInstanceOf(ResponseTooLargeError)
+  })
+
+  it('reads a reply up to the limit and keeps its headers', async () => {
+    const res = await get('/', 64)
+    expect(res.headers.get('content-type')).toBe('image/png')
+    expect((await res.arrayBuffer()).byteLength).toBe(64)
+    await expect((await get('/', 63)).arrayBuffer()).rejects.toBeInstanceOf(ResponseTooLargeError)
+  })
+
+  it('passes on a reply without a body', async () => {
+    expect((await get('/nothing')).status).toBe(204)
   })
 })

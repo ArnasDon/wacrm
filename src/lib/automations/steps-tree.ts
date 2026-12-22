@@ -86,6 +86,25 @@ export async function insertSteps(
   return error?.message ?? null
 }
 
+function withoutIds(steps: BuilderStepInput[]): BuilderStepInput[] {
+  return steps.map(({ step_type, step_config, branches }) => ({
+    step_type,
+    step_config,
+    branches: {
+      yes: withoutIds(branches?.yes ?? []),
+      no: withoutIds(branches?.no ?? []),
+    },
+  }))
+}
+
+export async function copySteps(
+  fromAutomationId: string,
+  toAutomationId: string,
+): Promise<string | null> {
+  const original = await loadStepsTree(fromAutomationId)
+  return insertSteps(toAutomationId, withoutIds(original))
+}
+
 export function flattenSteps(automationId: string, input: BuilderStepInput[]): InsertRow[] {
   const looksFlat = input.some(
     (s) => s.branch !== undefined || s.parent_index !== undefined,

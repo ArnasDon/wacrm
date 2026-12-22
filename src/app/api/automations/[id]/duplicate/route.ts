@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
+import { copySteps } from '@/lib/automations/steps-tree'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -60,33 +61,18 @@ export async function POST(
     return NextResponse.json({ error: copyErr?.message ?? t('automations.copyFailed') }, { status: 500 })
   }
 
-  const { data: steps } = await admin
-    .from('automation_steps')
-    .select('id, parent_step_id, branch, step_type, step_config, position')
-    .eq('automation_id', id)
-    .order('position', { ascending: true })
-
-  if (steps && steps.length > 0) {
-    // Re-map parent_step_id: build old→new id map first so the second
-    // pass inserts rows with correct parent references.
-    const idMap = new Map<string, string>()
-    const uid = () =>
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : Math.random().toString(36).slice(2) + Date.now().toString(36)
-    for (const row of steps) idMap.set(row.id as string, uid())
-
-    const rows = steps.map((row) => ({
-      id: idMap.get(row.id as string)!,
-      automation_id: copy.id,
-      parent_step_id: row.parent_step_id ? idMap.get(row.parent_step_id as string) : null,
-      branch: row.branch,
-      step_type: row.step_type,
-      step_config: row.step_config,
-      position: row.position,
-    }))
-    const { error: insErr } = await admin.from('automation_steps').insert(rows)
-    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
+  const stepsError = await copySteps(id, copy.id).catch((err: Error) => err.message)
+  if (stepsError) {
+    console.error('[POST /api/automations/:id/duplicate] copying steps failed:', stepsError)
+    const { error: cleanupError } = await admin
+      .from('automations')
+      .delete()
+      .eq('id', copy.id)
+      .eq('account_id', accountId)
+    if (cleanupError) {
+      console.error('[POST /api/automations/:id/duplicate] removing the empty copy failed:', cleanupError.message)
+    }
+    return NextResponse.json({ error: t('automations.copyFailed') }, { status: 500 })
   }
 
   return NextResponse.json({ automation: copy }, { status: 201 })

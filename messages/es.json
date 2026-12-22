@@ -2670,6 +2670,7 @@
       "parkForReplyFailed": "no se pudo esperar la respuesta: {message}",
       "pausedWhileWaiting": "automatización pausada durante la espera",
       "stepRemovedWhileWaiting": "el paso en el que esperaba esta ejecución se eliminó o salió de su rama",
+      "stepCycle": "los pasos de la automatización forman un bucle",
       "scheduleWaitFailed": "no se pudo programar la espera: {message}",
       "supersededByNewerRun": "reemplazada por una ejecución más reciente de esta automatización para el mismo contacto",
       "destinationNotAllowed": "send_webhook: destino no permitido",

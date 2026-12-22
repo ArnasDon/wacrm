@@ -81,6 +81,7 @@ vi.mock('@/lib/automations/steps-tree', () => ({
   loadStepsTree: async () => [],
   replaceSteps: async () => null,
   insertSteps: async () => null,
+  copySteps: async () => null,
 }))
 
 /**

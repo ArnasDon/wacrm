@@ -820,6 +820,8 @@
     },
     "board": {
       "dropDealHere": "Suelta un negocio aquí",
+      "overdueDeals": "Negocios vencidos ({count, number})",
+      "noOverdueDeals": "No hay negocios abiertos vencidos en este pipeline.",
       "addDeal": "Agregar negocio"
     },
     "card": {

@@ -820,6 +820,8 @@
     },
     "board": {
       "dropDealHere": "Solte um negócio aqui",
+      "overdueDeals": "Negócios atrasados ({count, number})",
+      "noOverdueDeals": "Não há negócios abertos atrasados neste pipeline.",
       "addDeal": "Adicionar negócio"
     },
     "card": {

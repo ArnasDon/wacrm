@@ -14,6 +14,21 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
 }));
 
+let lastPlanFx: { config?: unknown } | null = null;
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => {
+    const b: Record<string, unknown> = {};
+    b.from = () => b;
+    b.select = () => b;
+    b.eq = () => b;
+    b.single = async () => ({
+      data: lastPlanFx?.config === undefined ? null : lastPlanFx?.config,
+      error: null,
+    });
+    return b;
+  },
+}));
+
 // ============================================================
 // Claim / release — the mutex that stops a double-send.
 // ============================================================
@@ -142,6 +157,7 @@ interface PlanWrites {
 }
 
 function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
+  lastPlanFx = fx;
   return {
     from(table: string) {
       let range: [number, number] | null = null;

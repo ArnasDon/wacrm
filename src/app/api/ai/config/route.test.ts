@@ -45,6 +45,25 @@ vi.mock('@/lib/auth/account', () => ({
   }),
 }))
 
+vi.mock('@/lib/flows/admin-client', () => ({
+  supabaseAdmin: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: h.stored, error: null }),
+        }),
+      }),
+      update: (patch: Record<string, unknown>) => ({
+        eq: async () => {
+          h.updates.push(patch)
+          return { error: null }
+        },
+      }),
+      insert: async () => ({ error: null }),
+    }),
+  }),
+}))
+
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (value: string) => `plain:${value}`,
   encrypt: (value: string) => `enc:${value}`,

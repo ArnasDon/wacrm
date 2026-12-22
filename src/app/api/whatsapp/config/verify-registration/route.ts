@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { supabaseAdmin } from '@/lib/flows/admin-client'
 import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
@@ -50,7 +51,7 @@ export async function GET() {
     })
   }
 
-  const { data: config } = await supabase
+  const { data: config } = await supabaseAdmin()
     .from('whatsapp_config')
     .select('*')
     .eq('account_id', accountId)

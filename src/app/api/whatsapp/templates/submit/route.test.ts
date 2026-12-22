@@ -62,6 +62,8 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
 }))
 
+vi.mock('@/lib/flows/admin-client', () => ({ supabaseAdmin: () => supabaseMock }))
+
 const submitMessageTemplate = vi.fn()
 
 vi.mock('@/lib/whatsapp/meta-api', () => ({

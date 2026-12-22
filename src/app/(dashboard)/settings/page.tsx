@@ -32,6 +32,8 @@ import {
 // (the account-menu Settings link points at `?tab=whatsapp`) and can't
 // navigate away. Mirror the login/signup split: a thin wrapper supplies
 // the boundary; the inner component reads the query string.
+const AGENT_SECTIONS: SettingsSection[] = ['profile', 'security', 'appearance', 'quick-replies'];
+
 export default function SettingsPage() {
   return (
     <Suspense fallback={null}>
@@ -43,7 +45,7 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { defaultCurrency } = useAuth();
+  const { defaultCurrency, accountRole } = useAuth();
   const { mode } = useTheme();
   const t = useTranslations('Settings');
 
@@ -51,7 +53,9 @@ function SettingsPageInner() {
   // section — deep-linkable, and it keeps the existing links in the
   // app sidebar/header working. Legacy tab values (tags, custom-fields)
   // resolve onto their new home; unknown/empty → the Overview landing.
-  const section = resolveSection(searchParams.get('tab'));
+  const requested = resolveSection(searchParams.get('tab'));
+  const isAdmin = accountRole === 'owner' || accountRole === 'admin';
+  const section = isAdmin || AGENT_SECTIONS.includes(requested) ? requested : 'profile';
 
   const go = (next: SettingsSection) => {
     const params = new URLSearchParams(searchParams.toString());

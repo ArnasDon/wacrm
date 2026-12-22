@@ -1,3 +1,4 @@
+import { pushInboundMessage } from '@/lib/push/send'
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
@@ -796,6 +797,13 @@ async function processMessage(
     )
     return
   }
+
+  await pushInboundMessage({
+    accountId,
+    conversationId: conversation.id,
+    title: contactRecord.name || contactRecord.phone || 'New message',
+    body: contentText || `New ${contentType} message`,
+  })
 
   const isFirstInboundMessage = await claimFirstInboundMessage(
     supabaseAdmin(),

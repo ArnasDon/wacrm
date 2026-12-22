@@ -1,5 +1,7 @@
 'use client';
 
+import { formatPhone } from "@/lib/phone-display";
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
@@ -138,7 +140,8 @@ export default function ContactsPage() {
 
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
-    const term = search.trim();
+    // Stored numbers may lack "+", so search numbers without it.
+    const term = search.trim().replace(/^\+(?=[\d\s()-]+$)/, '');
     const phonePattern = phoneCountryLikePattern(countryCode);
 
     let contactRows: Contact[];
@@ -549,7 +552,7 @@ export default function ContactsPage() {
             >
               {t('clearSelection')}
             </Button>
-            <GatedButton
+            <OwnerOnly><GatedButton
               variant="destructive"
               size="sm"
               canAct={canEdit}
@@ -558,7 +561,7 @@ export default function ContactsPage() {
             >
               <Trash2 className="size-4" />
               {t('deleteSelected')}
-            </GatedButton>
+            </GatedButton></OwnerOnly>
           </div>
         </div>
       )}
@@ -640,7 +643,7 @@ export default function ContactsPage() {
                     {contact.name || <span className="text-muted-foreground italic">{t('unnamed')}</span>}
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
-                    {contact.phone}
+                    {formatPhone(contact.phone)}
                   </TableCell>
                   <TableCell className="text-muted-foreground hidden md:table-cell text-sm">
                     {contact.email || <span className="text-muted-foreground">-</span>}
@@ -709,7 +712,7 @@ export default function ContactsPage() {
                           {t('editAction')}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator className="bg-border" />
-                        <DropdownMenuItem
+                        <OwnerOnly><DropdownMenuItem
                           variant="destructive"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -718,7 +721,7 @@ export default function ContactsPage() {
                         >
                           <Trash2 className="size-4" />
                           {t('deleteAction')}
-                        </DropdownMenuItem>
+                        </DropdownMenuItem></OwnerOnly>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

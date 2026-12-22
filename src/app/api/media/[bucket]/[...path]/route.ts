@@ -53,6 +53,15 @@ export async function GET(
     return notFound()
   }
 
+  if (ref.bucket === 'chat-media' && !request.headers.get('authorization')) {
+    const ctx = await getCurrentAccount()
+    if (ctx.role === 'agent' || ctx.role === 'viewer') {
+      // Storage row-level security allows only files from this user's chats.
+      const { data } = await ctx.supabase.storage.from(ref.bucket).createSignedUrl(ref.path, 60)
+      if (!data) return notFound()
+    }
+  }
+
   const signed = await adminMediaAccessDeps.signObject(
     ref.bucket,
     ref.path,

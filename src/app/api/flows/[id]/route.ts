@@ -100,7 +100,7 @@ export async function PUT(
   // RLS, so the role must be enforced here (a viewer passes ownership).
   let accountId: string
   try {
-    accountId = (await requireRole('agent')).accountId
+    accountId = (await requireRole('admin')).accountId
   } catch (err) {
     return toErrorResponse(err)
   }
@@ -253,7 +253,7 @@ export async function DELETE(
   // service-role client below bypasses the agent-gated flows_delete RLS.
   let accountId: string
   try {
-    accountId = (await requireRole('agent')).accountId
+    accountId = (await requireRole('owner')).accountId
   } catch (err) {
     return toErrorResponse(err)
   }

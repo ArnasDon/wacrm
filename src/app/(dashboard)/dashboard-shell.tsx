@@ -1,21 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { AccountAccessAlert } from "@/components/layout/account-access-alert";
 import { PresenceHeartbeat } from "@/components/presence/presence-heartbeat";
+import { PushSetup } from "@/components/notifications/push-setup";
 import { BrowserNotificationsListener } from "@/components/notifications/browser-notifications-listener";
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
 // client components can't export Next's metadata object.
 
+const ADMIN_PATHS = ["/dashboard", "/contacts", "/broadcasts", "/automations", "/flows", "/agents"];
+
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, profileLoading, accountRole } = useAuth();
+  const pathname = usePathname();
   const router = useRouter();
   const t = useTranslations("DashboardShell");
 
@@ -30,7 +34,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     }
   }, [user, loading, router]);
 
-  if (loading) {
+  // Database rules are the real protection; this keeps agents off pages that are not theirs.
+  const restricted = ADMIN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const isAdmin = accountRole === "owner" || accountRole === "admin";
+  useEffect(() => {
+    if (restricted && !profileLoading && accountRole && !isAdmin) router.replace("/inbox");
+  }, [restricted, profileLoading, accountRole, isAdmin, router]);
+
+  if (loading || (restricted && (profileLoading || (accountRole && !isAdmin)))) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -59,6 +70,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {/* Above every page: writes are being rejected and here's why.
               Renders nothing unless the account/role failed to resolve. */}
           <AccountAccessAlert />
+          <PushSetup />
           {children}
         </main>
       </div>

@@ -21,6 +21,7 @@
 //   the role anyway.
 // ============================================================
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -456,7 +457,7 @@ export function MembersTab() {
                         state with a darker shade on hover so the
                         affordance reads at-a-glance. */}
                     {canManageMembers && !isOwnerRow && !isSelf && (
-                      <Button
+                      <OwnerOnly><Button
                         variant="outline"
                         size="sm"
                         onClick={() => setRemovingMember(member)}
@@ -464,7 +465,7 @@ export function MembersTab() {
                         className="border-red-500/40 bg-red-500/10 text-red-300 hover:bg-red-500/20 hover:border-red-500/60 hover:text-red-200"
                       >
                         <Trash2 className="size-4" />
-                      </Button>
+                      </Button></OwnerOnly>
                     )}
                   </div>
                 </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useEffect, useRef, useState } from "react";
 import {
   DndContext,
@@ -357,12 +358,12 @@ export function PipelineSettings({
             </div>
 
             <DialogFooter className="border-border bg-popover/50">
-              <Button
+              <OwnerOnly><Button
                 onClick={() => setShowDeleteConfirm(true)}
                 className="mr-auto bg-red-600 text-white hover:bg-red-700"
               >
                 {t("deletePipeline")}
-              </Button>
+              </Button></OwnerOnly>
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}
@@ -431,14 +432,14 @@ function SortableStageRow({
         onChange={(e) => onNameChange(e.target.value)}
         className="h-7 flex-1 border-transparent bg-transparent text-sm text-foreground focus:border-border"
       />
-      <Button
+      <OwnerOnly><Button
         variant="ghost"
         size="icon-xs"
         onClick={onRemove}
         className="text-muted-foreground hover:text-red-400"
       >
         <Trash2 className="h-3 w-3" />
-      </Button>
+      </Button></OwnerOnly>
     </div>
   );
 }

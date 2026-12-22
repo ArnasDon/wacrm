@@ -269,7 +269,7 @@ describe('POST /api/whatsapp/config registration state', () => {
 })
 
 describe('DELETE /api/whatsapp/config', () => {
-  it.each(['viewer', 'agent'])('refuses the %s role and deletes nothing', async (role) => {
+  it.each(['viewer', 'agent', 'admin'])('refuses the %s role and deletes nothing', async (role) => {
     callerRole = role
     storedConfig = STORED_CONFIG
 
@@ -279,7 +279,8 @@ describe('DELETE /api/whatsapp/config', () => {
     expect(configDeletes).toBe(0)
   })
 
-  it('lets an admin reset the configuration', async () => {
+  it('lets the owner reset the configuration', async () => {
+    callerRole = 'owner'
     storedConfig = STORED_CONFIG
 
     const res = await DELETE()

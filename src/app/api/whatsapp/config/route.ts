@@ -556,7 +556,7 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { supabase, accountId } = await requireRole('owner')
 
     const { error: deleteError } = await supabase
       .from('whatsapp_config')

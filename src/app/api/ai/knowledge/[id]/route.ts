@@ -130,7 +130,7 @@ export async function PATCH(request: Request, { params }: Params) {
  */
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { supabase, accountId } = await requireRole('owner')
     const { id } = await params
     const { error } = await supabase
       .from('ai_knowledge_documents')

@@ -1,5 +1,6 @@
 'use client';
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { toast } from 'sonner';
 import {
@@ -560,7 +561,7 @@ export function WhatsAppConfig() {
                 <AlertDescription className="text-amber-100/80 text-sm">
                   {statusMessage}
                 </AlertDescription>
-                <Button
+                <OwnerOnly><Button
                   onClick={handleReset}
                   disabled={resetting}
                   size="sm"
@@ -577,7 +578,7 @@ export function WhatsAppConfig() {
                       {t('resetConfig')}
                     </>
                   )}
-                </Button>
+                </Button></OwnerOnly>
               </div>
             </div>
           </Alert>
@@ -951,7 +952,7 @@ export function WhatsAppConfig() {
             )}
           </Button>
           {config && (
-            <Button
+            <OwnerOnly><Button
               variant="outline"
               onClick={handleReset}
               disabled={resetting}
@@ -968,7 +969,7 @@ export function WhatsAppConfig() {
                   {t('resetConfig')}
                 </>
               )}
-            </Button>
+            </Button></OwnerOnly>
           )}
         </div>
       </div>

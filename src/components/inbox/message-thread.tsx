@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
@@ -61,6 +60,9 @@ import {
   templateNamesInMessages,
 } from "@/lib/whatsapp/template-message-view";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
+import { ChatTools } from "./chat-tools";
+import { formatPhone } from "@/lib/phone-display";
+import { useAuth } from "@/hooks/use-auth";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
 import { fetchOlderMessagePage } from "@/lib/inbox/message-history";
 import {
@@ -188,6 +190,8 @@ export function MessageThread({
   contactPanelOpen,
   onToggleContactPanel,
 }: MessageThreadProps) {
+  const { accountRole } = useAuth();
+  const isAdmin = accountRole === "owner" || accountRole === "admin";
   const t = useTranslations("Inbox.messageThread");
   const locale = useLocale();
   const tTimer = useTranslations("Inbox.sessionTimer");
@@ -1124,7 +1128,10 @@ export function MessageThread({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Assign dropdown */}
+          <ChatTools key={conversation.id} conversationId={conversation.id} />
+
+          {/* Assign dropdown: owner/admin only */}
+          {isAdmin && (
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
@@ -1188,6 +1195,7 @@ export function MessageThread({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
         </div>
       </div>
 
@@ -1237,7 +1245,7 @@ export function MessageThread({
                           authorLabel:
                             parent.sender_type === "agent" || parent.sender_type === "bot"
                               ? t("me") 
-                              : contact?.name || contact?.phone || t("unknown"),
+                              : contact?.name || formatPhone(contact?.phone) || t("unknown"),
                           preview: buildReplyPreview(parent, tQuote),
                         }
                       : null;

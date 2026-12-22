@@ -33,7 +33,7 @@ export async function POST(
   // membership-only ownership check).
   let accountId: string
   try {
-    accountId = (await requireRole('agent')).accountId
+    accountId = (await requireRole('admin')).accountId
   } catch (err) {
     return toErrorResponse(err)
   }

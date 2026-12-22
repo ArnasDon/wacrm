@@ -283,7 +283,7 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { supabase, accountId } = await requireRole('owner')
     const { error } = await supabase
       .from('ai_configs')
       .delete()

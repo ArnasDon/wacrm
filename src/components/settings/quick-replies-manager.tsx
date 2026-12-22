@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, MessageSquare, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -170,14 +171,14 @@ export function QuickRepliesManager() {
                 <Button variant="ghost" size="icon-sm" onClick={() => openEdit(qr)}>
                   <Pencil className="h-4 w-4" />
                 </Button>
-                <Button
+                <OwnerOnly><Button
                   variant="ghost"
                   size="icon-sm"
                   onClick={() => remove(qr.id)}
                   className="text-red-400 hover:bg-red-500/10 hover:text-red-300"
                 >
                   <Trash2 className="h-4 w-4" />
-                </Button>
+                </Button></OwnerOnly>
               </div>
             </li>
           ))}

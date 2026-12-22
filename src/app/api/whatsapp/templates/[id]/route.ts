@@ -245,6 +245,9 @@ export async function DELETE(_request: Request, context: TemplateIdContext) {
     const auth = await requireTemplateAdmin()
     if (!auth.ok) return auth.response
     const { supabase, accountId } = auth.ctx
+    if (auth.ctx.role !== 'owner') {
+      return NextResponse.json({ error: 'Only the owner can delete' }, { status: 403 })
+    }
 
     const { data: existing, error: lookupErr } = await supabase
       .from('message_templates')

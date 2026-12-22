@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPhone } from "@/lib/phone-display";
 import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
@@ -29,7 +30,7 @@ function initials(name?: string, fallback?: string) {
 export function DealCard({ deal, stage, onEdit, isOverlay }: DealCardProps) {
   const t = useTranslations("Pipelines.card");
   const locale = useLocale();
-  const contactLabel = deal.contact?.name || deal.contact?.phone || t("noContact");
+  const contactLabel = deal.contact?.name || formatPhone(deal.contact?.phone) || t("noContact");
   const assigneeLabel = deal.assignee?.full_name || null;
 
   return (

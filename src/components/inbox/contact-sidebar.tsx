@@ -1,5 +1,6 @@
 "use client";
 
+import { formatPhone } from "@/lib/phone-display";
 import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -122,7 +123,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const handleCopyPhone = useCallback(async () => {
     // Copies whatever the row displays — a BSUID-only contact has no
     // phone number to copy, but its @username still identifies them.
-    const handle = contact ? contactHandle(contact) : '';
+    const handle = contact ? formatPhone(contactHandle(contact)) : '';
     if (!handle) return;
     await navigator.clipboard.writeText(handle);
     setCopied(true);
@@ -169,7 +170,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const displayName = contact.name || formatPhone(contactHandle(contact));
   const initials = displayName.charAt(0).toUpperCase();
 
   return (
@@ -206,7 +207,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             >
               <Phone className="h-4 w-4 text-muted-foreground" />
               <span className="flex-1 text-left">
-                {contactHandle(contact)}
+                {formatPhone(contactHandle(contact))}
               </span>
               {copied ? (
                 <Check className="h-3 w-3 text-primary" />

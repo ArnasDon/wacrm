@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -413,7 +414,7 @@ function FlowCard({
           <Pencil className="h-3.5 w-3.5" />
           {t("edit")}
         </Button>
-        <Button
+        <OwnerOnly><Button
           variant="ghost"
           size="sm"
           onClick={onDelete}
@@ -421,7 +422,7 @@ function FlowCard({
         >
           <Trash2 className="h-3.5 w-3.5" />
           {t("delete")}
-        </Button>
+        </Button></OwnerOnly>
       </div>
     </div>
   );

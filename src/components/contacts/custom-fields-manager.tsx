@@ -1,5 +1,6 @@
 'use client';
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -269,7 +270,7 @@ function FieldRow({
         aria-label={t('renameAria', { name: field.field_name })}
         className="focus:border-primary h-8 border-transparent bg-transparent text-foreground hover:border-border"
       />
-      <Button
+      <OwnerOnly><Button
         variant="ghost"
         size="icon-sm"
         disabled={busy}
@@ -282,7 +283,7 @@ function FieldRow({
         ) : (
           <Trash2 className="size-4" />
         )}
-      </Button>
+      </Button></OwnerOnly>
     </li>
   );
 }

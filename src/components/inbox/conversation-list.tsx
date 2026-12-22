@@ -9,6 +9,8 @@ import {
 } from "@/lib/inbox/conversations";
 import { applyInboxFilter, type InboxFilter } from "@/lib/inbox/inbox-filters";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import { formatPhone, phoneMatches } from "@/lib/phone-display";
 import type { Conversation, ConversationStatus, Tag } from "@/types";
 import { Search, ChevronDown, X, SquarePen } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -75,6 +77,10 @@ export function ConversationList({
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
+  const [showArchived, setShowArchived] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [reload, setReload] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -111,10 +117,25 @@ export function ConversationList({
     let cancelled = false;
 
     (async () => {
-      const { data, error } = await supabase
-        .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .order("last_message_at", { ascending: false });
+      // Move chats idle for 30+ days into the archive (no cron job needed).
+      const { error: archiveError } = await supabase.rpc("archive_stale_conversations");
+      if (archiveError) console.warn("Auto-archive failed:", archiveError.message);
+
+      // Page through everything so old archived chats stay searchable.
+      const rows: unknown[] = [];
+      let error = null;
+      for (let from = 0; !cancelled; from += 1000) {
+        const page = await supabase
+          .from("conversations")
+          .select(CONVERSATION_SELECT)
+          .order("last_message_at", { ascending: false })
+          .order("id")
+          .range(from, from + 999);
+        error = page.error;
+        rows.push(...(page.data ?? []));
+        if (error || (page.data?.length ?? 0) < 1000) break;
+      }
+      const data = rows as Parameters<typeof normalizeConversations>[0];
 
       if (cancelled) return;
 
@@ -130,7 +151,7 @@ export function ConversationList({
         return;
       }
 
-      onConversationsLoadedRef.current(normalizeConversations(data ?? []));
+      onConversationsLoadedRef.current(normalizeConversations(data));
       setLoading(false);
     })();
 
@@ -140,7 +161,7 @@ export function ConversationList({
     // `resyncToken` is included so the parent can force a refetch when
     // the realtime channel reconnects or the tab regains focus — catches
     // up on any events sent while the WS was disconnected or throttled.
-  }, [resyncToken]);
+  }, [resyncToken, reload]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
@@ -175,7 +196,11 @@ export function ConversationList({
   }, [tags]);
 
   const filtered = useMemo(() => {
-    let result = applyInboxFilter(conversations, filter, now);
+    // Searching looks everywhere; otherwise archived chats have their own view.
+    const pool = search.trim()
+      ? conversations
+      : conversations.filter((c) => !!c.archived_at === showArchived);
+    let result = applyInboxFilter(pool, filter, now);
 
     // Contact-based filters (tags via OR logic, exact company match).
     if (selectedTagIds.length > 0 || selectedCompany !== null) {
@@ -193,12 +218,12 @@ export function ConversationList({
         const name = c.contact?.name?.toLowerCase() ?? "";
         const phone = c.contact?.phone?.toLowerCase() ?? "";
         const lastMsg = c.last_message_text?.toLowerCase() ?? "";
-        return name.includes(q) || phone.includes(q) || lastMsg.includes(q);
+        return name.includes(q) || phone.includes(q) || phoneMatches(phone, q) || lastMsg.includes(q);
       });
     }
 
     return result;
-  }, [conversations, filter, now, search, selectedTagIds, selectedCompany]);
+  }, [conversations, filter, now, search, selectedTagIds, selectedCompany, showArchived]);
 
   const toggleTag = useCallback((id: string) => {
     setSelectedTagIds((prev) =>
@@ -226,6 +251,25 @@ export function ConversationList({
     },
     [onSelect]
   );
+
+  const archiveSelected = async () => {
+    const ids = [...selected];
+    const supabase = createClient();
+    const stamp = new Date().toISOString();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase
+        .from("conversations")
+        .update(showArchived ? { archived_at: null, unarchived_at: stamp } : { archived_at: stamp })
+        .in("id", ids.slice(i, i + 200));
+      if (error) {
+        toast.error(error.message);
+        break;
+      }
+    }
+    setSelected(new Set());
+    setSelecting(false);
+    setReload((n) => n + 1);
+  };
 
   const activeFilter = FILTER_OPTIONS.find((o) => o.value === filter);
 
@@ -378,6 +422,25 @@ export function ConversationList({
           )}
         </div>
 
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          <button type="button" onClick={() => { setShowArchived((v) => !v); setSelected(new Set()); }}>
+            {showArchived ? "← Back to chats" : "Archived"}
+          </button>
+          <button type="button" onClick={() => { setSelecting((v) => !v); setSelected(new Set()); }}>
+            {selecting ? "Cancel" : "Select"}
+          </button>
+          {selecting && (
+            <>
+              <button type="button" onClick={() => setSelected(new Set(filtered.filter((c) => !!c.archived_at === showArchived).map((c) => c.id)))}>
+                Select all
+              </button>
+              <button type="button" className="font-semibold text-primary disabled:opacity-40" disabled={selected.size === 0} onClick={archiveSelected}>
+                {showArchived ? "Unarchive" : "Archive"} ({selected.size})
+              </button>
+            </>
+          )}
+        </div>
+
         {hasContactFilters && (
           <div className="flex flex-wrap items-center gap-1">
             {selectedTagIds.map((id) => {
@@ -434,13 +497,29 @@ export function ConversationList({
         ) : (
           <div className="flex flex-col">
             {filtered.map((conv) => (
-              <ConversationItem
-                key={conv.id}
-                conversation={conv}
-                isActive={conv.id === activeConversationId}
-                onSelect={handleSelect}
-                t={t}
-              />
+              <div key={conv.id} className="flex items-center">
+                {selecting && !!conv.archived_at === showArchived && (
+                  <input
+                    type="checkbox"
+                    className="ml-3"
+                    aria-label="Select chat"
+                    checked={selected.has(conv.id)}
+                    onChange={() => setSelected((prev) => {
+                      const next = new Set(prev);
+                      if (!next.delete(conv.id)) next.add(conv.id);
+                      return next;
+                    })}
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <ConversationItem
+                    conversation={conv}
+                    isActive={conv.id === activeConversationId}
+                    onSelect={handleSelect}
+                    t={t}
+                  />
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -464,7 +543,7 @@ function ConversationItem({
 }: ConversationItemProps) {
   const dateLocale = getDateLocale(useLocale());
   const contact = conversation.contact;
-  const displayName = contact?.name || contact?.phone || t("unknown");
+  const displayName = contact?.name || formatPhone(contact?.phone) || t("unknown");
   const initials = displayName.charAt(0).toUpperCase();
 
   const handleClick = useCallback(() => {
@@ -504,6 +583,12 @@ function ConversationItem({
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-sm font-medium text-foreground">
             {displayName}
+            {contact?.name && contact.phone ? (
+              <span className="ml-1 text-[10px] font-normal text-muted-foreground">{formatPhone(contact.phone)}</span>
+            ) : null}
+            {conversation.archived_at ? (
+              <span className="ml-1 rounded bg-muted px-1 text-[10px] text-muted-foreground">Archived</span>
+            ) : null}
           </span>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>

@@ -1397,3 +1397,26 @@ export async function openMediaStream(args: DownloadMediaArgs): Promise<MediaStr
     contentLength: response.headers.has('content-encoding') ? null : declared,
   }
 }
+
+/** Send a WhatsApp contact card (only inside the 24-hour window). */
+export async function sendContactCard(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  name: string
+  phone: string
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, name, phone } = args
+  return postMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    type: 'contacts',
+    payload: [
+      {
+        name: { formatted_name: name, first_name: name },
+        phones: [{ phone, type: 'CELL', wa_id: phone.replace(/\D/g, '') }],
+      },
+    ] as unknown as Record<string, unknown>,
+  })
+}

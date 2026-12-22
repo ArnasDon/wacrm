@@ -1,5 +1,6 @@
 "use client"
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -361,10 +362,10 @@ function AutomationCard({
                 {t("viewLogs")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <OwnerOnly><DropdownMenuItem variant="destructive" onClick={onDelete}>
                 <Trash2 className="h-4 w-4" />
                 {t("delete")}
-              </DropdownMenuItem>
+              </DropdownMenuItem></OwnerOnly>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

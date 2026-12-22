@@ -1,5 +1,6 @@
 'use client';
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -398,7 +399,7 @@ export default function BroadcastDetailPage() {
             </Button>
           </div>
         ) : (
-          <Button
+          <OwnerOnly><Button
             variant="outline"
             size="sm"
             disabled={broadcast.status === 'sending'}
@@ -412,7 +413,7 @@ export default function BroadcastDetailPage() {
           >
             <Trash2 className="h-3.5 w-3.5" />
             {t('delete')}
-          </Button>
+          </Button></OwnerOnly>
         )}
       </div>
 

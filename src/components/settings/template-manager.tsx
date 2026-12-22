@@ -1,5 +1,6 @@
 'use client';
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -635,7 +636,7 @@ export function TemplateManager() {
                         {t('resubmit')}
                       </Button>
                     )}
-                    <Button
+                    <OwnerOnly><Button
                       variant="ghost"
                       size="icon"
                       onClick={() => setTemplateToDelete(template)}
@@ -657,7 +658,7 @@ export function TemplateManager() {
                       ) : (
                         <Trash2 className="size-4" />
                       )}
-                    </Button>
+                    </Button></OwnerOnly>
                   </div>
                 </CardContent>
               </Card>

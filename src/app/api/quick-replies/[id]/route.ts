@@ -69,7 +69,7 @@ export async function DELETE(
   const { id } = await params
   let ctx
   try {
-    ctx = await requireRole('agent')
+    ctx = await requireRole('owner')
   } catch (err) {
     return toErrorResponse(err)
   }

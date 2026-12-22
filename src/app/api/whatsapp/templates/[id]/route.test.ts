@@ -163,11 +163,15 @@ describe('template lifecycle role gate (GHSA-m4fx-g6pr-hrw8)', () => {
     })
   }
 
-  it('still lets an admin edit and delete', async () => {
+  it('still lets an admin edit, and only the owner delete', async () => {
     const patched = await patchTemplate()
     expect(patched.status).toBe(200)
     expect(meta.editMessageTemplate).toHaveBeenCalledTimes(1)
 
+    const refused = await DELETE(new Request('http://localhost/t'), { params })
+    expect(refused.status).toBe(403)
+
+    callerRole = 'owner'
     const deleted = await DELETE(new Request('http://localhost/t'), { params })
     expect(deleted.status).toBe(200)
     expect(meta.deleteMessageTemplate).toHaveBeenCalledTimes(1)
@@ -176,6 +180,7 @@ describe('template lifecycle role gate (GHSA-m4fx-g6pr-hrw8)', () => {
 
 describe('template lifecycle rate limit', () => {
   it('answers 429 before calling Meta once the per-user budget is spent', async () => {
+    callerRole = 'owner'
     for (let i = 0; i < 30; i++) {
       const res = await DELETE(new Request('http://localhost/t'), { params })
       expect(res.status).toBe(200)

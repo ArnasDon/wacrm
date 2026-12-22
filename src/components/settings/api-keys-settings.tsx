@@ -15,6 +15,7 @@
 // bug (same lesson as the invite-link flow).
 // ============================================================
 
+import { OwnerOnly } from '@/components/auth/owner-only';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
@@ -243,7 +244,7 @@ export function ApiKeysSettings() {
 
                     {status === 'active' && (
                       <RequireRole min="admin">
-                        <Button
+                        <OwnerOnly><Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleRevoke(k)}
@@ -256,7 +257,7 @@ export function ApiKeysSettings() {
                             <Trash2 className="size-4" />
                           )}
                           {t('revoke')}
-                        </Button>
+                        </Button></OwnerOnly>
                       </RequireRole>
                     )}
                   </li>

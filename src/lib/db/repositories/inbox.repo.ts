@@ -205,6 +205,7 @@ export async function listConversations(
   filter: {
     status?: ConversationStatus;
     assignedAgentId?: string | null;
+    contactId?: string;
     unreadOnly?: boolean;
     limit?: number;
   } = {},
@@ -214,6 +215,7 @@ export async function listConversations(
   const query: Record<string, unknown> = { accountId };
   if (filter.status) query.status = filter.status;
   if (filter.assignedAgentId !== undefined) query.assignedAgentId = filter.assignedAgentId;
+  if (filter.contactId) query.contactId = filter.contactId;
   if (filter.unreadOnly) query.unreadCount = { $gt: 0 };
   const limit = Math.min(Math.max(filter.limit ?? 100, 1), 500);
   const rows = await ConversationModel.find(query)

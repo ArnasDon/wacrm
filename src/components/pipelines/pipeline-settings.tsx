@@ -16,13 +16,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { createClient } from "@/lib/supabase/client";
 import type { Pipeline, PipelineStage } from "@/types";
-import {
-  buildStageUpdateRows,
-  reconcileStages,
-  sortByPosition,
-} from "@/lib/pipelines/stage-sync";
+import { reconcileStages, sortByPosition } from "@/lib/pipelines/stage-sync";
 import {
   Dialog,
   DialogContent,
@@ -33,12 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Trash2,
-  Plus,
-  GripVertical,
-  AlertTriangle,
-} from "lucide-react";
+import { Trash2, Plus, GripVertical, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -75,7 +65,6 @@ export function PipelineSettings({
   onCreateNewPipeline,
 }: PipelineSettingsProps) {
   const t = useTranslations("Pipelines.settings");
-  const supabase = createClient();
 
   const [name, setName] = useState(pipeline.name);
   const [localStages, setLocalStages] = useState<PipelineStage[]>(stages);
@@ -86,8 +75,6 @@ export function PipelineSettings({
   const [deleting, setDeleting] = useState(false);
   const wasOpen = useRef(false);
 
-  // Reset form state when the dialog opens or its prop inputs change
-  // — legitimate prop-driven sync.
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!open) {
@@ -120,34 +107,36 @@ export function PipelineSettings({
 
   async function handleSave() {
     setSaving(true);
+    const stagesUrl = `/api/pipelines/${encodeURIComponent(pipeline.id)}/stages`;
 
-    const existing = await supabase
-      .from("pipeline_stages")
-      .select("id")
-      .eq("pipeline_id", pipeline.id);
-    if (existing.error) {
-      setSaving(false);
-      toast.error(t("toastFailedSave"));
-      return;
-    }
-    const existingIds = new Set((existing.data ?? []).map((row) => row.id as string));
-
-    // One upsert for all stages — batches N stage writes into a single
-    // round-trip. Previous implementation did N sequential UPDATEs which
-    // latency-scaled linearly with stage count.
-    const stageRows = buildStageUpdateRows(localStages, existingIds);
-
-    const [renameRes, stagesRes] = await Promise.all([
-      supabase
-        .from("pipelines")
-        .update({ name: name.trim() })
-        .eq("id", pipeline.id),
-      supabase.from("pipeline_stages").upsert(stageRows, { onConflict: "id" }),
+    const [renameRes, reorderRes, ...stageUpdates] = await Promise.all([
+      fetch(`/api/pipelines/${encodeURIComponent(pipeline.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      }),
+      fetch(stagesUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ordered_stage_ids: localStages.map((s) => s.id) }),
+      }),
+      ...localStages.map((s, idx) =>
+        fetch(stagesUrl, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            stage_id: s.id,
+            name: s.name.trim(),
+            color: s.color,
+            position: idx,
+          }),
+        }),
+      ),
     ]);
 
     setSaving(false);
 
-    if (renameRes.error || stagesRes.error) {
+    if (!renameRes.ok || !reorderRes.ok || stageUpdates.some((r) => !r.ok)) {
       toast.error(t("toastFailedSave"));
       return;
     }
@@ -161,41 +150,37 @@ export function PipelineSettings({
   async function handleAddStage() {
     const trimmed = newStageName.trim();
     if (!trimmed) return;
-    const { data, error } = await supabase
-      .from("pipeline_stages")
-      .insert({
-        pipeline_id: pipeline.id,
+    const res = await fetch(`/api/pipelines/${encodeURIComponent(pipeline.id)}/stages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
         name: trimmed,
         color: newStageColor,
         position: localStages.length,
-      })
-      .select()
-      .single();
-    if (error || !data) {
+      }),
+    });
+    if (!res.ok) {
       toast.error(t("toastFailedAddStage"));
       return;
     }
-    setLocalStages((current) => [...current, data as PipelineStage]);
+    const body = (await res.json()) as { stage: PipelineStage };
+    setLocalStages((current) => [...current, body.stage]);
     setNewStageName("");
     setNewStageColor(STAGE_COLORS[(localStages.length + 1) % STAGE_COLORS.length]);
     onStagesChanged();
   }
 
   async function handleRemoveStage(stageId: string) {
-    // Refuse to delete if deals still reference the stage (FK would fail).
-    const { count } = await supabase
-      .from("deals")
-      .select("id", { count: "exact", head: true })
-      .eq("stage_id", stageId);
-    if (count && count > 0) {
+    const res = await fetch(`/api/pipelines/${encodeURIComponent(pipeline.id)}/stages`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage_id: stageId }),
+    });
+    if (res.status === 409) {
       toast.error(t("toastMoveOrDeleteDeals"));
       return;
     }
-    const { error } = await supabase
-      .from("pipeline_stages")
-      .delete()
-      .eq("id", stageId);
-    if (error) {
+    if (!res.ok) {
       toast.error(t("toastFailedDeleteStage"));
       return;
     }
@@ -205,13 +190,11 @@ export function PipelineSettings({
 
   async function handleDeletePipeline() {
     setDeleting(true);
-    // ON DELETE CASCADE handles deals + stages.
-    const { error } = await supabase
-      .from("pipelines")
-      .delete()
-      .eq("id", pipeline.id);
+    const res = await fetch(`/api/pipelines/${encodeURIComponent(pipeline.id)}`, {
+      method: "DELETE",
+    });
     setDeleting(false);
-    if (error) {
+    if (!res.ok) {
       toast.error(t("toastFailedDeletePipeline"));
       return;
     }
@@ -232,12 +215,8 @@ export function PipelineSettings({
             <div className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4">
               <AlertTriangle className="h-5 w-5 shrink-0 text-red-400" />
               <div>
-                <p className="text-sm font-medium text-red-400">
-                  {t("deletePipeline")}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t("deletePipelineDesc")}
-                </p>
+                <p className="text-sm font-medium text-red-400">{t("deletePipeline")}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t("deletePipelineDesc")}</p>
               </div>
             </div>
             <div className="mt-4 flex justify-end gap-2">
@@ -304,7 +283,6 @@ export function PipelineSettings({
                   </SortableContext>
                 </DndContext>
 
-                {/* Add new stage */}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {STAGE_COLORS.map((color) => (
                     <button
@@ -315,9 +293,7 @@ export function PipelineSettings({
                       style={{
                         backgroundColor: color,
                         borderColor:
-                          newStageColor === color
-                            ? "var(--foreground)"
-                            : "transparent",
+                          newStageColor === color ? "var(--foreground)" : "transparent",
                       }}
                       aria-label={t("pickColor", { color })}
                     />
@@ -330,7 +306,7 @@ export function PipelineSettings({
                     placeholder={t("newStageNamePlaceholder")}
                     className="border-border bg-muted text-sm text-foreground"
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") handleAddStage();
+                      if (e.key === "Enter") void handleAddStage();
                     }}
                   />
                   <Button
@@ -480,8 +456,7 @@ function ColorSwatch({
                 className="h-5 w-5 rounded-full border-2 transition-transform hover:scale-110"
                 style={{
                   backgroundColor: c,
-                  borderColor:
-                    c === value ? "var(--foreground)" : "transparent",
+                  borderColor: c === value ? "var(--foreground)" : "transparent",
                 }}
               />
             ))}

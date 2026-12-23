@@ -11,6 +11,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const statusRaw = searchParams.get('status');
     const assigned = searchParams.get('assigned_agent_id');
+    const contactId = searchParams.get('contact_id') ?? undefined;
     const unreadOnly = searchParams.get('unread_only') === '1' || searchParams.get('unread_only') === 'true';
     const limit = Number(searchParams.get('limit') ?? 100);
 
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
           ? (statusRaw as 'open' | 'pending' | 'closed')
           : undefined,
       assignedAgentId: assigned === 'null' ? null : (assigned ?? undefined),
+      contactId,
       unreadOnly: unreadOnly || undefined,
       limit: Number.isFinite(limit) ? limit : 100,
     });

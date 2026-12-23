@@ -14,15 +14,21 @@
 - [x] **Phase 3 — Group 2: WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send** — `0cfc1dd`
 - [x] **Phase 3 — Group 3: Broadcasts** — `a3e2d7e`
 - [x] **Phase 3 — Group 4: Automations, flows, cron routes** — `81456e6`
-- [x] **Phase 3 — Group 5: AI config, knowledge, auto-reply, usage**
-  - Built `src/lib/db/repositories/ai.repo.ts`:
-    - `getAiConfig` / `upsertAiConfig` (keeps encrypted keys & `openai_compatible` `baseUrl` validator)
-    - Atomic `claimAiReplySlot` (replaces RPC `053` with ALL 3 guards: `aiReplyCount < maxReplies`, `!aiAutoreplyDisabled`, `assignedAgentId === null`)
-    - Transactional `createKnowledgeDocumentWithChunks` & cascade `deleteKnowledgeDocument`
-    - `buildKnowledgeSearchPipeline` (`$search`) & `buildKnowledgeVectorSearchPipeline` (`$vectorSearch`), both strictly filtered by `accountId`
-    - Lexical `$text` fallback inside `matchAiKnowledgeLexical` (works with zero embeddings key and without `mongot`)
-    - `logAiUsage` & `summarizeAiUsage` aggregation
-  - Added replica-set concurrency tests: `src/lib/db/repositories/ai.test.ts`
+- [x] **Phase 3 — Group 5: AI config, knowledge, auto-reply, usage** — `c389d96`
+- [x] **Phase 3 — Group 6: Dashboard, notifications, presence, API keys, webhooks, health, key rotation**
+  - Built `src/lib/db/repositories/platform.repo.ts`:
+    - `probeMongoDatabase` (`ping` with timeout for `/api/health`)
+    - Notifications (per-user `accountId` + `userId` isolation, allow-listed `readAt` only matching `064`)
+    - `touchPresence` & `listAccountPresence`
+    - API keys CRUD + named `findActiveApiKeyByHash` + `touchApiKeyLastUsed`
+    - Webhook endpoints CRUD + atomic `recordWebhookFailure` (auto-disables at `maxFailures`, never re-enables)
+    - `media_assets` metadata CRUD (ready for Phase 4 Cloudinary)
+    - `reencryptAllSecrets` (dry-run & live)
+  - Built `src/lib/db/repositories/dashboard.repo.ts`:
+    - Timezone-aware `getDashboardOverview` aggregation (`$dateTrunc` with `timezone`)
+  - Migrated `/api/health` (+ `route.test.ts`) and `scripts/reencrypt-secrets.mts` directly to MongoDB
+  - Created `/api/notifications`, `/api/presence`, `/api/dashboard/overview`
+  - Added replica-set concurrency tests: `src/lib/db/repositories/platform-dashboard.test.ts`
 
 ## Open Questions (Confirm Before Phase 4 / Deploy)
 
@@ -35,7 +41,11 @@
 
 ## Next Step
 
-- **Phase 3 — Group 6:** Dashboard aggregation (`dashboard_overview` timezone-aware), notifications (per-user allow-listed `readAt`), API keys, `/api/v1` auth context, outbound webhooks, `/api/health`, `scripts/reencrypt-secrets.mts`
+- **Phase 4: Realtime and storage**
+  - Build post-commit SSE bus (`src/lib/realtime/bus.ts`) + authenticated `/api/realtime/stream` endpoint (account-scoped, and user-scoped for notifications)
+  - Replace all 7 `.channel()` subscriptions (`use-realtime`, `use-presence`, `use-total-unread`, `use-unread-notifications`, `use-browser-notifications`, `message-thread`, `notifications/page`) keeping resync on reconnect
+  - Build `src/lib/storage/cloudinary.ts` (`type: "authenticated"`, `private_download_url` w/ `expires_at` 15m UI / 24h Meta, audio→`video`, docs→`raw`) and wire `/api/media/[bucket]/[...path]`
+  - **Confirm Cloudinary 10 MB vs 16 MB limit and PDF delivery setting before Phase 4 production use!**
 
 ## Phase Status
 
@@ -48,7 +58,7 @@
 | Phase 3 — Group 2: WhatsApp & Inbox | **Done** (`0cfc1dd`) | `whatsapp.repo`, `inbox.repo`, 5 API routes, quick-replies migrated |
 | Phase 3 — Group 3: Broadcasts | **Done** (`a3e2d7e`) | `broadcast.repo`, 3 API routes, replica-set concurrency tests |
 | Phase 3 — Group 4: Automations & Flows | **Done** (`81456e6`) | `automation.repo`, `flow.repo`, replica-set concurrency tests |
-| Phase 3 — Group 5: AI & RAG | **Done** | `ai.repo`, atomic cap, Search/Vector builders + `$text` fallback |
-| Phase 3 — Group 6: Dashboard & Platform | Next | Aggregation pipeline, notifications, `/api/v1`, webhooks, health, key rotation |
-| Phase 4: Realtime & Storage | Pending | SSE + Cloudinary (confirm open questions first) |
-| Phase 5: Cleanup | Pending | Ask before deleting `supabase/` |
+| Phase 3 — Group 5: AI & RAG | **Done** (`c389d96`) | `ai.repo`, atomic cap, Search/Vector builders + `$text` fallback |
+| Phase 3 — Group 6: Dashboard & Platform | **Done** | `platform.repo`, `dashboard.repo`, `/api/health` & `reencrypt-secrets` migrated |
+| Phase 4: Realtime & Storage | Next | SSE + Cloudinary |
+| Phase 5: Cleanup | Pending | Wire remaining legacy routes/UI + remove Supabase (ask before deleting `supabase/`) |

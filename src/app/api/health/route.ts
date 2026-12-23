@@ -1,23 +1,23 @@
-import { NextResponse, connection } from 'next/server'
-import { supabaseAdmin } from '@/lib/flows/admin-client'
+import { NextResponse, connection } from 'next/server';
+import { probeMongoDatabase } from '@/lib/db/repositories/platform.repo';
 import {
   DATABASE_PROBE_CACHE_MS,
+  DATABASE_PROBE_TIMEOUT_MS,
   buildHealthReport,
   cacheProbe,
-  probeDatabase,
-} from '@/lib/health/report'
-import { version } from '../../../../package.json'
+} from '@/lib/health/report';
+import { version } from '../../../../package.json';
 
 const checkDatabase = cacheProbe(
-  () => probeDatabase(supabaseAdmin),
+  () => probeMongoDatabase(DATABASE_PROBE_TIMEOUT_MS),
   DATABASE_PROBE_CACHE_MS,
-)
+);
 
 export async function GET() {
-  await connection()
-  const report = buildHealthReport(version, await checkDatabase())
+  await connection();
+  const report = buildHealthReport(version, await checkDatabase());
   return NextResponse.json(report, {
     status: report.status === 'ok' ? 200 : 503,
     headers: { 'Cache-Control': 'no-store' },
-  })
+  });
 }

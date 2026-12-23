@@ -6,12 +6,14 @@ import {
   BroadcastModel,
   ContactModel,
   ConversationModel,
+  CustomFieldModel,
   DealModel,
   FlowRunModel,
   MessageModel,
   MessageTemplateModel,
   PipelineStageModel,
   ProfileModel,
+  TagModel,
   WhatsappConfigModel,
 } from '../models';
 import { assertAccountId } from './integrity';
@@ -422,5 +424,24 @@ export async function getDashboardActivityFeed(accountId: string, limit = 50) {
         contact_phone: c?.phone ?? null,
       };
     }),
+  };
+}
+
+export async function getSettingsOverviewCounts(accountId: string) {
+  assertAccountId(accountId);
+  await connectDb();
+  const [templates, templatesPending, tags, customFields, waConfig] = await Promise.all([
+    MessageTemplateModel.countDocuments({ accountId }),
+    MessageTemplateModel.countDocuments({ accountId, status: 'PENDING' }),
+    TagModel.countDocuments({ accountId }),
+    CustomFieldModel.countDocuments({ accountId }),
+    WhatsappConfigModel.findOne({ accountId }).select('phoneNumberId').lean(),
+  ]);
+  return {
+    templates,
+    templatesPending,
+    tags,
+    customFields,
+    whatsappConfigured: Boolean(waConfig?.phoneNumberId),
   };
 }

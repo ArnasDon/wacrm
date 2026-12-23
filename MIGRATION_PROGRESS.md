@@ -7,17 +7,23 @@
 
 ## Completed
 
-- [x] **Phase 0: Inventory** — Parsed all 68 SQL migrations (`001`–`070`), `src/`, and `scripts/` into `MIGRATION_INVENTORY.md` with planned replacements for:
-  - 37 tables (including all columns, defaults, FKs, `ON DELETE`, unique/check constraints, `ALTER TABLE` changes, and 86 indexes)
-  - 2 extensions (`uuid-ossp`, `vector`) and 1 enum (`account_role_enum`)
-  - 3 storage buckets (`avatars`, `flow-media`, `chat-media`) and 6 `.storage` call sites
-  - 45 SQL functions (including all 21 `.rpc()` call sites / 22 RPC names)
-  - 27 active triggers
-  - 113 active RLS policies (including `storage.objects`) — **flagged discrepancy vs `SUPABASE_README.md`'s 76 count**
-  - 122 `GRANT`/`REVOKE` statements
-  - 6 realtime publication tables and 7 `.channel()` call sites
-  - 42 `.auth.*` calls across 31 files
-  - 429 `.from()` calls across 123 files (browser vs server layer)
+- [x] **Phase 0: Inventory** — `38410ae`
+  - Parsed all 68 SQL migrations (`001`–`070`), `src/`, and `scripts/` into `MIGRATION_INVENTORY.md`
+  - Verified discrepancies vs `SUPABASE_README.md`: **113** active RLS policies (vs 76 in `017`), **27** active triggers, **45** SQL functions, **86** indexes, **122** `GRANT`/`REVOKE` statements, **42** `.auth.*` calls, **6** `.storage` refs.
+
+- [x] **Phase 1: Foundation and models**
+  - Installed `mongoose` and `mongodb-memory-server` (devDependency)
+  - Implemented `src/lib/db/schema-helpers.ts`, `src/lib/db/mongoose.ts` (cached singleton, `bufferCommands: false`, `autoIndex: false`), `src/lib/db/transaction.ts` (`withTransaction`)
+  - Implemented all **34 Mongoose models** (33 app collections + `media_assets`) under `src/lib/db/models/`:
+    - Embedded `contact_tags` → `contacts.tagIds[]` & `contact_custom_values` → `contacts.customValues{}`
+    - Embedded `automation_steps` → `automations.steps[]` (stable string UUID `_id`)
+    - Embedded `flow_nodes` → `flows.nodes[]` (stable string UUID `_id`, unique `nodeKey` per flow)
+    - Recreated all unique, partial-unique, enum, and CHECK-equivalent validators (including empty-string allowance for `contacts.phone` and `profiles.fullName`)
+    - Zero speculative TTL indexes added (none existed in SQL)
+  - Implemented `src/lib/db/repositories/integrity.ts` (explicit cascade, `SET NULL`, and `assertAccountId` helpers)
+  - Added `scripts/sync-indexes.mts` and `"db:indexes"` npm script
+  - Enforced **Invariant #2** in `eslint.config.mjs` (only `src/lib/db/repositories/` may import Mongoose models)
+  - Added replica-set test suite `src/lib/db/foundation.test.ts` (UUID `id` transform, transaction rollback, unique/partial-unique indexes, CHECK validators, cascades/`SET NULL`, cross-account isolation)
 
 ## Open Questions (Confirm Before Phase 2 / 4)
 
@@ -30,19 +36,20 @@
 
 ## Next Step
 
-- **Phase 1: Foundation and models**
-  - Set up local MongoDB replica set
-  - Install `mongoose` (and `mongodb-memory-server` for dev/tests)
-  - Implement `src/lib/db/mongoose.ts`, `src/lib/db/transaction.ts`, ESLint model-import restriction, all 33 app Mongoose schemas + `media_assets` + indexes + index-sync script
-  - Write replica-set tests covering rollback, duplicates/partial uniques, cascades/set-null, and cross-account access
+- **Phase 2: Auth and accounts**
+  - Install `better-auth` and `nodemailer` (`@types/nodemailer`)
+  - Implement `src/lib/email/mailer.ts` (server-only Nodemailer hook, mock in tests, mail catcher in dev, no token logging, rate-limit, non-enumerating responses)
+  - Configure Better Auth with MongoDB adapter + retry-safe signup transaction creating personal `Account` + `Profile`
+  - Rewrite `src/middleware.ts`, `src/lib/auth/account.ts`, `src/lib/auth/session-user.ts`, `src/hooks/use-auth.tsx`, `/api/account/*`, and `/api/invitations/*`
+  - Add tests covering signup (incl. retry safety), invite peek/redeem, role change, leave, removal, and ownership transfer
 
 ## Phase Status
 
 | Phase | Status | Notes |
 | --- | --- | --- |
-| Phase 0: Inventory | **Done** | Committed `MIGRATION_INVENTORY.md` + `MIGRATION_PROGRESS.md` |
-| Phase 1: Foundation & Models | Next | Requires MongoDB replica set (local Docker or memory server) |
-| Phase 2: Auth & Accounts | Pending | Needs SMTP provider confirmation for prod (mock/mail catcher for dev/test) |
+| Phase 0: Inventory | **Done** (`38410ae`) | `MIGRATION_INVENTORY.md` + `MIGRATION_PROGRESS.md` |
+| Phase 1: Foundation & Models | **Done** | 34 models, integrity helpers, ESLint rule, replica-set tests passing |
+| Phase 2: Auth & Accounts | Next | Needs SMTP provider confirmation for prod (mock/mail catcher for dev/test) |
 | Phase 3: Features (1–6) | Pending | Server + browser queries + RPCs + triggers moved together |
 | Phase 4: Realtime & Storage | Pending | Needs Cloudinary 10 MB vs 16 MB + PDF delivery + Redis confirmations |
 | Phase 5: Cleanup | Pending | Ask before deleting `supabase/` |

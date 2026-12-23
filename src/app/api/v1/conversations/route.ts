@@ -1,25 +1,17 @@
-// ============================================================
-// GET /api/v1/conversations — list conversations (scope: conversations:read)
-//
-// Keyset-paginated (newest first). Filters: `?status=` (open/pending/
-// closed) and `?contact_id=`. Each conversation embeds its contact +
-// tags via the shared CONVERSATION_SELECT.
-// ============================================================
-
 import { requireApiKey } from '@/lib/auth/api-context';
 import { okList, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import {
   parseListParams,
-  keysetFilter,
   buildPage,
   isUuid,
 } from '@/lib/api/v1/pagination';
-import {
-  CONVERSATION_SELECT,
-  normalizeConversation,
-} from '@/lib/inbox/conversations';
+import { getContactById } from '@/lib/db/repositories/contact.repo';
+import { listConversations } from '@/lib/db/repositories/inbox.repo';
+import { normalizeConversation } from '@/lib/inbox/conversations';
 import { serializeConversation } from '@/lib/api/v1/conversations';
 import type { Conversation } from '@/types';
+
+const STATUS_SET = new Set(['open', 'pending', 'closed']);
 
 export async function GET(request: Request) {
   try {
@@ -32,37 +24,44 @@ export async function GET(request: Request) {
       return fail('bad_request', "'contact_id' must be a contact id (UUID)", 400);
     }
 
-    let query = ctx.supabase
-      .from('conversations')
-      .select(CONVERSATION_SELECT)
-      .eq('account_id', ctx.accountId);
+    const all = await listConversations(ctx.accountId, {
+      status:
+        status && STATUS_SET.has(status)
+          ? (status as 'open' | 'pending' | 'closed')
+          : undefined,
+      contactId: contactId ?? undefined,
+      limit: 500,
+    });
 
-    if (status) query = query.eq('status', status);
-    if (contactId) query = query.eq('contact_id', contactId);
+    const filtered = all
+      .filter((r) => {
+        if (!cursor) return true;
+        if (r.created_at < cursor.createdAt) return true;
+        return r.created_at === cursor.createdAt && r.id < cursor.id;
+      })
+      .sort((a, b) =>
+        a.created_at === b.created_at
+          ? b.id.localeCompare(a.id)
+          : b.created_at.localeCompare(a.created_at),
+      );
 
-    query = query
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(limit + 1);
-
-    const kf = keysetFilter(cursor);
-    if (kf) query = query.or(kf);
-
-    const { data, error } = await query;
-    if (error) {
-      console.error('[api/v1/conversations] list error:', error);
-      return fail('internal', 'Failed to list conversations', 500);
-    }
-
-    const { items, nextCursor } = buildPage(
-      (data ?? []) as Array<{ created_at: string; id: string }>,
-      limit
+    const { items, nextCursor } = buildPage(filtered, limit);
+    const contactIds = [...new Set(items.map((c) => c.contact_id))];
+    const contacts = await Promise.all(
+      contactIds.map(async (cid) => [cid, await getContactById(ctx.accountId, cid)] as const),
     );
+    const contactMap = new Map(contacts);
+
     return okList(
       items.map((r) =>
-        serializeConversation(normalizeConversation(r as Conversation))
+        serializeConversation(
+          normalizeConversation({
+            ...r,
+            contact: contactMap.get(r.contact_id) ?? undefined,
+          } as unknown as Conversation),
+        ),
       ),
-      nextCursor
+      nextCursor,
     );
   } catch (err) {
     return toApiErrorResponse(err);

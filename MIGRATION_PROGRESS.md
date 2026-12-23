@@ -26,8 +26,10 @@
   - Done (`c1cce21`): `broadcasts/page.tsx`, `step1-choose-template.tsx`, `step3-personalize.tsx`, `automation-builder.tsx`
   - Done (`f49b8d8`): `/api/automations` (+ `[id]`, `[id]/duplicate`, `[id]/logs`, `route.test.ts`), `steps-shape.ts`, `automations/page.tsx`, `automations/[id]/logs/page.tsx`
   - Done (`5ae68b5`): `/api/flows` (+ `[id]`, `[id]/activate`, `[id]/runs`, `templates`, tests), `flow.repo.ts` (`updateFlowHeader`, `updateFlowStatus`, `listFlowRunsWithEvents`)
-  - Done (this commit): `/api/ai/{config,usage,autoreply/[conversationId],knowledge,knowledge/[id]}` (+ tests), `ai.repo.ts` helpers, `inbox.repo.ts` (`aiReplyCount`)
-  - Remaining: **89** runtime files + **69** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`dca4f98`): `/api/ai/{config,usage,autoreply/[conversationId],knowledge,knowledge/[id]}` (+ tests), `ai.repo.ts` helpers, `inbox.repo.ts` (`aiReplyCount`)
+  - Done (`821f18a`): `src/lib/ai/mongo-helpers.ts`, `/api/ai/{test,draft,playground,knowledge/reindex}` (+ tests)
+  - Done (this commit): `/api/v1/{broadcasts/[id],conversations,conversations/[id],conversations/[id]/messages}` (+ test)
+  - Remaining: **81** runtime files + **66** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

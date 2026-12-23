@@ -5,8 +5,7 @@ import { toast } from 'sonner';
 import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
 
 import { authClient } from '@/lib/auth/auth-client';
-import { createClient } from '@/lib/supabase/client';
-import { mediaProxyUrl } from '@/lib/storage/media-ref';
+import { uploadAccountMedia } from '@/lib/storage/upload-media';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +36,6 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
   const { user, profile, refreshProfile } = useAuth();
-  const supabase = createClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [fullName, setFullName] = useState('');
@@ -121,20 +119,16 @@ export function ProfileForm() {
 
       // Upload a newly-staged image, if any.
       if (pendingAvatar) {
-        const ext =
-          pendingAvatar.name.split('.').pop()?.toLowerCase() || 'png';
-        const path = `${user.id}/avatar-${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from('avatars')
-          .upload(path, pendingAvatar, {
-            cacheControl: '3600',
-            upsert: true,
-            contentType: pendingAvatar.type,
-          });
-        if (uploadError) {
-          throw new Error(t('uploadFailed', { message: uploadError.message }));
+        try {
+          const uploaded = await uploadAccountMedia('avatars', pendingAvatar);
+          nextAvatarUrl = uploaded.mediaUrl;
+        } catch (err) {
+          throw new Error(
+            t('uploadFailed', {
+              message: err instanceof Error ? err.message : 'Upload failed',
+            }),
+          );
         }
-        nextAvatarUrl = mediaProxyUrl('avatars', path);
       } else if (removeAvatar) {
         nextAvatarUrl = null;
       }

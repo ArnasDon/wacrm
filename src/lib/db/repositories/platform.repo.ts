@@ -3,9 +3,11 @@ import { newUuid } from '../schema-helpers';
 import {
   AiConfigModel,
   ApiKeyModel,
+  ContactModel,
   MediaAssetModel,
   MemberPresenceModel,
   NotificationModel,
+  ProfileModel,
   WebhookEndpointModel,
   WhatsappConfigModel,
   type CloudinaryResourceType,
@@ -77,6 +79,34 @@ export async function countUnreadUserNotifications(
   assertAccountId(accountId);
   await connectDb();
   return NotificationModel.countDocuments({ accountId, userId, readAt: null });
+}
+
+export async function listNotificationReferenceNames(
+  accountId: string,
+  notifications: NotificationDto[],
+): Promise<{ actorNames: Record<string, string>; contactNames: Record<string, string> }> {
+  assertAccountId(accountId);
+  await connectDb();
+  const actorIds = [...new Set(notifications.flatMap((n) => (n.actor_user_id ? [n.actor_user_id] : [])))];
+  const contactIds = [...new Set(notifications.flatMap((n) => (n.contact_id ? [n.contact_id] : [])))];
+  const [actors, contacts] = await Promise.all([
+    actorIds.length
+      ? ProfileModel.find({ accountId, userId: { $in: actorIds } })
+          .select({ userId: 1, fullName: 1 })
+          .lean()
+      : Promise.resolve([]),
+    contactIds.length
+      ? ContactModel.find({ accountId, _id: { $in: contactIds } })
+          .select({ _id: 1, name: 1, phone: 1 })
+          .lean()
+      : Promise.resolve([]),
+  ]);
+  return {
+    actorNames: Object.fromEntries(actors.map((a) => [a.userId, a.fullName?.trim() || ''])),
+    contactNames: Object.fromEntries(
+      contacts.map((c) => [c._id, c.name?.trim() || c.phone || '']),
+    ),
+  };
 }
 
 /** Per-user allow-list update matching GRANT UPDATE (read_at) ON notifications (migration 064). */

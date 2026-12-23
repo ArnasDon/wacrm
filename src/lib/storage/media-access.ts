@@ -1,6 +1,8 @@
-import { supabaseAdmin } from "@/lib/flows/admin-client";
+import { resolveUserAccountId } from "@/lib/db/repositories/account.repo";
+import { getMediaAssetByLogicalKey } from "@/lib/db/repositories/platform.repo";
 import { getT } from "@/lib/i18n/translate";
-import { parseMediaUrl, type MediaBucket, type MediaOwner } from "./media-ref";
+import { signAuthenticatedDownloadUrl } from "./cloudinary";
+import { parseMediaObject, parseMediaUrl, type MediaBucket, type MediaOwner } from "./media-ref";
 
 const t = getT("LibErrors");
 
@@ -22,20 +24,24 @@ export class MediaAccessError extends Error {
 
 export const adminMediaAccessDeps: MediaAccessDeps = {
   async accountIdForUser(userId) {
-    const { data, error } = await supabaseAdmin()
-      .from("profiles")
-      .select("account_id")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (error || !data?.account_id) return null;
-    return data.account_id as string;
+    return resolveUserAccountId(userId);
   },
   async signObject(bucket, path, ttlSeconds) {
-    const { data, error } = await supabaseAdmin()
-      .storage.from(bucket)
-      .createSignedUrl(path, ttlSeconds);
-    if (error || !data?.signedUrl) return null;
-    return data.signedUrl;
+    const ref = parseMediaObject(bucket, path.split("/"));
+    if (!ref) return null;
+    const ownerAccountId =
+      ref.owner.kind === "account"
+        ? ref.owner.id
+        : await resolveUserAccountId(ref.owner.id);
+    if (!ownerAccountId) return null;
+    const asset = await getMediaAssetByLogicalKey(ownerAccountId, ref.bucket, ref.path);
+    if (!asset) return null;
+    return signAuthenticatedDownloadUrl({
+      publicId: asset.publicId,
+      resourceType: asset.resourceType,
+      format: asset.format,
+      expiresInSeconds: ttlSeconds,
+    });
   },
   now: () => Date.now(),
 };

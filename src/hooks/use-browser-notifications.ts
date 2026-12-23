@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { createClient } from "@/lib/supabase/client";
+import { subscribeRealtimeTables } from "@/lib/realtime/client";
 import type { Message } from "@/types";
 import {
   DEFAULT_NOTIFICATION_LABELS,
@@ -33,29 +33,15 @@ export function useBrowserNotifyPref(): boolean {
 }
 
 /**
- * Desktop notifications for new inbound customer messages. Mount ONCE
- * per signed-in dashboard tab (the dashboard shell does this via
- * <BrowserNotificationsListener />) so alerts fire on any page.
- *
- * Listens for realtime INSERTs on `messages` — RLS scopes the stream to
- * the caller's account, same as useTotalUnread / useRealtime. Only
- * live events are considered: there is no initial fetch, so an existing
- * backlog never produces a burst of alerts on page load.
- *
- * Own channel name so it coexists with the inbox page's subscription
- * and the sidebar's unread counters.
- *
- * Fires only while a dashboard tab is open — there is no service worker
- * or Web Push here, so a closed browser stays quiet.
+ * Desktop notifications for new inbound customer messages over the shared
+ * account-scoped SSE stream. Only live events are considered — no backlog
+ * burst on page load.
  */
 export function useBrowserNotifications(): void {
   const enabled = useBrowserNotifyPref();
   const router = useRouter();
   const t = useTranslations("Settings.browserNotifications.labels");
 
-  // Translated labels, read inside the async Realtime callback. Kept in
-  // a ref (assigned in an effect, not during render) so a locale change
-  // doesn't tear down and re-open the channel.
   const labelsRef = useRef<NotificationLabels>(DEFAULT_NOTIFICATION_LABELS);
   useEffect(() => {
     labelsRef.current = {
@@ -69,30 +55,48 @@ export function useBrowserNotifications(): void {
     };
   });
 
-  // Message ids already handled, for replay dedupe. Survives re-renders,
-  // pruned by shouldNotifyForMessage.
   const seenRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     if (!enabled) return;
     if (getNotificationPermission() === "unsupported") return;
 
-    const supabase = createClient();
     let cancelled = false;
 
     const notify = async (msg: Message) => {
-      // One small select to put the contact's name in the title. A
-      // failure here just means the generic fallback title.
-      const { data } = await supabase
-        .from("conversations")
-        .select("contact:contacts(name, wa_username, phone)")
-        .eq("id", msg.conversation_id)
-        .maybeSingle();
+      let contact:
+        | { name?: string | null; wa_username?: string | null; phone?: string | null }
+        | null = null;
+      try {
+        const convRes = await fetch(
+          `/api/conversations/${encodeURIComponent(msg.conversation_id)}`,
+        );
+        if (convRes.ok) {
+          const convBody = (await convRes.json()) as {
+            conversation?: { contact_id?: string | null };
+          };
+          const contactId = convBody.conversation?.contact_id;
+          if (contactId) {
+            const contactRes = await fetch(
+              `/api/contacts/${encodeURIComponent(contactId)}`,
+            );
+            if (contactRes.ok) {
+              const contactBody = (await contactRes.json()) as {
+                contact?: {
+                  name?: string | null;
+                  wa_username?: string | null;
+                  phone?: string | null;
+                };
+              };
+              contact = contactBody.contact ?? null;
+            }
+          }
+        }
+      } catch {
+        // Fallback title is fine if contact lookup fails.
+      }
       if (cancelled) return;
 
-      const contact = (data as {
-        contact?: { name?: string | null; wa_username?: string | null; phone?: string | null } | null;
-      } | null)?.contact;
       const { title, body } = buildNotificationContent(
         msg,
         pickContactDisplayName(contact),
@@ -102,8 +106,6 @@ export function useBrowserNotifications(): void {
       try {
         const notification = new Notification(title, {
           body,
-          // One alert per conversation: a second message from the same
-          // customer replaces the first instead of stacking.
           tag: msg.conversation_id,
           icon: "/icon",
         });
@@ -113,39 +115,29 @@ export function useBrowserNotifications(): void {
           notification.close();
         };
       } catch (err) {
-        // Some browsers throw from the constructor (e.g. Android Chrome
-        // requires a service worker). Non-fatal.
         console.error("[useBrowserNotifications] failed to show:", err);
       }
     };
 
-    const channel = supabase
-      .channel("browser-notifications")
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages" },
-        (payload) => {
-          // Re-check every time: the user can revoke permission in the
-          // browser without the preference flipping.
-          if (getNotificationPermission() !== "granted") return;
-          const msg = payload.new as Message;
-          const shouldNotify = shouldNotifyForMessage(msg, {
-            documentVisible: document.visibilityState === "visible",
-            viewingConversationId: viewedConversationFromLocation(
-              window.location.pathname,
-              window.location.search,
-            ),
-            seen: seenRef.current,
-          });
-          if (!shouldNotify) return;
-          void notify(msg);
-        },
-      )
-      .subscribe();
+    const unsub = subscribeRealtimeTables(["messages"], (payload) => {
+      if (payload.eventType !== "INSERT") return;
+      if (getNotificationPermission() !== "granted") return;
+      const msg = payload.new as unknown as Message;
+      const shouldNotify = shouldNotifyForMessage(msg, {
+        documentVisible: document.visibilityState === "visible",
+        viewingConversationId: viewedConversationFromLocation(
+          window.location.pathname,
+          window.location.search,
+        ),
+        seen: seenRef.current,
+      });
+      if (!shouldNotify) return;
+      void notify(msg);
+    });
 
     return () => {
       cancelled = true;
-      supabase.removeChannel(channel);
+      unsub();
     };
   }, [enabled, router]);
 }

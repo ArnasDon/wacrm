@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useCallback, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { subscribeRealtimeTables } from "@/lib/realtime/client";
 import type { Message, Conversation } from "@/types";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 
 interface RealtimeEvent<T> {
   eventType: "INSERT" | "UPDATE" | "DELETE";
@@ -15,77 +14,71 @@ interface UseRealtimeOptions {
   channelName: string;
   onMessageEvent?: (event: RealtimeEvent<Message>) => void;
   onConversationEvent?: (event: RealtimeEvent<Conversation>) => void;
+  onReconnect?: () => void;
   enabled?: boolean;
 }
 
 export function useRealtime({
-  channelName,
+  channelName: _channelName,
   onMessageEvent,
   onConversationEvent,
+  onReconnect,
   enabled = true,
 }: UseRealtimeOptions) {
-  const channelRef = useRef<RealtimeChannel | null>(null);
+  void _channelName;
+  const unsubscribeRef = useRef<(() => void) | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
-  // Store latest callbacks in refs to avoid re-subscribing when the
-  // parent re-renders with fresh closures. Assigned inside an effect
-  // so the mutation doesn't happen during render (React 19's refs
-  // rule) — subscribers only read `.current` inside async Realtime
-  // callbacks, which always run after the render that updates it.
   const onMessageRef = useRef(onMessageEvent);
   const onConversationRef = useRef(onConversationEvent);
+  const onReconnectRef = useRef(onReconnect);
   useEffect(() => {
     onMessageRef.current = onMessageEvent;
     onConversationRef.current = onConversationEvent;
+    onReconnectRef.current = onReconnect;
   });
 
   useEffect(() => {
     if (!enabled) return;
 
-    const supabase = createClient();
-
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "messages" },
-        (payload) => {
+    const unsub = subscribeRealtimeTables(
+      ["messages", "conversations"],
+      (payload) => {
+        if (payload.table === "messages") {
           onMessageRef.current?.({
-            eventType: payload.eventType as RealtimeEvent<Message>["eventType"],
-            new: payload.new as Message,
-            old: payload.old as Partial<Message>,
+            eventType: payload.eventType,
+            new: payload.new as unknown as Message,
+            old: payload.old as unknown as Partial<Message>,
           });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "conversations" },
-        (payload) => {
+        } else if (payload.table === "conversations") {
           onConversationRef.current?.({
-            eventType: payload.eventType as RealtimeEvent<Conversation>["eventType"],
-            new: payload.new as Conversation,
-            old: payload.old as Partial<Conversation>,
+            eventType: payload.eventType,
+            new: payload.new as unknown as Conversation,
+            old: payload.old as unknown as Partial<Conversation>,
           });
         }
-      )
-      .subscribe((status) => {
-        setIsConnected(status === "SUBSCRIBED");
-      });
+      },
+      (connected, isReconnect) => {
+        setIsConnected(connected);
+        if (connected && isReconnect) {
+          onReconnectRef.current?.();
+        }
+      },
+    );
 
-    channelRef.current = channel;
+    unsubscribeRef.current = unsub;
 
     return () => {
-      supabase.removeChannel(channel);
-      channelRef.current = null;
+      unsub();
+      unsubscribeRef.current = null;
       setIsConnected(false);
     };
-  }, [channelName, enabled]);
+  }, [enabled]);
 
   const unsubscribe = useCallback(() => {
-    if (channelRef.current) {
-      const supabase = createClient();
-      supabase.removeChannel(channelRef.current);
-      channelRef.current = null;
+    if (unsubscribeRef.current) {
+      unsubscribeRef.current();
+      unsubscribeRef.current = null;
       setIsConnected(false);
     }
   }, []);

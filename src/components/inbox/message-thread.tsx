@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { presenceLabel } from "@/lib/presence";
+import { subscribeRealtimeTables } from "@/lib/realtime/client";
 import { cn } from "@/lib/utils";
 import type {
   Conversation,
@@ -439,97 +440,81 @@ export function MessageThread({
       setReactions([]);
       return;
     }
-    const supabase = createClient();
     let cancelled = false;
 
-    (async () => {
-      const { data, error } = await supabase
-        .from("message_reactions")
-        .select("*")
-        .eq("conversation_id", conversationId);
-      if (cancelled) return;
-      if (error) {
-        console.error("Failed to fetch reactions:", error);
-        return;
+    const loadReactions = async () => {
+      try {
+        const res = await fetch(
+          `/api/conversations/${encodeURIComponent(conversationId)}/reactions`,
+        );
+        if (!res.ok) return;
+        const body = (await res.json()) as { reactions?: MessageReaction[] };
+        if (cancelled) return;
+        setReactions(body.reactions ?? []);
+      } catch (err) {
+        console.error("Failed to fetch reactions:", err);
       }
-      setReactions((data as MessageReaction[]) ?? []);
-    })();
+    };
+
+    void loadReactions();
 
     return () => {
       cancelled = true;
     };
   }, [conversationId, resyncToken]);
 
-  // Reactions realtime subscription per conversation. Subscribing here
-  // (not at the page level) keeps the channel scoped to the visible
-  // conversation and avoids cross-conversation chatter on a busy inbox.
+  // Reactions realtime subscription per conversation over the shared SSE stream.
   useEffect(() => {
     if (!conversationId) return;
-    const supabase = createClient();
 
-    const channel = supabase
-      .channel(`reactions:${conversationId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const row = payload.new as MessageReaction;
+    const unsub = subscribeRealtimeTables(
+      ["message_reactions"],
+      (payload) => {
+        const row = payload.new as unknown as Partial<MessageReaction>;
+        const old = payload.old as unknown as Partial<MessageReaction>;
+        const targetConversation = row.conversation_id ?? old.conversation_id;
+        if (targetConversation && targetConversation !== conversationId) return;
+
+        if (payload.eventType === "INSERT") {
+          const inserted = payload.new as unknown as MessageReaction;
+          if (inserted.conversation_id !== conversationId) return;
           setReactions((prev) => {
-            if (prev.some((r) => r.id === row.id)) return prev;
-            // Swap any matching optimistic temp row for the real one so
-            // the pill doesn't double up after a successful POST.
+            if (prev.some((r) => r.id === inserted.id)) return prev;
             const tempIdx = prev.findIndex(
               (r) =>
                 r.id.startsWith("temp-") &&
-                r.message_id === row.message_id &&
-                r.actor_type === row.actor_type &&
-                r.actor_id === row.actor_id,
+                r.message_id === inserted.message_id &&
+                r.actor_type === inserted.actor_type &&
+                r.actor_id === inserted.actor_id,
             );
             if (tempIdx >= 0) {
               const copy = prev.slice();
-              copy[tempIdx] = row;
+              copy[tempIdx] = inserted;
               return copy;
             }
-            return [...prev, row];
+            return [...prev, inserted];
           });
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const row = payload.new as MessageReaction;
-          setReactions((prev) => prev.map((r) => (r.id === row.id ? row : r)));
-        },
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "message_reactions",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
-          const old = payload.old as Partial<MessageReaction>;
+        } else if (payload.eventType === "UPDATE") {
+          const updated = payload.new as unknown as MessageReaction;
+          setReactions((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+        } else if (payload.eventType === "DELETE") {
           if (!old?.id) return;
           setReactions((prev) => prev.filter((r) => r.id !== old.id));
-        },
-      )
-      .subscribe();
+        }
+      },
+      (connected, isReconnect) => {
+        if (!connected || !isReconnect) return;
+        void fetch(`/api/conversations/${encodeURIComponent(conversationId)}/reactions`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((body: { reactions?: MessageReaction[] } | null) => {
+            if (body?.reactions) setReactions(body.reactions);
+          })
+          .catch(() => {});
+      },
+    );
 
     return () => {
-      supabase.removeChannel(channel);
+      unsub();
     };
   }, [conversationId]);
 

@@ -24,6 +24,7 @@ import {
 } from '../models';
 import { AccountNotFoundError, AccountValidationError } from './account-errors';
 import { assertAccountId, deleteMessageWithIntegrity } from './integrity';
+import { publishRealtimeEvent } from '@/lib/realtime/bus';
 
 export interface ConversationDto {
   id: string;
@@ -201,13 +202,19 @@ export async function findOrCreateConversation(
 
 export async function listConversations(
   accountId: string,
-  filter: { status?: ConversationStatus; assignedAgentId?: string | null; limit?: number } = {},
+  filter: {
+    status?: ConversationStatus;
+    assignedAgentId?: string | null;
+    unreadOnly?: boolean;
+    limit?: number;
+  } = {},
 ): Promise<ConversationDto[]> {
   assertAccountId(accountId);
   await connectDb();
   const query: Record<string, unknown> = { accountId };
   if (filter.status) query.status = filter.status;
   if (filter.assignedAgentId !== undefined) query.assignedAgentId = filter.assignedAgentId;
+  if (filter.unreadOnly) query.unreadCount = { $gt: 0 };
   const limit = Math.min(Math.max(filter.limit ?? 100, 1), 500);
   const rows = await ConversationModel.find(query)
     .sort({ lastMessageAt: -1, createdAt: -1 })
@@ -243,7 +250,17 @@ export async function updateConversation(
   },
 ): Promise<ConversationDto | null> {
   assertAccountId(accountId);
-  return withTransaction(async (session) => {
+  let createdNotification: {
+    id: string;
+    userId: string;
+    conversationId: string;
+    contactId: string;
+    actorUserId: string | null;
+    body: string | null;
+    createdAt: string;
+  } | null = null;
+
+  const result = await withTransaction(async (session) => {
     const existing = await ConversationModel.findOne({ _id: conversationId, accountId }).session(
       session,
     );
@@ -292,10 +309,11 @@ export async function updateConversation(
     ).lean();
 
     if (updated && assigneeChangedTo && assigneeChangedTo !== actorUserId) {
-      await NotificationModel.create(
+      const notifId = newUuid();
+      const [created] = await NotificationModel.create(
         [
           {
-            _id: newUuid(),
+            _id: notifId,
             accountId,
             userId: assigneeChangedTo,
             type: 'conversation_assigned',
@@ -308,10 +326,61 @@ export async function updateConversation(
         ],
         { session },
       );
+      createdNotification = {
+        id: notifId,
+        userId: assigneeChangedTo,
+        conversationId,
+        contactId: existing.contactId,
+        actorUserId,
+        body: existing.lastMessageText ?? null,
+        createdAt: created.createdAt.toISOString(),
+      };
     }
 
     return updated ? toConversationDto(updated) : null;
   });
+
+  // Publish strictly AFTER transaction commit.
+  if (result) {
+    publishRealtimeEvent({
+      accountId,
+      table: 'conversations',
+      eventType: 'UPDATE',
+      new: result as unknown as Record<string, unknown>,
+    });
+    if (createdNotification) {
+      const n = createdNotification as {
+        id: string;
+        userId: string;
+        conversationId: string;
+        contactId: string;
+        actorUserId: string | null;
+        body: string | null;
+        createdAt: string;
+      };
+      publishRealtimeEvent({
+        accountId,
+        userId: n.userId,
+        table: 'notifications',
+        eventType: 'INSERT',
+        new: {
+          id: n.id,
+          account_id: accountId,
+          user_id: n.userId,
+          type: 'conversation_assigned',
+          conversation_id: n.conversationId,
+          contact_id: n.contactId,
+          actor_user_id: n.actorUserId,
+          title: 'Conversation assigned to you',
+          body: n.body,
+          read_at: null,
+          created_at: n.createdAt,
+        },
+      });
+    }
+  }
+
+  return result;
 }
 
 /**

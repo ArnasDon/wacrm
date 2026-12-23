@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   apiKeyAccount: null as string | null,
   signed: [] as { bucket: string; path: string; ttl: number }[],
   signError: false,
+  deleted: [] as { publicId: string; resourceType: string }[],
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -35,44 +36,56 @@ vi.mock('@/lib/api/v1/respond', () => ({
   ),
 }))
 
-vi.mock('@/lib/flows/admin-client', () => ({
-  supabaseAdmin: () => ({
-    from: () => {
-      let userId = ''
-      const builder = {
-        select: () => builder,
-        eq: (_col: string, value: string) => {
-          userId = value
-          return builder
-        },
-        maybeSingle: async () => ({
-          data:
-            userId === TEAMMATE
-              ? { account_id: ACCOUNT }
-              : userId === STRANGER
-                ? { account_id: OTHER }
-                : null,
-          error: null,
-        }),
+vi.mock('@/lib/db/repositories/account.repo', () => ({
+  resolveUserAccountId: vi.fn(async (userId: string) =>
+    userId === TEAMMATE ? ACCOUNT : userId === STRANGER ? OTHER : null,
+  ),
+}))
+
+vi.mock('@/lib/db/repositories/platform.repo', () => ({
+  getMediaAssetByLogicalKey: vi.fn(
+    async (accountId: string, bucket: string, path: string) => {
+      if (h.signError) return null
+      return {
+        _id: 'asset-1',
+        accountId,
+        bucket,
+        path,
+        logicalKey: `${bucket}/${path}`,
+        publicId: `wacrm/${bucket}/${path}`.replace(/\.[^./]+$/, ''),
+        resourceType: bucket === 'avatars' ? 'image' : 'image',
+        deliveryType: 'authenticated',
+        format: path.split('.').pop() ?? 'jpg',
+        mimeType: 'image/jpeg',
+        bytes: 123,
+        createdByUserId: TEAMMATE,
       }
-      return builder
     },
-    storage: {
-      from: (bucket: string) => ({
-        createSignedUrl: async (path: string, ttl: number) => {
-          h.signed.push({ bucket, path, ttl })
-          if (h.signError) return { data: null, error: { message: 'Object not found' } }
-          return {
-            data: { signedUrl: `https://abc.supabase.co/storage/v1/object/sign/${bucket}/${path}?token=t` },
-            error: null,
-          }
-        },
-      }),
+  ),
+  deleteMediaAssetByLogicalKey: vi.fn(async () => true),
+}))
+
+vi.mock('@/lib/storage/cloudinary', () => ({
+  signAuthenticatedDownloadUrl: vi.fn(
+    (params: { publicId: string; resourceType: string; format: string | null; expiresInSeconds: number }) => {
+      const prefix = 'wacrm/'
+      const withoutPrefix = params.publicId.startsWith(prefix)
+        ? params.publicId.slice(prefix.length)
+        : params.publicId
+      const slash = withoutPrefix.indexOf('/')
+      const bucket = withoutPrefix.slice(0, slash)
+      const pathNoExt = withoutPrefix.slice(slash + 1)
+      const path = params.format ? `${pathNoExt}.${params.format}` : pathNoExt
+      h.signed.push({ bucket, path, ttl: params.expiresInSeconds })
+      return `https://api.cloudinary.com/v1_1/demo/${params.resourceType}/download?public_id=${params.publicId}&ttl=${params.expiresInSeconds}`
     },
+  ),
+  deleteAuthenticatedAsset: vi.fn(async (params: { publicId: string; resourceType: string }) => {
+    h.deleted.push(params)
   }),
 }))
 
-import { GET } from './route'
+import { DELETE, GET } from './route'
 
 function call(bucket: string, path: string[], headers: Record<string, string> = {}) {
   const request = new Request(`http://localhost/api/media/${bucket}/${path.join('/')}`, { headers })
@@ -84,16 +97,17 @@ beforeEach(() => {
   h.apiKeyAccount = null
   h.signed = []
   h.signError = false
+  h.deleted = []
 })
 
 describe('GET /api/media/[bucket]/[...path]', () => {
   it('redirects a member to a short-lived signed URL for their account media', async () => {
     const res = await call('chat-media', [`account-${ACCOUNT}`, 'inbound', '1-a.jpg'])
     expect(res.status).toBe(302)
-    expect(res.headers.get('location')).toBe(
-      `https://abc.supabase.co/storage/v1/object/sign/chat-media/account-${ACCOUNT}/inbound/1-a.jpg?token=t`,
-    )
+    expect(res.headers.get('location')).toContain('https://api.cloudinary.com/v1_1/demo/image/download')
+    expect(res.headers.get('location')).toContain(`ttl=${15 * 60}`)
     expect(res.headers.get('cache-control')).toMatch(/^private/)
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer')
     expect(h.signed).toEqual([
       { bucket: 'chat-media', path: `account-${ACCOUNT}/inbound/1-a.jpg`, ttl: 15 * 60 },
     ])
@@ -156,5 +170,21 @@ describe('GET /api/media/[bucket]/[...path]', () => {
     h.signError = true
     const res = await call('chat-media', [`account-${ACCOUNT}`, 'gone.jpg'])
     expect(res.status).toBe(404)
+  })
+
+  it('deletes an owned account media object and refuses foreign avatars', async () => {
+    const foreignAvatar = await DELETE(
+      new Request(`http://localhost/api/media/avatars/${STRANGER}/avatar-1.png`, { method: 'DELETE' }),
+      { params: Promise.resolve({ bucket: 'avatars', path: [STRANGER, 'avatar-1.png'] }) },
+    )
+    expect(foreignAvatar.status).toBe(404)
+    expect(h.deleted).toHaveLength(0)
+
+    const ok = await DELETE(
+      new Request(`http://localhost/api/media/chat-media/account-${ACCOUNT}/1-a.jpg`, { method: 'DELETE' }),
+      { params: Promise.resolve({ bucket: 'chat-media', path: [`account-${ACCOUNT}`, '1-a.jpg'] }) },
+    )
+    expect(ok.status).toBe(204)
+    expect(h.deleted).toHaveLength(1)
   })
 })

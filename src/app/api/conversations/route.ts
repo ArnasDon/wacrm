@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { findOrCreateConversation, listConversations } from '@/lib/db/repositories/inbox.repo';
+import { publishRealtimeEvent } from '@/lib/realtime/bus';
 
 const STATUS_SET = new Set(['open', 'pending', 'closed']);
 
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const statusRaw = searchParams.get('status');
     const assigned = searchParams.get('assigned_agent_id');
+    const unreadOnly = searchParams.get('unread_only') === '1' || searchParams.get('unread_only') === 'true';
     const limit = Number(searchParams.get('limit') ?? 100);
 
     const conversations = await listConversations(ctx.accountId, {
@@ -18,6 +20,7 @@ export async function GET(request: Request) {
           ? (statusRaw as 'open' | 'pending' | 'closed')
           : undefined,
       assignedAgentId: assigned === 'null' ? null : (assigned ?? undefined),
+      unreadOnly: unreadOnly || undefined,
       limit: Number.isFinite(limit) ? limit : 100,
     });
     return NextResponse.json({ conversations });
@@ -35,6 +38,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'contact_id is required' }, { status: 400 });
     }
     const result = await findOrCreateConversation(ctx.accountId, ctx.userId, contactId);
+    if (result.created) {
+      publishRealtimeEvent({
+        accountId: ctx.accountId,
+        table: 'conversations',
+        eventType: 'INSERT',
+        new: result.conversation as unknown as Record<string, unknown>,
+      });
+    }
     return NextResponse.json(result, { status: result.created ? 201 : 200 });
   } catch (err) {
     return toErrorResponse(err);

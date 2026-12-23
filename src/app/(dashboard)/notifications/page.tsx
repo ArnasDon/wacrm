@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
+import { subscribeRealtimeTables } from "@/lib/realtime/client";
 import type { Notification } from "@/types";
 import { Bell, CheckCheck, Loader2, UserPlus } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -15,8 +14,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { getDateLocale } from "@/i18n/date-locale";
 import { notificationText } from "@/lib/notifications/notification-text";
 
-// Icon per notification type. Only one type exists today
-// (conversation_assigned) but this keeps future types a one-line add.
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
 };
@@ -36,34 +33,25 @@ export default function NotificationsPage() {
 
   const load = useCallback(async () => {
     if (!accountId) return;
-    const supabase = createClient();
-    const { data, error: fetchErr } = await supabase
-      .from("notifications")
-      .select("*")
-      .eq("account_id", accountId)
-      .order("created_at", { ascending: false })
-      .limit(100);
-    if (fetchErr) {
-      setError(fetchErr.message);
-      return;
+    try {
+      const res = await fetch("/api/notifications?limit=100&include_refs=1");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(body?.error || `HTTP ${res.status}`);
+        return;
+      }
+      const body = (await res.json()) as {
+        notifications?: Notification[];
+        actor_names?: Record<string, string>;
+        contact_names?: Record<string, string>;
+      };
+      setActorNames(body.actor_names ?? {});
+      setContactNames(body.contact_names ?? {});
+      setError(null);
+      setNotifications(body.notifications ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load notifications");
     }
-    const rows = (data ?? []) as Notification[];
-    const actorIds = [...new Set(rows.flatMap((row) => row.actor_user_id ? [row.actor_user_id] : []))];
-    const contactIds = [...new Set(rows.flatMap((row) => row.contact_id ? [row.contact_id] : []))];
-    // The database stores English notification copy. Resolve the structured
-    // references so the UI can translate it while preserving people's names.
-    const [actors, contacts] = await Promise.all([
-      actorIds.length
-        ? supabase.from("profiles").select("user_id, full_name").eq("account_id", accountId).in("user_id", actorIds)
-        : Promise.resolve({ data: [] }),
-      contactIds.length
-        ? supabase.from("contacts").select("id, name, phone").eq("account_id", accountId).in("id", contactIds)
-        : Promise.resolve({ data: [] }),
-    ]);
-    setActorNames(Object.fromEntries((actors.data ?? []).map((row) => [row.user_id, row.full_name?.trim() || ""])));
-    setContactNames(Object.fromEntries((contacts.data ?? []).map((row) => [row.id, row.name?.trim() || row.phone || ""])));
-    setError(null);
-    setNotifications(rows);
   }, [accountId]);
 
   useEffect(() => {
@@ -71,55 +59,55 @@ export default function NotificationsPage() {
     load();
   }, [load]);
 
-  // Realtime — new assignments appear without a refresh, and a
+  // Realtime SSE — new assignments appear without a refresh, and a
   // "mark all read" fired from another tab/device stays in sync here.
   useEffect(() => {
     if (!accountId) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`notifications-page:${accountId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: notificationsAccountFilter(accountId),
-        },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const row = payload.new as Notification;
-            setNotifications((prev) => {
-              if (!prev) return [row];
-              if (prev.some((n) => n.id === row.id)) return prev;
-              return [row, ...prev];
-            });
+    const unsub = subscribeRealtimeTables(
+      ["notifications"],
+      (payload) => {
+        if (payload.eventType === "INSERT") {
+          const row = payload.new as unknown as Notification;
+          setNotifications((prev) => {
+            if (!prev) return [row];
+            if (prev.some((n) => n.id === row.id)) return prev;
+            return [row, ...prev];
+          });
+          void load();
+        } else if (payload.eventType === "UPDATE") {
+          const nextNew = payload.new as unknown as Partial<Notification> & {
+            mark_all?: boolean;
+          };
+          if (nextNew.mark_all) {
             void load();
-          } else if (payload.eventType === "UPDATE") {
-            const row = payload.new as Notification;
-            setNotifications((prev) =>
-              prev?.map((n) => (n.id === row.id ? { ...n, ...row } : n)) ??
-              prev,
-            );
-          } else if (payload.eventType === "DELETE") {
-            const oldRow = payload.old as Partial<Notification>;
-            setNotifications(
-              (prev) => prev?.filter((n) => n.id !== oldRow.id) ?? prev,
-            );
+            return;
           }
-        },
-      )
-      .subscribe();
+          setNotifications(
+            (prev) =>
+              prev?.map((n) => (n.id === nextNew.id ? { ...n, ...nextNew } : n)) ??
+              prev,
+          );
+        } else if (payload.eventType === "DELETE") {
+          const oldRow = payload.old as unknown as Partial<Notification>;
+          setNotifications(
+            (prev) => prev?.filter((n) => n.id !== oldRow.id) ?? prev,
+          );
+        }
+      },
+      (connected, isReconnect) => {
+        if (connected && isReconnect) {
+          void load();
+        }
+      },
+    );
 
     return () => {
-      supabase.removeChannel(channel);
+      unsub();
     };
   }, [accountId, load]);
 
   const markRead = useCallback(
     async (id: string) => {
-      // Optimistic — the row is already visually "read" by the time the
-      // request lands, so the UI doesn't wait on the round-trip.
       setNotifications(
         (prev) =>
           prev?.map((n) =>
@@ -128,13 +116,12 @@ export default function NotificationsPage() {
               : n,
           ) ?? prev,
       );
-      const supabase = createClient();
-      const { error: updateErr } = await supabase
-        .from("notifications")
-        .update({ read_at: new Date().toISOString() })
-        .eq("id", id)
-        .is("read_at", null);
-      if (updateErr) {
+      const res = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
         toast.error(t("markReadFailed"));
         load();
       }
@@ -161,14 +148,13 @@ export default function NotificationsPage() {
     setNotifications(
       (prev) => prev?.map((n) => (n.read_at ? n : { ...n, read_at: now })) ?? prev,
     );
-    const supabase = createClient();
-    const { error: updateErr } = await supabase
-      .from("notifications")
-      .update({ read_at: now })
-      .eq("account_id", accountId)
-      .is("read_at", null);
+    const res = await fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mark_all: true }),
+    });
     setMarkingAll(false);
-    if (updateErr) {
+    if (!res.ok) {
       toast.error(t("markAllFailed"));
       load();
     }

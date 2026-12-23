@@ -8,25 +8,25 @@
 ## Completed
 
 - [x] **Phase 0: Inventory** — `38410ae`
-  - Parsed all 68 SQL migrations (`001`–`070`), `src/`, and `scripts/` into `MIGRATION_INVENTORY.md`
-  - Verified discrepancies vs `SUPABASE_README.md`: **113** active RLS policies (vs 76 in `017`), **27** active triggers, **45** SQL functions, **86** indexes, **122** `GRANT`/`REVOKE` statements, **42** `.auth.*` calls, **6** `.storage` refs.
-
 - [x] **Phase 1: Foundation and models** — `d540960`
-  - Installed `mongoose` + `mongodb-memory-server`
-  - Built `src/lib/db/schema-helpers.ts`, `mongoose.ts`, `transaction.ts`, all **34 Mongoose models**, `repositories/integrity.ts`, `scripts/sync-indexes.mts` (`npm run db:indexes`), ESLint Invariant #2 rule, and replica-set tests (`src/lib/db/foundation.test.ts`).
-
-- [x] **Phase 2: Auth and accounts**
-  - Installed `better-auth` (`1.7.31`), `nodemailer` (`11.1.0`), `@types/nodemailer`
-  - Built `src/lib/email/mailer.ts` (server-only Nodemailer helper; refuses unmocked SMTP in tests; never logs tokens/URLs/credentials)
-  - Built `src/lib/db/repositories/account-errors.ts`, `account.repo.ts`, `invitation.repo.ts`:
-    - Retry-safe/idempotent `ensurePersonalAccountForUser` (replaces `handle_new_user`)
-    - Full role matrix + transactional `setMemberRole`, `removeAccountMember`, `leaveAccount`, `transferAccountOwnership`
-    - Atomic guarded `redeemInvitationByTokenHash` (with all 23 domain-collection data-loss checks), `peekInvitationByTokenHash`
-    - Explicit field allow-lists on `updateAccountSettings` and `updateProfileAllowListed`
-  - Configured Better Auth (`src/lib/auth/auth.ts`, `auth-client.ts`, `/api/auth/[...all]/route.ts`) with MongoDB adapter, UUID IDs, email verification, password reset (rate-limited + non-enumerating), email change, and global session revocation
-  - Rewrote `src/middleware.ts`, `src/lib/auth/account.ts`, `src/lib/auth/session-user.ts`, `src/hooks/use-auth.tsx`, `/auth/callback/route.ts`, `/api/account/*`, `/api/invitations/*`, auth pages (`login`, `signup`, `forgot-password`, `reset-password`), `sessions-card.tsx`, `password-form.tsx`, `profile-form.tsx` (email/profile save; avatar upload remains for Phase 4 Cloudinary), and `join/[token]/page.tsx`
-  - Added replica-set tests (`account-invitation.test.ts`), `mailer.test.ts`, updated `middleware.test.ts`, `account.test.ts`, `leave/route.test.ts`, `callback/route.test.ts`, and bridged auth mocks on 6 Phase 3 `whatsapp/*` route tests without modifying any assertions
-  - Note: `AccountContext.supabase` and `getSessionUser().supabase` stay temporarily as `@deprecated Phase 3` seams until Phases 3 & 4 migrate the remaining routes.
+- [x] **Phase 2: Auth and accounts** — `cec06c2`
+- [x] **Phase 3 — Group 1: Contacts, tags, custom fields, notes, pipelines, deals**
+  - Built `src/lib/db/repositories/contact.repo.ts`:
+    - `listContacts` (replaces `filter_contacts_by_tags` RPC using `$all` on `tagIds`, phone country prefix, and **regex-escaped** search)
+    - Contact CRUD with allow-lists & phone/waUserId uniqueness (`AccountConflictError`), `findContactByPhone` (`phoneVariants`), `findContactByWaUserId`
+    - Atomic `addContactTagAtomic` (`$ne` + `$addToSet`, exactly-once `added: true` under concurrency) & `removeContactTagAtomic`
+    - `setContactCustomValues`, tag/custom-field CRUD with cascade cleanup, `contact_notes` CRUD
+  - Built `src/lib/db/repositories/pipeline.repo.ts`:
+    - Pipeline & stage CRUD + transactional `reorderPipelineStages` + stage-non-empty delete guard
+    - Deal CRUD enforcing `enforce_deal_pipeline_account` (`068`) and `stamp_deal_closed_at` (`059`)
+  - Created REST API routes preserving snake_case shapes & RLS roles:
+    - `/api/contacts`, `/api/contacts/[id]`, `/api/contacts/[id]/notes`
+    - `/api/tags`, `/api/tags/[id]`
+    - `/api/custom-fields`, `/api/custom-fields/[id]`
+    - `/api/pipelines`, `/api/pipelines/[id]`, `/api/pipelines/[id]/stages`
+    - `/api/deals`, `/api/deals/[id]`
+  - Added replica-set tests `src/lib/db/repositories/crm-pipelines.test.ts` (including concurrent duplicate contact creates, concurrent duplicate tag adds, escaped regex filter, `$all` tag filter, cascade deletes, same-account pipeline/stage integrity, `closedAt` stamping, transactional stage reorder)
+  - *Note:* Existing UI components that mix Group 1 tables with Group 2–6 tables (`contact-sidebar`, `conversation-list`, `automation-builder`, `broadcasts/step2-3`, `notifications/page`) will swap all browser `.from()` calls to these API routes together as Groups 2–6 land so pages stay consistent.
 
 ## Open Questions (Confirm Before Phase 4 / Deploy)
 
@@ -39,13 +39,7 @@
 
 ## Next Step
 
-- **Phase 3: Features** (move server code, browser queries via API routes, RPCs, and triggers together, in order):
-  1. Contacts, tags, custom fields, notes, pipelines, deals
-  2. WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send
-  3. Broadcasts
-  4. Automations, flows, cron routes
-  5. AI config, knowledge, auto-reply, usage
-  6. Dashboard, notifications, API keys, `/api/v1`, outbound webhooks, health, `scripts/reencrypt-secrets.mts`
+- **Phase 3 — Group 2:** WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send
 
 ## Phase Status
 
@@ -53,7 +47,12 @@
 | --- | --- | --- |
 | Phase 0: Inventory | **Done** (`38410ae`) | `MIGRATION_INVENTORY.md` + `MIGRATION_PROGRESS.md` |
 | Phase 1: Foundation & Models | **Done** (`d540960`) | 34 models, integrity helpers, ESLint rule, replica-set tests |
-| Phase 2: Auth & Accounts | **Done** | Better Auth + Nodemailer + account/invite repos & tests |
-| Phase 3: Features (1–6) | Next | Start with Group 1: contacts, tags, custom fields, notes, pipelines, deals |
-| Phase 4: Realtime & Storage | Pending | Needs Cloudinary 10 MB vs 16 MB + PDF delivery + Redis confirmations |
+| Phase 2: Auth & Accounts | **Done** (`cec06c2`) | Better Auth + Nodemailer + account/invite repos & tests |
+| Phase 3 — Group 1: CRM & Pipelines | **Done** | `contact.repo`, `pipeline.repo`, 12 API routes, replica-set concurrency tests |
+| Phase 3 — Group 2: WhatsApp & Inbox | Next | Config, templates, conversations, messages, reactions, quick replies, webhook, send |
+| Phase 3 — Group 3: Broadcasts | Pending | Atomic creation, leases, idempotent counters |
+| Phase 3 — Group 4: Automations & Flows | Pending | Embedded steps/nodes, cron sweeps |
+| Phase 3 — Group 5: AI & RAG | Pending | Atomic reply cap, Search & Vector Search |
+| Phase 3 — Group 6: Dashboard & Platform | Pending | Aggregation pipeline, notifications, `/api/v1`, webhooks, health, key rotation |
+| Phase 4: Realtime & Storage | Pending | SSE + Cloudinary (confirm open questions first) |
 | Phase 5: Cleanup | Pending | Ask before deleting `supabase/` |

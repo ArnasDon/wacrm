@@ -1,17 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { toast } from 'sonner';
 import type { Contact, Tag, ContactTag } from '@/types';
-import {
-  findExistingContact,
-  isExactMatch,
-  isUniqueViolation,
-  type ExistingContact,
-} from '@/lib/contacts/dedupe';
+import { isExactMatch, type ExistingContact } from '@/lib/contacts/dedupe';
+import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import {
   Dialog,
@@ -24,7 +19,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -34,9 +28,28 @@ interface ContactFormProps {
   contact?: Contact | null;
   contactTags?: ContactTag[];
   onSaved: () => void;
-  /** Open an existing contact's detail view — used by the duplicate
-   *  notice to jump to the contact that already owns this number. */
   onViewExisting?: (contactId: string) => void;
+}
+
+async function lookupExistingViaApi(phone: string): Promise<ExistingContact | null> {
+  const digits = normalizePhone(phone);
+  if (!digits) return null;
+  const tail = digits.slice(-7);
+  const res = await fetch(`/api/contacts?search=${encodeURIComponent(tail)}&limit=10`);
+  if (!res.ok) return null;
+  const body = (await res.json()) as {
+    contacts?: Array<{ id: string; name: string | null; phone: string; phone_normalized?: string }>;
+  };
+  const candidates = body.contacts ?? [];
+  const exact = candidates.find((c) => normalizePhone(c.phone) === digits);
+  const picked = exact ?? candidates[0] ?? null;
+  if (!picked) return null;
+  return {
+    id: picked.id,
+    name: picked.name,
+    phone: picked.phone,
+    phone_normalized: picked.phone_normalized ?? normalizePhone(picked.phone),
+  };
 }
 
 export function ContactForm({
@@ -48,7 +61,6 @@ export function ContactForm({
   onViewExisting,
 }: ContactFormProps) {
   const t = useTranslations('Contacts.form');
-  const supabase = createClient();
   const { accountId } = useAuth();
   const isEdit = !!contact;
 
@@ -58,18 +70,27 @@ export function ContactForm({
   const [company, setCompany] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Duplicate-phone detection for NEW contacts. `exact` (same digits)
-  // hard-blocks the save; a fuzzy trunk-variant match only warns. The
-  // DB unique index (migration 022) is the real backstop — this is the
-  // friendly heads-up before we get there.
-  const [dupMatch, setDupMatch] = useState<
-    { contact: ExistingContact; exact: boolean } | null
-  >(null);
+  const [dupMatch, setDupMatch] = useState<{ contact: ExistingContact; exact: boolean } | null>(
+    null,
+  );
   const [checkingDup, setCheckingDup] = useState(false);
 
   const [tags, setTags] = useState<Tag[]>([]);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
+
+  const fetchTags = useCallback(async () => {
+    setLoadingTags(true);
+    try {
+      const res = await fetch('/api/tags');
+      if (res.ok) {
+        const body = (await res.json()) as { tags?: Tag[] };
+        setTags(body.tags ?? []);
+      }
+    } finally {
+      setLoadingTags(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -79,12 +100,11 @@ export function ContactForm({
       setCompany(contact?.company ?? '');
       setSelectedTagIds(contactTags.map((ct) => ct.tag_id));
       setDupMatch(null);
-      fetchTags();
+      void fetchTags();
     }
-  }, [open, contact]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, contact, fetchTags]);
 
-  // Look up an existing contact with this number (new contacts only).
-  // Runs on blur so we don't query on every keystroke.
   async function checkDuplicate() {
     if (isEdit || !accountId) return;
     const value = phone.trim();
@@ -94,32 +114,18 @@ export function ContactForm({
     }
     setCheckingDup(true);
     try {
-      const existing = await findExistingContact(supabase, accountId, value);
+      const existing = await lookupExistingViaApi(value);
       setDupMatch(
-        existing
-          ? { contact: existing, exact: isExactMatch(existing, value) }
-          : null,
+        existing ? { contact: existing, exact: isExactMatch(existing, value) } : null,
       );
     } finally {
       setCheckingDup(false);
     }
   }
 
-  async function fetchTags() {
-    setLoadingTags(true);
-    const { data } = await supabase
-      .from('tags')
-      .select('*')
-      .order('name');
-    if (data) setTags(data);
-    setLoadingTags(false);
-  }
-
   function toggleTag(tagId: string) {
     setSelectedTagIds((prev) =>
-      prev.includes(tagId)
-        ? prev.filter((id) => id !== tagId)
-        : [...prev, tagId]
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId],
     );
   }
 
@@ -131,67 +137,61 @@ export function ContactForm({
       return;
     }
 
-    // A number typed here must carry its country code (leading `+`):
-    // "4155551212" reads as a US number to the person typing it but is
-    // delivered to +41 (Switzerland) by Meta (issue #586). Only checked
-    // when the number actually changed — contacts created by the inbound
-    // webhook store Meta's digits-only form, and editing their name must
-    // not be blocked by a phone the user never touched.
     const phoneChanged = !isEdit || phone.trim() !== (contact?.phone ?? '');
     if (phoneChanged && !parseInternationalPhone(phone)) {
       toast.error(t('phoneNeedsCountryCode'));
       return;
     }
 
-    // Hard-block an exact duplicate on create (the DB unique index is
-    // the real backstop; this avoids a round-trip + a raw error toast).
     if (!isEdit && dupMatch?.exact) {
       toast.error(t('toastConflict'));
       return;
     }
 
     setSaving(true);
-
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user;
-      if (!user) throw new Error(t('notAuthenticated'));
       if (!accountId) throw new Error(t('notLinkedToAccount'));
 
       let contactId = contact?.id;
 
       if (isEdit && contactId) {
-        const { error } = await supabase
-          .from('contacts')
-          .update({
+        const res = await fetch(`/api/contacts/${encodeURIComponent(contactId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             name: name.trim() || null,
             phone: phone.trim(),
             email: email.trim() || null,
             company: company.trim() || null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', contactId);
-        if (error) throw error;
+          }),
+        });
+        if (res.status === 409) {
+          toast.error(t('toastConflict'));
+          return;
+        }
+        if (!res.ok) throw new Error(t('toastError'));
       } else {
-        const { data, error } = await supabase
-          .from('contacts')
-          .insert({
-            user_id: user.id,
-            account_id: accountId,
+        const res = await fetch('/api/contacts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             name: name.trim() || null,
             phone: phone.trim(),
             email: email.trim() || null,
             company: company.trim() || null,
-          })
-          .select('id')
-          .single();
-        if (error) throw error;
-        contactId = data.id;
+          }),
+        });
+        if (res.status === 409) {
+          toast.error(t('toastConflict'));
+          const existing = await lookupExistingViaApi(phone.trim());
+          if (existing) setDupMatch({ contact: existing, exact: true });
+          return;
+        }
+        if (!res.ok) throw new Error(t('toastError'));
+        const body = (await res.json()) as { contact: { id: string } };
+        contactId = body.contact.id;
       }
 
-      // Sync tags
       if (contactId) {
         const existingTagIds = new Set(contactTags.map((tag) => tag.tag_id));
         const desiredTagIds = new Set(selectedTagIds);
@@ -210,22 +210,6 @@ export function ContactForm({
       onOpenChange(false);
       onSaved();
     } catch (err: unknown) {
-      // The unique index (migration 022) rejects a duplicate phone that
-      // slipped past the on-blur check (race, or a format that
-      // normalizes equal). Surface it as the friendly duplicate notice
-      // and, for new contacts, point the user at the existing record.
-      if (isUniqueViolation(err)) {
-        toast.error(t('toastConflict'));
-        if (!isEdit && accountId) {
-          const existing = await findExistingContact(
-            supabase,
-            accountId,
-            phone.trim(),
-          );
-          if (existing) setDupMatch({ contact: existing, exact: true });
-        }
-        return;
-      }
       const message = err instanceof Error ? err.message : t('toastError');
       toast.error(message);
     } finally {
@@ -241,9 +225,7 @@ export function ContactForm({
             {isEdit ? t('editTitle') : t('addTitle')}
           </DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            {isEdit
-              ? t('editDesc')
-              : t('addDesc')}
+            {isEdit ? t('editDesc') : t('addDesc')}
           </DialogDescription>
         </DialogHeader>
 
@@ -286,26 +268,22 @@ export function ContactForm({
               >
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                 <div className="space-y-1">
-                  <p>
-                    {dupMatch.exact
-                      ? t('dupExact')
-                      : t('dupSimilar')}
-                  </p>
+                  <p>{dupMatch.exact ? t('dupExact') : t('dupSimilar')}</p>
                   {onViewExisting && (
                     <button
                       type="button"
                       onClick={() => onViewExisting(dupMatch.contact.id)}
                       className="font-medium underline underline-offset-2 hover:no-underline"
                     >
-                      {t('viewExisting', { name: dupMatch.contact.name || dupMatch.contact.phone })}
+                      {t('viewExisting', {
+                        name: dupMatch.contact.name || dupMatch.contact.phone,
+                      })}
                     </button>
                   )}
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">
-                {t('phoneHint')}
-              </p>
+              <p className="text-xs text-muted-foreground">{t('phoneHint')}</p>
             )}
           </div>
 
@@ -344,9 +322,7 @@ export function ContactForm({
                 {t('loadingTags')}
               </div>
             ) : tags.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {t('noTagsAvailable')}
-              </p>
+              <p className="text-xs text-muted-foreground">{t('noTagsAvailable')}</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {tags.map((tag) => {

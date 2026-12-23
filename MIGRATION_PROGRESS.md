@@ -21,8 +21,9 @@
   - Done (`a959a95`): `.env.example`, `docker-compose.yml` (MongoDB 8 replica set + Mailpit), `next.config.ts` CSP (Cloudinary hosts), `api-keys/store.ts`, `/api/account/api-keys/**`, `/api/v1/webhooks/**`, `/api/whatsapp/health`, `presence-heartbeat.tsx`, `dashboard/overview.ts`, `dashboard/queries.ts`, `/api/dashboard/activity`, `dashboard/page.tsx`
   - Done (`db46c5c`): `PATCH /api/account` allow-list (`default_currency`, `reply_target_minutes`), `tag-manager.tsx`, `custom-fields-manager.tsx`, `deals-settings.tsx`, `inbox-settings.tsx`
   - Done (`7115a55`): `settings-overview.tsx` (`/api/settings/overview`), `template-manager.tsx`, `whatsapp-config.tsx` (`/api/whatsapp/config/details`)
-  - Done (this commit): `pipelines/page.tsx`, `pipeline-settings.tsx`, `deal-form.tsx`, `?contact_id=` on `/api/conversations`
-  - Remaining: **112** runtime files + **74** test files still reference Supabase (Contacts/Inbox/Broadcasts/Automations/Flows/AI/WhatsApp engines + routes + UI, then removing `@supabase/*` packages and `src/lib/supabase/*`). `supabase/` directory is preserved pending user confirmation.
+  - Done (`5dede89`): `pipelines/page.tsx`, `pipeline-settings.tsx`, `deal-form.tsx`, `?contact_id=` on `/api/conversations`
+  - Done (this commit): `contacts/page.tsx`, `contact-detail-view.tsx`, `contact-form.tsx`, `import-modal.tsx`
+  - Remaining: **108** runtime files + **74** test files still reference Supabase (Inbox/Broadcasts/Automations/Flows/AI/WhatsApp engines + routes + UI, then removing `@supabase/*` packages and `src/lib/supabase/*`). `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

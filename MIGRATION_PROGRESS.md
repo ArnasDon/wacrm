@@ -24,8 +24,9 @@
   - Done (`5dede89`): `pipelines/page.tsx`, `pipeline-settings.tsx`, `deal-form.tsx`, `?contact_id=` on `/api/conversations`
   - Done (`f3869eb`): `contacts/page.tsx`, `contact-detail-view.tsx`, `contact-form.tsx`, `import-modal.tsx`
   - Done (`c1cce21`): `broadcasts/page.tsx`, `step1-choose-template.tsx`, `step3-personalize.tsx`, `automation-builder.tsx`
-  - Done (this commit): `/api/automations` (+ `[id]`, `[id]/duplicate`, `[id]/logs`, `route.test.ts`), `steps-shape.ts`, `automations/page.tsx`, `automations/[id]/logs/page.tsx`
-  - Remaining: **99** runtime files + **73** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`f49b8d8`): `/api/automations` (+ `[id]`, `[id]/duplicate`, `[id]/logs`, `route.test.ts`), `steps-shape.ts`, `automations/page.tsx`, `automations/[id]/logs/page.tsx`
+  - Done (this commit): `/api/flows` (+ `[id]`, `[id]/activate`, `[id]/runs`, `templates`, tests), `flow.repo.ts` (`updateFlowHeader`, `updateFlowStatus`, `listFlowRunsWithEvents`)
+  - Remaining: **94** runtime files + **71** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

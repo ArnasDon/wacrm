@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FakeTables } from '@/lib/flows/fake-db.test-helper'
 
 const h = vi.hoisted(() => ({
-  tables: {} as Record<string, Record<string, unknown>[]>,
+  flows: [] as Record<string, unknown>[],
+  runs: [] as Record<string, unknown>[],
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -10,20 +10,25 @@ vi.mock('@/lib/auth/account', () => ({
   toErrorResponse: vi.fn(() => Response.json({ error: 'auth failed' }, { status: 403 })),
 }))
 
-vi.mock('@/lib/flows/admin-client', async () => {
-  const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
-  return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables) }
-})
-
-vi.mock('@/lib/supabase/server', async () => {
-  const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
-  return {
-    createClient: async () => ({
-      ...createFakeDb(h.tables as FakeTables),
-      auth: { getUser: async () => ({ data: { user: { id: 'u-1' } } }) },
-    }),
-  }
-})
+vi.mock('@/lib/db/repositories/flow.repo', () => ({
+  getFlowById: vi.fn(async (accountId: string, id: string) =>
+    h.flows.find((f) => f.id === id && f.account_id === accountId) ?? null,
+  ),
+  updateFlowStatus: vi.fn(async (accountId: string, id: string, status: string) => {
+    const flow = h.flows.find((f) => f.id === id && f.account_id === accountId)
+    if (!flow) return null
+    flow.status = status
+    if (status !== 'active') {
+      for (const r of h.runs) {
+        if (r.flow_id === id && r.account_id === accountId && r.status === 'active') {
+          r.status = 'cancelled'
+          r.end_reason = `flow_${status}`
+        }
+      }
+    }
+    return flow
+  }),
+}))
 
 import { requireRole } from '@/lib/auth/account'
 import { POST } from './route'
@@ -40,18 +45,16 @@ function setStatus(status: string) {
 }
 
 beforeEach(() => {
-  h.tables = {
-    flows: [{ id: 'flow-1', account_id: 'acct-1', status: 'active' }],
-    flow_runs: [
-      { id: 'run-live', flow_id: 'flow-1', account_id: 'acct-1', status: 'active' },
-      { id: 'run-done', flow_id: 'flow-1', account_id: 'acct-1', status: 'completed', end_reason: 'end_node' },
-      { id: 'run-other', flow_id: 'flow-2', account_id: 'acct-1', status: 'active' },
-    ],
-  }
+  h.flows = [{ id: 'flow-1', account_id: 'acct-1', status: 'active', nodes: [] }]
+  h.runs = [
+    { id: 'run-live', flow_id: 'flow-1', account_id: 'acct-1', status: 'active' },
+    { id: 'run-done', flow_id: 'flow-1', account_id: 'acct-1', status: 'completed', end_reason: 'end_node' },
+    { id: 'run-other', flow_id: 'flow-2', account_id: 'acct-1', status: 'active' },
+  ]
 })
 
 function runById(id: string) {
-  return h.tables.flow_runs.find((r) => r.id === id)
+  return h.runs.find((r) => r.id === id)
 }
 
 describe('POST /api/flows/[id]/activate', () => {
@@ -63,10 +66,10 @@ describe('POST /api/flows/[id]/activate', () => {
     expect(runById('run-other')).toMatchObject({ status: 'active' })
   })
 
-  it('leaves another account\'s flow and runs untouched', async () => {
+  it("leaves another account's flow and runs untouched", async () => {
     vi.mocked(requireRole).mockResolvedValueOnce({ accountId: 'acct-2' } as never)
     await setStatus('archived')
-    expect(h.tables.flows[0]).toMatchObject({ status: 'active' })
+    expect(h.flows[0]).toMatchObject({ status: 'active' })
     expect(runById('run-live')).toMatchObject({ status: 'active' })
   })
 })

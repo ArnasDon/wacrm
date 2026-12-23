@@ -2,6 +2,7 @@ import { connectDb } from '../mongoose';
 import { isMongoDuplicateKeyError, newUuid } from '../schema-helpers';
 import { withTransaction } from '../transaction';
 import {
+  ContactModel,
   FlowModel,
   FlowRunEventModel,
   FlowRunModel,
@@ -206,6 +207,124 @@ export async function deleteFlow(accountId: string, flowId: string): Promise<boo
   assertAccountId(accountId);
   await connectDb();
   return deleteFlowWithIntegrity(accountId, flowId);
+}
+
+export async function updateFlowHeader(
+  accountId: string,
+  flowId: string,
+  patch: Partial<{
+    name: string;
+    description: string | null;
+    triggerType: FlowTriggerType;
+    triggerConfig: Record<string, unknown>;
+    entryNodeId: string | null;
+    fallbackPolicy: Record<string, unknown>;
+  }>,
+): Promise<FlowDto | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const set: Record<string, unknown> = {};
+  if (patch.name !== undefined) set.name = patch.name;
+  if (patch.description !== undefined) set.description = patch.description;
+  if (patch.triggerType !== undefined) set.triggerType = patch.triggerType;
+  if (patch.triggerConfig !== undefined) set.triggerConfig = patch.triggerConfig;
+  if (patch.entryNodeId !== undefined) set.entryNodeId = patch.entryNodeId;
+  if (patch.fallbackPolicy !== undefined) set.fallbackPolicy = patch.fallbackPolicy;
+
+  const updated = await FlowModel.findOneAndUpdate(
+    { _id: flowId, accountId },
+    { $set: set },
+    { returnDocument: 'after', runValidators: true },
+  ).lean();
+  return updated ? toFlowDto(updated) : null;
+}
+
+export async function updateFlowStatus(
+  accountId: string,
+  flowId: string,
+  status: FlowStatus,
+): Promise<FlowDto | null> {
+  assertAccountId(accountId);
+  return withTransaction(async (session) => {
+    const updated = await FlowModel.findOneAndUpdate(
+      { _id: flowId, accountId },
+      { $set: { status } },
+      { session, returnDocument: 'after', runValidators: true },
+    ).lean();
+    if (!updated) return null;
+
+    if (status !== 'active') {
+      await FlowRunModel.updateMany(
+        { accountId, flowId, status: 'active' },
+        {
+          $set: {
+            status: 'cancelled',
+            endedAt: new Date(),
+            endReason: `flow_${status}`,
+          },
+        },
+        { session },
+      );
+    }
+
+    return toFlowDto(updated);
+  });
+}
+
+export async function listFlowRunsWithEvents(
+  accountId: string,
+  flowId: string,
+  limit = 50,
+) {
+  assertAccountId(accountId);
+  await connectDb();
+
+  const runs = await FlowRunModel.find({ accountId, flowId })
+    .sort({ startedAt: -1 })
+    .limit(Math.min(Math.max(limit, 1), 100))
+    .lean();
+
+  const contactIds = [...new Set(runs.flatMap((r) => (r.contactId ? [r.contactId] : [])))];
+  const runIds = runs.map((r) => r._id);
+
+  const [contacts, events] = await Promise.all([
+    contactIds.length
+      ? ContactModel.find({ accountId, _id: { $in: contactIds } })
+          .select('_id name phone')
+          .lean()
+      : Promise.resolve([]),
+    runIds.length
+      ? FlowRunEventModel.find({ accountId, flowRunId: { $in: runIds } })
+          .sort({ createdAt: 1 })
+          .lean()
+      : Promise.resolve([]),
+  ]);
+
+  const contactMap = new Map(
+    contacts.map((c) => [c._id, { id: c._id, name: c.name ?? null, phone: c.phone }]),
+  );
+
+  return {
+    runs: runs.map((r) => ({
+      id: r._id,
+      status: r.status,
+      current_node_key: r.currentNodeKey,
+      started_at: r.startedAt.toISOString(),
+      last_advanced_at: r.lastAdvancedAt.toISOString(),
+      ended_at: r.endedAt ? r.endedAt.toISOString() : null,
+      end_reason: r.endReason ?? null,
+      vars: r.vars ?? {},
+      reprompt_count: r.repromptCount,
+      contact: r.contactId ? (contactMap.get(r.contactId) ?? null) : null,
+    })),
+    events: events.map((e) => ({
+      flow_run_id: e.flowRunId,
+      event_type: e.eventType,
+      node_key: e.nodeKey ?? null,
+      payload: e.payload ?? {},
+      created_at: e.createdAt.toISOString(),
+    })),
+  };
 }
 
 /** Replaces public.increment_flow_execution_count RPC (migration 012). */

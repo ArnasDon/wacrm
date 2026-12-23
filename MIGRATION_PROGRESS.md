@@ -10,23 +10,21 @@
 - [x] **Phase 0: Inventory** — `38410ae`
 - [x] **Phase 1: Foundation and models** — `d540960`
 - [x] **Phase 2: Auth and accounts** — `cec06c2`
-- [x] **Phase 3 — Group 1: Contacts, tags, custom fields, notes, pipelines, deals**
-  - Built `src/lib/db/repositories/contact.repo.ts`:
-    - `listContacts` (replaces `filter_contacts_by_tags` RPC using `$all` on `tagIds`, phone country prefix, and **regex-escaped** search)
-    - Contact CRUD with allow-lists & phone/waUserId uniqueness (`AccountConflictError`), `findContactByPhone` (`phoneVariants`), `findContactByWaUserId`
-    - Atomic `addContactTagAtomic` (`$ne` + `$addToSet`, exactly-once `added: true` under concurrency) & `removeContactTagAtomic`
-    - `setContactCustomValues`, tag/custom-field CRUD with cascade cleanup, `contact_notes` CRUD
-  - Built `src/lib/db/repositories/pipeline.repo.ts`:
-    - Pipeline & stage CRUD + transactional `reorderPipelineStages` + stage-non-empty delete guard
-    - Deal CRUD enforcing `enforce_deal_pipeline_account` (`068`) and `stamp_deal_closed_at` (`059`)
-  - Created REST API routes preserving snake_case shapes & RLS roles:
-    - `/api/contacts`, `/api/contacts/[id]`, `/api/contacts/[id]/notes`
-    - `/api/tags`, `/api/tags/[id]`
-    - `/api/custom-fields`, `/api/custom-fields/[id]`
-    - `/api/pipelines`, `/api/pipelines/[id]`, `/api/pipelines/[id]/stages`
-    - `/api/deals`, `/api/deals/[id]`
-  - Added replica-set tests `src/lib/db/repositories/crm-pipelines.test.ts` (including concurrent duplicate contact creates, concurrent duplicate tag adds, escaped regex filter, `$all` tag filter, cascade deletes, same-account pipeline/stage integrity, `closedAt` stamping, transactional stage reorder)
-  - *Note:* Existing UI components that mix Group 1 tables with Group 2–6 tables (`contact-sidebar`, `conversation-list`, `automation-builder`, `broadcasts/step2-3`, `notifications/page`) will swap all browser `.from()` calls to these API routes together as Groups 2–6 land so pages stay consistent.
+- [x] **Phase 3 — Group 1: Contacts, tags, custom fields, notes, pipelines, deals** — `53a3623`
+- [x] **Phase 3 — Group 2: WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send**
+  - Built `src/lib/db/repositories/whatsapp.repo.ts`:
+    - `getWhatsappConfig`, named webhook lookup `findWhatsappConfigByPhoneNumberId`, cross-account claim check `findPhoneNumberIdClaimedByOtherAccount`, `upsertWhatsappConfig`, `deleteWhatsappConfig`
+    - Template CRUD + named webhook lookup `findMessageTemplateByMetaId`, unique `(accountId, name, language)` & `buttons` ≤ 10
+  - Built `src/lib/db/repositories/inbox.repo.ts`:
+    - Race-safe `findOrCreateConversation`, atomic `bumpConversationOnInbound` (replaces RPC `037`), `reopenClosedConversation`
+    - `updateConversation` enforcing `enforce_conversation_assignee_membership` (`055`), `notify_conversation_assigned` (`027`/`055`), and `stamp_conversation_closed_at` (`059`)
+    - Idempotent `insertInboundMessageIdempotent`, transactional `createOutboundMessage` (`lastReplyAt`), monotonic `updateMessageStatusByWamid`, `deleteMessage`
+    - `bufferPendingMessageStatus` / `drainPendingMessageStatuses` (idempotent buffering & transactional replay)
+    - `upsertMessageReaction` (respects one-agent-reaction-per-message partial unique index `054`), `removeMessageReaction`, `listReactionsForConversation`
+    - Full `quick_replies` CRUD
+  - Created `/api/conversations`, `/api/conversations/[id]`, `/api/conversations/[id]/messages`, `/api/conversations/[id]/reactions`, `/api/templates`
+  - Migrated `/api/quick-replies` and `/api/quick-replies/[id]` directly to `inbox.repo.ts` (zero Supabase calls left) and updated `quick-replies/[id]/route.test.ts`
+  - Added replica-set concurrency tests `src/lib/db/repositories/whatsapp-inbox.test.ts` (5 parallel inbound bumps, concurrent `findOrCreateConversation`, concurrent duplicate inbound `wamid`, pending status buffer/replay/no-regression, assignee check + notification + one-agent-reaction, template/quick-reply validation)
 
 ## Open Questions (Confirm Before Phase 4 / Deploy)
 
@@ -39,7 +37,7 @@
 
 ## Next Step
 
-- **Phase 3 — Group 2:** WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send
+- **Phase 3 — Group 3:** Broadcasts (`broadcast.repo.ts`, transactional creation, atomic delivery leases, idempotent status/counter transitions, concurrency tests)
 
 ## Phase Status
 
@@ -48,9 +46,9 @@
 | Phase 0: Inventory | **Done** (`38410ae`) | `MIGRATION_INVENTORY.md` + `MIGRATION_PROGRESS.md` |
 | Phase 1: Foundation & Models | **Done** (`d540960`) | 34 models, integrity helpers, ESLint rule, replica-set tests |
 | Phase 2: Auth & Accounts | **Done** (`cec06c2`) | Better Auth + Nodemailer + account/invite repos & tests |
-| Phase 3 — Group 1: CRM & Pipelines | **Done** | `contact.repo`, `pipeline.repo`, 12 API routes, replica-set concurrency tests |
-| Phase 3 — Group 2: WhatsApp & Inbox | Next | Config, templates, conversations, messages, reactions, quick replies, webhook, send |
-| Phase 3 — Group 3: Broadcasts | Pending | Atomic creation, leases, idempotent counters |
+| Phase 3 — Group 1: CRM & Pipelines | **Done** (`53a3623`) | `contact.repo`, `pipeline.repo`, 12 API routes, replica-set tests |
+| Phase 3 — Group 2: WhatsApp & Inbox | **Done** | `whatsapp.repo`, `inbox.repo`, 5 new API routes, quick-replies migrated, replica-set tests |
+| Phase 3 — Group 3: Broadcasts | Next | Atomic creation, leases, idempotent counters |
 | Phase 3 — Group 4: Automations & Flows | Pending | Embedded steps/nodes, cron sweeps |
 | Phase 3 — Group 5: AI & RAG | Pending | Atomic reply cap, Search & Vector Search |
 | Phase 3 — Group 6: Dashboard & Platform | Pending | Aggregation pipeline, notifications, `/api/v1`, webhooks, health, key rotation |

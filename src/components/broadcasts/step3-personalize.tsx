@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import { Contact, CustomField, MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -78,33 +77,28 @@ export function Step3Personalize({
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const supabase = createClient();
-      const [fieldsRes, contactRes] = await Promise.all([
-        supabase.from('custom_fields').select('*').order('field_name'),
-        supabase
-          .from('contacts')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
+      const [fieldsRes, contactsRes] = await Promise.all([
+        fetch('/api/custom-fields'),
+        fetch('/api/contacts?limit=1'),
       ]);
       if (cancelled) return;
 
-      setCustomFields(fieldsRes.data ?? []);
+      if (fieldsRes.ok) {
+        const fieldsBody = (await fieldsRes.json()) as { custom_fields?: CustomField[] };
+        setCustomFields(fieldsBody.custom_fields ?? []);
+      }
       setLoadingFields(false);
 
-      const contact = contactRes.data ?? null;
-      setFirstContact(contact);
-
-      if (contact) {
-        const { data: customVals } = await supabase
-          .from('contact_custom_values')
-          .select('custom_field_id, value')
-          .eq('contact_id', contact.id);
-        if (!cancelled) {
+      if (contactsRes.ok) {
+        const contactsBody = (await contactsRes.json()) as {
+          contacts?: Array<Contact & { custom_values?: Record<string, string | null> }>;
+        };
+        const contact = contactsBody.contacts?.[0] ?? null;
+        setFirstContact(contact);
+        if (contact?.custom_values) {
           const map = new Map<string, string>();
-          for (const row of customVals ?? []) {
-            map.set(row.custom_field_id, row.value ?? '');
+          for (const [k, v] of Object.entries(contact.custom_values)) {
+            map.set(k, v ?? '');
           }
           setFirstContactCustomValues(map);
         }

@@ -11,20 +11,15 @@
 - [x] **Phase 1: Foundation and models** — `d540960`
 - [x] **Phase 2: Auth and accounts** — `cec06c2`
 - [x] **Phase 3 — Group 1: Contacts, tags, custom fields, notes, pipelines, deals** — `53a3623`
-- [x] **Phase 3 — Group 2: WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send**
-  - Built `src/lib/db/repositories/whatsapp.repo.ts`:
-    - `getWhatsappConfig`, named webhook lookup `findWhatsappConfigByPhoneNumberId`, cross-account claim check `findPhoneNumberIdClaimedByOtherAccount`, `upsertWhatsappConfig`, `deleteWhatsappConfig`
-    - Template CRUD + named webhook lookup `findMessageTemplateByMetaId`, unique `(accountId, name, language)` & `buttons` ≤ 10
-  - Built `src/lib/db/repositories/inbox.repo.ts`:
-    - Race-safe `findOrCreateConversation`, atomic `bumpConversationOnInbound` (replaces RPC `037`), `reopenClosedConversation`
-    - `updateConversation` enforcing `enforce_conversation_assignee_membership` (`055`), `notify_conversation_assigned` (`027`/`055`), and `stamp_conversation_closed_at` (`059`)
-    - Idempotent `insertInboundMessageIdempotent`, transactional `createOutboundMessage` (`lastReplyAt`), monotonic `updateMessageStatusByWamid`, `deleteMessage`
-    - `bufferPendingMessageStatus` / `drainPendingMessageStatuses` (idempotent buffering & transactional replay)
-    - `upsertMessageReaction` (respects one-agent-reaction-per-message partial unique index `054`), `removeMessageReaction`, `listReactionsForConversation`
-    - Full `quick_replies` CRUD
-  - Created `/api/conversations`, `/api/conversations/[id]`, `/api/conversations/[id]/messages`, `/api/conversations/[id]/reactions`, `/api/templates`
-  - Migrated `/api/quick-replies` and `/api/quick-replies/[id]` directly to `inbox.repo.ts` (zero Supabase calls left) and updated `quick-replies/[id]/route.test.ts`
-  - Added replica-set concurrency tests `src/lib/db/repositories/whatsapp-inbox.test.ts` (5 parallel inbound bumps, concurrent `findOrCreateConversation`, concurrent duplicate inbound `wamid`, pending status buffer/replay/no-regression, assignee check + notification + one-agent-reaction, template/quick-reply validation)
+- [x] **Phase 3 — Group 2: WhatsApp config, templates, conversations, messages, reactions, quick replies, webhook, send** — `0cfc1dd`
+- [x] **Phase 3 — Group 3: Broadcasts**
+  - Built `src/lib/db/repositories/broadcast.repo.ts`:
+    - Transactional `createBroadcastWithRecipients` (replaces RPC `049`, rollback verified)
+    - Atomic `acquireBroadcastDeliveryLease`, token-guarded `renewBroadcastDeliveryLease`, `releaseBroadcastDeliveryLease`, `isBroadcastDeliveryInFlight` (exact parity with `058` 5 min lease / 30 min stale lock)
+    - Transactional & idempotent `transitionBroadcastRecipientStatus` (exact cumulative `_bcast_cols_for_status` parity with `005`, safe on concurrent duplicate webhooks, no regression)
+    - Safety-net aggregation `recomputeBroadcastCounts`
+  - Created REST API routes: `/api/broadcasts`, `/api/broadcasts/[id]`, `/api/broadcasts/[id]/recipients`
+  - Added replica-set concurrency tests: `src/lib/db/repositories/broadcast.test.ts`
 
 ## Open Questions (Confirm Before Phase 4 / Deploy)
 
@@ -37,7 +32,7 @@
 
 ## Next Step
 
-- **Phase 3 — Group 3:** Broadcasts (`broadcast.repo.ts`, transactional creation, atomic delivery leases, idempotent status/counter transitions, concurrency tests)
+- **Phase 3 — Group 4:** Automations, flows, cron routes (embedded `steps[]` / `nodes[]` with stable IDs, atomic `replace_flow_graph`, cron sweeps, execution counters, pending wait uniqueness)
 
 ## Phase Status
 
@@ -47,9 +42,9 @@
 | Phase 1: Foundation & Models | **Done** (`d540960`) | 34 models, integrity helpers, ESLint rule, replica-set tests |
 | Phase 2: Auth & Accounts | **Done** (`cec06c2`) | Better Auth + Nodemailer + account/invite repos & tests |
 | Phase 3 — Group 1: CRM & Pipelines | **Done** (`53a3623`) | `contact.repo`, `pipeline.repo`, 12 API routes, replica-set tests |
-| Phase 3 — Group 2: WhatsApp & Inbox | **Done** | `whatsapp.repo`, `inbox.repo`, 5 new API routes, quick-replies migrated, replica-set tests |
-| Phase 3 — Group 3: Broadcasts | Next | Atomic creation, leases, idempotent counters |
-| Phase 3 — Group 4: Automations & Flows | Pending | Embedded steps/nodes, cron sweeps |
+| Phase 3 — Group 2: WhatsApp & Inbox | **Done** (`0cfc1dd`) | `whatsapp.repo`, `inbox.repo`, 5 API routes, quick-replies migrated |
+| Phase 3 — Group 3: Broadcasts | **Done** | `broadcast.repo`, 3 API routes, replica-set concurrency tests |
+| Phase 3 — Group 4: Automations & Flows | Next | Embedded steps/nodes, cron sweeps |
 | Phase 3 — Group 5: AI & RAG | Pending | Atomic reply cap, Search & Vector Search |
 | Phase 3 — Group 6: Dashboard & Platform | Pending | Aggregation pipeline, notifications, `/api/v1`, webhooks, health, key rotation |
 | Phase 4: Realtime & Storage | Pending | SSE + Cloudinary (confirm open questions first) |

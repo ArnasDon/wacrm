@@ -16,16 +16,11 @@
 - [x] **Phase 3 — Group 4: Automations, flows, cron routes** — `81456e6`
 - [x] **Phase 3 — Group 5: AI config, knowledge, auto-reply, usage** — `c389d96`
 - [x] **Phase 3 — Group 6: Dashboard, notifications, presence, API keys, webhooks, health, key rotation** — `c5a718d`
-- [x] **Phase 4: Realtime (SSE) and storage (Cloudinary)**
-  - Installed `cloudinary@2.12.0` and built server-only `src/lib/storage/cloudinary.ts` (`type: "authenticated"`, audio→`video`, docs→`raw`, originals without transforms, expiring `private_download_url` with `expires_at`, exact migration 008/016/023/039 MIME & size allow-lists)
-  - Built `src/lib/storage/cloudinary-mirror.ts` (`MirrorStorage` adapter for inbound WhatsApp mirroring)
-  - Built `POST /api/media/upload` and added `DELETE /api/media/[bucket]/[...path]`
-  - Rewired `src/lib/storage/media-access.ts`, `src/app/api/media/[bucket]/[...path]/route.ts`, `src/lib/storage/upload-media.ts`, and `src/components/settings/profile-form.tsx` off Supabase Storage to Cloudinary + `media_assets`
-  - Built post-commit realtime event bus (`src/lib/realtime/bus.ts` with Redis-ready `RealtimeTransport` seam), authenticated `GET /api/realtime/stream` (strict `accountId` + per-user `notifications` filtering, heartbeat, abort cleanup), and multiplexed client SSE helper (`src/lib/realtime/client.ts`)
-  - Replaced all 7 `.channel()` subscriptions (`use-realtime`, `use-presence`, `use-total-unread`, `use-unread-notifications`, `use-browser-notifications`, `message-thread` reactions, `notifications/page`) keeping reconnect resync
-  - Added post-commit event publishing in `inbox.repo.ts`, `conversations/route.ts`, `notifications/route.ts`, and `presence/route.ts`
-  - Enriched `GET /api/notifications?include_refs=1` and added `GET /api/conversations?unread_only=1`
-  - Added tests: `cloudinary.test.ts`, `api/media/upload/route.test.ts`, updated `api/media/[bucket]/[...path]/route.test.ts`, and `realtime/bus.test.ts` (all passing)
+- [x] **Phase 4: Realtime (SSE) and storage (Cloudinary)** — `b1dbf80`
+- [~] **Phase 5: Rewiring legacy routes/UI + Cleanup (in progress)**
+  - Done (`a959a95`): `.env.example`, `docker-compose.yml` (MongoDB 8 replica set + Mailpit), `next.config.ts` CSP (Cloudinary hosts), `api-keys/store.ts`, `/api/account/api-keys/**`, `/api/v1/webhooks/**`, `/api/whatsapp/health`, `presence-heartbeat.tsx`, `dashboard/overview.ts`, `dashboard/queries.ts`, `/api/dashboard/activity`, `dashboard/page.tsx`
+  - Done (this commit): `PATCH /api/account` allow-list (`default_currency`, `reply_target_minutes`), `tag-manager.tsx`, `custom-fields-manager.tsx`, `deals-settings.tsx`, `inbox-settings.tsx`
+  - Remaining: **118** runtime files + **74** test files still reference Supabase (Contacts/Pipelines/Inbox/Broadcasts/Automations/Flows/AI/WhatsApp engines + routes + UI, then removing `@supabase/*` packages and `src/lib/supabase/*`). `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

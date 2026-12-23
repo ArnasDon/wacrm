@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { toast } from 'sonner';
 import type { CustomField } from '@/types';
@@ -22,12 +21,6 @@ interface CustomFieldsManagerProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/**
- * Dialog wrapper around {@link CustomFieldsPanel}, used on the Contacts page.
- * The same panel is rendered inline under Settings → Custom Fields, so the
- * editing UI lives in one place. Radix unmounts the dialog content on close,
- * so the panel remounts (and refetches) on each open.
- */
 export function CustomFieldsManager({
   open,
   onOpenChange,
@@ -48,15 +41,8 @@ export function CustomFieldsManager({
   );
 }
 
-/**
- * Create / rename / delete account-wide custom contact field definitions.
- * Per-contact values are edited elsewhere (contact detail → Custom Fields);
- * this only manages the field catalogue. Admin+ gated by the caller — the
- * `custom_fields` RLS also rejects non-admin writes as defense in depth.
- */
 export function CustomFieldsPanel() {
   const t = useTranslations('Contacts.customFields');
-  const supabase = createClient();
   const { user, accountId } = useAuth();
 
   const [fields, setFields] = useState<CustomField[]>([]);
@@ -68,29 +54,27 @@ export function CustomFieldsPanel() {
   const fetchFields = useCallback(async () => {
     if (!accountId) return;
     setLoading(true);
-    const { data } = await supabase
-      .from('custom_fields')
-      .select('*')
-      .order('field_name');
-    setFields((data as CustomField[] | null) ?? []);
-    setLoading(false);
-  }, [supabase, accountId]);
+    try {
+      const res = await fetch('/api/custom-fields');
+      if (res.ok) {
+        const body = (await res.json()) as { custom_fields?: CustomField[] };
+        setFields(body.custom_fields ?? []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId]);
 
-  // Load the field list on mount once the account is known. The setters
-  // inside fetchFields run after the Supabase await — not synchronously in
-  // the effect body — so the cascade the lint rule warns about doesn't apply.
   useEffect(() => {
     if (accountId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchFields();
+      void fetchFields();
     }
   }, [accountId, fetchFields]);
 
-  /** Case-insensitive name clash within the loaded list. */
   function isDuplicate(name: string, exceptId?: string): boolean {
     const lower = name.toLowerCase();
     return fields.some(
-      (f) => f.id !== exceptId && f.field_name.toLowerCase() === lower
+      (f) => f.id !== exceptId && f.field_name.toLowerCase() === lower,
     );
   }
 
@@ -107,15 +91,14 @@ export function CustomFieldsPanel() {
     }
 
     setCreating(true);
-    const { error } = await supabase.from('custom_fields').insert({
-      field_name: name,
-      field_type: 'text',
-      user_id: user.id,
-      account_id: accountId,
+    const res = await fetch('/api/custom-fields', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ field_name: name, field_type: 'text' }),
     });
     setCreating(false);
 
-    if (error) {
+    if (!res.ok) {
       toast.error(t('toastCreateFailed'));
       return;
     }
@@ -124,12 +107,7 @@ export function CustomFieldsPanel() {
     await fetchFields();
   }
 
-  /** Returns true on success so the row can keep the new name, false so it
-   *  reverts to the previous one. No-ops (blank / unchanged) count as success. */
-  async function handleRename(
-    field: CustomField,
-    nextName: string
-  ): Promise<boolean> {
+  async function handleRename(field: CustomField, nextName: string): Promise<boolean> {
     const name = nextName.trim();
     if (!name || name === field.field_name) return true;
     if (isDuplicate(name, field.id)) {
@@ -137,12 +115,13 @@ export function CustomFieldsPanel() {
       return false;
     }
     setBusyId(field.id);
-    const { error } = await supabase
-      .from('custom_fields')
-      .update({ field_name: name })
-      .eq('id', field.id);
+    const res = await fetch(`/api/custom-fields/${encodeURIComponent(field.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ field_name: name }),
+    });
     setBusyId(null);
-    if (error) {
+    if (!res.ok) {
       toast.error(t('toastRenameFailed'));
       return false;
     }
@@ -151,20 +130,13 @@ export function CustomFieldsPanel() {
   }
 
   async function handleDelete(field: CustomField) {
-    if (
-      !window.confirm(
-        t('deleteConfirm', { name: field.field_name })
-      )
-    ) {
-      return;
-    }
+    if (!window.confirm(t('deleteConfirm', { name: field.field_name }))) return;
     setBusyId(field.id);
-    const { error } = await supabase
-      .from('custom_fields')
-      .delete()
-      .eq('id', field.id);
+    const res = await fetch(`/api/custom-fields/${encodeURIComponent(field.id)}`, {
+      method: 'DELETE',
+    });
     setBusyId(null);
-    if (error) {
+    if (!res.ok) {
       toast.error(t('toastDeleteFailed'));
       return;
     }
@@ -174,7 +146,6 @@ export function CustomFieldsPanel() {
 
   return (
     <div className="space-y-4">
-      {/* Create */}
       <div className="flex items-center gap-2">
         <Input
           value={newName}
@@ -193,16 +164,11 @@ export function CustomFieldsPanel() {
           disabled={creating || !newName.trim()}
           className="bg-primary hover:bg-primary/90 text-primary-foreground shrink-0"
         >
-          {creating ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Plus className="size-4" />
-          )}
+          {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
           {t('addField')}
         </Button>
       </div>
 
-      {/* List */}
       <div className="max-h-72 overflow-y-auto rounded-md border border-border">
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
@@ -210,9 +176,7 @@ export function CustomFieldsPanel() {
             {t('loading')}
           </div>
         ) : fields.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            {t('empty')}
-          </p>
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('empty')}</p>
         ) : (
           <ul className="divide-y divide-border">
             {fields.map((field) => (
@@ -231,8 +195,6 @@ export function CustomFieldsPanel() {
   );
 }
 
-/** A single editable row. Controlled local state lets us commit on blur /
- *  Enter and cleanly revert to the last saved name when a rename fails. */
 function FieldRow({
   field,
   busy,
@@ -249,7 +211,7 @@ function FieldRow({
 
   async function commit() {
     if (name.trim() === field.field_name) {
-      setName(field.field_name); // normalise any whitespace-only edit
+      setName(field.field_name);
       return;
     }
     const ok = await onRename(field, name);
@@ -277,11 +239,7 @@ function FieldRow({
         title={t('deleteTitle')}
         className="shrink-0 text-muted-foreground hover:text-red-400"
       >
-        {busy ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Trash2 className="size-4" />
-        )}
+        {busy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
       </Button>
     </li>
   );

@@ -3,9 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Plus, Tag as TagIcon, X } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
-import { fetchAccountTags } from '@/lib/settings/account-catalog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -38,14 +36,8 @@ const PRESET_COLORS = [
   { name: 'pink', value: '#ec4899' },
 ];
 
-/**
- * Tags card — colour-coded contact labels. Creation is an inline row
- * (name + colour swatch + Add); deletion goes through a confirmation
- * dialog since it detaches the tag from every contact.
- */
 export function TagManager() {
   const t = useTranslations('Settings.tagsAndFields');
-  const supabase = createClient();
   const { user, accountId, loading: authLoading } = useAuth();
 
   const [loading, setLoading] = useState(true);
@@ -63,14 +55,17 @@ export function TagManager() {
       setLoading(false);
       return;
     }
-    fetchTags(accountId);
+    void fetchTags();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user?.id, accountId]);
 
-  async function fetchTags(acctId: string) {
+  async function fetchTags() {
     try {
       setLoading(true);
-      setTags(await fetchAccountTags(supabase, acctId));
+      const res = await fetch('/api/tags');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = (await res.json()) as { tags?: Tag[] };
+      setTags(body.tags ?? []);
     } catch (err) {
       console.error('Failed to fetch tags:', err);
       toast.error(t('failedToLoadTags'));
@@ -84,29 +79,23 @@ export function TagManager() {
       toast.error(t('nameRequired'));
       return;
     }
-
     try {
       setSaving(true);
       if (!user || !accountId) {
         toast.error(t('notAuthenticated'));
         return;
       }
-
-      // account_id is mandatory on every account-scoped insert (NOT
-      // NULL + RLS, no DB default).
-      const { error } = await supabase.from('tags').insert({
-        user_id: user.id,
-        account_id: accountId,
-        name: newTagName.trim(),
-        color: selectedColor,
+      const res = await fetch('/api/tags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newTagName.trim(), color: selectedColor }),
       });
-
-      if (error) throw error;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       toast.success(t('tagCreated'));
       setNewTagName('');
       setSelectedColor(PRESET_COLORS[3].value);
-      await fetchTags(accountId);
+      await fetchTags();
     } catch (err) {
       console.error('Create error:', err);
       toast.error(t('failedToCreateTag'));
@@ -122,18 +111,15 @@ export function TagManager() {
 
   async function handleDelete() {
     if (!tagToDelete) return;
-
     try {
       setDeleting(true);
-      const { error } = await supabase
-        .from('tags')
-        .delete()
-        .eq('id', tagToDelete.id);
-
-      if (error) throw error;
+      const res = await fetch(`/api/tags/${encodeURIComponent(tagToDelete.id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       toast.success(t('tagDeleted'));
-      setTags((prev) => prev.filter((t) => t.id !== tagToDelete.id));
+      setTags((prev) => prev.filter((item) => item.id !== tagToDelete.id));
       setDeleteDialogOpen(false);
       setTagToDelete(null);
     } catch (err) {
@@ -191,19 +177,16 @@ export function TagManager() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                {t('noTags')}
-              </p>
+              <p className="text-sm text-muted-foreground">{t('noTags')}</p>
             )}
 
-            {/* Inline create row */}
             <div className="flex flex-wrap items-center gap-2.5">
               <Input
                 placeholder={t('placeholder')}
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCreate();
+                  if (e.key === 'Enter') void handleCreate();
                 }}
                 disabled={saving}
                 maxLength={40}
@@ -215,7 +198,9 @@ export function TagManager() {
                     key={color.value}
                     type="button"
                     onClick={() => setSelectedColor(color.value)}
-                    aria-label={t('useColor', { color: t(`colors.${color.name}` as Parameters<typeof t>[0]) })}
+                    aria-label={t('useColor', {
+                      color: t(`colors.${color.name}` as Parameters<typeof t>[0]),
+                    })}
                     aria-pressed={selectedColor === color.value}
                     className={cn(
                       'size-6 rounded-md transition-transform hover:scale-110',
@@ -245,7 +230,6 @@ export function TagManager() {
         )}
       </CardContent>
 
-      {/* Delete confirmation */}
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

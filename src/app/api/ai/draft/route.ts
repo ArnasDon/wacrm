@@ -1,68 +1,43 @@
 import { NextResponse, after } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { logAiUsage } from '@/lib/db/repositories/ai.repo'
+import { getConversationById } from '@/lib/db/repositories/inbox.repo'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadAiConfig } from '@/lib/ai/config'
-import { buildConversationContext } from '@/lib/ai/context'
-import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import {
+  loadConversationChatContext,
+  loadDecryptedAiConfig,
+  retrieveAccountKnowledge,
+} from '@/lib/ai/mongo-helpers'
 import { generateReply } from '@/lib/ai/generate'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { latestUserMessage } from '@/lib/ai/query'
-import { logAiUsage } from '@/lib/ai/usage'
-import { supabaseAdmin } from '@/lib/ai/admin-client'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
-/**
- * POST /api/ai/draft  (agent+)
- *
- * Body: { conversation_id }
- * Returns: { draft } — a suggested reply for the agent to edit + send.
- *
- * Uses the account's configured provider/key (BYO). Read-only: it never
- * sends or stores anything, just hands text back to the composer.
- */
 export async function POST(request: Request) {
   try {
-    const { supabase, accountId, userId } = await requireRole('agent')
+    const { accountId, userId } = await requireRole('agent')
 
     const userLimit = checkRateLimit(`ai-draft:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)
-    // Also cap the whole team's draws on the shared BYO provider key.
-    const accountLimit = checkRateLimit(
-      `ai-draft-acct:${accountId}`,
-      RATE_LIMITS.aiDraftAccount,
-    )
+    const accountLimit = checkRateLimit(`ai-draft-acct:${accountId}`, RATE_LIMITS.aiDraftAccount)
     if (!accountLimit.success) return rateLimitResponse(accountLimit)
 
     const body = await request.json().catch(() => null)
     const conversationId =
       body && typeof body.conversation_id === 'string' ? body.conversation_id : ''
     if (!conversationId) {
-      return NextResponse.json(
-        { error: t('ai.conversationIdRequired') },
-        { status: 400 },
-      )
+      return NextResponse.json({ error: t('ai.conversationIdRequired') }, { status: 400 })
     }
 
-    // RLS scopes the SSR client to the caller's account, so a missing
-    // row means "not yours / not found" either way.
-    const { data: conversation, error: convErr } = await supabase
-      .from('conversations')
-      .select('id')
-      .eq('id', conversationId)
-      .maybeSingle()
-    if (convErr) {
-      console.error('[ai/draft] conversation lookup error:', convErr)
-      return NextResponse.json({ error: t('common.failedToLoadConversation') }, { status: 500 })
-    }
+    const conversation = await getConversationById(accountId, conversationId)
     if (!conversation) {
       return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
     }
 
-    const config = await loadAiConfig(supabase, accountId).catch((err) => {
-      // Decrypt failure — surface distinctly from "not configured".
+    const config = await loadDecryptedAiConfig(accountId).catch((err) => {
       console.error('[ai/draft] loadAiConfig error:', err)
       throw new AiError(t('ai.storedKeyUndecryptable'), {
         code: 'key_decrypt_failed',
@@ -71,36 +46,20 @@ export async function POST(request: Request) {
     })
     if (!config) {
       return NextResponse.json(
-        {
-          error: t('ai.notConfigured'),
-          code: 'ai_not_configured',
-        },
+        { error: t('ai.notConfigured'), code: 'ai_not_configured' },
         { status: 400 },
       )
     }
 
-    const messages = await buildConversationContext(supabase, conversationId)
-    // Nothing to draft from — a brand-new thread with no customer text
-    // would otherwise produce a nonsensical reply-to-nothing.
+    const messages = await loadConversationChatContext(accountId, conversationId)
     if (messages.length === 0) {
       return NextResponse.json(
-        {
-          error: t('ai.noMessages'),
-          code: 'no_messages',
-        },
+        { error: t('ai.noMessages'), code: 'no_messages' },
         { status: 400 },
       )
     }
 
-    // Ground the draft in the account's knowledge base (best-effort —
-    // returns [] when there's no KB or retrieval fails).
-    const knowledge = await retrieveKnowledge(
-      supabase,
-      accountId,
-      config,
-      latestUserMessage(messages),
-    )
-
+    const knowledge = await retrieveAccountKnowledge(accountId, latestUserMessage(messages))
     const systemPrompt = buildSystemPrompt({
       userPrompt: config.systemPrompt,
       mode: 'draft',
@@ -109,20 +68,16 @@ export async function POST(request: Request) {
 
     const { text, usage } = await generateReply({ config, systemPrompt, messages })
 
-    // Record spend on the account's BYO key. Best-effort + via the
-    // service role (the log has no `authenticated` INSERT policy). This
-    // must not fail or delay the draft the agent is waiting on, so:
-    //  - the whole thing is wrapped (constructing the admin client throws
-    //    if the service-role key is unset — that must not 500 the draft);
     after(async () => {
       try {
-        await logAiUsage(supabaseAdmin(), {
-          accountId,
+        await logAiUsage(accountId, {
           conversationId,
           mode: 'draft',
           provider: config.provider,
           model: config.model,
-          usage,
+          promptTokens: usage?.promptTokens ?? 0,
+          completionTokens: usage?.completionTokens ?? 0,
+          totalTokens: usage?.totalTokens ?? 0,
         })
       } catch (logErr) {
         console.error('[ai/draft] usage log skipped:', logErr)
@@ -132,10 +87,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ draft: text })
   } catch (err) {
     if (err instanceof AiError) {
-      return NextResponse.json(
-        { error: err.message, code: err.code },
-        { status: err.status },
-      )
+      return NextResponse.json({ error: err.message, code: err.code }, { status: err.status })
     }
     return toErrorResponse(err)
   }

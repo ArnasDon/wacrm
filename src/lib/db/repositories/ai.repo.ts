@@ -255,6 +255,15 @@ export async function listKnowledgeDocuments(accountId: string) {
   }));
 }
 
+export async function listKnowledgeDocumentsWithContent(accountId: string) {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await AiKnowledgeDocumentModel.find({ accountId })
+    .select('_id content')
+    .lean();
+  return rows.map((d) => ({ id: d._id, content: d.content }));
+}
+
 export async function getKnowledgeDocumentById(accountId: string, documentId: string) {
   assertAccountId(accountId);
   await connectDb();

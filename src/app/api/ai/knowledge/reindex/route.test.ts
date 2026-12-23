@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   docs: [] as { id: string; content: string }[],
   corrupt: false,
-  ingest: vi.fn(),
+  reindex: vi.fn(),
 }))
 
 vi.mock('next/server', () => ({
@@ -20,13 +20,6 @@ vi.mock('@/lib/auth/account', () => ({
     accountId: 'acc-1',
     userId: 'user-1',
     role: 'admin',
-    supabase: {
-      from: () => ({
-        select: () => ({
-          eq: async () => ({ data: h.docs, error: null }),
-        }),
-      }),
-    },
   }),
   toErrorResponse: (err: unknown) => ({
     body: { error: err instanceof Error ? err.message : 'error' },
@@ -34,11 +27,14 @@ vi.mock('@/lib/auth/account', () => ({
   }),
 }))
 
-vi.mock('@/lib/ai/config', () => ({
-  loadEmbeddingsKey: async () => ({ key: 'sk-embed', corrupt: h.corrupt }),
+vi.mock('@/lib/db/repositories/ai.repo', () => ({
+  listKnowledgeDocumentsWithContent: vi.fn(async () => h.docs),
 }))
 
-vi.mock('@/lib/ai/knowledge', () => ({ ingestDocument: h.ingest }))
+vi.mock('@/lib/ai/mongo-helpers', () => ({
+  loadDecryptedEmbeddingsKey: async () => ({ key: 'sk-embed', corrupt: h.corrupt }),
+  reindexKnowledgeDocument: (...args: unknown[]) => h.reindex(...args),
+}))
 
 import { POST } from './route'
 import { __resetRateLimitForTests } from '@/lib/rate-limit'
@@ -55,8 +51,8 @@ beforeEach(() => {
     { id: 'doc-2', content: 'two' },
     { id: 'doc-3', content: 'three' },
   ]
-  h.ingest.mockReset()
-  h.ingest.mockResolvedValue({ keywordOnly: false, embedError: null })
+  h.reindex.mockReset()
+  h.reindex.mockResolvedValue({ keywordOnly: false, embedError: null })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -73,12 +69,12 @@ describe('POST /api/ai/knowledge/reindex', () => {
   })
 
   it('keeps going past a failing document and reports it', async () => {
-    h.ingest.mockImplementation(async (_db, _acct, _cfg, id: string) => {
+    h.reindex.mockImplementation(async (_acct, _key, id: string) => {
       if (id === 'doc-1') throw new Error('insert failed')
       return { keywordOnly: false, embedError: null }
     })
     const res = await reindex()
-    expect(h.ingest).toHaveBeenCalledTimes(3)
+    expect(h.reindex).toHaveBeenCalledTimes(3)
     expect(res.body).toMatchObject({
       success: false,
       reindexed: 2,
@@ -88,7 +84,7 @@ describe('POST /api/ai/knowledge/reindex', () => {
   })
 
   it('reports keyword-only documents separately from failures', async () => {
-    h.ingest.mockImplementation(async (_db, _acct, _cfg, id: string) =>
+    h.reindex.mockImplementation(async (_acct, _key, id: string) =>
       id === 'doc-2'
         ? { keywordOnly: true, embedError: new Error('rate limited') }
         : { keywordOnly: false, embedError: null },
@@ -105,7 +101,7 @@ describe('POST /api/ai/knowledge/reindex', () => {
   it('stops before indexing when the embeddings key is corrupt', async () => {
     h.corrupt = true
     const res = await reindex()
-    expect(h.ingest).not.toHaveBeenCalled()
+    expect(h.reindex).not.toHaveBeenCalled()
     expect(res.body).toMatchObject({ success: false, reindexed: 0 })
   })
 })

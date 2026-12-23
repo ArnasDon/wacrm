@@ -19,20 +19,15 @@ vi.mock('@/lib/auth/account', () => ({
     accountId: 'acc-1',
     userId: 'user-1',
     role: 'admin',
-    supabase: {
-      from: () => ({
-        select: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: h.stored, error: null }),
-          }),
-        }),
-      }),
-    },
   }),
   toErrorResponse: (err: unknown) => ({
     body: { error: err instanceof Error ? err.message : 'error' },
     status: 403,
   }),
+}))
+
+vi.mock('@/lib/db/repositories/ai.repo', () => ({
+  getAiConfig: vi.fn(async () => h.stored),
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({

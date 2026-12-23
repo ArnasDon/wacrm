@@ -4,6 +4,12 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
+import {
+  deleteAiConfig,
+  getAiConfig,
+  isAccountMember,
+  upsertAiConfig,
+} from '@/lib/db/repositories/ai.repo'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
@@ -19,62 +25,32 @@ function bad(message: string) {
   return NextResponse.json({ error: message }, { status: 400 })
 }
 
-/**
- * GET /api/ai/config
- *
- * Any member may read the config so the inbox/settings can reflect
- * whether AI is set up. The encrypted key is NEVER returned — only a
- * `has_key` flag; the settings form shows a masked placeholder.
- */
 export async function GET() {
   try {
-    const { supabase, accountId } = await getCurrentAccount()
-
-    const { data, error } = await supabase
-      .from('ai_configs')
-      // `api_key` is selected only to derive `has_key` — it is stripped
-      // out below and never returned to the client.
-      .select(
-        'provider, model, base_url, system_prompt, is_active, auto_reply_enabled, auto_reply_max_per_conversation, handoff_agent_id, api_key, embeddings_api_key',
-      )
-      .eq('account_id', accountId)
-      .maybeSingle()
-
-    if (error) {
-      console.error('[ai/config GET] fetch error:', error)
-      return NextResponse.json(
-        { error: t('ai.loadConfigFailed') },
-        { status: 500 },
-      )
-    }
-
+    const { accountId } = await getCurrentAccount()
+    const data = await getAiConfig(accountId)
     if (!data) return NextResponse.json({ configured: false })
-    // The keys are selected only to derive the has_* flags; neither is
-    // returned to the client.
-    const { api_key, embeddings_api_key, ...safe } = data
     return NextResponse.json({
       configured: true,
-      has_key: !!api_key,
-      has_embeddings_key: !!embeddings_api_key,
-      ...safe,
+      has_key: Boolean(data.api_key),
+      has_embeddings_key: Boolean(data.embeddings_api_key),
+      provider: data.provider,
+      model: data.model,
+      base_url: data.base_url,
+      system_prompt: data.system_prompt,
+      is_active: data.is_active,
+      auto_reply_enabled: data.auto_reply_enabled,
+      auto_reply_max_per_conversation: data.auto_reply_max_per_conversation,
+      handoff_agent_id: data.handoff_agent_id,
     })
   } catch (err) {
     return toErrorResponse(err)
   }
 }
 
-/**
- * POST /api/ai/config  (admin+)
- *
- * Upsert the account's AI config. Validates the key with the provider
- * before persisting (mirrors the WhatsApp config verifying with Meta
- * first), then stores the key AES-256-GCM-encrypted. When `api_key` is
- * omitted the existing stored key is reused (the form sends it only
- * when the user re-enters it).
- */
 export async function POST(request: Request) {
   try {
-    const { supabase, accountId, userId } = await requireRole('admin')
+    const { accountId, userId } = await requireRole('admin')
 
     const limit = checkRateLimit(`ai-config:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
@@ -91,7 +67,6 @@ export async function POST(request: Request) {
 
     const baseUrlProvided = 'base_url' in body
     const requestedBaseUrl = typeof body.base_url === 'string' ? body.base_url.trim() : ''
-
     const systemPrompt =
       typeof body.system_prompt === 'string' && body.system_prompt.trim()
         ? body.system_prompt.trim()
@@ -103,42 +78,23 @@ export async function POST(request: Request) {
     if (!Number.isFinite(maxPer)) maxPer = 3
     maxPer = Math.min(20, Math.max(1, Math.floor(maxPer)))
 
-    // Handoff routing target for auto-reply. A non-empty string must be a
-    // member of this account (else the conversation would be assigned to a
-    // stranger); an empty string / null means "leave unassigned" (the
-    // shared queue). Absent → left unchanged on update below.
     const rawHandoff =
       typeof body.handoff_agent_id === 'string' ? body.handoff_agent_id.trim() : ''
     const handoffProvided = 'handoff_agent_id' in body
     let handoffAgentId: string | null = null
     if (rawHandoff) {
-      const { data: member } = await supabase
-        .from('profiles')
-        .select('user_id')
-        .eq('account_id', accountId)
-        .eq('user_id', rawHandoff)
-        .maybeSingle()
-      if (!member) return bad(t('ai.handoffNotMember'))
+      if (!(await isAccountMember(accountId, rawHandoff))) {
+        return bad(t('ai.handoffNotMember'))
+      }
       handoffAgentId = rawHandoff
     }
 
     const rawKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
-
-    // Embeddings key (optional, for semantic KB search): a non-empty
-    // string sets/replaces it; an explicit null clears it; absent leaves
-    // it unchanged. The form only sends it when the admin edits it.
     const rawEmbeddingsKey =
-      typeof body.embeddings_api_key === 'string'
-        ? body.embeddings_api_key.trim()
-        : ''
+      typeof body.embeddings_api_key === 'string' ? body.embeddings_api_key.trim() : ''
     const clearEmbeddingsKey = body.embeddings_api_key === null
 
-    // Reuse the stored key when the form didn't send a fresh one.
-    const { data: existing } = await supabase
-      .from('ai_configs')
-      .select('id, provider, model, base_url, api_key')
-      .eq('account_id', accountId)
-      .maybeSingle()
+    const existing = await getAiConfig(accountId)
 
     let apiKeyPlain: string
     let baseUrl: string | null = null
@@ -168,10 +124,6 @@ export async function POST(request: Request) {
       return bad(t('ai.apiKeyRequired'))
     }
 
-    // Only spend a provider round-trip when the credentials that affect
-    // reachability actually changed. A save that just flips a toggle or
-    // edits the system prompt on an existing, already-validated config
-    // skips the call — no wasted token/latency on the account's key.
     const credentialsChanged =
       !existing ||
       rawKey !== '' ||
@@ -195,18 +147,13 @@ export async function POST(request: Request) {
         })
       } catch (err) {
         if (err instanceof AiError) {
-          return NextResponse.json(
-            { error: err.message, code: err.code },
-            { status: 400 },
-          )
+          return NextResponse.json({ error: err.message, code: err.code }, { status: 400 })
         }
         console.error('[ai/config POST] validation error:', err)
         return bad(t('ai.validateWithProviderFailed'))
       }
     }
 
-    // Validate a new embeddings key before storing (a cheap 1-input
-    // embed), same "verify before save" discipline as the chat key.
     if (rawEmbeddingsKey) {
       try {
         await embedTexts(rawEmbeddingsKey, ['ping'])
@@ -222,52 +169,25 @@ export async function POST(request: Request) {
       }
     }
 
-    const encryptedKey = rawKey ? encrypt(rawKey) : null
-    const shared: Record<string, unknown> = {
+    const nextApiKey = rawKey ? encrypt(rawKey) : existing!.api_key
+    const nextEmbeddingsKey = rawEmbeddingsKey
+      ? encrypt(rawEmbeddingsKey)
+      : clearEmbeddingsKey
+        ? null
+        : (existing?.embeddings_api_key ?? null)
+
+    await upsertAiConfig(accountId, userId, {
       provider,
       model,
-      base_url: baseUrl,
-      system_prompt: systemPrompt,
-      is_active: isActive,
-      auto_reply_enabled: autoReplyEnabled,
-      auto_reply_max_per_conversation: maxPer,
-    }
-    // Only touch the handoff target when the form actually sent the field,
-    // so a partial save (e.g. flipping a toggle) doesn't wipe it.
-    if (handoffProvided) shared.handoff_agent_id = handoffAgentId
-    if (rawEmbeddingsKey) {
-      shared.embeddings_api_key = encrypt(rawEmbeddingsKey)
-    } else if (clearEmbeddingsKey) {
-      shared.embeddings_api_key = null
-    }
-
-    if (existing) {
-      const { error: upErr } = await supabase
-        .from('ai_configs')
-        .update(encryptedKey ? { ...shared, api_key: encryptedKey } : shared)
-        .eq('account_id', accountId)
-      if (upErr) {
-        console.error('[ai/config POST] update error:', upErr)
-        return NextResponse.json(
-          { error: t('ai.saveConfigFailed') },
-          { status: 500 },
-        )
-      }
-    } else {
-      const { error: insErr } = await supabase.from('ai_configs').insert({
-        account_id: accountId,
-        created_by: userId,
-        api_key: encryptedKey, // guaranteed non-null: rawKey required when no existing row
-        ...shared,
-      })
-      if (insErr) {
-        console.error('[ai/config POST] insert error:', insErr)
-        return NextResponse.json(
-          { error: t('ai.saveConfigFailed') },
-          { status: 500 },
-        )
-      }
-    }
+      apiKey: nextApiKey,
+      embeddingsApiKey: nextEmbeddingsKey,
+      baseUrl,
+      systemPrompt,
+      isActive,
+      autoReplyEnabled,
+      autoReplyMaxPerConversation: maxPer,
+      handoffAgentId: handoffProvided ? handoffAgentId : (existing?.handoff_agent_id ?? null),
+    })
 
     return NextResponse.json({ success: true })
   } catch (err) {
@@ -275,26 +195,10 @@ export async function POST(request: Request) {
   }
 }
 
-/**
- * DELETE /api/ai/config  (admin+)
- *
- * Removes the account's AI config (turns everything off and forgets the
- * key). Also used to recover from a corrupted encrypted key.
- */
 export async function DELETE() {
   try {
-    const { supabase, accountId } = await requireRole('admin')
-    const { error } = await supabase
-      .from('ai_configs')
-      .delete()
-      .eq('account_id', accountId)
-    if (error) {
-      console.error('[ai/config DELETE] error:', error)
-      return NextResponse.json(
-        { error: t('ai.deleteConfigFailed') },
-        { status: 500 },
-      )
-    }
+    const { accountId } = await requireRole('admin')
+    await deleteAiConfig(accountId)
     return NextResponse.json({ success: true })
   } catch (err) {
     return toErrorResponse(err)

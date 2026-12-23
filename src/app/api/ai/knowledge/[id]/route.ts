@@ -4,9 +4,17 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
+import {
+  deleteKnowledgeDocument,
+  getAiConfig,
+  getKnowledgeDocumentById,
+  replaceKnowledgeDocumentChunks,
+  updateKnowledgeDocument,
+} from '@/lib/db/repositories/ai.repo'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
-import { loadEmbeddingsKey } from '@/lib/ai/config'
-import { ingestDocument, type IngestResult } from '@/lib/ai/knowledge'
+import { chunkText } from '@/lib/ai/chunk'
+import { embedTexts } from '@/lib/ai/embeddings'
+import { decrypt } from '@/lib/whatsapp/encryption'
 import { AiError } from '@/lib/ai/types'
 import { getT } from '@/lib/i18n/translate'
 
@@ -14,37 +22,21 @@ const t = getT('Api')
 
 type Params = { params: Promise<{ id: string }> }
 
-/**
- * GET /api/ai/knowledge/[id] — full document (any member).
- */
 export async function GET(_request: Request, { params }: Params) {
   try {
-    const { supabase, accountId } = await getCurrentAccount()
+    const { accountId } = await getCurrentAccount()
     const { id } = await params
-    const { data, error } = await supabase
-      .from('ai_knowledge_documents')
-      .select('id, title, content, updated_at')
-      .eq('account_id', accountId)
-      .eq('id', id)
-      .maybeSingle()
-    if (error) {
-      console.error('[ai/knowledge/[id] GET] error:', error)
-      return NextResponse.json({ error: t('ai.knowledge.loadDocFailed') }, { status: 500 })
-    }
-    if (!data) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
-    return NextResponse.json(data)
+    const doc = await getKnowledgeDocumentById(accountId, id)
+    if (!doc) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
+    return NextResponse.json(doc)
   } catch (err) {
     return toErrorResponse(err)
   }
 }
 
-/**
- * PATCH /api/ai/knowledge/[id]  (admin+) — update title/content and
- * re-index when the content changed.
- */
 export async function PATCH(request: Request, { params }: Params) {
   try {
-    const { supabase, accountId, userId } = await requireRole('admin')
+    const { accountId, userId } = await requireRole('admin')
     const limit = checkRateLimit(`ai-kb:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
 
@@ -62,48 +54,44 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: t('ai.knowledge.contentEmpty') }, { status: 400 })
     }
 
-    const update: Record<string, string> = {}
-    if (title !== undefined) update.title = title
-    if (content !== undefined) update.content = content
-
-    const { data: updated, error } = await supabase
-      .from('ai_knowledge_documents')
-      .update(update)
-      .eq('account_id', accountId)
-      .eq('id', id)
-      .select('id')
-      .maybeSingle()
-    if (error) {
-      console.error('[ai/knowledge/[id] PATCH] error:', error)
-      return NextResponse.json({ error: t('ai.knowledge.updateDocFailed') }, { status: 500 })
-    }
+    const updated = await updateKnowledgeDocument(accountId, id, { title, content })
     if (!updated) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
 
     if (content !== undefined) {
-      const { key: embeddingsApiKey, corrupt } = await loadEmbeddingsKey(
-        supabase,
-        accountId,
-      )
-      let ingest: IngestResult
-      try {
-        ingest = await ingestDocument(supabase, accountId, { embeddingsApiKey }, id, content)
-      } catch (err) {
-        const message = err instanceof AiError ? err.message : t('ai.knowledge.indexingFailed')
-        console.error('[ai/knowledge/[id] PATCH] ingest error:', err)
-        return NextResponse.json(
-          {
-            success: true,
-            warning: t('ai.knowledge.updatedNotIndexed', { message }),
-          },
-          { status: 200 },
-        )
+      const cfg = await getAiConfig(accountId)
+      let embeddingsApiKey: string | null = null
+      let corrupt = false
+      if (cfg?.embeddings_api_key) {
+        try {
+          embeddingsApiKey = decrypt(cfg.embeddings_api_key)
+        } catch {
+          corrupt = true
+        }
       }
-      if (ingest.keywordOnly) {
+      const rawChunks = chunkText(content)
+      let embeddings: (number[] | null)[] = rawChunks.map(() => null)
+      let keywordOnly = false
+      let embedError: unknown = null
+
+      if (embeddingsApiKey && rawChunks.length > 0) {
+        try {
+          embeddings = await embedTexts(embeddingsApiKey, rawChunks)
+        } catch (err) {
+          keywordOnly = true
+          embedError = err
+        }
+      }
+
+      await replaceKnowledgeDocumentChunks(
+        accountId,
+        id,
+        rawChunks.map((c, idx) => ({ content: c, embedding: embeddings[idx] ?? null })),
+      )
+
+      if (keywordOnly) {
         const message =
-          ingest.embedError instanceof AiError
-            ? ingest.embedError.message
-            : t('ai.knowledge.indexingFailed')
-        console.error('[ai/knowledge/[id] PATCH] embedding error:', ingest.embedError)
+          embedError instanceof AiError ? embedError.message : t('ai.knowledge.indexingFailed')
+        console.error('[ai/knowledge/[id] PATCH] embedding error:', embedError)
         return NextResponse.json({
           success: true,
           keyword_only: true,
@@ -113,8 +101,7 @@ export async function PATCH(request: Request, { params }: Params) {
       if (corrupt) {
         return NextResponse.json({
           success: true,
-          warning:
-            t('ai.knowledge.updatedKeywordOnly'),
+          warning: t('ai.knowledge.updatedKeywordOnly'),
         })
       }
     }
@@ -125,22 +112,11 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 }
 
-/**
- * DELETE /api/ai/knowledge/[id]  (admin+) — chunks cascade.
- */
 export async function DELETE(_request: Request, { params }: Params) {
   try {
-    const { supabase, accountId } = await requireRole('admin')
+    const { accountId } = await requireRole('admin')
     const { id } = await params
-    const { error } = await supabase
-      .from('ai_knowledge_documents')
-      .delete()
-      .eq('account_id', accountId)
-      .eq('id', id)
-    if (error) {
-      console.error('[ai/knowledge/[id] DELETE] error:', error)
-      return NextResponse.json({ error: t('ai.knowledge.deleteDocFailed') }, { status: 500 })
-    }
+    await deleteKnowledgeDocument(accountId, id)
     return NextResponse.json({ success: true })
   } catch (err) {
     return toErrorResponse(err)

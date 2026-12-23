@@ -248,6 +248,7 @@ export async function updateConversation(
     assignedAgentId?: string | null;
     unreadCount?: number;
     aiAutoreplyDisabled?: boolean;
+    aiReplyCount?: number;
     aiHandoffSummary?: string | null;
   },
 ): Promise<ConversationDto | null> {
@@ -301,6 +302,9 @@ export async function updateConversation(
     if (patch.unreadCount !== undefined) set.unreadCount = Math.max(0, patch.unreadCount);
     if (patch.aiAutoreplyDisabled !== undefined) {
       set.aiAutoreplyDisabled = patch.aiAutoreplyDisabled;
+    }
+    if (patch.aiReplyCount !== undefined) {
+      set.aiReplyCount = Math.max(0, patch.aiReplyCount);
     }
     if (patch.aiHandoffSummary !== undefined) set.aiHandoffSummary = patch.aiHandoffSummary;
 

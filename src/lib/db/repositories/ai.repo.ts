@@ -7,6 +7,7 @@ import {
   AiKnowledgeDocumentModel,
   AiUsageLogModel,
   ConversationModel,
+  ProfileModel,
   type AiProvider,
   type AiUsageMode,
   type IAiConfig,
@@ -188,6 +189,139 @@ export async function createKnowledgeDocumentWithChunks(
       document: doc.toObject() as unknown as IAiKnowledgeDocument,
       chunkCount: input.chunks.length,
     };
+  });
+}
+
+export async function isAccountMember(accountId: string, userId: string): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  return Boolean(await ProfileModel.exists({ accountId, userId }));
+}
+
+export async function deleteAiConfig(accountId: string): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const res = await AiConfigModel.deleteOne({ accountId });
+  return res.deletedCount === 1;
+}
+
+export async function listAiUsageRows(
+  accountId: string,
+  since: Date,
+  limit = 10_001,
+): Promise<
+  Array<{
+    created_at: string;
+    mode: AiUsageMode;
+    provider: string;
+    model: string;
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  }>
+> {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await AiUsageLogModel.find({
+    accountId,
+    createdAt: { $gte: since },
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .select('createdAt mode provider model promptTokens completionTokens totalTokens')
+    .lean();
+  return rows.map((r) => ({
+    created_at: r.createdAt.toISOString(),
+    mode: r.mode,
+    provider: r.provider,
+    model: r.model,
+    prompt_tokens: r.promptTokens,
+    completion_tokens: r.completionTokens,
+    total_tokens: r.totalTokens,
+  }));
+}
+
+export async function listKnowledgeDocuments(accountId: string) {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await AiKnowledgeDocumentModel.find({ accountId })
+    .sort({ updatedAt: -1 })
+    .select('_id title updatedAt')
+    .lean();
+  return rows.map((d) => ({
+    id: d._id,
+    title: d.title,
+    updated_at: d.updatedAt.toISOString(),
+  }));
+}
+
+export async function getKnowledgeDocumentById(accountId: string, documentId: string) {
+  assertAccountId(accountId);
+  await connectDb();
+  const d = await AiKnowledgeDocumentModel.findOne({ _id: documentId, accountId })
+    .select('_id title content updatedAt')
+    .lean();
+  if (!d) return null;
+  return {
+    id: d._id,
+    title: d.title,
+    content: d.content,
+    updated_at: d.updatedAt.toISOString(),
+  };
+}
+
+export async function updateKnowledgeDocument(
+  accountId: string,
+  documentId: string,
+  patch: { title?: string; content?: string },
+) {
+  assertAccountId(accountId);
+  await connectDb();
+  const set: Record<string, string> = {};
+  if (patch.title !== undefined) set.title = patch.title;
+  if (patch.content !== undefined) set.content = patch.content;
+  const doc = await AiKnowledgeDocumentModel.findOneAndUpdate(
+    { _id: documentId, accountId },
+    { $set: set },
+    { returnDocument: 'after', runValidators: true },
+  )
+    .select('_id title content updatedAt')
+    .lean();
+  if (!doc) return null;
+  return {
+    id: doc._id,
+    title: doc.title,
+    content: doc.content,
+    updated_at: doc.updatedAt.toISOString(),
+  };
+}
+
+export async function replaceKnowledgeDocumentChunks(
+  accountId: string,
+  documentId: string,
+  chunks: Array<{ content: string; embedding?: number[] | null }>,
+): Promise<number> {
+  assertAccountId(accountId);
+  return withTransaction(async (session) => {
+    const exists = await AiKnowledgeDocumentModel.exists({ _id: documentId, accountId }).session(
+      session,
+    );
+    if (!exists) return 0;
+    await AiKnowledgeChunkModel.deleteMany({ accountId, documentId }).session(session);
+    if (chunks.length > 0) {
+      await AiKnowledgeChunkModel.insertMany(
+        chunks.map((c, idx) => ({
+          _id: newUuid(),
+          accountId,
+          documentId,
+          chunkIndex: idx,
+          content: c.content,
+          embedding: c.embedding ?? null,
+        })),
+        { session },
+      );
+    }
+    return chunks.length;
   });
 }
 

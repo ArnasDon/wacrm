@@ -1,5 +1,3 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-
 export const OVERVIEW_RANGES = [1, 7, 30, 90] as const
 export type OverviewRange = (typeof OVERVIEW_RANGES)[number]
 export const DEFAULT_OVERVIEW_RANGE: OverviewRange = 7
@@ -174,13 +172,18 @@ export function browserTimeZone(): string {
 }
 
 export async function loadOverview(
-  db: SupabaseClient,
   days: OverviewRange,
   timeZone: string,
 ): Promise<DashboardOverview> {
-  const { data, error } = await db.rpc('dashboard_overview', { p_days: days, p_tz: timeZone })
-  if (error) throw error
-  return data as DashboardOverview
+  const res = await fetch(
+    `/api/dashboard/overview?days=${encodeURIComponent(String(days))}&tz=${encodeURIComponent(timeZone)}`,
+  )
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error || `Dashboard overview failed (HTTP ${res.status})`)
+  }
+  const body = (await res.json()) as { overview: DashboardOverview }
+  return body.overview
 }
 
 export type Trend = 'up' | 'down' | 'flat'

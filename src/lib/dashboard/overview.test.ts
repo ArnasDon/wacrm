@@ -146,15 +146,31 @@ describe('setup', () => {
 })
 
 describe('loadOverview', () => {
-  it('calls the RPC with the range and time zone', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: { days: 30 }, error: null })
-    const result = await loadOverview({ rpc } as never, 30, 'Europe/Vilnius')
-    expect(rpc).toHaveBeenCalledWith('dashboard_overview', { p_days: 30, p_tz: 'Europe/Vilnius' })
-    expect(result).toEqual({ days: 30 })
+  it('calls the dashboard overview API with the range and time zone', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ overview: { days: 30 } }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const result = await loadOverview(30, 'Europe/Vilnius')
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/dashboard/overview?days=30&tz=Europe%2FVilnius',
+      )
+      expect(result).toEqual({ days: 30 })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
-  it('throws the RPC error', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } })
-    await expect(loadOverview({ rpc } as never, 7, 'UTC')).rejects.toEqual({ message: 'boom' })
+  it('throws when the API responds with an error', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'boom' }), { status: 500 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      await expect(loadOverview(7, 'UTC')).rejects.toThrow('boom')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

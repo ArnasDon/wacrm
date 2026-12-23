@@ -1,66 +1,54 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { groupInboundMessages } from './activity-grouping'
 import type { ActivityItem } from './types'
 import { getT } from '@/lib/i18n/translate'
 
 const BROADCAST_STATUS_KEYS = new Set(['draft', 'scheduled', 'sending', 'sent', 'failed'])
 
-type DB = SupabaseClient
+interface ActivityFeedResponse {
+  messages: Array<{
+    id: string
+    conversation_id: string
+    created_at: string
+    contact_name: string | null
+    contact_phone: string | null
+  }>
+  contacts: Array<{ id: string; name: string | null; phone: string; created_at: string }>
+  deals: Array<{ id: string; title: string; stage_name: string | null; updated_at: string }>
+  broadcasts: Array<{
+    id: string
+    name: string
+    status: string
+    total_recipients: number
+    created_at: string
+  }>
+  automation_logs: Array<{
+    id: string
+    trigger_event: string
+    status: string
+    created_at: string
+    automation_name: string | null
+    contact_name: string | null
+    contact_phone: string | null
+  }>
+}
 
-export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> {
-  const [msgs, contacts, deals, broadcasts, autoLogs] = await Promise.all([
-    db
-      .from('messages')
-      .select('id, content_text, sender_type, created_at, conversation_id, conversations(contact_id, contacts(name, phone))')
-      .eq('sender_type', 'customer')
-      .order('created_at', { ascending: false })
-      .limit(40),
-    db
-      .from('contacts')
-      .select('id, name, phone, created_at')
-      .order('created_at', { ascending: false })
-      .limit(10),
-    db
-      .from('deals')
-      .select('id, title, updated_at, stage:pipeline_stages(name)')
-      .order('updated_at', { ascending: false })
-      .limit(10),
-    db
-      .from('broadcasts')
-      .select('id, name, status, total_recipients, created_at')
-      .order('created_at', { ascending: false })
-      .limit(5),
-    db
-      .from('automation_logs')
-      .select('id, trigger_event, status, created_at, automation:automations(name), contact:contacts(name, phone)')
-      .order('created_at', { ascending: false })
-      .limit(10),
-  ])
+export async function loadActivity(limit = 20): Promise<ActivityItem[]> {
+  const res = await fetch(`/api/dashboard/activity?limit=${encodeURIComponent(String(limit))}`)
+  if (!res.ok) {
+    throw new Error(`Dashboard activity failed (HTTP ${res.status})`)
+  }
+  const data = (await res.json()) as ActivityFeedResponse
 
   const items: ActivityItem[] = []
   const t = getT('Dashboard.activityFeed.items')
 
-  const inbound = (msgs.data ?? []) as unknown as Array<{
-    id: string
-    created_at: string
-    conversation_id: string
-    conversations:
-      | { contact_id: string | null; contacts: { name: string | null; phone: string }[] | { name: string | null; phone: string } | null }[]
-      | { contact_id: string | null; contacts: { name: string | null; phone: string }[] | { name: string | null; phone: string } | null }
-      | null
-  }>
-
   const grouped = groupInboundMessages(
-    inbound.map((m) => {
-      const conv = Array.isArray(m.conversations) ? m.conversations[0] : m.conversations
-      const contact = Array.isArray(conv?.contacts) ? conv?.contacts[0] : conv?.contacts
-      return {
-        id: m.id,
-        conversationId: m.conversation_id,
-        who: contact?.name || contact?.phone || t('unknown'),
-        at: m.created_at,
-      }
-    }),
+    (data.messages ?? []).map((m) => ({
+      id: m.id,
+      conversationId: m.conversation_id,
+      who: m.contact_name || m.contact_phone || t('unknown'),
+      at: m.created_at,
+    })),
   )
 
   for (const g of grouped) {
@@ -73,7 +61,7 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
     })
   }
 
-  for (const c of (contacts.data ?? []) as Array<{ id: string; name: string | null; phone: string; created_at: string }>) {
+  for (const c of data.contacts ?? []) {
     items.push({
       id: `contact-${c.id}`,
       kind: 'contact',
@@ -83,31 +71,19 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
     })
   }
 
-  for (const d of (deals.data ?? []) as unknown as Array<{
-    id: string
-    title: string
-    updated_at: string
-    stage: { name: string }[] | { name: string } | null
-  }>) {
-    const stage = Array.isArray(d.stage) ? d.stage[0] : d.stage
+  for (const d of data.deals ?? []) {
     items.push({
       id: `deal-${d.id}`,
       kind: 'deal',
-      text: stage?.name
-        ? t('dealInStage', { title: d.title, stage: stage.name })
+      text: d.stage_name
+        ? t('dealInStage', { title: d.title, stage: d.stage_name })
         : t('dealUpdated', { title: d.title }),
       at: d.updated_at,
       href: '/pipelines',
     })
   }
 
-  for (const b of (broadcasts.data ?? []) as Array<{
-    id: string
-    name: string
-    status: string
-    total_recipients: number
-    created_at: string
-  }>) {
+  for (const b of data.broadcasts ?? []) {
     const count = String(b.total_recipients)
     const status = BROADCAST_STATUS_KEYS.has(b.status)
       ? t(`broadcastStatusNames.${b.status}`)
@@ -124,18 +100,9 @@ export async function loadActivity(db: DB, limit = 20): Promise<ActivityItem[]> 
     })
   }
 
-  for (const l of (autoLogs.data ?? []) as unknown as Array<{
-    id: string
-    trigger_event: string
-    status: string
-    created_at: string
-    automation: { name: string }[] | { name: string } | null
-    contact: { name: string | null; phone: string }[] | { name: string | null; phone: string } | null
-  }>) {
-    const automation = Array.isArray(l.automation) ? l.automation[0] : l.automation
-    const contact = Array.isArray(l.contact) ? l.contact[0] : l.contact
-    const who = contact?.name || contact?.phone || t('aContact')
-    const autoName = automation?.name || t('automationFallback')
+  for (const l of data.automation_logs ?? []) {
+    const who = l.contact_name || l.contact_phone || t('aContact')
+    const autoName = l.automation_name || t('automationFallback')
     items.push({
       id: `auto-${l.id}`,
       kind: 'automation',

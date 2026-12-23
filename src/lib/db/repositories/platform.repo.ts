@@ -1,6 +1,7 @@
 import { connectDb, mongoose } from '../mongoose';
 import { newUuid } from '../schema-helpers';
 import {
+  AccountModel,
   AiConfigModel,
   ApiKeyModel,
   ContactModel,
@@ -237,6 +238,13 @@ export async function listApiKeys(accountId: string): Promise<ApiKeyDto[]> {
   }));
 }
 
+export async function getAccountNameById(accountId: string): Promise<string | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const doc = await AccountModel.findOne({ _id: accountId }).select('name').lean();
+  return doc?.name ?? null;
+}
+
 export async function revokeApiKey(accountId: string, keyId: string): Promise<boolean> {
   assertAccountId(accountId);
   await connectDb();
@@ -328,6 +336,78 @@ export async function deleteWebhookEndpoint(accountId: string, endpointId: strin
   await connectDb();
   const res = await WebhookEndpointModel.deleteOne({ _id: endpointId, accountId });
   return res.deletedCount === 1;
+}
+
+export async function getWebhookEndpointById(accountId: string, endpointId: string) {
+  assertAccountId(accountId);
+  await connectDb();
+  const doc = await WebhookEndpointModel.findOne({ _id: endpointId, accountId }).lean();
+  if (!doc) return null;
+  return {
+    id: doc._id,
+    url: doc.url,
+    events: doc.events,
+    is_active: doc.isActive,
+    failure_count: doc.failureCount,
+    last_delivery_at: doc.lastDeliveryAt ? doc.lastDeliveryAt.toISOString() : null,
+    created_at: doc.createdAt.toISOString(),
+  };
+}
+
+export async function updateWebhookEndpoint(
+  accountId: string,
+  endpointId: string,
+  patch: { url?: string; events?: string[]; isActive?: boolean },
+) {
+  assertAccountId(accountId);
+  await connectDb();
+  const set: Record<string, unknown> = {};
+  if (patch.url !== undefined) set.url = patch.url;
+  if (patch.events !== undefined) set.events = patch.events;
+  if (patch.isActive !== undefined) {
+    set.isActive = patch.isActive;
+    if (patch.isActive === true) set.failureCount = 0;
+  }
+  const doc = await WebhookEndpointModel.findOneAndUpdate(
+    { _id: endpointId, accountId },
+    { $set: set },
+    { returnDocument: 'after', runValidators: true },
+  ).lean();
+  if (!doc) return null;
+  return {
+    id: doc._id,
+    url: doc.url,
+    events: doc.events,
+    is_active: doc.isActive,
+    failure_count: doc.failureCount,
+    last_delivery_at: doc.lastDeliveryAt ? doc.lastDeliveryAt.toISOString() : null,
+    created_at: doc.createdAt.toISOString(),
+  };
+}
+
+export async function listActiveWebhookEndpointsForEvent(
+  accountId: string,
+  event: string,
+): Promise<Array<{ id: string; url: string; secret: string }>> {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await WebhookEndpointModel.find({
+    accountId,
+    isActive: true,
+    events: event,
+  })
+    .select('_id url secret')
+    .lean();
+  return rows.map((r) => ({ id: r._id, url: r.url, secret: r.secret }));
+}
+
+export async function recordWebhookSuccess(accountId: string, endpointId: string): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await WebhookEndpointModel.updateOne(
+    { _id: endpointId, accountId },
+    { $set: { failureCount: 0, lastDeliveryAt: new Date() } },
+  );
 }
 
 /**

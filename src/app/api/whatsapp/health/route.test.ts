@@ -12,18 +12,13 @@ vi.mock('@/lib/auth/account', async () => {
       accountId: 'acct-1',
       role: 'viewer',
       account: { id: 'acct-1', name: 'Acme' },
-      supabase: {
-        from: () => {
-          const b: Record<string, unknown> = {}
-          b.select = () => b
-          b.eq = () => b
-          b.maybeSingle = async () => ({ data: storedConfig, error: null })
-          return b
-        },
-      },
     })),
   }
 })
+
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  getWhatsappConfig: vi.fn(async () => storedConfig),
+}))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain:${v}` }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({

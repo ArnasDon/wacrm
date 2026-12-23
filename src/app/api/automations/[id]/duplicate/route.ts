@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
-import { supabaseAdmin } from '@/lib/automations/admin-client'
+import {
+  createAutomation,
+  getAutomationById,
+  type AutomationStepInput,
+} from '@/lib/db/repositories/automation.repo'
+import { newUuid } from '@/lib/db/schema-helpers'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
@@ -10,10 +15,6 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
-
-  // Duplicating creates a new automation row — a write. Enforce `agent`
-  // (the service-role client below bypasses the agent-gated
-  // automations_insert RLS).
   let accountId: string
   let userId: string
   try {
@@ -24,70 +25,34 @@ export async function POST(
     return toErrorResponse(err)
   }
 
-  // Match on `account_id`, not `user_id` — see the tenancy note in the
-  // sibling [id]/route.ts (GHSA-xvrq-88hg-44q6). `user_id` records the
-  // author and survives removal from the account, so scoping the source
-  // row by it let an ex-member clone an automation straight back into
-  // the account they no longer belong to.
-  const admin = supabaseAdmin()
-  const { data: original, error: origErr } = await admin
-    .from('automations')
-    .select('*')
-    .eq('id', id)
-    .eq('account_id', accountId)
-    .maybeSingle()
-  if (origErr) return NextResponse.json({ error: origErr.message }, { status: 500 })
-  if (!original) return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
-
-  const { data: copy, error: copyErr } = await admin
-    .from('automations')
-    .insert({
-      // Clone into the caller's own account. Equal to
-      // `original.account_id` by construction now that the lookup above
-      // is account-scoped; written from the caller's context so the
-      // insert can never land in an account they aren't a member of.
-      account_id: accountId,
-      user_id: userId,
-      name: t('automations.copyName', { name: original.name }),
-      description: original.description,
-      trigger_type: original.trigger_type,
-      trigger_config: original.trigger_config,
-      is_active: false,
-    })
-    .select()
-    .single()
-  if (copyErr || !copy) {
-    return NextResponse.json({ error: copyErr?.message ?? t('automations.copyFailed') }, { status: 500 })
+  // Strictly account-scoped (GHSA-xvrq-88hg-44q6): ex-members cannot clone
+  // automations from an account they no longer belong to.
+  const original = await getAutomationById(accountId, id)
+  if (!original) {
+    return NextResponse.json({ error: t('common.notFound') }, { status: 404 })
   }
 
-  const { data: steps } = await admin
-    .from('automation_steps')
-    .select('id, parent_step_id, branch, step_type, step_config, position')
-    .eq('automation_id', id)
-    .order('position', { ascending: true })
-
-  if (steps && steps.length > 0) {
-    // Re-map parent_step_id: build old→new id map first so the second
-    // pass inserts rows with correct parent references.
-    const idMap = new Map<string, string>()
-    const uid = () =>
-      typeof crypto !== 'undefined' && 'randomUUID' in crypto
-        ? crypto.randomUUID()
-        : Math.random().toString(36).slice(2) + Date.now().toString(36)
-    for (const row of steps) idMap.set(row.id as string, uid())
-
-    const rows = steps.map((row) => ({
-      id: idMap.get(row.id as string)!,
-      automation_id: copy.id,
-      parent_step_id: row.parent_step_id ? idMap.get(row.parent_step_id as string) : null,
-      branch: row.branch,
-      step_type: row.step_type,
-      step_config: row.step_config,
-      position: row.position,
-    }))
-    const { error: insErr } = await admin.from('automation_steps').insert(rows)
-    if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 })
+  const idMap = new Map<string, string>()
+  for (const s of original.steps ?? []) {
+    idMap.set(s.id, newUuid())
   }
+  const clonedSteps: AutomationStepInput[] = (original.steps ?? []).map((s) => ({
+    id: idMap.get(s.id)!,
+    parentStepId: s.parent_step_id ? (idMap.get(s.parent_step_id) ?? null) : null,
+    branch: s.branch,
+    stepType: s.step_type,
+    stepConfig: s.step_config,
+    position: s.position,
+  }))
+
+  const copy = await createAutomation(accountId, userId, {
+    name: t('automations.copyName', { name: original.name }),
+    description: original.description,
+    triggerType: original.trigger_type,
+    triggerConfig: original.trigger_config,
+    isActive: false,
+    steps: clonedSteps,
+  })
 
   return NextResponse.json({ automation: copy }, { status: 201 })
 }

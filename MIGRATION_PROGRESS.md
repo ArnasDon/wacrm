@@ -23,8 +23,9 @@
   - Done (`7115a55`): `settings-overview.tsx` (`/api/settings/overview`), `template-manager.tsx`, `whatsapp-config.tsx` (`/api/whatsapp/config/details`)
   - Done (`5dede89`): `pipelines/page.tsx`, `pipeline-settings.tsx`, `deal-form.tsx`, `?contact_id=` on `/api/conversations`
   - Done (`f3869eb`): `contacts/page.tsx`, `contact-detail-view.tsx`, `contact-form.tsx`, `import-modal.tsx`
-  - Done (this commit): `broadcasts/page.tsx`, `step1-choose-template.tsx`, `step3-personalize.tsx`, `automation-builder.tsx`
-  - Remaining: **104** runtime files + **74** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`c1cce21`): `broadcasts/page.tsx`, `step1-choose-template.tsx`, `step3-personalize.tsx`, `automation-builder.tsx`
+  - Done (this commit): `/api/automations` (+ `[id]`, `[id]/duplicate`, `[id]/logs`, `route.test.ts`), `steps-shape.ts`, `automations/page.tsx`, `automations/[id]/logs/page.tsx`
+  - Remaining: **99** runtime files + **73** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

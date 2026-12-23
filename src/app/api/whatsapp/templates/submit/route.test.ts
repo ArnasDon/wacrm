@@ -58,6 +58,28 @@ function makeSupabaseMock() {
 
 let supabaseMock = makeSupabaseMock()
 
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => new Headers()),
+}))
+
+vi.mock('@/lib/auth/auth', () => ({
+  getSessionFromHeaders: vi.fn(async () => ({
+    user: { id: 'user-1', email: 'a@test.com', name: 'Admin', emailVerified: true },
+    sessionId: 's-1',
+  })),
+}))
+
+vi.mock('@/lib/db/repositories/account.repo', () => ({
+  getAccountContextByUserId: vi.fn(async () => ({
+    userId: 'user-1',
+    accountId: 'acct-1',
+    role: 'admin',
+    account: { id: 'acct-1', name: 'Acme' },
+  })),
+  ensurePersonalAccountForUser: vi.fn(async () => ({})),
+  resolveUserAccountId: vi.fn(async () => 'acct-1'),
+}))
+
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => supabaseMock),
 }))

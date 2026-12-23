@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
 
+import { authClient } from '@/lib/auth/auth-client';
 import { createClient } from '@/lib/supabase/client';
 import { mediaProxyUrl } from '@/lib/storage/media-ref';
 import { useAuth } from '@/hooks/use-auth';
@@ -138,32 +139,31 @@ export function ProfileForm() {
         nextAvatarUrl = null;
       }
 
-      // Persist name + avatar to profiles.
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
+      // Persist name + avatar via the MongoDB-backed allow-listed profile API.
+      const saveRes = await fetch('/api/account/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           full_name: trimmedName,
           avatar_url: nextAvatarUrl,
-        })
-        .eq('user_id', user.id);
-      if (updateError) {
-        throw new Error(t('saveFailed', { message: updateError.message }));
+        }),
+      });
+      if (!saveRes.ok) {
+        const body = (await saveRes.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(t('saveFailed', { message: body?.error || `HTTP ${saveRes.status}` }));
       }
 
-      // Email change goes through Supabase Auth, which emails a
-      // confirmation to both the old and new addresses. We don't
-      // touch profiles.email — Supabase will push the change there
-      // after the user clicks the link (handled by the handle_new_user
-      // trigger pattern in production deployments).
+      // Email change goes through Better Auth, which emails a verification
+      // link via Nodemailer before updating the address.
       let emailSent = false;
       if (trimmedEmail.toLowerCase() !== profile.email.toLowerCase()) {
-        const { error: emailError } = await supabase.auth.updateUser({
-          email: trimmedEmail,
+        const { error: emailError } = await authClient.changeEmail({
+          newEmail: trimmedEmail,
+          callbackURL: `${window.location.origin}/settings/profile`,
         });
         if (emailError) {
-          // Partial success: name/avatar saved but email didn't.
           toast.success(t('profileSaved'));
-          toast.error(t('emailChangeFailed', { message: emailError.message }));
+          toast.error(t('emailChangeFailed', { message: emailError.message ?? '' }));
           setSaving(false);
           await refreshProfile();
           return;

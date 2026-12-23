@@ -1,14 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from 'next/server';
 
-import { getCurrentAccount, toErrorResponse } from "@/lib/auth/account";
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { leaveAccount } from '@/lib/db/repositories/account.repo';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
-} from "@/lib/rate-limit";
-import { getT } from "@/lib/i18n/translate";
+} from '@/lib/rate-limit';
+import { getT } from '@/lib/i18n/translate';
 
-const t = getT("Api");
+const t = getT('Api');
 
 export async function POST() {
   try {
@@ -20,33 +21,15 @@ export async function POST() {
     );
     if (!limit.success) return rateLimitResponse(limit);
 
-    if (ctx.role === "owner") {
+    if (ctx.role === 'owner') {
       return NextResponse.json(
-        { error: t("account.leave.ownerCannotLeave") },
+        { error: t('account.leave.ownerCannotLeave') },
         { status: 400 },
       );
     }
 
-    const { data, error } = await ctx.supabase.rpc("leave_account");
-
-    if (error) {
-      if (error.code === "22023") {
-        return NextResponse.json(
-          { error: t("account.leave.ownerCannotLeave") },
-          { status: 400 },
-        );
-      }
-      if (error.code === "42501") {
-        return NextResponse.json({ error: error.message }, { status: 403 });
-      }
-      console.error("[POST /api/account/leave] unexpected RPC error:", error);
-      return NextResponse.json(
-        { error: t("account.leave.failed") },
-        { status: 500 },
-      );
-    }
-
-    return NextResponse.json({ ok: true, newPersonalAccountId: data });
+    const newPersonalAccountId = await leaveAccount(ctx.userId);
+    return NextResponse.json({ ok: true, newPersonalAccountId });
   } catch (err) {
     return toErrorResponse(err);
   }

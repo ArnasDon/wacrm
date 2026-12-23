@@ -15,10 +15,11 @@
 // away from the very page they need.
 // ============================================================
 
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { createClient } from "@/lib/supabase/client";
+import { authClient } from "@/lib/auth/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,67 +30,62 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { CheckCircle, KeyRound, Loader2, MailX } from "lucide-react";
+import { CheckCircle, KeyRound, MailX } from "lucide-react";
 
-type Status = "checking" | "ready" | "expired" | "done";
+type Status = "ready" | "expired" | "done";
 
 export default function ResetPasswordPage() {
-  const t = useTranslations("ResetPasswordPage");
-  const supabase = createClient();
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordPageInner />
+    </Suspense>
+  );
+}
 
-  const [status, setStatus] = useState<Status>("checking");
+function ResetPasswordPageInner() {
+  const t = useTranslations("ResetPasswordPage");
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
+
+  const [done, setDone] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    // The callback wrote the session cookies server-side; the browser
-    // client reads them here. No user → the link didn't yield a session.
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!cancelled) setStatus(user ? "ready" : "expired");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [supabase]);
+  const status: Status = done ? "done" : !token || expired ? "expired" : "ready";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (!token) {
+      setExpired(true);
+      return;
+    }
     if (password !== confirmPassword) {
       setError(t("passwordsMismatch"));
       return;
     }
-    // Same floor as /signup.
     if (password.length < 6) {
       setError(t("passwordTooShort"));
       return;
     }
 
     setSaving(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await authClient.resetPassword({
+      newPassword: password,
+      token,
+    });
     setSaving(false);
 
     if (error) {
-      setError(error.message);
+      setError(error.message ?? null);
       return;
     }
-    setStatus("done");
+    setDone(true);
   };
-
-  if (status === "checking") {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {t("checking")}
-        </div>
-      </div>
-    );
-  }
 
   if (status === "expired") {
     return (

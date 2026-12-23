@@ -20,6 +20,22 @@ vi.mock('next/server', () => ({
   },
 }))
 
+vi.mock('next/headers', () => ({
+  headers: vi.fn(async () => new Headers()),
+}))
+
+vi.mock('@/lib/auth/auth', () => ({
+  getSessionFromHeaders: vi.fn(async () =>
+    h.user
+      ? { user: { id: h.user.id, email: 'a@test.com', name: 'User', emailVerified: true }, sessionId: 's-1' }
+      : null,
+  ),
+}))
+
+vi.mock('@/lib/db/repositories/account.repo', () => ({
+  resolveUserAccountId: vi.fn(async () => h.accountId),
+}))
+
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: {

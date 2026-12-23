@@ -1,78 +1,81 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  AccountForbiddenError,
+  AccountRepoError,
+  AccountValidationError,
+} from '@/lib/db/repositories/account-errors';
 
 const h = vi.hoisted(() => ({
   role: 'agent' as string,
-  rpcResult: { data: 'acc-personal', error: null } as {
-    data: unknown
-    error: { code: string; message: string } | null
-  },
-  rpcCalls: [] as string[],
-}))
+  leaveAccount: vi.fn<() => Promise<string>>(),
+}));
 
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: vi.fn(async () => ({
     userId: 'user-1',
     accountId: 'acc-shared',
     role: h.role,
-    supabase: {
-      rpc: (name: string) => {
-        h.rpcCalls.push(name)
-        return Promise.resolve(h.rpcResult)
-      },
-    },
+    account: { id: 'acc-shared', name: 'Shared' },
   })),
-  toErrorResponse: vi.fn(() => Response.json({ error: 'auth' }, { status: 401 })),
-}))
+  toErrorResponse: vi.fn((err: unknown) => {
+    if (err instanceof AccountRepoError) {
+      return Response.json({ error: err.message }, { status: err.status });
+    }
+    return Response.json({ error: 'internal' }, { status: 500 });
+  }),
+}));
+
+vi.mock('@/lib/db/repositories/account.repo', () => ({
+  leaveAccount: () => h.leaveAccount(),
+}));
 
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
   rateLimitResponse: () => Response.json({ error: 'limited' }, { status: 429 }),
   RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
-}))
+}));
 
-import { POST } from './route'
+import { POST } from './route';
 
 beforeEach(() => {
-  h.role = 'agent'
-  h.rpcResult = { data: 'acc-personal', error: null }
-  h.rpcCalls = []
-})
+  h.role = 'agent';
+  h.leaveAccount.mockResolvedValue('acc-personal');
+});
 
 describe('POST /api/account/leave', () => {
   it.each(['admin', 'agent', 'viewer'])(
     'lets a %s leave and returns their personal account',
     async (role) => {
-      h.role = role
-      const res = await POST()
-      expect(res.status).toBe(200)
-      expect(await res.json()).toEqual({ ok: true, newPersonalAccountId: 'acc-personal' })
-      expect(h.rpcCalls).toEqual(['leave_account'])
+      h.role = role;
+      const res = await POST();
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, newPersonalAccountId: 'acc-personal' });
+      expect(h.leaveAccount).toHaveBeenCalledTimes(1);
     },
-  )
+  );
 
-  it('refuses the owner without calling the RPC', async () => {
-    h.role = 'owner'
-    const res = await POST()
-    expect(res.status).toBe(400)
-    expect(h.rpcCalls).toHaveLength(0)
-  })
+  it('refuses the owner without calling leaveAccount', async () => {
+    h.role = 'owner';
+    const res = await POST();
+    expect(res.status).toBe(400);
+    expect(h.leaveAccount).not.toHaveBeenCalled();
+  });
 
-  it('maps the RPC owner guard to a 400', async () => {
-    h.rpcResult = { data: null, error: { code: '22023', message: 'owner' } }
-    const res = await POST()
-    expect(res.status).toBe(400)
-  })
+  it('maps AccountValidationError to 400', async () => {
+    h.leaveAccount.mockRejectedValue(new AccountValidationError('owner cannot leave'));
+    const res = await POST();
+    expect(res.status).toBe(400);
+  });
 
-  it('maps an RPC authorisation failure to a 403', async () => {
-    h.rpcResult = { data: null, error: { code: '42501', message: 'Unauthorized' } }
-    const res = await POST()
-    expect(res.status).toBe(403)
-  })
+  it('maps AccountForbiddenError to 403', async () => {
+    h.leaveAccount.mockRejectedValue(new AccountForbiddenError('Unauthorized'));
+    const res = await POST();
+    expect(res.status).toBe(403);
+  });
 
-  it('returns a 500 for an unexpected RPC failure', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    h.rpcResult = { data: null, error: { code: 'XX000', message: 'boom' } }
-    const res = await POST()
-    expect(res.status).toBe(500)
-  })
-})
+  it('returns 500 for an unexpected repository failure', async () => {
+    h.leaveAccount.mockRejectedValue(new Error('boom'));
+    const res = await POST();
+    expect(res.status).toBe(500);
+  });
+});

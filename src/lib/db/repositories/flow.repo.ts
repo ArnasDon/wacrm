@@ -504,3 +504,23 @@ export async function pauseActiveFlowRunsForContact(
   );
   return res.modifiedCount;
 }
+
+/** Atomically mark an active flow run timed_out and append audit event. */
+export async function markFlowRunTimedOut(
+  accountId: string,
+  runId: string,
+  endReason: string,
+  payload: Record<string, unknown>,
+  now: Date = new Date(),
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const updated = await FlowRunModel.findOneAndUpdate(
+    { _id: runId, accountId, status: 'active' },
+    { $set: { status: 'timed_out', endedAt: now, endReason } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!updated) return false;
+  await appendFlowRunEvent(accountId, runId, { eventType: 'timeout', payload });
+  return true;
+}

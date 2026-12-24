@@ -557,6 +557,7 @@ export async function createOutboundMessage(
     senderId?: string | null;
     contentType: MessageContentType;
     contentText?: string | null;
+    lastMessagePreview?: string | null;
     mediaUrl?: string | null;
     mediaType?: string | null;
     templateName?: string | null;
@@ -568,7 +569,7 @@ export async function createOutboundMessage(
   },
 ): Promise<MessageDto> {
   assertAccountId(accountId);
-  return withTransaction(async (session) => {
+  const message = await withTransaction(async (session) => {
     const now = new Date();
     const status: MessageStatus = input.status ?? 'sent';
     const [doc] = await MessageModel.create(
@@ -595,7 +596,7 @@ export async function createOutboundMessage(
     );
 
     const convSet: Record<string, unknown> = {
-      lastMessageText: input.contentText ?? `[${input.contentType}]`,
+      lastMessageText: input.lastMessagePreview ?? input.contentText ?? `[${input.contentType}]`,
       lastMessageAt: now,
     };
     if ((input.senderType === 'agent' || input.aiGenerated) && status !== 'failed') {
@@ -609,6 +610,15 @@ export async function createOutboundMessage(
 
     return toMessageDto(doc);
   });
+
+  // Publish strictly after commit.
+  publishRealtimeEvent({
+    accountId,
+    table: 'messages',
+    eventType: 'INSERT',
+    new: message as unknown as Record<string, unknown>,
+  });
+  return message;
 }
 
 const STATUS_RANK: Record<MessageStatus, number> = {
@@ -725,6 +735,36 @@ export async function drainPendingMessageStatuses(
     }
     return rows;
   });
+}
+
+export async function replayPendingStatusesForWamid(
+  accountId: string,
+  wamid: string,
+): Promise<number> {
+  const buffered = await drainPendingMessageStatuses(accountId, wamid);
+  for (const row of buffered) {
+    if (
+      row.status === 'sending' ||
+      row.status === 'sent' ||
+      row.status === 'delivered' ||
+      row.status === 'read' ||
+      row.status === 'failed'
+    ) {
+      await updateMessageStatusByWamid(
+        accountId,
+        wamid,
+        row.status,
+        row.status === 'failed'
+          ? {
+              code: row.errorCode ?? null,
+              title: row.errorTitle ?? null,
+              details: row.errorDetails ?? null,
+            }
+          : undefined,
+      );
+    }
+  }
+  return buffered.length;
 }
 
 // --- message_reactions ---

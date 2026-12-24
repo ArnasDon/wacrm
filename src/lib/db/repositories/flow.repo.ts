@@ -490,3 +490,17 @@ export async function listTimedOutFlowRuns(
     fallbackPolicy: r.fallbackPolicy ?? {},
   }));
 }
+
+/** Pause active flow runs for a contact when a human agent replies. */
+export async function pauseActiveFlowRunsForContact(
+  accountId: string,
+  contactId: string,
+): Promise<number> {
+  assertAccountId(accountId);
+  await connectDb();
+  const res = await FlowRunModel.updateMany(
+    { accountId, contactId, status: 'active' },
+    { $set: { status: 'paused_by_agent', endedAt: new Date(), endReason: 'agent_replied' } },
+  );
+  return res.modifiedCount;
+}

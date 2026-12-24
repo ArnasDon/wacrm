@@ -34,8 +34,9 @@
   - Done (`02eab9a`): `inbox.repo.ts` (`getMessageById`), `/api/whatsapp/{config,config/verify-registration,react}` (+ `config/route.test.ts`)
   - Done (`955b732`): `contact.repo.ts`/`inbox.repo.ts`/`platform.repo.ts`/`broadcast.repo.ts` helpers, `/api/broadcasts/**`, all 5 Broadcasts UI files (`broadcasts/[id]`, `broadcasts/new`, `step2`, `step4`, `use-broadcast-sending`)
   - Done (`8e12a45`): `hydrate-conversations.ts`, Inbox API hydration params, all 6 Inbox UI files — **ALL React pages, components & hooks are now 100% off Supabase!**
-  - Done (this commit): `whatsapp.repo.ts` (`listMessageTemplatesByName`), `broadcast.repo.ts` (delivery lock + resume helpers), `template-body.ts` (`resolveAccountTemplateRow`), `broadcast-mongo.ts`, `/api/whatsapp/broadcast`, `/api/whatsapp/broadcast/[id]/resume`, `/api/v1/broadcasts`
-  - Remaining: **57** runtime files + **63** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`a3f9e2b`): `whatsapp.repo.ts` (`listMessageTemplatesByName`), `broadcast.repo.ts` (delivery lock + resume helpers), `template-body.ts` (`resolveAccountTemplateRow`), `broadcast-mongo.ts`, `/api/whatsapp/broadcast`, `/api/whatsapp/broadcast/[id]/resume`, `/api/v1/broadcasts`
+  - Done (this commit): `flow.repo.ts` (`pauseActiveFlowRunsForContact`), `inbox.repo.ts` (`replayPendingStatusesForWamid`, post-commit SSE on `createOutboundMessage`), `webhooks/deliver.ts` (`dispatchAccountWebhookEvent`), `send-message.ts`, `resolve-conversation.ts`, `/api/whatsapp/send`, `/api/v1/messages` (+ 4 tests, **42/42 passed**)
+  - Remaining: **53** runtime files + **60** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

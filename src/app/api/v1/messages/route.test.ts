@@ -4,8 +4,7 @@ const mocks = vi.hoisted(() => ({
   afterCallbacks: [] as Array<() => unknown>,
   resolveConversationByPhone: vi.fn(),
   sendMessageToConversation: vi.fn(),
-  dispatchWebhookEvent: vi.fn(),
-  supabase: { __client: true },
+  dispatchAccountWebhookEvent: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -17,7 +16,6 @@ vi.mock('next/server', async (importOriginal) => ({
 
 vi.mock('@/lib/auth/api-context', () => ({
   requireApiKey: vi.fn(async () => ({
-    supabase: mocks.supabase,
     accountId: 'account-1',
   })),
 }));
@@ -32,7 +30,7 @@ vi.mock('@/lib/whatsapp/send-message', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/webhooks/deliver', () => ({
-  dispatchWebhookEvent: mocks.dispatchWebhookEvent,
+  dispatchAccountWebhookEvent: mocks.dispatchAccountWebhookEvent,
 }));
 
 import { POST } from './route';
@@ -48,7 +46,7 @@ beforeEach(() => {
   mocks.afterCallbacks = [];
   mocks.resolveConversationByPhone.mockReset();
   mocks.sendMessageToConversation.mockReset();
-  mocks.dispatchWebhookEvent.mockReset();
+  mocks.dispatchAccountWebhookEvent.mockReset();
   mocks.sendMessageToConversation.mockResolvedValue({
     messageId: 'm1',
     whatsappMessageId: 'wamid.1',
@@ -69,11 +67,10 @@ describe('POST /api/v1/messages', () => {
 
     expect(mocks.afterCallbacks).toHaveLength(1);
     await mocks.afterCallbacks[0]();
-    expect(mocks.dispatchWebhookEvent).toHaveBeenCalledWith(
-      mocks.supabase,
+    expect(mocks.dispatchAccountWebhookEvent).toHaveBeenCalledWith(
       'account-1',
       'conversation.created',
-      { conversation_id: 'cv1', contact_id: 'c1' }
+      { conversation_id: 'cv1', contact_id: 'c1' },
     );
   });
 
@@ -88,6 +85,6 @@ describe('POST /api/v1/messages', () => {
     const res = await POST(sendRequest());
     expect(res.status).toBe(201);
     expect(mocks.afterCallbacks).toHaveLength(0);
-    expect(mocks.dispatchWebhookEvent).not.toHaveBeenCalled();
+    expect(mocks.dispatchAccountWebhookEvent).not.toHaveBeenCalled();
   });
 });

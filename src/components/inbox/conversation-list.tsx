@@ -1,9 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { createClient } from "@/lib/supabase/client";
 import {
-  CONVERSATION_SELECT,
   matchesContactFilters,
   normalizeConversations,
 } from "@/lib/inbox/conversations";
@@ -107,49 +105,47 @@ export function ConversationList({
   });
 
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
 
     (async () => {
-      const { data, error } = await supabase
-        .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .order("last_message_at", { ascending: false });
-
-      if (cancelled) return;
-
-      if (error) {
-        // Supabase errors have non-enumerable properties — log fields explicitly
-        console.error("Failed to fetch conversations:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
-        setLoading(false);
-        return;
+      try {
+        const res = await fetch("/api/conversations?include_contact=1&limit=200");
+        const body = (await res.json().catch(() => ({}))) as {
+          conversations?: Parameters<typeof normalizeConversations>[0];
+        };
+        if (cancelled) return;
+        if (!res.ok) {
+          console.error("Failed to fetch conversations:", res.status);
+          setLoading(false);
+          return;
+        }
+        onConversationsLoadedRef.current(
+          normalizeConversations(body.conversations ?? []),
+        );
+      } catch (err) {
+        if (!cancelled) console.error("Failed to fetch conversations:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      onConversationsLoadedRef.current(normalizeConversations(data ?? []));
-      setLoading(false);
     })();
 
     return () => {
       cancelled = true;
     };
-    // `resyncToken` is included so the parent can force a refetch when
-    // the realtime channel reconnects or the tab regains focus — catches
-    // up on any events sent while the WS was disconnected or throttled.
   }, [resyncToken]);
 
   // Tag definitions for the filter picker — loaded once so labels/colours
   // stay stable regardless of which conversations happen to be loaded.
   useEffect(() => {
-    const supabase = createClient();
     let cancelled = false;
     (async () => {
-      const { data } = await supabase.from("tags").select("*").order("name");
-      if (!cancelled && data) setTags(data as Tag[]);
+      try {
+        const res = await fetch("/api/tags");
+        const body = (await res.json().catch(() => ({}))) as { tags?: Tag[] };
+        if (!cancelled && res.ok && body.tags) setTags(body.tags);
+      } catch {
+        // Non-fatal: filters simply stay empty.
+      }
     })();
     return () => {
       cancelled = true;

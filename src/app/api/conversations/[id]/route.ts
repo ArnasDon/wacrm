@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { getConversationById, updateConversation } from '@/lib/db/repositories/inbox.repo';
+import { hydrateConversationsWithContacts } from '@/lib/inbox/hydrate-conversations';
 
 const STATUS_SET = new Set(['open', 'pending', 'closed']);
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -14,6 +15,11 @@ export async function GET(
     const conversation = await getConversationById(ctx.accountId, id);
     if (!conversation) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
+    const includeContact = new URL(request.url).searchParams.get('include_contact') === '1';
+    if (includeContact) {
+      const [hydrated] = await hydrateConversationsWithContacts(ctx.accountId, [conversation]);
+      return NextResponse.json({ conversation: hydrated });
     }
     return NextResponse.json({ conversation });
   } catch (err) {

@@ -3,11 +3,7 @@
 import { Suspense, useState, useCallback, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { createClient } from "@/lib/supabase/client";
-import {
-  CONVERSATION_SELECT,
-  normalizeConversation,
-} from "@/lib/inbox/conversations";
+import { normalizeConversation } from "@/lib/inbox/conversations";
 import type { Conversation, Message, Contact, ConversationStatus } from "@/types";
 import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
@@ -140,7 +136,7 @@ function InboxPageInner() {
    * `let foundInList = false; setState(p => { foundInList = ...; return ... })`
    * flag reads as `false` in the same tick (this exact bug shipped in #105
    * and caused #106: every incoming message and every status flip fired a
-   * redundant DB hydrate, swamping the supabase client and starving the
+   * redundant hydrate fetch, swamping the client and starving the
    * realtime channel). The ref is kept in sync via the effect below.
    */
   const knownConvIdsRef = useRef<Set<string>>(new Set());
@@ -162,33 +158,16 @@ function InboxPageInner() {
     if (hydratingConvIdsRef.current.has(convId)) return;
     hydratingConvIdsRef.current.add(convId);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .eq("id", convId)
-        .maybeSingle();
-      if (error) {
-        // Supabase errors have non-enumerable properties — log fields
-        // explicitly so the console message isn't just `{}`.
-        console.error("Failed to hydrate conversation:", {
-          message: error.message,
-          details: error.details,
-          hint: error.hint,
-          code: error.code,
-        });
-        return;
-      }
-      if (!data) return;
-      const fetched = normalizeConversation(data);
+      const res = await fetch(`/api/conversations/${convId}?include_contact=1`);
+      if (!res.ok) return;
+      const body = (await res.json().catch(() => null)) as {
+        conversation?: Parameters<typeof normalizeConversation>[0];
+      } | null;
+      if (!body?.conversation) return;
+      const fetched = normalizeConversation(body.conversation);
       setConversations((prev) => {
         const existing = prev.find((c) => c.id === fetched.id);
         if (existing) {
-          // Already in state — keep its fields (a realtime UPDATE may
-          // have landed while the fetch was in flight and patched
-          // last_message_text / unread_count to fresher values than
-          // the row we just read). Only backfill `contact`, which the
-          // realtime payloads never carry.
           return prev.map((c) =>
             c.id === fetched.id
               ? { ...c, contact: c.contact ?? fetched.contact }
@@ -197,6 +176,8 @@ function InboxPageInner() {
         }
         return [fetched, ...prev];
       });
+    } catch (err) {
+      console.error("Failed to hydrate conversation:", err);
     } finally {
       hydratingConvIdsRef.current.delete(convId);
     }
@@ -204,42 +185,32 @@ function InboxPageInner() {
 
   // Check WhatsApp connection status on mount
   useEffect(() => {
+    let cancelled = false;
     const checkConnection = async () => {
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user;
-
-      if (!user) return;
-
-      // whatsapp_config is one-row-per-account post-multi-user, so
-      // the previous `.eq('user_id', user.id)` would miss the row
-      // for any teammate who didn't personally save the config —
-      // the "WhatsApp not connected" banner would show in the
-      // shared inbox even though the admin had it configured.
-      // Resolve account_id via the profile and query by that.
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("account_id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      const accountId = profile?.account_id as string | undefined;
-      if (!accountId) {
-        setWhatsappConnected(false);
-        return;
+      try {
+        const res = await fetch("/api/whatsapp/config");
+        if (!res.ok) {
+          if (!cancelled) setWhatsappConnected(false);
+          return;
+        }
+        const body = (await res.json().catch(() => ({}))) as {
+          connected?: boolean;
+          status?: string;
+        };
+        if (!cancelled) {
+          setWhatsappConnected(
+            body.connected === true || body.status === "connected",
+          );
+        }
+      } catch {
+        if (!cancelled) setWhatsappConnected(false);
       }
-
-      const { data } = await supabase
-        .from("whatsapp_config")
-        .select("status")
-        .eq("account_id", accountId)
-        .maybeSingle();
-
-      setWhatsappConnected(data?.status === "connected");
     };
 
     checkConnection();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Handle realtime message events
@@ -522,17 +493,15 @@ function InboxPageInner() {
         handleSelectConversation(known);
         return;
       }
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("conversations")
-        .select(CONVERSATION_SELECT)
-        .eq("id", convId)
-        .maybeSingle();
-      if (error || !data) {
+      const res = await fetch(`/api/conversations/${convId}?include_contact=1`);
+      const body = (await res.json().catch(() => null)) as {
+        conversation?: Parameters<typeof normalizeConversation>[0];
+      } | null;
+      if (!res.ok || !body?.conversation) {
         toast.error(t("openConversationFailed"));
         return;
       }
-      const fetched = normalizeConversation(data);
+      const fetched = normalizeConversation(body.conversation);
       setConversations((prev) =>
         prev.some((c) => c.id === fetched.id) ? prev : [fetched, ...prev],
       );

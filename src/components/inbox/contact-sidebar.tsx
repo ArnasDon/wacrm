@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { canSendMessages } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
@@ -59,45 +58,37 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   const fetchContactData = useCallback(async () => {
     if (!contact) return;
 
-    const supabase = createClient();
-
-    // Fetch deals, notes, and tags in parallel
-    const [dealsRes, notesRes, tagsRes, allTagsRes] = await Promise.all([
-      supabase
-        .from("deals")
-        .select("*, stage:pipeline_stages(*)")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_notes")
-        .select("*")
-        .eq("contact_id", contact.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("contact_tags")
-        .select("id, tag_id, tags(*)")
-        .eq("contact_id", contact.id),
-      supabase.from("tags").select("*").order("name"),
+    const [dealsRes, notesRes, contactRes, allTagsRes] = await Promise.all([
+      fetch(`/api/deals?contact_id=${encodeURIComponent(contact.id)}&include_stage=1`),
+      fetch(`/api/contacts/${encodeURIComponent(contact.id)}/notes`),
+      fetch(`/api/contacts/${encodeURIComponent(contact.id)}`),
+      fetch("/api/tags"),
     ]);
 
-    if (dealsRes.data) setDeals(dealsRes.data);
-    if (notesRes.data) setNotes(notesRes.data);
-    if (allTagsRes.data) setAllTags(allTagsRes.data as Tag[]);
-    if (tagsRes.data) {
-      const mapped = tagsRes.data
-        .filter((ct: Record<string, unknown>) => ct.tags)
-        .map((ct: Record<string, unknown>) => ({
-          ...(ct.tags as Tag),
-          contact_tag_id: ct.id as string,
-        }));
-      setTags(mapped);
-    }
+    const [dealsBody, notesBody, contactBody, allTagsBody] = await Promise.all([
+      dealsRes.json().catch(() => ({})),
+      notesRes.json().catch(() => ({})),
+      contactRes.json().catch(() => ({})),
+      allTagsRes.json().catch(() => ({})),
+    ]);
+
+    if (dealsRes.ok && dealsBody.deals) setDeals(dealsBody.deals as Deal[]);
+    if (notesRes.ok && notesBody.notes) setNotes(notesBody.notes as ContactNote[]);
+    const availableTags = (allTagsRes.ok ? (allTagsBody.tags ?? []) : []) as Tag[];
+    setAllTags(availableTags);
+    const tagIds = (contactRes.ok ? (contactBody.contact?.tag_ids ?? []) : []) as string[];
+    const tagById = new Map(availableTags.map((tag) => [tag.id, tag]));
+    setTags(
+      tagIds
+        .map((id) => tagById.get(id))
+        .filter((tag): tag is Tag => Boolean(tag))
+        .map((tag) => ({ ...tag, contact_tag_id: tag.id })),
+    );
   }, [contact]);
 
   // Load on contact change. setContactData/setTags run inside async
   // Supabase callbacks, not synchronously in the effect body.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchContactData();
   }, [fetchContactData]);
 
@@ -137,28 +128,20 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
     if (!accountId) return;
     setAddingNote(true);
 
-    const supabase = createClient();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const user = session?.user;
-
-    const { data, error } = await supabase
-      .from("contact_notes")
-      .insert({
-        contact_id: contact.id,
-        account_id: accountId,
-        user_id: user?.id,
-        note_text: newNote.trim(),
-      })
-      .select()
-      .single();
-
-    if (!error && data) {
-      setNotes((prev) => [data, ...prev]);
-      setNewNote("");
+    try {
+      const res = await fetch(`/api/contacts/${encodeURIComponent(contact.id)}/notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note_text: newNote.trim() }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { note?: ContactNote };
+      if (res.ok && body.note) {
+        setNotes((prev) => [body.note!, ...prev]);
+        setNewNote("");
+      }
+    } finally {
+      setAddingNote(false);
     }
-    setAddingNote(false);
   }, [contact, newNote, accountId]);
 
   if (!contact) {

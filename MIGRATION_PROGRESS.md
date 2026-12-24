@@ -32,8 +32,9 @@
   - Done (`699cad5`): `/api/whatsapp/media/[mediaId]`, `/api/v1/contacts` (+ `[id]`, tests), `contact.repo.ts` (`phoneNormalized` digit search fix)
   - Done (`4e71d5a`): `template-route-helpers.ts`, `/api/whatsapp/templates/{sync,submit,[id]}` (+ tests)
   - Done (`02eab9a`): `inbox.repo.ts` (`getMessageById`), `/api/whatsapp/{config,config/verify-registration,react}` (+ `config/route.test.ts`)
-  - Done (this commit): `contact.repo.ts`/`inbox.repo.ts`/`platform.repo.ts`/`broadcast.repo.ts` helpers, `/api/broadcasts/**` (`POST`, `PATCH`, `lease`, `recipients/[recipientId]`, `audience/count`, `?include_contact=1`), `broadcasts/[id]/page.tsx`, `broadcasts/new/page.tsx`, `step2-select-audience.tsx`, `step4-schedule-send.tsx`, `use-broadcast-sending.ts`
-  - Remaining: **66** runtime files + **63** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`955b732`): `contact.repo.ts`/`inbox.repo.ts`/`platform.repo.ts`/`broadcast.repo.ts` helpers, `/api/broadcasts/**`, all 5 Broadcasts UI files (`broadcasts/[id]`, `broadcasts/new`, `step2`, `step4`, `use-broadcast-sending`)
+  - Done (this commit): `hydrate-conversations.ts`, `?include_contact=1` / `?before_id=` / `?names=` / `?include_stage=1` on Inbox APIs, all 6 Inbox UI files (`inbox/page`, `conversation-list`, `template-picker`, `new-conversation-dialog`, `contact-sidebar`, `message-thread`) — **ALL React pages, components & hooks are now 100% off Supabase!**
+  - Remaining: **60** runtime files + **63** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

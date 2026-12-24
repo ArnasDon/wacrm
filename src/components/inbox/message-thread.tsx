@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { usePresence } from "@/hooks/use-presence";
 import { PresenceDot } from "@/components/presence/presence-dot";
@@ -63,7 +62,6 @@ import {
 } from "@/lib/whatsapp/template-message-view";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
 import { resolveAssignmentResult } from "@/lib/inbox/assignment";
-import { fetchOlderMessagePage } from "@/lib/inbox/message-history";
 import {
   businessReactionOn,
   withBusinessReaction,
@@ -216,21 +214,25 @@ export function MessageThread({
   useEffect(() => {
     if (!sentTemplateNames) return;
 
-    const supabase = createClient();
     let cancelled = false;
 
     (async () => {
-      const { data, error } = await supabase
-        .from("message_templates")
-        .select("*")
-        .in("name", sentTemplateNames.split("\n"));
-
-      if (cancelled) return;
-      if (error) {
-        console.error("Failed to fetch sent templates:", error);
-        return;
+      try {
+        const res = await fetch(
+          `/api/templates?names=${encodeURIComponent(sentTemplateNames)}`,
+        );
+        const body = (await res.json().catch(() => ({}))) as {
+          templates?: MessageTemplate[];
+        };
+        if (cancelled) return;
+        if (!res.ok) {
+          console.error("Failed to fetch sent templates:", res.status);
+          return;
+        }
+        setSentTemplates(body.templates ?? []);
+      } catch (error) {
+        if (!cancelled) console.error("Failed to fetch sent templates:", error);
       }
-      setSentTemplates((data as MessageTemplate[]) ?? []);
     })();
 
     return () => {
@@ -275,18 +277,39 @@ export function MessageThread({
   // shape ready for shared-team workspaces without a refactor.
   useEffect(() => {
     let cancelled = false;
-    const supabase = createClient();
-    supabase
-      .from("profiles")
-      .select("*")
-      .order("full_name")
-      .then(({ data, error }) => {
+    fetch("/api/account/members")
+      .then((res) => res.json().then((body) => ({ ok: res.ok, body })))
+      .then(({ ok, body }) => {
         if (cancelled) return;
-        if (error) {
-          console.error("Failed to fetch profiles:", error);
+        if (!ok) {
+          console.error("Failed to fetch profiles:", body?.error);
           return;
         }
-        setProfiles((data as Profile[]) ?? []);
+        const members = (body?.members ?? []) as Array<{
+          user_id: string;
+          full_name: string;
+          email: string | null;
+          avatar_url: string | null;
+          role: Profile["account_role"];
+          joined_at: string;
+        }>;
+        setProfiles(
+          members.map((m) => ({
+            id: m.user_id,
+            user_id: m.user_id,
+            account_id: "",
+            account_role: m.role,
+            full_name: m.full_name,
+            email: m.email ?? undefined,
+            avatar_url: m.avatar_url ?? undefined,
+            role: m.role,
+            created_at: m.joined_at,
+            updated_at: m.joined_at,
+          })) as Profile[],
+        );
+      })
+      .catch((error) => {
+        if (!cancelled) console.error("Failed to fetch profiles:", error);
       });
     return () => {
       cancelled = true;
@@ -357,34 +380,34 @@ export function MessageThread({
   useEffect(() => {
     if (!conversationId) return;
 
-    const supabase = createClient();
     let cancelled = false;
 
     (async () => {
       setLoading(true);
-
-      const { data, error } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", conversationId)
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(MESSAGE_PAGE_SIZE);
-
-      if (cancelled) return;
-
-      if (error) {
-        console.error("Failed to fetch messages:", error);
-      } else {
-        const newestPage = ((data ?? []) as Message[]).slice().reverse();
-        setOlderPages({
-          conversationId,
-          hasOlder: newestPage.length === MESSAGE_PAGE_SIZE,
-        });
-        onMessagesLoadedRef.current(newestPage, conversationId);
+      try {
+        const res = await fetch(
+          `/api/conversations/${conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`,
+        );
+        const body = (await res.json().catch(() => ({}))) as {
+          messages?: Message[];
+        };
+        if (cancelled) return;
+        if (!res.ok) {
+          console.error("Failed to fetch messages:", res.status);
+        } else {
+          // /api/conversations/:id/messages returns messages oldest-first
+          const newestPage = body.messages ?? [];
+          setOlderPages({
+            conversationId,
+            hasOlder: newestPage.length === MESSAGE_PAGE_SIZE,
+          });
+          onMessagesLoadedRef.current(newestPage, conversationId);
+        }
+      } catch (error) {
+        if (!cancelled) console.error("Failed to fetch messages:", error);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      if (!cancelled) setLoading(false);
     })();
 
     return () => {
@@ -401,18 +424,23 @@ export function MessageThread({
     if (!conversationId || !oldest || loadingOlder) return;
     setLoadingOlder(true);
     try {
-      const { data, error } = await fetchOlderMessagePage(
-        createClient(),
-        conversationId,
-        oldest,
-        MESSAGE_PAGE_SIZE,
+      const sp = new URLSearchParams({
+        limit: String(MESSAGE_PAGE_SIZE),
+        before: oldest.created_at,
+        before_id: oldest.id,
+      });
+      const res = await fetch(
+        `/api/conversations/${conversationId}/messages?${sp.toString()}`,
       );
-      if (error) {
-        console.error("Failed to fetch older messages:", error);
+      const body = (await res.json().catch(() => ({}))) as {
+        messages?: Message[];
+      };
+      if (!res.ok) {
+        console.error("Failed to fetch older messages:", res.status);
         toast.error(t("loadOlderFailed"));
         return;
       }
-      const olderPage = ((data ?? []) as Message[]).slice().reverse();
+      const olderPage = (body.messages ?? []).slice().reverse();
       setOlderPages({
         conversationId,
         hasOlder: olderPage.length === MESSAGE_PAGE_SIZE,
@@ -535,14 +563,13 @@ export function MessageThread({
   // is 0 the condition is false, so no further UPDATE is issued.
   useEffect(() => {
     if (!conversationId || !hasUnread) return;
-    const supabase = createClient();
-    supabase
-      .from("conversations")
-      .update({ unread_count: 0 })
-      .eq("id", conversationId)
-      .then(({ error }) => {
-        if (error) console.error("Failed to reset unread_count:", error);
-      });
+    fetch(`/api/conversations/${conversationId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ unread_count: 0 }),
+    }).catch((error) => {
+      console.error("Failed to reset unread_count:", error);
+    });
   }, [conversationId, hasUnread]);
 
   // Auto-scroll to bottom on new messages
@@ -738,11 +765,11 @@ export function MessageThread({
     async (status: ConversationStatus) => {
       if (!conversation) return;
 
-      const supabase = createClient();
-      await supabase
-        .from("conversations")
-        .update({ status })
-        .eq("id", conversation.id);
+      await fetch(`/api/conversations/${conversation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
 
       onStatusChange(conversation.id, status);
     },
@@ -927,23 +954,26 @@ export function MessageThread({
     async (agentId: string | null) => {
       if (!conversation) return;
 
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("conversations")
-        .update({ assigned_agent_id: agentId })
-        .eq("id", conversation.id)
-        .select("assigned_agent_id")
-        .single();
+      const res = await fetch(`/api/conversations/${conversation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assigned_agent_id: agentId }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        conversation?: { assigned_agent_id?: string | null };
+      };
 
-      if (error) {
-        console.error("Failed to update assignment:", error);
-        toast.error(t("assignmentUpdateFailed"));
+      if (!res.ok) {
+        console.error("Failed to update assignment:", body?.error ?? res.status);
+        toast.error(res.status === 400 ? t("assigneeNoLongerMember") : t("assignmentUpdateFailed"));
+        if (res.status === 400) setProfilesVersion((v) => v + 1);
         return;
       }
 
       const { assignedAgentId, rejected } = resolveAssignmentResult(
         agentId,
-        data?.assigned_agent_id,
+        body.conversation?.assigned_agent_id,
       );
       if (rejected) {
         toast.error(t("assigneeNoLongerMember"));

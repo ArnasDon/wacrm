@@ -4,14 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { AlertCircle, ChevronRight, Loader2, Search } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import type { MessageTemplate } from "@/types";
-import {
-  findContactConversationId,
-  searchNewConversationContacts,
-  type NewConversationContact,
-} from "@/lib/inbox/new-conversation";
+import type { NewConversationContact } from "@/lib/inbox/new-conversation";
 import { CONTACT_PICKER_LIMIT } from "@/lib/contacts/contact-picker";
 import { sendContactTemplate } from "@/lib/inbox/contact-template-send";
 import { contactHandle } from "@/lib/whatsapp/wa-identity";
@@ -63,13 +58,15 @@ export function NewConversationDialog({
     const timer = setTimeout(async () => {
       setStatus("loading");
       try {
-        const found = await searchNewConversationContacts(
-          createClient(),
-          accountId,
-          search,
-        );
+        const sp = new URLSearchParams({ limit: String(CONTACT_PICKER_LIMIT) });
+        if (search.trim()) sp.set("search", search.trim());
+        const res = await fetch(`/api/contacts?${sp.toString()}`);
+        const body = (await res.json().catch(() => ({}))) as {
+          contacts?: NewConversationContact[];
+        };
         if (seq !== searchSeq.current) return;
-        setContacts(found);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setContacts(body.contacts ?? []);
         setStatus("ready");
       } catch (error) {
         if (seq !== searchSeq.current) return;
@@ -93,11 +90,14 @@ export function NewConversationDialog({
     setOpeningContactId(contact.id);
     let existingId: string | null;
     try {
-      existingId = await findContactConversationId(
-        createClient(),
-        accountId,
-        contact.id,
+      const res = await fetch(
+        `/api/conversations?contact_id=${encodeURIComponent(contact.id)}&limit=1`,
       );
+      const body = (await res.json().catch(() => ({}))) as {
+        conversations?: Array<{ id: string }>;
+      };
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      existingId = body.conversations?.[0]?.id ?? null;
     } catch (error) {
       console.error("Failed to look up conversation for contact:", error);
       toast.error(t("lookupFailed"));

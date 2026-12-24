@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { findOrCreateConversation, listConversations } from '@/lib/db/repositories/inbox.repo';
+import { hydrateConversationsWithContacts } from '@/lib/inbox/hydrate-conversations';
 import { publishRealtimeEvent } from '@/lib/realtime/bus';
 
 const STATUS_SET = new Set(['open', 'pending', 'closed']);
@@ -13,9 +14,10 @@ export async function GET(request: Request) {
     const assigned = searchParams.get('assigned_agent_id');
     const contactId = searchParams.get('contact_id') ?? undefined;
     const unreadOnly = searchParams.get('unread_only') === '1' || searchParams.get('unread_only') === 'true';
+    const includeContact = searchParams.get('include_contact') === '1';
     const limit = Number(searchParams.get('limit') ?? 100);
 
-    const conversations = await listConversations(ctx.accountId, {
+    const rows = await listConversations(ctx.accountId, {
       status:
         statusRaw && STATUS_SET.has(statusRaw)
           ? (statusRaw as 'open' | 'pending' | 'closed')
@@ -25,6 +27,9 @@ export async function GET(request: Request) {
       unreadOnly: unreadOnly || undefined,
       limit: Number.isFinite(limit) ? limit : 100,
     });
+    const conversations = includeContact
+      ? await hydrateConversationsWithContacts(ctx.accountId, rows)
+      : rows;
     return NextResponse.json({ conversations });
   } catch (err) {
     return toErrorResponse(err);

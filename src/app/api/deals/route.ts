@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
-import { createDeal, listDeals } from '@/lib/db/repositories/pipeline.repo';
+import { createDeal, listDeals, listPipelineStages } from '@/lib/db/repositories/pipeline.repo';
 
 const DEAL_STATUS_SET = new Set(['open', 'won', 'lost']);
 
@@ -18,6 +18,16 @@ export async function GET(request: Request) {
           ? (statusRaw as 'open' | 'won' | 'lost')
           : undefined,
     });
+    if (searchParams.get('include_stage') === '1' && deals.length > 0) {
+      const pipelineIds = [...new Set(deals.map((d) => d.pipeline_id))];
+      const stageLists = await Promise.all(
+        pipelineIds.map((pid) => listPipelineStages(ctx.accountId, pid)),
+      );
+      const stageById = new Map(stageLists.flat().map((s) => [s.id, s]));
+      return NextResponse.json({
+        deals: deals.map((d) => ({ ...d, stage: stageById.get(d.stage_id) ?? null })),
+      });
+    }
     return NextResponse.json({ deals });
   } catch (err) {
     return toErrorResponse(err);

@@ -1,7 +1,7 @@
 import { getAuth } from '@/lib/auth/auth';
 import {
   loginFailurePath,
-  parseSupabaseError,
+  parseAuthError,
   relativeRedirect,
   safeNextPath,
 } from '@/lib/auth/callback';
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const next = safeNextPath(searchParams.get('next'));
 
-  const upstreamError = parseSupabaseError(searchParams);
+  const upstreamError = parseAuthError(searchParams);
   if (upstreamError) {
     return relativeRedirect(loginFailurePath(upstreamError));
   }

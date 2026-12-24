@@ -23,6 +23,13 @@ export function safeNextPath(
   return value;
 }
 
+export function parseAuthError(params: URLSearchParams): CallbackFailure | null {
+  const errorCode = params.get('error_code');
+  const error = params.get('error');
+  if (!errorCode && !error) return null;
+  return errorCode === 'otp_expired' ? 'link_expired' : 'link_invalid';
+}
+
 export function loginFailurePath(reason: CallbackFailure): string {
   return `${LOGIN_PATH}?error=${reason}`;
 }

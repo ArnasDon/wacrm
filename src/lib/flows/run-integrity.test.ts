@@ -1,23 +1,183 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FakeTables } from "./fake-db.test-helper";
 
 const h = vi.hoisted(() => ({
-  tables: {} as Record<string, Record<string, unknown>[]>,
-  failingTables: new Set<string>(),
+  flows: [] as Record<string, unknown>[],
+  runs: [] as Record<string, unknown>[],
+  events: [] as Record<string, unknown>[],
+  failGetFlow: false,
   sendText: vi.fn(async () => ({ whatsapp_message_id: "wamid.text" })),
   sendButtons: vi.fn(async () => ({ whatsapp_message_id: "wamid.buttons" })),
 }));
 
-vi.mock("./admin-client", async () => {
-  const { createFakeDb } = await import("./fake-db.test-helper");
-  return { supabaseAdmin: () => createFakeDb(h.tables as FakeTables, h.failingTables) };
-});
+vi.mock("@/lib/db/repositories/flow.repo", () => ({
+  getActiveFlowRunForContact: vi.fn(
+    async (accountId: string, contactId: string) =>
+      h.runs.find(
+        (r) =>
+          r.accountId === accountId &&
+          r.contactId === contactId &&
+          r.status === "active",
+      ) ?? null,
+  ),
+  getFlowById: vi.fn(async (accountId: string, id: string) => {
+    if (h.failGetFlow) throw new Error("flow read failed");
+    return h.flows.find((f) => f.account_id === accountId && f.id === id) ?? null;
+  }),
+  listActiveFlows: vi.fn(async (accountId: string) => {
+    if (h.failGetFlow) throw new Error("flow read failed");
+    return h.flows.filter(
+      (f) => f.account_id === accountId && f.status === "active",
+    );
+  }),
+  hasFlowRunReplyEvent: vi.fn(async (_acc: string, _ct: string, wamid: string) =>
+    h.events.some(
+      (e) =>
+        e.event_type === "reply_received" &&
+        (e.payload as { meta_message_id?: string })?.meta_message_id === wamid,
+    ),
+  ),
+  createFlowRun: vi.fn(
+    async (accountId: string, userId: string, input: Record<string, unknown>) => {
+      const doc = {
+        _id: `run-${h.runs.length + 1}`,
+        accountId,
+        userId,
+        flowId: input.flowId,
+        contactId: input.contactId ?? null,
+        conversationId: input.conversationId ?? null,
+        status: "active",
+        currentNodeKey: input.currentNodeKey ?? null,
+        vars: input.vars ?? {},
+        repromptCount: 0,
+        transitionSeq: 0,
+        startedAt: new Date(),
+        lastAdvancedAt: new Date(),
+        endedAt: null,
+        endReason: null,
+      };
+      h.runs.push(doc);
+      return doc;
+    },
+  ),
+  incrementFlowExecutionCount: vi.fn(async () => {}),
+  appendFlowRunEvent: vi.fn(
+    async (
+      _acc: string,
+      flowRunId: string,
+      input: { eventType: string; nodeKey?: string | null; payload?: Record<string, unknown> },
+    ) => {
+      h.events.push({
+        flow_run_id: flowRunId,
+        event_type: input.eventType,
+        node_key: input.nodeKey ?? null,
+        payload: input.payload ?? {},
+      });
+      return {};
+    },
+  ),
+  advanceFlowRunOptimistic: vi.fn(
+    async (
+      accountId: string,
+      runId: string,
+      expectedSeq: number,
+      patch: Record<string, unknown>,
+    ) => {
+      const r = h.runs.find((x) => x._id === runId && x.accountId === accountId);
+      if (!r || r.transitionSeq !== expectedSeq) return null;
+      Object.assign(r, patch, {
+        lastAdvancedAt: new Date(),
+        transitionSeq: expectedSeq + 1,
+      });
+      return { ...r };
+    },
+  ),
+  claimFlowRunFallbackTransition: vi.fn(
+    async (
+      accountId: string,
+      runId: string,
+      fromKey: string,
+      expectedSeq: number,
+      patch: Record<string, unknown>,
+    ) => {
+      const r = h.runs.find((x) => x._id === runId && x.accountId === accountId);
+      if (
+        !r ||
+        r.status !== "active" ||
+        r.currentNodeKey !== fromKey ||
+        r.transitionSeq !== expectedSeq
+      ) {
+        return false;
+      }
+      Object.assign(r, patch, { transitionSeq: expectedSeq + 1 });
+      return true;
+    },
+  ),
+  endFlowRun: vi.fn(
+    async (accountId: string, runId: string, status: string, endReason: string) => {
+      const r = h.runs.find((x) => x._id === runId && x.accountId === accountId);
+      if (r && r.status === "active") {
+        r.status = status;
+        r.endedAt = new Date();
+        r.endReason = endReason;
+      }
+    },
+  ),
+  markFlowRunTimedOut: vi.fn(
+    async (
+      accountId: string,
+      runId: string,
+      endReason: string,
+      payload: Record<string, unknown>,
+      now: Date = new Date(),
+    ) => {
+      const r = h.runs.find((x) => x._id === runId && x.accountId === accountId);
+      if (!r || r.status !== "active") return false;
+      r.status = "timed_out";
+      r.endedAt = now;
+      r.endReason = endReason;
+      h.events.push({
+        flow_run_id: runId,
+        event_type: "timeout",
+        node_key: null,
+        payload,
+      });
+      return true;
+    },
+  ),
+  setFlowRunLastPromptMessageId: vi.fn(async () => {}),
+  updateFlowRunCurrentNodeKey: vi.fn(
+    async (accountId: string, runId: string, oldKey: string | null, newKey: string) => {
+      const r = h.runs.find((x) => x._id === runId && x.accountId === accountId);
+      if (!r || r.status !== "active" || r.currentNodeKey !== oldKey) return false;
+      r.currentNodeKey = newKey;
+      r.lastAdvancedAt = new Date();
+      return true;
+    },
+  ),
+}));
+
+vi.mock("@/lib/db/repositories/inbox.repo", () => ({
+  getMessageByWamid: vi.fn(async () => null),
+  updateConversation: vi.fn(async () => null),
+}));
+
+vi.mock("@/lib/db/repositories/contact.repo", () => ({
+  addContactTagAtomic: vi.fn(async () => true),
+  getContactById: vi.fn(async () => null),
+  removeContactTagAtomic: vi.fn(async () => true),
+}));
+
+vi.mock("@/lib/automations/engine", () => ({
+  runAutomationsForTrigger: vi.fn(async () => {}),
+}));
 
 vi.mock("./meta-send", () => ({
   engineSendText: h.sendText,
   engineSendMedia: vi.fn(async () => ({ whatsapp_message_id: "wamid.media" })),
   engineSendInteractiveButtons: h.sendButtons,
-  engineSendInteractiveList: vi.fn(async () => ({ whatsapp_message_id: "wamid.list" })),
+  engineSendInteractiveList: vi.fn(async () => ({
+    whatsapp_message_id: "wamid.list",
+  })),
 }));
 
 import { closureForActiveRun, dispatchInboundToFlows } from "./engine";
@@ -25,6 +185,55 @@ import { MAX_AUTO_ADVANCING_CHAIN, type ParsedInbound } from "./types";
 import { validateFlowForActivation } from "./validate";
 
 const HOUR = 60 * 60 * 1000;
+
+const MENU_NODES = [
+  {
+    id: "mn1",
+    node_key: "menu",
+    node_type: "send_buttons",
+    position_x: 0,
+    position_y: 0,
+    config: {
+      text: "Pick one",
+      buttons: [{ reply_id: "a", title: "A", next_node_key: "thanks" }],
+    },
+  },
+  {
+    id: "mn2",
+    node_key: "thanks",
+    node_type: "send_message",
+    position_x: 0,
+    position_y: 0,
+    config: { text: "Thanks", next_node_key: "done" },
+  },
+  {
+    id: "mn3",
+    node_key: "done",
+    node_type: "end",
+    position_x: 0,
+    position_y: 0,
+    config: {},
+  },
+];
+
+const GREET_NODES = [
+  {
+    id: "gn1",
+    node_key: "greet",
+    node_type: "send_message",
+    position_x: 0,
+    position_y: 0,
+    config: { text: "Hello", next_node_key: "bye" },
+  },
+  {
+    id: "gn2",
+    node_key: "bye",
+    node_type: "end",
+    position_x: 0,
+    position_y: 0,
+    config: {},
+  },
+];
 
 function menuFlow(status: string, onTimeoutHours = 24) {
   return {
@@ -36,6 +245,7 @@ function menuFlow(status: string, onTimeoutHours = 24) {
     trigger_config: {},
     entry_node_id: "menu",
     fallback_policy: { on_timeout_hours: onTimeoutHours },
+    nodes: structuredClone(MENU_NODES),
     created_at: "2026-01-01T00:00:00Z",
   };
 }
@@ -49,50 +259,27 @@ const GREETING_FLOW = {
   trigger_config: { keywords: ["hi"] },
   entry_node_id: "greet",
   fallback_policy: {},
+  nodes: structuredClone(GREET_NODES),
   created_at: "2026-01-02T00:00:00Z",
 };
 
-const NODES = [
-  {
-    flow_id: "flow-menu",
-    node_key: "menu",
-    node_type: "send_buttons",
-    config: {
-      text: "Pick one",
-      buttons: [{ reply_id: "a", title: "A", next_node_key: "thanks" }],
-    },
-  },
-  {
-    flow_id: "flow-menu",
-    node_key: "thanks",
-    node_type: "send_message",
-    config: { text: "Thanks", next_node_key: "done" },
-  },
-  { flow_id: "flow-menu", node_key: "done", node_type: "end", config: {} },
-  {
-    flow_id: "flow-greet",
-    node_key: "greet",
-    node_type: "send_message",
-    config: { text: "Hello", next_node_key: "bye" },
-  },
-  { flow_id: "flow-greet", node_key: "bye", node_type: "end", config: {} },
-];
-
 function activeRun(overrides: Record<string, unknown> = {}) {
   return {
-    id: "run-1",
-    flow_id: "flow-menu",
-    account_id: "acct-1",
-    user_id: "u-1",
-    contact_id: "ct-1",
-    conversation_id: "cv-1",
+    _id: "run-1",
+    flowId: "flow-menu",
+    accountId: "acct-1",
+    userId: "u-1",
+    contactId: "ct-1",
+    conversationId: "cv-1",
     status: "active",
-    current_node_key: "menu",
-    transition_seq: 0,
+    currentNodeKey: "menu",
+    transitionSeq: 0,
     vars: {},
-    reprompt_count: 0,
-    started_at: new Date().toISOString(),
-    last_advanced_at: new Date().toISOString(),
+    repromptCount: 0,
+    startedAt: new Date(),
+    lastAdvancedAt: new Date(),
+    endedAt: null,
+    endReason: null,
     ...overrides,
   };
 }
@@ -118,30 +305,36 @@ const tap = (id: string): ParsedInbound => ({
 const hi: ParsedInbound = { kind: "text", text: "hi", meta_message_id: "m-hi" };
 
 function run(id: string) {
-  return h.tables.flow_runs.find((r) => r.id === id)!;
+  return h.runs.find((r) => r._id === id)!;
 }
 
-function setup(flowStatus: string, runOverrides: Record<string, unknown> = {}, onTimeoutHours = 24) {
-  h.tables = {
-    flows: [menuFlow(flowStatus, onTimeoutHours), GREETING_FLOW],
-    flow_nodes: structuredClone(NODES),
-    flow_runs: [activeRun(runOverrides)],
-    flow_run_events: [],
-    messages: [],
-  };
+function setup(
+  flowStatus: string,
+  runOverrides: Record<string, unknown> = {},
+  onTimeoutHours = 24,
+) {
+  h.flows = [menuFlow(flowStatus, onTimeoutHours), structuredClone(GREETING_FLOW)];
+  h.runs = [activeRun(runOverrides)];
+  h.events = [];
 }
 
 beforeEach(() => {
-  h.failingTables.clear();
+  h.failGetFlow = false;
   h.sendText.mockClear();
   h.sendButtons.mockClear();
 });
 
 describe("closureForActiveRun", () => {
   const now = new Date("2026-10-16T12:00:00Z");
-  const fresh = { current_node_key: "menu", last_advanced_at: "2026-10-16T11:00:00Z" };
+  const fresh = {
+    current_node_key: "menu",
+    last_advanced_at: "2026-10-16T11:00:00Z",
+  };
   const keys = new Set(["menu"]);
-  const flow = { status: "active" as const, fallback_policy: menuFlow("active").fallback_policy as never };
+  const flow = {
+    status: "active" as const,
+    fallback_policy: menuFlow("active").fallback_policy as never,
+  };
 
   it("keeps a healthy run going", () => {
     expect(closureForActiveRun({ run: fresh, flow, nodeKeys: keys, now })).toBeNull();
@@ -176,9 +369,11 @@ describe("dispatchInboundToFlows run integrity", () => {
   it("ends a run of an archived flow and lets the inbound start a matching flow", async () => {
     setup("archived");
     const result = await dispatch(hi);
-    expect(run("run-1")).toMatchObject({ status: "cancelled", end_reason: "flow_not_active" });
+    expect(run("run-1")).toMatchObject({ status: "cancelled", endReason: "flow_not_active" });
     expect(result).toMatchObject({ consumed: true, outcome: "completed" });
-    expect(h.tables.flow_runs.find((r) => r.flow_id === "flow-greet")).toMatchObject({ status: "completed" });
+    expect(h.runs.find((r) => r.flowId === "flow-greet")).toMatchObject({
+      status: "completed",
+    });
     expect(h.sendText).toHaveBeenCalledTimes(1);
   });
 
@@ -191,19 +386,25 @@ describe("dispatchInboundToFlows run integrity", () => {
   });
 
   it("times out a stale run inline and falls through to entry triggers", async () => {
-    setup("active", { last_advanced_at: new Date(Date.now() - 2 * HOUR).toISOString() }, 1);
+    setup("active", { lastAdvancedAt: new Date(Date.now() - 2 * HOUR) }, 1);
     const result = await dispatch(hi);
-    expect(run("run-1")).toMatchObject({ status: "timed_out", end_reason: "timed_out_on_reply" });
+    expect(run("run-1")).toMatchObject({
+      status: "timed_out",
+      endReason: "timed_out_on_reply",
+    });
     expect(
-      h.tables.flow_run_events.filter((e) => e.event_type === "timeout" && e.flow_run_id === "run-1"),
+      h.events.filter((e) => e.event_type === "timeout" && e.flow_run_id === "run-1"),
     ).toHaveLength(1);
     expect(result).toMatchObject({ consumed: true, outcome: "completed" });
   });
 
   it("cancels a run whose current node no longer exists", async () => {
-    setup("active", { current_node_key: "deleted_node" });
+    setup("active", { currentNodeKey: "deleted_node" });
     const result = await dispatch(tap("m-1"));
-    expect(run("run-1")).toMatchObject({ status: "cancelled", end_reason: "current_node_removed" });
+    expect(run("run-1")).toMatchObject({
+      status: "cancelled",
+      endReason: "current_node_removed",
+    });
     expect(result).toEqual({ consumed: false, outcome: "no_match" });
   });
 
@@ -211,8 +412,11 @@ describe("dispatchInboundToFlows run integrity", () => {
     setup("active");
     const results = await Promise.all([dispatch(tap("m-1")), dispatch(tap("m-2"))]);
     expect(h.sendText).toHaveBeenCalledTimes(1);
-    expect(results.map((r) => r.outcome).sort()).toEqual(["completed", "duplicate_inbound_ignored"]);
-    expect(run("run-1")).toMatchObject({ status: "completed", transition_seq: 1 });
+    expect(results.map((r) => r.outcome).sort()).toEqual([
+      "completed",
+      "duplicate_inbound_ignored",
+    ]);
+    expect(run("run-1")).toMatchObject({ status: "completed", transitionSeq: 1 });
   });
 
   it("still advances a single tap normally", async () => {
@@ -221,22 +425,30 @@ describe("dispatchInboundToFlows run integrity", () => {
     expect(result).toMatchObject({ consumed: true, outcome: "completed" });
     expect(h.sendText).toHaveBeenCalledTimes(1);
   });
+
   it("does not re-send the menu when a tap advanced the run first", async () => {
     setup("active");
     const typed: ParsedInbound = { kind: "text", text: "what?", meta_message_id: "m-typed" };
     const results = await Promise.all([dispatch(tap("m-1")), dispatch(typed)]);
     expect(h.sendButtons).not.toHaveBeenCalled();
     expect(h.sendText).toHaveBeenCalledTimes(1);
-    expect(results.map((r) => r.outcome).sort()).toEqual(["completed", "duplicate_inbound_ignored"]);
-    expect(run("run-1")).toMatchObject({ status: "completed", end_reason: "end_node" });
+    expect(results.map((r) => r.outcome).sort()).toEqual([
+      "completed",
+      "duplicate_inbound_ignored",
+    ]);
+    expect(run("run-1")).toMatchObject({ status: "completed", endReason: "end_node" });
   });
 
   it("does not end a run that advanced while an exhausted fallback was deciding", async () => {
-    setup("active", { reprompt_count: 5 });
-    h.tables.flows[0].fallback_policy = { on_unknown_reply: "reprompt", max_reprompts: 1, on_exhaust: "end" };
+    setup("active", { repromptCount: 5 });
+    h.flows[0].fallback_policy = {
+      on_unknown_reply: "reprompt",
+      max_reprompts: 1,
+      on_exhaust: "end",
+    };
     const typed: ParsedInbound = { kind: "text", text: "what?", meta_message_id: "m-typed" };
     await Promise.all([dispatch(tap("m-1")), dispatch(typed)]);
-    expect(run("run-1")).toMatchObject({ status: "completed", end_reason: "end_node" });
+    expect(run("run-1")).toMatchObject({ status: "completed", endReason: "end_node" });
   });
 
   it("claims the fallback reprompt so a later stale tap loses", async () => {
@@ -245,30 +457,37 @@ describe("dispatchInboundToFlows run integrity", () => {
     const results = await Promise.all([dispatch(typed), dispatch(tap("m-1"))]);
     expect(h.sendButtons).toHaveBeenCalledTimes(1);
     expect(h.sendText).not.toHaveBeenCalled();
-    expect(results.map((r) => r.outcome).sort()).toEqual(["duplicate_inbound_ignored", "fallback_fired"]);
-    expect(run("run-1")).toMatchObject({ status: "active", current_node_key: "menu", reprompt_count: 1, transition_seq: 1 });
-  });
-
-  it("leaves a healthy run alone when its nodes cannot be read", async () => {
-    setup("active");
-    h.failingTables.add("flow_nodes");
-    const result = await dispatch(tap("m-1"));
-    expect(result).toEqual({ consumed: true, flow_run_id: "run-1", outcome: "run_error" });
-    expect(run("run-1")).toMatchObject({ status: "active", current_node_key: "menu" });
+    expect(results.map((r) => r.outcome).sort()).toEqual([
+      "duplicate_inbound_ignored",
+      "fallback_fired",
+    ]);
+    expect(run("run-1")).toMatchObject({
+      status: "active",
+      currentNodeKey: "menu",
+      repromptCount: 1,
+      transitionSeq: 1,
+    });
   });
 
   it("leaves a healthy run alone when its flow cannot be read", async () => {
     setup("active");
-    h.failingTables.add("flows");
+    h.failGetFlow = true;
     const result = await dispatch(tap("m-1"));
-    expect(result).toEqual({ consumed: true, flow_run_id: "run-1", outcome: "run_error" });
-    expect(run("run-1")).toMatchObject({ status: "active", current_node_key: "menu" });
+    expect(result).toEqual({
+      consumed: true,
+      flow_run_id: "run-1",
+      outcome: "run_error",
+    });
+    expect(run("run-1")).toMatchObject({
+      status: "active",
+      currentNodeKey: "menu",
+    });
   });
 
   it("leaves the message to other handlers when no run exists and flows cannot be read", async () => {
     setup("active");
-    h.tables.flow_runs = [];
-    h.failingTables.add("flows");
+    h.runs = [];
+    h.failGetFlow = true;
     const result = await dispatch(tap("m-1"));
     expect(result).toEqual({ consumed: false, outcome: "no_match" });
   });
@@ -277,17 +496,36 @@ describe("dispatchInboundToFlows run integrity", () => {
 describe("advance cap matches activation validation", () => {
   function chainNodes(autoCount: number) {
     const nodes: Record<string, unknown>[] = [
-      { flow_id: "flow-greet", node_key: "n0", node_type: "start", config: { next_node_key: "n1" } },
+      {
+        id: "n0",
+        node_key: "n0",
+        node_type: "start",
+        position_x: 0,
+        position_y: 0,
+        config: { next_node_key: "n1" },
+      },
     ];
     for (let i = 1; i < autoCount; i += 1) {
       nodes.push({
-        flow_id: "flow-greet",
+        id: `n${i}`,
         node_key: `n${i}`,
         node_type: "send_message",
-        config: { text: `Step ${i}`, next_node_key: i + 1 < autoCount ? `n${i + 1}` : "bye" },
+        position_x: 0,
+        position_y: 0,
+        config: {
+          text: `Step ${i}`,
+          next_node_key: i + 1 < autoCount ? `n${i + 1}` : "bye",
+        },
       });
     }
-    nodes.push({ flow_id: "flow-greet", node_key: "bye", node_type: "end", config: {} });
+    nodes.push({
+      id: "bye",
+      node_key: "bye",
+      node_type: "end",
+      position_x: 0,
+      position_y: 0,
+      config: {},
+    });
     return nodes;
   }
 
@@ -297,15 +535,13 @@ describe("advance cap matches activation validation", () => {
   ] as const) {
     it(`runs a ${autoCount}-step chain to "${expectedStatus}" and validation agrees`, async () => {
       const nodes = chainNodes(autoCount);
-      h.tables = {
-        flows: [{ ...GREETING_FLOW, entry_node_id: "n0" }],
-        flow_nodes: nodes,
-        flow_runs: [],
-        flow_run_events: [],
-        messages: [],
-      };
+      h.flows = [
+        { ...structuredClone(GREETING_FLOW), entry_node_id: "n0", nodes },
+      ];
+      h.runs = [];
+      h.events = [];
       await dispatch(hi);
-      expect(h.tables.flow_runs[0]).toMatchObject({ status: expectedStatus });
+      expect(h.runs[0]).toMatchObject({ status: expectedStatus });
       const errors = validateFlowForActivation(
         { ...GREETING_FLOW, name: "Greeting", entry_node_id: "n0" } as never,
         nodes as never,
@@ -314,4 +550,3 @@ describe("advance cap matches activation validation", () => {
     });
   }
 });
-

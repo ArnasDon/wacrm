@@ -44,11 +44,9 @@
   - Done (`883b023`): Renamed `parseSupabaseError` → `parseAuthError` (`0` non-test TS errors across the entire repo!).
   - Done (`a85606c`): Updated `README.md` + migrated 6 active test files (**49/49 passed**).
   - Done (`d841f6e`): Migrated 7 pure helper test files off Supabase (`callback`, `dedupe`, `referral-source`, `health/report`, `business-reaction`, `broadcast-recipient-webhook`, `template-body` — **84/84 passed**).
-  - Done (this commit): Migrated `automations/meta-send.test.ts` (8/8) & `ai/auto-reply.test.ts` (19/19).
-  - Remaining: **28** failing test files (**165 / 193 test files passing!**):
-    - **7** active engine/webhook mock tests (`webhook/route`, `webhook/account-scope`, `template-webhook`, `automations/engine`, `flows/dispatch`, `flows/engine`, `flows/run-integrity`)
-    - **21** obsolete Supabase-query-builder unit tests (awaiting user approval before deleting — invariants are covered by our 8 MongoDB replica-set suites)
-    - Plus confirmation before deleting `supabase/` and finalizing Cloudinary 16 MB vs 10 MB limit.
+  - Done (`ceb173a`): Migrated `automations/meta-send.test.ts` (8/8) & `ai/auto-reply.test.ts` (19/19).
+  - Done (this commit): Migrated the final **7** active engine/webhook test files off Supabase mocks to MongoDB repo mocks (`template-webhook.test.ts` 30/30, `webhook/account-scope.test.ts` 18/18, `webhook/route.test.ts` 54/54, `flows/dispatch.test.ts` 9/9, `flows/engine.test.ts` 27/27, `flows/run-integrity.test.ts` 17/17, `automations/engine.test.ts` 61/61 — **216/216 passed!**).
+  - Remaining: **21** obsolete Supabase-query-builder unit test files whose source modules were deleted in `4c72f84` (**172 / 193 test files passing**; invariants covered by our 8 MongoDB replica-set suites — awaiting user approval before deleting). Plus confirmation before deleting `supabase/` and finalizing Cloudinary 16 MB vs 10 MB limit.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 
@@ -60,14 +58,12 @@
 6. **MongoDB hosting & Search:** MongoDB Atlas vs self-hosted Replica Set + `mongot` (minimum server version check required for Search/Vector Search)?
 7. **Deleting `supabase/`:** Confirm before deleting the `supabase/` directory in Phase 5.
 
+8. **Deleting 21 obsolete Supabase-only unit test files:** Their runtime source modules were deleted in `4c72f84` and their invariants are covered by our 8 MongoDB replica-set suites. Confirm before deleting them so `npm run test` goes 172/172 green.
+
 ## Next Step
 
-- **Phase 5: Wire remaining legacy server routes/engines & browser `.from()` calls + Cleanup**
-  - Migrate remaining legacy server routes/engines off Supabase (`@supabase/supabase-js`, 5 `supabaseAdmin()` singletons, `@deprecated` `AccountContext.supabase` / `getSessionUser().supabase` seams)
-  - Migrate remaining browser `.from()` calls in `src/app/(dashboard)/`, `src/components/`, and `src/hooks/` to `/api/*`
-  - Update `.env.example`, `docker-compose.yml`, `next.config.ts` CSP headers (actual Cloudinary hosts), and `README.md`
-  - Remove `@supabase/supabase-js`, `@supabase/ssr`, `src/lib/supabase/*` *(ask before deleting `supabase/`)*
-  - Run `typecheck`, `lint`, full `test`, `build`, and smoke test all features incl. `mcp-server/`
+- **Await user confirmation** on deleting `supabase/` and the 21 obsolete Supabase-only unit test files (and Cloudinary/SMTP/hosting answers above)
+- Then run final `npm run typecheck`, `npm run lint`, full `npm run test`, `npm run build`, and live smoke tests (incl. `mcp-server/`) and deliver the final report.
 
 ## Phase Status
 
@@ -83,4 +79,4 @@
 | Phase 3 — Group 5: AI & RAG | **Done** (`c389d96`) | `ai.repo`, atomic cap, Search/Vector builders + `$text` fallback |
 | Phase 3 — Group 6: Dashboard & Platform | **Done** (`c5a718d`) | `platform.repo`, `dashboard.repo`, `/api/health` & `reencrypt-secrets` migrated |
 | Phase 4: Realtime & Storage | **Done** | SSE bus/stream + 7 subscriptions + Cloudinary authenticated storage |
-| Phase 5: Cleanup & Rewiring | Next | Wire remaining legacy routes/UI + remove Supabase (ask before deleting `supabase/`) |
+| Phase 5: Cleanup & Rewiring | Almost done | 0 runtime Supabase refs, 0 non-test TS errors, all 172 active test suites green; awaiting confirmation to delete `supabase/` + 21 obsolete test files, then run final `build` & report |

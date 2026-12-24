@@ -1,25 +1,10 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 
-// ============================================================
-// Fakes for the interpolation tests at the bottom of this file
-// (issue #553). Same shape as dispatch.test.ts: a minimal Supabase
-// query-builder stand-in plus a stubbed meta-send, so we can drive the
-// real `dispatchInboundToFlows` and assert on the payload that would
-// have gone to Meta. vi.mock is hoisted above the imports below, so
-// the pure-helper tests are unaffected — they never touch either.
-// ============================================================
-
 const h = vi.hoisted(() => ({
-  state: {
-    /** Rows loadActiveRunForContact sees. */
-    activeRuns: [] as Record<string, unknown>[],
-    flows: [] as unknown[],
-    nodes: [] as unknown[],
-    /** flow_run_events INSERTs (what logEvent wrote). */
-    events: [] as Record<string, unknown>[],
-    /** Every UPDATE, by table. */
-    updates: [] as { table: string; row: Record<string, unknown> }[],
-  },
+  activeRuns: [] as Record<string, unknown>[],
+  flows: [] as Record<string, unknown>[],
+  events: [] as Record<string, unknown>[],
+  runUpdates: [] as Record<string, unknown>[],
   sendButtons: vi.fn<
     (
       args: Parameters<typeof engineSendInteractiveButtons>[0],
@@ -32,51 +17,109 @@ const h = vi.hoisted(() => ({
   >(async () => ({ whatsapp_message_id: "wamid.4" })),
 }));
 
-vi.mock("./admin-client", () => {
-  function rows(table: string): unknown[] {
-    if (table === "flow_runs") return h.state.activeRuns;
-    if (table === "flows") return h.state.flows;
-    if (table === "flow_nodes") return h.state.nodes;
-    return [];
-  }
+vi.mock("@/lib/db/repositories/flow.repo", () => ({
+  getActiveFlowRunForContact: vi.fn(async () =>
+    h.activeRuns.find((r) => r.status === "active") ?? null,
+  ),
+  getFlowById: vi.fn(async (_acc: string, id: string) =>
+    h.flows.find((f) => f.id === id) ?? null,
+  ),
+  listActiveFlows: vi.fn(async () =>
+    h.flows.filter((f) => f.status === "active"),
+  ),
+  hasFlowRunReplyEvent: vi.fn(async () => false),
+  createFlowRun: vi.fn(async () => ({})),
+  incrementFlowExecutionCount: vi.fn(async () => {}),
+  appendFlowRunEvent: vi.fn(
+    async (
+      _acc: string,
+      flowRunId: string,
+      input: { eventType: string; nodeKey?: string | null; payload?: Record<string, unknown> },
+    ) => {
+      h.events.push({
+        flow_run_id: flowRunId,
+        event_type: input.eventType,
+        node_key: input.nodeKey ?? null,
+        payload: input.payload ?? {},
+      });
+      return {};
+    },
+  ),
+  advanceFlowRunOptimistic: vi.fn(
+    async (
+      _acc: string,
+      runId: string,
+      expectedSeq: number,
+      patch: Record<string, unknown>,
+    ) => {
+      const run = h.activeRuns.find((r) => r._id === runId);
+      if (!run || run.transitionSeq !== expectedSeq) return null;
+      Object.assign(run, patch, { transitionSeq: expectedSeq + 1 });
+      h.runUpdates.push({ ...patch });
+      return { ...run };
+    },
+  ),
+  claimFlowRunFallbackTransition: vi.fn(
+    async (
+      _acc: string,
+      runId: string,
+      fromKey: string,
+      expectedSeq: number,
+      patch: Record<string, unknown>,
+    ) => {
+      const run = h.activeRuns.find((r) => r._id === runId);
+      if (
+        !run ||
+        run.status !== "active" ||
+        run.currentNodeKey !== fromKey ||
+        run.transitionSeq !== expectedSeq
+      ) {
+        return false;
+      }
+      Object.assign(run, patch, { transitionSeq: expectedSeq + 1 });
+      h.runUpdates.push({ ...patch });
+      return true;
+    },
+  ),
+  endFlowRun: vi.fn(
+    async (_acc: string, runId: string, status: string, endReason: string) => {
+      const run = h.activeRuns.find((r) => r._id === runId);
+      if (run && run.status === "active") {
+        run.status = status;
+        run.endReason = endReason;
+        h.runUpdates.push({ status, endReason });
+      }
+    },
+  ),
+  markFlowRunTimedOut: vi.fn(async () => true),
+  setFlowRunLastPromptMessageId: vi.fn(async () => {}),
+  updateFlowRunCurrentNodeKey: vi.fn(
+    async (_acc: string, runId: string, oldKey: string | null, newKey: string) => {
+      const run = h.activeRuns.find((r) => r._id === runId);
+      if (!run || run.status !== "active" || run.currentNodeKey !== oldKey) {
+        return false;
+      }
+      run.currentNodeKey = newKey;
+      h.runUpdates.push({ current_node_key: newKey });
+      return true;
+    },
+  ),
+}));
 
-  function builder(table: string) {
-    const b: Record<string, unknown> = {
-      select: () => b,
-      eq: () => b,
-      is: () => b,
-      in: () => b,
-      filter: () => b,
-      order: () => b,
-      limit: () => b,
-      update: (row: Record<string, unknown>) => {
-        h.state.updates.push({ table, row });
-        return b;
-      },
-      insert: (row: Record<string, unknown>) => {
-        if (table === "flow_run_events") h.state.events.push(row);
-        return b;
-      },
-      maybeSingle: async () => ({ data: rows(table)[0] ?? null, error: null }),
-      single: async () => ({ data: rows(table)[0] ?? null, error: null }),
-      then: (
-        resolve: (r: {
-          data: unknown[];
-          error: null;
-          count: number;
-        }) => unknown,
-      ) => resolve({ data: rows(table), error: null, count: 0 }),
-    };
-    return b;
-  }
+vi.mock("@/lib/db/repositories/inbox.repo", () => ({
+  getMessageByWamid: vi.fn(async () => null),
+  updateConversation: vi.fn(async () => null),
+}));
 
-  return {
-    supabaseAdmin: () => ({
-      from: (t: string) => builder(t),
-      rpc: () => Promise.resolve({ error: null }),
-    }),
-  };
-});
+vi.mock("@/lib/db/repositories/contact.repo", () => ({
+  addContactTagAtomic: vi.fn(async () => true),
+  getContactById: vi.fn(async () => null),
+  removeContactTagAtomic: vi.fn(async () => true),
+}));
+
+vi.mock("@/lib/automations/engine", () => ({
+  runAutomationsForTrigger: vi.fn(async () => {}),
+}));
 
 vi.mock("./meta-send", () => ({
   engineSendText: vi.fn(async () => ({ whatsapp_message_id: "wamid.1" })),
@@ -213,10 +256,7 @@ describe("matchesKeywordTrigger", () => {
   });
 
   it("case_sensitive=true preserves case", () => {
-    const cfg = {
-      keywords: ["Support"],
-      case_sensitive: true,
-    };
+    const cfg = { keywords: ["Support"], case_sensitive: true };
     expect(matchesKeywordTrigger("I need Support", cfg)).toBe(true);
     expect(matchesKeywordTrigger("I need support", cfg)).toBe(false);
   });
@@ -284,7 +324,6 @@ describe("node classification helpers", () => {
     ];
     for (const t of types) {
       const flags = [isAutoAdvancing(t), isSuspending(t), isTerminal(t)];
-      // Exactly one of the three should be true for every known node.
       expect(flags.filter(Boolean).length).toBe(1);
     }
   });
@@ -390,64 +429,39 @@ describe("evaluateConditionPredicate", () => {
   });
 });
 
-// ============================================================
-// {{vars.*}} interpolation in send_buttons / send_list (issue #553).
-//
-// A send_buttons node placed after a collect_input used to send
-// "Hi {{vars.name}}" literally — only send_message, send_media
-// captions and collect_input prompts were interpolated.
-// ============================================================
-
-const RUN = {
-  id: "run-1",
-  flow_id: "flow-1",
-  account_id: "acct-1",
-  user_id: "u-1",
-  contact_id: "ct-1",
-  conversation_id: "cv-1",
-  status: "active",
-  current_node_key: "ask_name",
-  transition_seq: 0,
-  last_prompt_message_id: null,
-  vars: {} as Record<string, unknown>,
-  reprompt_count: 0,
-  started_at: new Date().toISOString(),
-  last_advanced_at: new Date().toISOString(),
-  ended_at: null,
-  end_reason: null,
-};
-
-const FLOW = {
-  id: "flow-1",
-  account_id: "acct-1",
-  user_id: "u-1",
-  status: "active",
-  trigger_type: "manual",
-  trigger_config: {},
-  entry_node_id: "ask_name",
-  fallback_policy: {
-    on_unknown_reply: "reprompt",
-    max_reprompts: 2,
-    on_timeout_hours: 24,
-    on_exhaust: "handoff",
-  },
-  created_at: "2026-01-01T00:00:00Z",
-};
+function makeRun(overrides: Record<string, unknown> = {}) {
+  return {
+    _id: "run-1",
+    flowId: "flow-1",
+    accountId: "acct-1",
+    userId: "u-1",
+    contactId: "ct-1",
+    conversationId: "cv-1",
+    status: "active",
+    currentNodeKey: "ask_name",
+    transitionSeq: 0,
+    lastPromptMessageId: null,
+    vars: {} as Record<string, unknown>,
+    repromptCount: 0,
+    startedAt: new Date(),
+    lastAdvancedAt: new Date(),
+    endedAt: null,
+    endReason: null,
+    ...overrides,
+  };
+}
 
 const BUTTONS_NODE = {
   id: "n2",
-  flow_id: "flow-1",
   node_key: "choose",
   node_type: "send_buttons",
+  position_x: 0,
+  position_y: 0,
   config: {
     text: "Hi {{vars.name}}, please choose an option.",
     header_text: "Welcome {{vars.name}}",
-    // footer_text deliberately absent — must stay absent, not become "".
     buttons: [
       { reply_id: "yes", title: "Yes, {{vars.name}}", next_node_key: "done" },
-      // A reply_id is a routing key, not customer-visible text; it must
-      // reach Meta exactly as authored even if it happens to look like a
-      // template.
       { reply_id: "no_{{vars.name}}", title: "No thanks", next_node_key: "done" },
     ],
   },
@@ -455,14 +469,14 @@ const BUTTONS_NODE = {
 
 const LIST_NODE = {
   id: "n3",
-  flow_id: "flow-1",
   node_key: "pick",
   node_type: "send_list",
+  position_x: 0,
+  position_y: 0,
   config: {
     text: "{{vars.name}}, pick a plan.",
     button_label: "{{vars.name}}'s plans",
     footer_text: "Prices for {{vars.name}}",
-    // header_text deliberately absent.
     sections: [
       {
         title: "Plans for {{vars.name}}",
@@ -473,7 +487,6 @@ const LIST_NODE = {
             description: "Best for {{vars.name}}",
             next_node_key: "done",
           },
-          // No description — must stay absent.
           { reply_id: "pro", title: "Pro", next_node_key: "done" },
         ],
       },
@@ -481,24 +494,47 @@ const LIST_NODE = {
   },
 };
 
-/** collect_input "ask_name" → `next`, plus both interactive nodes + end. */
-function nodesEndingIn(next: "choose" | "pick") {
-  return [
-    {
-      id: "n1",
-      flow_id: "flow-1",
-      node_key: "ask_name",
-      node_type: "collect_input",
-      config: {
-        prompt_text: "What's your name?",
-        var_key: "name",
-        next_node_key: next,
-      },
+function flowWithNext(next: "choose" | "pick") {
+  return {
+    id: "flow-1",
+    account_id: "acct-1",
+    user_id: "u-1",
+    status: "active",
+    trigger_type: "manual",
+    trigger_config: {},
+    entry_node_id: "ask_name",
+    fallback_policy: {
+      on_unknown_reply: "reprompt",
+      max_reprompts: 2,
+      on_timeout_hours: 24,
+      on_exhaust: "handoff",
     },
-    BUTTONS_NODE,
-    LIST_NODE,
-    { id: "n9", flow_id: "flow-1", node_key: "done", node_type: "end", config: {} },
-  ];
+    nodes: [
+      {
+        id: "n1",
+        node_key: "ask_name",
+        node_type: "collect_input",
+        position_x: 0,
+        position_y: 0,
+        config: {
+          prompt_text: "What's your name?",
+          var_key: "name",
+          next_node_key: next,
+        },
+      },
+      BUTTONS_NODE,
+      LIST_NODE,
+      {
+        id: "n9",
+        node_key: "done",
+        node_type: "end",
+        position_x: 0,
+        position_y: 0,
+        config: {},
+      },
+    ],
+    created_at: "2026-01-01T00:00:00Z",
+  };
 }
 
 function dispatch(message: ParsedInbound) {
@@ -518,11 +554,11 @@ function text(t: string): ParsedInbound {
 
 describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
   beforeEach(() => {
-    h.state.activeRuns = [{ ...RUN, vars: {} }];
-    h.state.flows = [FLOW];
-    h.state.nodes = nodesEndingIn("choose");
-    h.state.events = [];
-    h.state.updates = [];
+    vi.clearAllMocks();
+    h.activeRuns = [makeRun({ vars: {} })];
+    h.flows = [flowWithNext("choose")];
+    h.events = [];
+    h.runUpdates = [];
   });
 
   it("send_buttons after collect_input renders body, header and button titles", async () => {
@@ -538,17 +574,13 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
       { id: "yes", title: "Yes, Alice" },
       { id: "no_{{vars.name}}", title: "No thanks" },
     ]);
-    // The run really suspended on the buttons node.
-    expect(h.state.updates).toContainEqual(
-      expect.objectContaining({
-        table: "flow_runs",
-        row: expect.objectContaining({ current_node_key: "choose" }),
-      }),
+    expect(h.runUpdates).toContainEqual(
+      expect.objectContaining({ current_node_key: "choose" }),
     );
   });
 
   it("send_list after collect_input renders body, button label, footer, section and row text", async () => {
-    h.state.nodes = nodesEndingIn("pick");
+    h.flows = [flowWithNext("pick")];
 
     const result = await dispatch(text("Alice"));
 
@@ -571,10 +603,8 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
   });
 
   it("reprompt re-sends the interactive node with the same interpolation", async () => {
-    // Run already suspended on the buttons node with the var captured;
-    // the customer types instead of tapping → fallback → reprompt.
-    h.state.activeRuns = [
-      { ...RUN, current_node_key: "choose", vars: { name: "Alice" } },
+    h.activeRuns = [
+      makeRun({ currentNodeKey: "choose", vars: { name: "Alice" } }),
     ];
 
     const result = await dispatch(text("huh?"));
@@ -591,9 +621,6 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
   });
 
   it("a send failure (e.g. an interpolated title over Meta's limit) is logged and fails the run", async () => {
-    // "Yes, Bartholomew Montgomery" is 27 chars; meta-api's validator
-    // rejects titles over INTERACTIVE_LIMITS.buttonTitleMaxLength (20)
-    // before calling Meta. The stub stands in for that throw.
     h.sendButtons.mockRejectedValueOnce(
       new Error(
         'Interactive button title "Yes, Bartholomew Montgomery" exceeds 20 chars.',
@@ -602,10 +629,8 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
 
     const result = await dispatch(text("Bartholomew Montgomery"));
 
-    // Previously the throw escaped to dispatchInboundToFlows' catch:
-    // consumed:false, nothing in flow_run_events, run left active.
     expect(result).toMatchObject({ consumed: true, outcome: "completed" });
-    expect(h.state.events).toContainEqual(
+    expect(h.events).toContainEqual(
       expect.objectContaining({
         event_type: "error",
         node_key: "choose",
@@ -615,13 +640,10 @@ describe("send_buttons / send_list interpolate {{vars.*}} (#553)", () => {
         },
       }),
     );
-    expect(h.state.updates).toContainEqual(
+    expect(h.runUpdates).toContainEqual(
       expect.objectContaining({
-        table: "flow_runs",
-        row: expect.objectContaining({
-          status: "failed",
-          end_reason: "send_buttons_failed",
-        }),
+        status: "failed",
+        endReason: "send_buttons_failed",
       }),
     );
   });

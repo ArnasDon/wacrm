@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NEXT_PATH,
-  isEmailOtpType,
   loginFailurePath,
-  parseEmailLink,
-  parseSupabaseError,
+  parseAuthError,
   relativeRedirect,
   safeNextPath,
 } from './callback';
@@ -25,8 +23,6 @@ describe('safeNextPath', () => {
     expect(safeNextPath('   ')).toBe(DEFAULT_NEXT_PATH);
   });
 
-  // `next` is query-string input; a scheme-relative or absolute URL
-  // would make the callback an open redirect carrying a fresh session.
   it('rejects anything that could leave the origin', () => {
     expect(safeNextPath('//evil.example/x')).toBe(DEFAULT_NEXT_PATH);
     expect(safeNextPath('/\\evil.example')).toBe(DEFAULT_NEXT_PATH);
@@ -51,69 +47,10 @@ describe('safeNextPath', () => {
   });
 });
 
-describe('parseEmailLink', () => {
-  it('prefers the PKCE code when present', () => {
-    expect(parseEmailLink(new URLSearchParams('code=abc123'))).toEqual({
-      kind: 'code',
-      code: 'abc123',
-    });
-    // A code wins even if a token_hash also rides along.
-    expect(
-      parseEmailLink(
-        new URLSearchParams('code=abc&token_hash=th&type=recovery'),
-      ),
-    ).toEqual({ kind: 'code', code: 'abc' });
-  });
-
-  it('parses a token_hash link with a known type', () => {
-    expect(
-      parseEmailLink(new URLSearchParams('token_hash=th-1&type=recovery')),
-    ).toEqual({ kind: 'token_hash', tokenHash: 'th-1', type: 'recovery' });
-    expect(
-      parseEmailLink(new URLSearchParams('token_hash=th-2&type=email')),
-    ).toEqual({ kind: 'token_hash', tokenHash: 'th-2', type: 'email' });
-  });
-
-  it('returns null for a token_hash with a missing or unknown type', () => {
-    expect(parseEmailLink(new URLSearchParams('token_hash=th'))).toBeNull();
-    expect(
-      parseEmailLink(new URLSearchParams('token_hash=th&type=sms')),
-    ).toBeNull();
-    expect(
-      parseEmailLink(new URLSearchParams('token_hash=th&type=RECOVERY')),
-    ).toBeNull();
-  });
-
-  it('returns null when neither shape is present', () => {
-    expect(parseEmailLink(new URLSearchParams(''))).toBeNull();
-    expect(parseEmailLink(new URLSearchParams('next=/dashboard'))).toBeNull();
-    expect(parseEmailLink(new URLSearchParams('code='))).toBeNull();
-    expect(parseEmailLink(new URLSearchParams('code=%20%20'))).toBeNull();
-  });
-});
-
-describe('isEmailOtpType', () => {
-  it('accepts exactly the email OTP types verifyOtp knows', () => {
-    for (const t of [
-      'signup',
-      'invite',
-      'magiclink',
-      'recovery',
-      'email_change',
-      'email',
-    ]) {
-      expect(isEmailOtpType(t)).toBe(true);
-    }
-    expect(isEmailOtpType('sms')).toBe(false);
-    expect(isEmailOtpType('phone_change')).toBe(false);
-    expect(isEmailOtpType(null)).toBe(false);
-  });
-});
-
-describe('parseSupabaseError', () => {
+describe('parseAuthError', () => {
   it('maps an expired-link report to link_expired', () => {
     expect(
-      parseSupabaseError(
+      parseAuthError(
         new URLSearchParams(
           'error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
         ),
@@ -122,18 +59,18 @@ describe('parseSupabaseError', () => {
   });
 
   it('maps any other upstream error to link_invalid', () => {
+    expect(parseAuthError(new URLSearchParams('error=server_error'))).toBe(
+      'link_invalid',
+    );
     expect(
-      parseSupabaseError(new URLSearchParams('error=server_error')),
-    ).toBe('link_invalid');
-    expect(
-      parseSupabaseError(
+      parseAuthError(
         new URLSearchParams('error=access_denied&error_code=otp_disabled'),
       ),
     ).toBe('link_invalid');
   });
 
-  it('returns null when Supabase reported nothing', () => {
-    expect(parseSupabaseError(new URLSearchParams('code=abc'))).toBeNull();
+  it('returns null when nothing was reported', () => {
+    expect(parseAuthError(new URLSearchParams('token=abc'))).toBeNull();
   });
 });
 
@@ -152,8 +89,6 @@ describe('relativeRedirect', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
-  // The whole point: behind a Cloudflare Tunnel `request.nextUrl.origin`
-  // is `https://localhost:3000`, so an absolute Location resolves nowhere.
   it('never upgrades the path to an absolute URL', () => {
     const res = relativeRedirect('/dashboard');
     expect(res.headers.get('location')).not.toMatch(/^https?:/);

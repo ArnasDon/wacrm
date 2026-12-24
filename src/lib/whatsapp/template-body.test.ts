@@ -1,9 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  listMessageTemplatesByName: vi.fn(),
+}));
+
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  listMessageTemplatesByName: mocks.listMessageTemplatesByName,
+}));
 
 import {
   renderTemplateBody,
-  resolveTemplateRow,
+  resolveAccountTemplateRow,
   templateBodyParams,
   templateContentText,
   templateHeaderMediaUrl,
@@ -23,55 +30,38 @@ function row(over: Partial<MessageTemplate>): MessageTemplate {
   } as MessageTemplate;
 }
 
-/**
- * Minimal `from().select().eq().eq()` thenable — the same surface
- * resolveTemplateRow uses. Records the filters so a test can assert
- * the lookup is account-scoped.
- */
-function dbReturning(
-  rows: unknown[],
-  filters: Record<string, unknown> = {}
-): SupabaseClient {
-  const builder = {
-    select: () => builder,
-    eq: (col: string, val: unknown) => {
-      filters[col] = val;
-      return builder;
-    },
-    then: (resolve: (r: { data: unknown[] }) => unknown) =>
-      resolve({ data: rows }),
-  };
-  return { from: () => builder } as unknown as SupabaseClient;
-}
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('renderTemplateBody', () => {
   it('substitutes positional placeholders', () => {
     expect(
-      renderTemplateBody('Your order {{1}} ships on {{2}}', ['A123', 'Friday'])
+      renderTemplateBody('Your order {{1}} ships on {{2}}', ['A123', 'Friday']),
     ).toBe('Your order A123 ships on Friday');
   });
 
   it('leaves a placeholder visible when the param is missing', () => {
     expect(renderTemplateBody('Hi {{1}}, code {{2}}', ['Sam'])).toBe(
-      'Hi Sam, code {{2}}'
+      'Hi Sam, code {{2}}',
     );
   });
 
   it('handles a body with no placeholders and repeated indexes', () => {
     expect(renderTemplateBody('No variables here', ['x'])).toBe(
-      'No variables here'
+      'No variables here',
     );
     expect(renderTemplateBody('{{1}} and {{1}}', ['twice'])).toBe(
-      'twice and twice'
+      'twice and twice',
     );
   });
 
   it('substitutes named placeholders in sorted-name order', () => {
     expect(
-      renderTemplateBody('Hi {{name}}, see you {{date}}', ['Monday', 'Sam'])
+      renderTemplateBody('Hi {{name}}, see you {{date}}', ['Monday', 'Sam']),
     ).toBe('Hi Sam, see you Monday');
     expect(renderTemplateBody('Call on {{service_details}}', [])).toBe(
-      'Call on {{service_details}}'
+      'Call on {{service_details}}',
     );
   });
 });
@@ -101,96 +91,90 @@ describe('templateBodyParams', () => {
   });
 });
 
-describe('resolveTemplateRow', () => {
+describe('resolveAccountTemplateRow', () => {
   it('scopes the lookup to the account and template name', async () => {
-    const filters: Record<string, unknown> = {};
-    await resolveTemplateRow(
-      dbReturning([row({})], filters),
+    mocks.listMessageTemplatesByName.mockResolvedValue([row({})]);
+    await resolveAccountTemplateRow('acct-1', 'order_update', 'en_US');
+    expect(mocks.listMessageTemplatesByName).toHaveBeenCalledWith(
       'acct-1',
       'order_update',
-      'en_US'
     );
-    expect(filters).toEqual({ account_id: 'acct-1', name: 'order_update' });
   });
 
   it("matches a synced 'en' row when the caller asks for 'en_US' (#483)", async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([row({ language: 'en' })]),
+    mocks.listMessageTemplatesByName.mockResolvedValue([row({ language: 'en' })]);
+    const resolved = await resolveAccountTemplateRow(
       'acct-1',
       'order_update',
-      'en_US'
+      'en_US',
     );
     expect(resolved.row?.language).toBe('en');
-    // Caller pinned a language — that is what Meta is sent.
     expect(resolved.language).toBe('en_US');
   });
 
   it("resolves a bare 'en' row when the caller omits the language, and sends 'en'", async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([row({ language: 'en' })]),
+    mocks.listMessageTemplatesByName.mockResolvedValue([row({ language: 'en' })]);
+    const resolved = await resolveAccountTemplateRow(
       'acct-1',
       'order_update',
-      null
+      null,
     );
     expect(resolved.row?.language).toBe('en');
-    // The old code pinned 'en_US' here, which Meta rejects as a
-    // missing translation.
     expect(resolved.language).toBe('en');
   });
 
   it('prefers an exact language match over a base-language sibling', async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([
-        row({ id: 'a', language: 'en' }),
-        row({ id: 'b', language: 'en_GB' }),
-      ]),
+    mocks.listMessageTemplatesByName.mockResolvedValue([
+      row({ id: 'a', language: 'en' }),
+      row({ id: 'b', language: 'en_GB' }),
+    ]);
+    const resolved = await resolveAccountTemplateRow(
       'acct-1',
       'order_update',
-      'en_GB'
+      'en_GB',
     );
     expect(resolved.row?.id).toBe('b');
   });
 
   it('prefers en_US then en when no language is requested', async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([
-        row({ id: 'es', language: 'es' }),
-        row({ id: 'us', language: 'en_US' }),
-        row({ id: 'en', language: 'en' }),
-      ]),
-      'acct-1',
-      'order_update'
-    );
+    mocks.listMessageTemplatesByName.mockResolvedValue([
+      row({ id: 'es', language: 'es' }),
+      row({ id: 'us', language: 'en_US' }),
+      row({ id: 'en', language: 'en' }),
+    ]);
+    const resolved = await resolveAccountTemplateRow('acct-1', 'order_update');
     expect(resolved.row?.id).toBe('us');
   });
 
   it('returns no row when the account has none, keeping the requested language', async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([]),
+    mocks.listMessageTemplatesByName.mockResolvedValue([]);
+    const resolved = await resolveAccountTemplateRow(
       'acct-1',
       'missing',
-      'fr'
+      'fr',
     );
     expect(resolved).toEqual({ row: null, malformed: false, language: 'fr' });
   });
 
   it('reports a row that matched by name but fails the shape guard', async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([{ id: 'tpl-1', language: 'en_US' /* no body_text */ }]),
+    mocks.listMessageTemplatesByName.mockResolvedValue([
+      { id: 'tpl-1', language: 'en_US' },
+    ]);
+    const resolved = await resolveAccountTemplateRow(
       'acct-1',
       'order_update',
-      'en_US'
+      'en_US',
     );
     expect(resolved.malformed).toBe(true);
     expect(resolved.row).toBeNull();
   });
 
   it('sends the caller-pinned language even when no local row matches it', async () => {
-    const resolved = await resolveTemplateRow(
-      dbReturning([row({ language: 'es' })]),
+    mocks.listMessageTemplatesByName.mockResolvedValue([row({ language: 'es' })]);
+    const resolved = await resolveAccountTemplateRow(
       'acct-1',
       'order_update',
-      'de'
+      'de',
     );
     expect(resolved.row).toBeNull();
     expect(resolved.language).toBe('de');
@@ -200,13 +184,13 @@ describe('resolveTemplateRow', () => {
 describe('templateContentText', () => {
   it('renders the substituted body from the local row', () => {
     expect(templateContentText(row({}), ['A123', 'Friday'])).toBe(
-      'Your order A123 ships on Friday'
+      'Your order A123 ships on Friday',
     );
   });
 
   it("prefers the caller's pre-rendered text (the dashboard composer)", () => {
     expect(
-      templateContentText(row({}), ['A123', 'Friday'], 'composer rendered')
+      templateContentText(row({}), ['A123', 'Friday'], 'composer rendered'),
     ).toBe('composer rendered');
   });
 
@@ -223,7 +207,7 @@ describe('templateHeaderMediaUrl', () => {
 
   it("returns the template's header media", () => {
     expect(templateHeaderMediaUrl(image)).toBe(
-      'https://cdn.example.com/banner.png'
+      'https://cdn.example.com/banner.png',
     );
   });
 
@@ -231,7 +215,7 @@ describe('templateHeaderMediaUrl', () => {
     expect(
       templateHeaderMediaUrl(image, {
         headerMediaUrl: 'https://cdn.example.com/override.png',
-      })
+      }),
     ).toBe('https://cdn.example.com/override.png');
   });
 
@@ -242,8 +226,8 @@ describe('templateHeaderMediaUrl', () => {
   it('returns null for text headers, no header, or no row', () => {
     expect(
       templateHeaderMediaUrl(
-        row({ header_type: 'text', header_content: 'Hello' })
-      )
+        row({ header_type: 'text', header_content: 'Hello' }),
+      ),
     ).toBeNull();
     expect(templateHeaderMediaUrl(row({}))).toBeNull();
     expect(templateHeaderMediaUrl(null)).toBeNull();

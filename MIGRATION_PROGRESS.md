@@ -40,8 +40,10 @@
   - Done (`eb8ae65`): `account.repo.ts` (`getAccountDefaultCurrency`), `automation.repo.ts` (cron/awaiting-reply/log helpers), `automations/engine.ts`, `/api/automations/cron`, `/api/contacts/[id]/tags` (+ test **3/3 passed**)
   - Done (`654c94c`): `flow.repo.ts` (active run/event/node-key/fallback helpers), `inbox.repo.ts` (`getMessageByWamid`), `flows/engine.ts` (embedded nodes, optimistic `transitionSeq`)
   - Done (`2363965`): `whatsapp.repo.ts`, `inbox.repo.ts`, `app-binding.ts`, `registration-from-inbound.ts` (+ test), `template-webhook.ts`, **`/api/whatsapp/webhook/route.ts`** (Cloudinary mirror + post-commit SSE + MongoDB repos)
-  - Done (this commit): Stripped `@deprecated` Supabase seams from `src/lib/auth/{account,api-context,session-user,callback}.ts`; cleaned 13 pure helpers; deleted 24 dead Supabase runtime files (`src/lib/supabase/*`, `*-admin-client.ts`, unused Supabase query wrappers); uninstalled `@supabase/ssr` and `@supabase/supabase-js`; updated `package.json`. **ZERO runtime files import Supabase!**
-  - Remaining: **58** test files still reference Supabase / removed helpers (to migrate or convert next) + `README.md` update + full `typecheck` / `lint` / `test` / `build`. `supabase/` directory is preserved pending user confirmation.
+  - Done (`4c72f84`): Removed all `@deprecated` Supabase seams, cleaned 13 pure helpers, deleted 24 dead Supabase runtime files, uninstalled `@supabase/ssr` & `@supabase/supabase-js`, updated `package.json`. **ZERO runtime files import Supabase!**
+  - Done (`883b023`): Renamed `parseSupabaseError` → `parseAuthError` (`0` non-test TS errors across the entire repo!).
+  - Done (this commit): Updated `README.md` (MongoDB/Mongoose/Better Auth/Cloudinary/SSE/Nodemailer) + migrated 6 active test files (`flows/cron/route.test.ts`, `api-keys/store.test.ts`, `webhooks/deliver.test.ts`, `webhooks/pinned-fetch.test.ts`, `whatsapp/meta-api.private-media.test.ts`, `whatsapp/template-header-handle.test.ts` — **49/49 passed**).
+  - Remaining: **37** failing test files (156/193 test files passing!) — split into active engine/webhook/pure-helper tests vs obsolete Supabase-query-builder unit tests whose source files were deleted and replaced by the 8 MongoDB replica-set suites. Awaiting user confirmation before deleting `supabase/` and obsolete Supabase-only unit tests.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

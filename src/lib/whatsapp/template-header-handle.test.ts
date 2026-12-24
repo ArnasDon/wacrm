@@ -16,17 +16,20 @@ vi.mock('@/lib/webhooks/ssrf', () => ({
   isDeliverableUrl: vi.fn(async () => true),
 }));
 
-vi.mock('@/lib/flows/admin-client', () => ({
-  supabaseAdmin: () => ({
-    storage: {
-      from: (bucket: string) => ({
-        createSignedUrl: async (path: string) => ({
-          data: { signedUrl: `https://abc.supabase.co/storage/v1/object/sign/${bucket}/${path}?token=t` },
-          error: null,
-        }),
-      }),
-    },
-  }),
+vi.mock('@/lib/db/repositories/platform.repo', () => ({
+  getMediaAssetByLogicalKey: vi.fn(async (_accountId: string, bucket: string, path: string) => ({
+    publicId: `${bucket}/${path}`,
+    resourceType: 'image',
+    format: 'jpg',
+    mimeType: 'image/jpeg',
+    bytes: 2048,
+  })),
+}));
+vi.mock('@/lib/storage/cloudinary', () => ({
+  signAuthenticatedDownloadUrl: vi.fn(
+    (asset: { publicId: string }) =>
+      `https://api.cloudinary.com/v1_1/demo/image/download?public_id=${encodeURIComponent(asset.publicId)}`,
+  ),
 }));
 
 import { ensureMediaHeaderHandle } from './template-header-handle';
@@ -104,7 +107,7 @@ describe('ensureMediaHeaderHandle', () => {
       });
       await ensureMediaHeaderHandle(p, 'tok', ACCOUNT_ID);
       expect(fetchMock.mock.calls[0][0]).toBe(
-        `https://abc.supabase.co/storage/v1/object/sign/chat-media/account-${ACCOUNT_ID}/1-header.jpg?token=t`,
+        `https://api.cloudinary.com/v1_1/demo/image/download?public_id=${encodeURIComponent(`chat-media/account-${ACCOUNT_ID}/1-header.jpg`)}`,
       );
       expect(p.header_media_url).toBe(`/api/media/chat-media/account-${ACCOUNT_ID}/1-header.jpg`);
       expect(p.header_handle).toBe('HANDLE123');

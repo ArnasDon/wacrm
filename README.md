@@ -18,7 +18,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-violet.svg)](./LICENSE)
 [![CI](https://github.com/ArnasDon/wacrm/actions/workflows/ci.yml/badge.svg)](https://github.com/ArnasDon/wacrm/actions/workflows/ci.yml)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org)
-[![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3ecf8e?logo=supabase)](https://supabase.com)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb)](https://www.mongodb.com)
 [![Stars](https://img.shields.io/github/stars/ArnasDon/wacrm?style=social)](https://github.com/ArnasDon/wacrm/stargazers)
 [![Deploy on Hostinger](https://img.shields.io/badge/Deploy_on-Hostinger-673DE6?logo=hostinger&logoColor=white)](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST)
 
@@ -36,7 +36,7 @@ website, self-host docs and comparison guides are at
 | | wacrm | Hosted WhatsApp CRMs (Kommo, Trengo, respond.io, WATI) |
 |---|---|---|
 | Licence | MIT, free | Proprietary subscription |
-| Where your data lives | Your own Supabase project | The vendor's cloud |
+| Where your data lives | Your own MongoDB replica set | The vendor's cloud |
 | Per-seat fees | None | Usually per seat or per plan tier |
 | WhatsApp connection | Official Business API (Cloud API) | Official Business API |
 | Public API | Included | Often limited to higher plans |
@@ -67,8 +67,8 @@ the better pick: [wacrm vs Kommo](https://fabulacrm.tech/blog/wacrm-vs-kommo?utm
   One-click AI-drafted replies in the inbox, plus an optional
   auto-reply bot with a per-conversation cap and clean human handoff.
   Add a **knowledge base** (FAQs, policies, product docs) and it
-  answers from your own content — hybrid retrieval (Postgres full-text,
-  or semantic pgvector when an embeddings key is set).
+  answers from your own content — hybrid retrieval (MongoDB Search /
+  lexical `$text`, or Vector Search when an embeddings key is set).
 - **Real-time dashboard** — response times, daily volume, pipeline
   value, cross-module activity feed.
 - **Team accounts** — invite teammates by link, role-based access
@@ -88,11 +88,11 @@ the better pick: [wacrm vs Kommo](https://fabulacrm.tech/blog/wacrm-vs-kommo?utm
 
 This is a **template**, not a product. Forking means you get:
 
-- **Full ownership** — your code, your Supabase project, your domain,
+- **Full ownership** — your code, your MongoDB database, your domain,
   your data. No SaaS lock-in, no seat pricing, no trust dance.
 - **Full customisation** — add the fields your team needs, remove the
   modules you don't, redesign anything. The stack is boring on
-  purpose (Next.js + Supabase + Tailwind) so the learning curve is
+  purpose (Next.js + MongoDB/Mongoose + Tailwind) so the learning curve is
   short.
 - **Zero ops to start** — [Hostinger](https://www.hostinger.com/web-apps-hosting?REFERRALCODE=WACRMHOST)
   Managed Node.js deploys a fork in a few clicks. No Docker, no
@@ -112,7 +112,8 @@ in an afternoon and make yours.
 git clone https://github.com/<your-username>/wacrm.git
 cd wacrm
 npm install
-cp .env.example .env.local   # fill in Supabase + Meta creds
+cp .env.example .env.local   # fill in MongoDB, Better Auth, Cloudinary, SMTP + Meta creds
+npm run db:sync-indexes       # ensure MongoDB indexes exist
 npm run dev
 ```
 
@@ -203,7 +204,8 @@ Key pages:
 ## Stack
 
 - **App** — Next.js 16 (App Router), React 19, TypeScript, Tailwind v4.
-- **Data** — Supabase (Postgres + Auth + Storage + RLS).
+- **Data** — MongoDB replica set (Mongoose) + Cloudinary (authenticated private media) + Server-Sent Events (realtime; optional Redis pub/sub via `REDIS_URL`).
+- **Auth & Email** — Better Auth (MongoDB adapter) + Nodemailer over SMTP (Mailpit in local dev).
 - **WhatsApp** — Meta Cloud API (official WhatsApp Business API).
 
 ## Contributing

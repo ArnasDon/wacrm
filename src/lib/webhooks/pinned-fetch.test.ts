@@ -1,8 +1,14 @@
 import dns from 'node:dns'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const webhookRepo = vi.hoisted(() => ({
+  listActiveWebhookEndpointsForEvent: vi.fn(),
+  recordWebhookFailure: vi.fn(async () => null),
+  recordWebhookSuccess: vi.fn(async () => undefined),
+}))
+vi.mock('@/lib/db/repositories/platform.repo', () => webhookRepo)
 
 const rebinding = vi.hoisted(() => {
   const state = {
@@ -34,7 +40,7 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
 }))
 
 import { isBlockedDestinationError, pinnedFetch } from './pinned-fetch'
-import { dispatchWebhookEvent } from './deliver'
+import { dispatchAccountWebhookEvent } from './deliver'
 import { encrypt } from '@/lib/whatsapp/encryption'
 import { generateOpenAiCompatible } from '@/lib/ai/providers/openai-compatible'
 import { ensureMediaHeaderHandle } from '@/lib/whatsapp/template-header-handle'
@@ -155,32 +161,17 @@ describe('DNS rebinding after the up-front check (GHSA-4439-gv39-j8j4)', () => {
   })
 
   it('webhook delivery never connects to the rebound private address', async () => {
-    const rpcs: string[] = []
-    const builder: Record<string, unknown> = {
-      select: () => builder,
-      eq: () => builder,
-      update: () => builder,
-      contains: () =>
-        Promise.resolve({
-          data: [{ id: 'ep1', url: `http://${REBIND_HOST}:${port}/hook`, secret: encrypt('s') }],
-          error: null,
-        }),
-      then: (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null }),
-    }
-    const db = {
-      from: () => builder,
-      rpc: (name: string) => {
-        rpcs.push(name)
-        return Promise.resolve({ data: null, error: null })
-      },
-    } as unknown as SupabaseClient
+    webhookRepo.listActiveWebhookEndpointsForEvent.mockResolvedValueOnce([
+      { id: 'ep1', url: `http://${REBIND_HOST}:${port}/hook`, secret: encrypt('s') },
+    ])
+    webhookRepo.recordWebhookFailure.mockClear()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await dispatchWebhookEvent(db, 'acct', 'message.received', { x: 1 })
+    await dispatchAccountWebhookEvent('acct', 'message.received', { x: 1 })
 
     expect(rebinding.lookups).toBeGreaterThanOrEqual(1)
     expect(connections).toBe(0)
-    expect(rpcs).toEqual(['record_webhook_failure'])
+    expect(webhookRepo.recordWebhookFailure).toHaveBeenCalledWith('acct', 'ep1', 15)
   })
 
   it('template media header fetch never connects to the rebound private address', async () => {

@@ -17,7 +17,7 @@
 - [x] **Phase 3 — Group 5: AI config, knowledge, auto-reply, usage** — `c389d96`
 - [x] **Phase 3 — Group 6: Dashboard, notifications, presence, API keys, webhooks, health, key rotation** — `c5a718d`
 - [x] **Phase 4: Realtime (SSE) and storage (Cloudinary)** — `b1dbf80`
-- [~] **Phase 5: Rewiring legacy routes/UI + Cleanup (in progress)**
+- [x] **Phase 5: Rewiring legacy routes/UI + Cleanup**
   - Done (`a959a95`): `.env.example`, `docker-compose.yml` (MongoDB 8 replica set + Mailpit), `next.config.ts` CSP (Cloudinary hosts), `api-keys/store.ts`, `/api/account/api-keys/**`, `/api/v1/webhooks/**`, `/api/whatsapp/health`, `presence-heartbeat.tsx`, `dashboard/overview.ts`, `dashboard/queries.ts`, `/api/dashboard/activity`, `dashboard/page.tsx`
   - Done (`db46c5c`): `PATCH /api/account` allow-list (`default_currency`, `reply_target_minutes`), `tag-manager.tsx`, `custom-fields-manager.tsx`, `deals-settings.tsx`, `inbox-settings.tsx`
   - Done (`7115a55`): `settings-overview.tsx` (`/api/settings/overview`), `template-manager.tsx`, `whatsapp-config.tsx` (`/api/whatsapp/config/details`)
@@ -46,8 +46,9 @@
   - Done (`d841f6e`): Migrated 7 pure helper test files off Supabase (`callback`, `dedupe`, `referral-source`, `health/report`, `business-reaction`, `broadcast-recipient-webhook`, `template-body` — **84/84 passed**).
   - Done (`ceb173a`): Migrated `automations/meta-send.test.ts` (8/8) & `ai/auto-reply.test.ts` (19/19).
   - Done (`c61dfe4`): Migrated the final **7** active engine/webhook test files off Supabase mocks to MongoDB repo mocks (`template-webhook.test.ts` 30/30, `webhook/account-scope.test.ts` 18/18, `webhook/route.test.ts` 54/54, `flows/dispatch.test.ts` 9/9, `flows/engine.test.ts` 27/27, `flows/run-integrity.test.ts` 17/17, `automations/engine.test.ts` 61/61 — **216/216 passed!**).
-  - Done (this commit): Fixed 2 client-bundle server-module leaks caught by `npm run build` — extracted `INTERACTIVE_LIMITS` into `src/lib/whatsapp/interactive-limits.ts` (avoiding `cloudinary` in `interactive-builder.tsx`) and pure helpers into `src/lib/whatsapp/template-body-pure.ts` (avoiding `mongoose`/`mongodb` in `message-thread.tsx`). `rm -rf .next && npm run build` now compiles cleanly in **4.9s**; the only errors left in both `npm run build` (66 TS errors) and `npm run test` (172/193 files, 1,846/1,874 tests passed) are the exact **21** obsolete Supabase-only unit test files awaiting user approval to remove.
-  - Remaining: **21** obsolete Supabase-query-builder unit test files whose source modules were deleted in `4c72f84` (**172 / 193 test files passing**; invariants covered by our 8 MongoDB replica-set suites — awaiting user approval before deleting). Plus confirmation before deleting `supabase/` and finalizing Cloudinary 16 MB vs 10 MB limit.
+  - Done (`e4452bf`): Fixed 2 client-bundle server-module leaks caught by `npm run build` — extracted `INTERACTIVE_LIMITS` into `src/lib/whatsapp/interactive-limits.ts` (avoiding `cloudinary` in `interactive-builder.tsx`) and pure helpers into `src/lib/whatsapp/template-body-pure.ts` (avoiding `mongoose`/`mongodb` in `message-thread.tsx`).
+  - Done (this commit): Deleted `supabase/`, `src/lib/supabase/`, the 21 obsolete Supabase-only unit tests, the 2 SQL-migration regex tests (`redeem-invitation-migration.test.ts`, `membership-integrity-migration.test.ts`), and unused `src/lib/flows/fake-db.test-helper.ts`.
+  - **Final verification:** `typecheck` **0 errors**, `lint` **0 errors** (27 pre-existing warnings), `test` **170 / 170 files passed (1,830 / 1,830 tests)**, `build` **0 errors (72/72 static pages generated)**.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 
@@ -57,14 +58,12 @@
 4. **SMTP provider:** Which SMTP service for staging/production? *(Local mail catcher in dev, mock in tests.)*
 5. **Realtime scaling:** Single app instance (in-memory SSE bus) or multiple instances (needs Redis pub/sub via `REDIS_URL`)?
 6. **MongoDB hosting & Search:** MongoDB Atlas vs self-hosted Replica Set + `mongot` (minimum server version check required for Search/Vector Search)?
-7. **Deleting `supabase/`:** Confirm before deleting the `supabase/` directory in Phase 5.
-
-8. **Deleting 21 obsolete Supabase-only unit test files:** Their runtime source modules were deleted in `4c72f84` and their invariants are covered by our 8 MongoDB replica-set suites. Confirm before deleting them so `npm run test` goes 172/172 green.
+7. **Deleting `supabase/`:** Confirmed and completed in Phase 5 cleanup.
+8. **Deleting 21 obsolete Supabase-only unit test files (+ 2 SQL-migration regex tests):** Confirmed and completed in Phase 5 cleanup.
 
 ## Next Step
 
-- **Await user confirmation** on deleting `supabase/` and the 21 obsolete Supabase-only unit test files (and Cloudinary/SMTP/hosting answers above)
-- Then run final `npm run typecheck`, `npm run lint`, full `npm run test`, `npm run build`, and live smoke tests (incl. `mcp-server/`) and deliver the final report.
+- **Migration complete!** Remaining items are manual deployment steps (hosting, MongoDB backups + restore test, Cloudinary plan/PDF setting, SMTP setup, Meta webhook URL, live smoke tests incl. `mcp-server/`).
 
 ## Phase Status
 
@@ -80,4 +79,4 @@
 | Phase 3 — Group 5: AI & RAG | **Done** (`c389d96`) | `ai.repo`, atomic cap, Search/Vector builders + `$text` fallback |
 | Phase 3 — Group 6: Dashboard & Platform | **Done** (`c5a718d`) | `platform.repo`, `dashboard.repo`, `/api/health` & `reencrypt-secrets` migrated |
 | Phase 4: Realtime & Storage | **Done** | SSE bus/stream + 7 subscriptions + Cloudinary authenticated storage |
-| Phase 5: Cleanup & Rewiring | Almost done | 0 runtime Supabase refs, 0 non-test TS errors, all 172 active test suites green; awaiting confirmation to delete `supabase/` + 21 obsolete test files, then run final `build` & report |
+| Phase 5: Cleanup & Rewiring | **Done** | 0 runtime Supabase refs, `typecheck`/`lint`/`test` (170/170, 1,830/1,830)/`build` all green; `supabase/` + obsolete tests removed |

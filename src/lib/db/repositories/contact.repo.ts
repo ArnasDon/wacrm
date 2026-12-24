@@ -169,9 +169,11 @@ export async function listContacts(
   if (opts.search && opts.search.trim().length > 0) {
     const escaped = escapeRegex(opts.search.trim());
     const re = { $regex: escaped, $options: 'i' };
+    const digits = normalizePhone(opts.search.trim());
     filter.$or = [
       { name: re },
       { phone: re },
+      ...(digits ? [{ phoneNormalized: { $regex: escapeRegex(digits) } }] : []),
       { email: re },
       { company: re },
       { waUsername: re },

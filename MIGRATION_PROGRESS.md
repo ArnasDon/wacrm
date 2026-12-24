@@ -28,8 +28,9 @@
   - Done (`5ae68b5`): `/api/flows` (+ `[id]`, `[id]/activate`, `[id]/runs`, `templates`, tests), `flow.repo.ts` (`updateFlowHeader`, `updateFlowStatus`, `listFlowRunsWithEvents`)
   - Done (`dca4f98`): `/api/ai/{config,usage,autoreply/[conversationId],knowledge,knowledge/[id]}` (+ tests), `ai.repo.ts` helpers, `inbox.repo.ts` (`aiReplyCount`)
   - Done (`821f18a`): `src/lib/ai/mongo-helpers.ts`, `/api/ai/{test,draft,playground,knowledge/reindex}` (+ tests)
-  - Done (this commit): `/api/v1/{broadcasts/[id],conversations,conversations/[id],conversations/[id]/messages}` (+ test)
-  - Remaining: **81** runtime files + **66** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`6c256d1`): `/api/v1/{broadcasts/[id],conversations,conversations/[id],conversations/[id]/messages}` (+ test)
+  - Done (this commit): `/api/whatsapp/media/[mediaId]`, `/api/v1/contacts` (+ `[id]`, tests), `contact.repo.ts` (`phoneNormalized` digit search fix)
+  - Remaining: **78** runtime files + **63** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

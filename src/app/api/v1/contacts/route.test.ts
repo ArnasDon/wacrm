@@ -1,63 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  orFilters: [] as string[],
-  queried: false,
+  listContacts: vi.fn(),
+  listTags: vi.fn(),
 }));
 
-function fakeSupabase() {
-  const builder: Record<string, unknown> = {
-    select: () => {
-      mocks.queried = true;
-      return builder;
-    },
-    eq: () => builder,
-    or: (filter: string) => {
-      mocks.orFilters.push(filter);
-      return builder;
-    },
-    order: () => builder,
-    limit: () => builder,
-    then: (resolve: (v: { data: unknown[]; error: null }) => void) =>
-      resolve({ data: [], error: null }),
-  };
-  return { from: () => builder };
-}
-
 vi.mock('@/lib/auth/api-context', () => ({
-  requireApiKey: vi.fn(async () => ({
-    supabase: fakeSupabase(),
-    accountId: 'account-1',
-  })),
+  requireApiKey: async () => ({ accountId: 'acct-1' }),
+}));
+
+vi.mock('@/lib/db/repositories/contact.repo', () => ({
+  listContacts: (...args: unknown[]) => mocks.listContacts(...args),
+  listTags: (...args: unknown[]) => mocks.listTags(...args),
 }));
 
 import { GET } from './route';
 
 beforeEach(() => {
-  mocks.orFilters = [];
-  mocks.queried = false;
+  mocks.listContacts.mockReset().mockResolvedValue({ contacts: [], total: 0 });
+  mocks.listTags.mockReset().mockResolvedValue([]);
 });
 
 describe('GET /api/v1/contacts', () => {
   it('rejects a non-UUID tag filter with 400 bad_request without querying', async () => {
-    const res = await GET(
-      new Request('https://x.test/api/v1/contacts?tag=vip')
-    );
+    const res = await GET(new Request('http://test/api/v1/contacts?tag=vip'));
     expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error.code).toBe('bad_request');
-    expect(mocks.queried).toBe(false);
+    expect(await res.json()).toMatchObject({ error: { code: 'bad_request' } });
+    expect(mocks.listContacts).not.toHaveBeenCalled();
   });
 
-  it('searches phones by digits so a +E.164 search can match stored numbers', async () => {
+  it('forwards +E.164 search terms to listContacts (which also searches phoneNormalized digits)', async () => {
     const res = await GET(
-      new Request(
-        `https://x.test/api/v1/contacts?search=${encodeURIComponent('+14155551234')}`
-      )
+      new Request('http://test/api/v1/contacts?search=%2B14155551234'),
     );
     expect(res.status).toBe(200);
-    expect(mocks.orFilters).toContain(
-      'name.ilike.*+14155551234*,phone.ilike.*14155551234*'
+    expect(mocks.listContacts).toHaveBeenCalledWith(
+      'acct-1',
+      expect.objectContaining({ search: '+14155551234' }),
     );
   });
 });

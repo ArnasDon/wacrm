@@ -42,8 +42,13 @@
   - Done (`2363965`): `whatsapp.repo.ts`, `inbox.repo.ts`, `app-binding.ts`, `registration-from-inbound.ts` (+ test), `template-webhook.ts`, **`/api/whatsapp/webhook/route.ts`** (Cloudinary mirror + post-commit SSE + MongoDB repos)
   - Done (`4c72f84`): Removed all `@deprecated` Supabase seams, cleaned 13 pure helpers, deleted 24 dead Supabase runtime files, uninstalled `@supabase/ssr` & `@supabase/supabase-js`, updated `package.json`. **ZERO runtime files import Supabase!**
   - Done (`883b023`): Renamed `parseSupabaseError` → `parseAuthError` (`0` non-test TS errors across the entire repo!).
-  - Done (this commit): Updated `README.md` (MongoDB/Mongoose/Better Auth/Cloudinary/SSE/Nodemailer) + migrated 6 active test files (`flows/cron/route.test.ts`, `api-keys/store.test.ts`, `webhooks/deliver.test.ts`, `webhooks/pinned-fetch.test.ts`, `whatsapp/meta-api.private-media.test.ts`, `whatsapp/template-header-handle.test.ts` — **49/49 passed**).
-  - Remaining: **37** failing test files (156/193 test files passing!) — split into active engine/webhook/pure-helper tests vs obsolete Supabase-query-builder unit tests whose source files were deleted and replaced by the 8 MongoDB replica-set suites. Awaiting user confirmation before deleting `supabase/` and obsolete Supabase-only unit tests.
+  - Done (`a85606c`): Updated `README.md` + migrated 6 active test files (**49/49 passed**).
+  - Done (`d841f6e`): Migrated 7 pure helper test files off Supabase (`callback`, `dedupe`, `referral-source`, `health/report`, `business-reaction`, `broadcast-recipient-webhook`, `template-body` — **84/84 passed**).
+  - Done (this commit): Migrated `automations/meta-send.test.ts` (8/8) & `ai/auto-reply.test.ts` (19/19).
+  - Remaining: **28** failing test files (**165 / 193 test files passing!**):
+    - **7** active engine/webhook mock tests (`webhook/route`, `webhook/account-scope`, `template-webhook`, `automations/engine`, `flows/dispatch`, `flows/engine`, `flows/run-integrity`)
+    - **21** obsolete Supabase-query-builder unit tests (awaiting user approval before deleting — invariants are covered by our 8 MongoDB replica-set suites)
+    - Plus confirmation before deleting `supabase/` and finalizing Cloudinary 16 MB vs 10 MB limit.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

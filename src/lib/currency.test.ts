@@ -14,8 +14,13 @@ describe("formatCurrency", () => {
     expect(out).not.toContain(".00");
   });
 
-  it("defaults to USD when no currency is given", () => {
-    expect(formatCurrency(10)).toBe(formatCurrency(10, DEFAULT_CURRENCY));
+  it("defaults to INR when no currency is given", () => {
+    expect(DEFAULT_CURRENCY).toBe("INR");
+    expect(formatCurrency(10)).toBe(formatCurrency(10, "INR"));
+  });
+
+  it("formats INR with a rupee symbol", () => {
+    expect(formatCurrency(1500, "INR")).toContain("₹");
   });
 
   it("treats an empty-string currency as the default", () => {

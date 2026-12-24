@@ -16,6 +16,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { listMessageTemplatesByName } from '@/lib/db/repositories/whatsapp.repo';
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { extractTemplateVariables } from '@/lib/whatsapp/template-validators';
 import type { MessageTemplate } from '@/types';
@@ -91,6 +92,59 @@ export interface ResolvedTemplate {
  * body to persist. Matching falls back through
  * exact → same base language → a sensible default.
  */
+function pickTemplateCandidate(
+  rows: { language?: string }[],
+  requestedLanguage?: string | null,
+): ResolvedTemplate {
+  const sorted = rows
+    .slice()
+    .sort((a, b) => (a.language ?? '').localeCompare(b.language ?? ''));
+  const fallbackLanguage = requestedLanguage || 'en_US';
+
+  if (sorted.length === 0) {
+    return { row: null, malformed: false, language: fallbackLanguage };
+  }
+
+  const pick = (): { language?: string } | undefined => {
+    if (requestedLanguage) {
+      const wanted = requestedLanguage.toLowerCase();
+      const exact = sorted.find((r) => r.language?.toLowerCase() === wanted);
+      if (exact) return exact;
+      const wantedBase = baseLanguage(requestedLanguage);
+      return sorted.find(
+        (r) => r.language && baseLanguage(r.language) === wantedBase
+      );
+    }
+    return (
+      sorted.find((r) => r.language === 'en_US') ??
+      sorted.find((r) => r.language === 'en') ??
+      sorted[0]
+    );
+  };
+
+  const chosen = pick();
+  if (!chosen) {
+    return { row: null, malformed: false, language: fallbackLanguage };
+  }
+  if (!isMessageTemplate(chosen)) {
+    return { row: null, malformed: true, language: fallbackLanguage };
+  }
+  return {
+    row: chosen,
+    malformed: false,
+    language: requestedLanguage || chosen.language || 'en_US',
+  };
+}
+
+export async function resolveAccountTemplateRow(
+  accountId: string,
+  templateName: string,
+  requestedLanguage?: string | null,
+): Promise<ResolvedTemplate> {
+  const rows = await listMessageTemplatesByName(accountId, templateName);
+  return pickTemplateCandidate(rows, requestedLanguage);
+}
+
 export async function resolveTemplateRow(
   db: SupabaseClient,
   accountId: string,
@@ -103,54 +157,8 @@ export async function resolveTemplateRow(
     .eq('account_id', accountId)
     .eq('name', templateName);
 
-  // Sorted here rather than with `.order()` so the only query-builder
-  // surface this helper depends on is select + eq — the same shape the
-  // callers' existing fakes implement.
-  const rows = ((Array.isArray(data) ? data : []) as { language?: string }[])
-    .slice()
-    .sort((a, b) => (a.language ?? '').localeCompare(b.language ?? ''));
-  const fallbackLanguage = requestedLanguage || 'en_US';
-
-  if (rows.length === 0) {
-    return { row: null, malformed: false, language: fallbackLanguage };
-  }
-
-  const pick = (): { language?: string } | undefined => {
-    if (requestedLanguage) {
-      const wanted = requestedLanguage.toLowerCase();
-      const exact = rows.find((r) => r.language?.toLowerCase() === wanted);
-      if (exact) return exact;
-      const wantedBase = baseLanguage(requestedLanguage);
-      return rows.find(
-        (r) => r.language && baseLanguage(r.language) === wantedBase
-      );
-    }
-    // No language asked for: prefer the historical default, then the
-    // bare form Meta's sync produces, then whatever exists.
-    return (
-      rows.find((r) => r.language === 'en_US') ??
-      rows.find((r) => r.language === 'en') ??
-      rows[0]
-    );
-  };
-
-  const chosen = pick();
-  if (!chosen) {
-    // Rows exist but none in the requested language — the caller pinned
-    // a translation this account hasn't synced. Send it anyway; Meta is
-    // the authority on which translations are approved.
-    return { row: null, malformed: false, language: fallbackLanguage };
-  }
-
-  if (!isMessageTemplate(chosen)) {
-    return { row: null, malformed: true, language: fallbackLanguage };
-  }
-
-  return {
-    row: chosen,
-    malformed: false,
-    language: requestedLanguage || chosen.language || 'en_US',
-  };
+  const rows = (Array.isArray(data) ? data : []) as { language?: string }[];
+  return pickTemplateCandidate(rows, requestedLanguage);
 }
 
 /**

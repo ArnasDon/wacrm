@@ -493,3 +493,124 @@ export async function recomputeBroadcastCounts(
   ).lean();
   return updated ? toBroadcastDto(updated) : null;
 }
+
+/**
+ * Atomic server-side delivery lock claim for broadcast resume/retry.
+ * Succeeds only when neither deliveryLockedAt (within stale window) nor deliveryLeaseUntil is active.
+ */
+export async function claimBroadcastDeliveryLock(
+  accountId: string,
+  broadcastId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const staleCutoff = new Date(now.getTime() - DELIVERY_LOCK_STALE_MS);
+  const res = await BroadcastModel.updateOne(
+    {
+      _id: broadcastId,
+      accountId,
+      $and: [
+        { $or: [{ deliveryLockedAt: null }, { deliveryLockedAt: { $lt: staleCutoff } }] },
+        { $or: [{ deliveryLeaseUntil: null }, { deliveryLeaseUntil: { $lt: now } }] },
+      ],
+    },
+    { $set: { deliveryLockedAt: now, deliveryLeaseUntil: null } },
+  );
+  return res.modifiedCount === 1;
+}
+
+export async function releaseBroadcastDeliveryLock(
+  accountId: string,
+  broadcastId: string,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await BroadcastModel.updateOne(
+    { _id: broadcastId, accountId },
+    { $set: { deliveryLockedAt: null } },
+  );
+}
+
+export async function markBroadcastSending(
+  accountId: string,
+  broadcastId: string,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await BroadcastModel.updateOne(
+    { _id: broadcastId, accountId },
+    { $set: { status: 'sending' } },
+  );
+}
+
+export async function countBroadcastRecipientsByStatus(
+  accountId: string,
+  broadcastId: string,
+  status?: BroadcastRecipientStatus,
+): Promise<number> {
+  assertAccountId(accountId);
+  await connectDb();
+  const filter: Record<string, unknown> = { accountId, broadcastId };
+  if (status) filter.status = status;
+  return BroadcastRecipientModel.countDocuments(filter);
+}
+
+export async function listBroadcastRecipientsForResume(
+  accountId: string,
+  broadcastId: string,
+  statuses: readonly BroadcastRecipientStatus[],
+  skip: number,
+  limit: number,
+): Promise<{
+  total: number;
+  rows: Array<BroadcastRecipientDto & { contactPhone: string | null }>;
+}> {
+  assertAccountId(accountId);
+  await connectDb();
+  const filter = { accountId, broadcastId, status: { $in: [...statuses] } };
+  const [total, rawRows] = await Promise.all([
+    BroadcastRecipientModel.countDocuments(filter),
+    BroadcastRecipientModel.find(filter)
+      .sort({ createdAt: 1, _id: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+  ]);
+  const contactIds = [...new Set(rawRows.flatMap((r) => (r.contactId ? [r.contactId] : [])))];
+  const contacts = contactIds.length
+    ? await ContactModel.find({ accountId, _id: { $in: contactIds } })
+        .select('_id phone')
+        .lean()
+    : [];
+  const phoneById = new Map(contacts.map((c) => [c._id, c.phone ?? null]));
+  return {
+    total,
+    rows: rawRows.map((r) => ({
+      ...toBroadcastRecipientDto(r),
+      contactPhone: r.contactId ? (phoneById.get(r.contactId) ?? null) : null,
+    })),
+  };
+}
+
+export async function findBroadcastRecipientsByWamid(
+  accountId: string,
+  whatsappMessageId: string,
+): Promise<BroadcastRecipientDto[]> {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await BroadcastRecipientModel.find({ accountId, whatsappMessageId }).lean();
+  return rows.map(toBroadcastRecipientDto);
+}
+
+export async function findLatestBroadcastRecipientForContact(
+  accountId: string,
+  contactId: string,
+): Promise<BroadcastRecipientDto | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const doc = await BroadcastRecipientModel.findOne({ accountId, contactId })
+    .sort({ createdAt: -1 })
+    .lean();
+  return doc ? toBroadcastRecipientDto(doc) : null;
+}

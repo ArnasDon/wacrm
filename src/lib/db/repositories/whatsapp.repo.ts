@@ -231,6 +231,18 @@ export async function listMessageTemplates(
   return rows.map(toMessageTemplateDto);
 }
 
+export async function listMessageTemplatesByName(
+  accountId: string,
+  name: string,
+): Promise<MessageTemplateDto[]> {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await MessageTemplateModel.find({ accountId, name })
+    .sort({ language: 1 })
+    .lean();
+  return rows.map(toMessageTemplateDto);
+}
+
 export async function getMessageTemplateById(
   accountId: string,
   templateId: string,

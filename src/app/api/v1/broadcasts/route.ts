@@ -1,47 +1,19 @@
-// ============================================================
-// POST /api/v1/broadcasts — launch a template broadcast
-// (scope: broadcasts:send).
-//
-// Body:
-//   {
-//     "name": "July promo",                 // optional label
-//     "template_name": "promo_july",        // required, approved template
-//     "template_language": "en_US",         // optional (default en_US)
-//     "recipients": [                        // required, 1..1000
-//       { "to": "+14155550123", "params": ["Jane"] },
-//       { "to": "+14155550124" }
-//     ]
-//   }
-//
-// The broadcast + its recipient rows are persisted synchronously, then
-// the Meta fan-out runs in `after()` so the request returns fast. Poll
-// `GET /api/v1/broadcasts/{id}` for progress.
-//
-// Response (202):
-//   { "data": { "broadcast_id", "status": "sending",
-//               "total_recipients", "accepted", "rejected" } }
-// ============================================================
-
 import { after } from 'next/server';
 
 import { requireApiKey } from '@/lib/auth/api-context';
-
-// The `after()` fan-out below sends to every recipient sequentially and
-// runs within this route's max duration (the same constraint the
-// webhook route documents). Give it headroom beyond the platform
-// default so a modest batch isn't cut off mid-send — which would leave
-// recipient rows 'pending' and the broadcast stuck 'sending'. This is a
-// bound, not a guarantee: a near-cap (MAX_RECIPIENTS) audience can
-// still exceed 60s, so very large sends should be split across
-// requests. A durable queue/cron drain is the complete fix (follow-up).
-export const maxDuration = 60;
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
-import { resolveAuditUserId, ContactError } from '@/lib/api/v1/contacts';
-import {
-  createBroadcast,
-  deliverBroadcast,
-  BroadcastError,
-} from '@/lib/whatsapp/broadcast-core';
+import { AccountConflictError } from '@/lib/db/repositories/account-errors';
+import { createBroadcastWithRecipients } from '@/lib/db/repositories/broadcast.repo';
+import { createContact, findContactByPhone } from '@/lib/db/repositories/contact.repo';
+import { resolveAccountAuditUserId } from '@/lib/db/repositories/platform.repo';
+import { getWhatsappConfig } from '@/lib/db/repositories/whatsapp.repo';
+import { deliverMongoBroadcast } from '@/lib/whatsapp/broadcast-mongo';
+import { decrypt } from '@/lib/whatsapp/encryption';
+import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { resolveAccountTemplateRow } from '@/lib/whatsapp/template-body';
+
+export const maxDuration = 60;
+const MAX_RECIPIENTS = 1000;
 
 export async function POST(request: Request) {
   try {
@@ -58,49 +30,152 @@ export async function POST(request: Request) {
     const templateName =
       typeof body.template_name === 'string' ? body.template_name : '';
     const recipients = Array.isArray(body.recipients) ? body.recipients : [];
+    const name = typeof body.name === 'string' ? body.name : null;
+    const templateLanguage =
+      typeof body.template_language === 'string' ? body.template_language : null;
 
-    const auditUserId = await resolveAuditUserId(ctx.supabase, ctx.accountId);
+    if (!templateName) {
+      return fail('bad_request', "'template_name' is required", 400);
+    }
+    if (recipients.length === 0) {
+      return fail(
+        'bad_request',
+        "'recipients' must be a non-empty array of { to, params? }",
+        400,
+      );
+    }
+    if (recipients.length > MAX_RECIPIENTS) {
+      return fail(
+        'bad_request',
+        `A broadcast is capped at ${MAX_RECIPIENTS} recipients per request; split larger sends`,
+        400,
+      );
+    }
 
-    const plan = await createBroadcast(ctx.supabase, ctx.accountId, auditUserId, {
-      name: typeof body.name === 'string' ? body.name : null,
+    const auditUserId = await resolveAccountAuditUserId(ctx.accountId);
+    if (!auditUserId) {
+      return fail('internal', 'Account owner could not be resolved', 500);
+    }
+
+    const config = await getWhatsappConfig(ctx.accountId);
+    if (!config) {
+      return fail(
+        'whatsapp_not_configured',
+        'WhatsApp not configured. Please set up your WhatsApp integration first.',
+        400,
+      );
+    }
+
+    const resolvedTemplate = await resolveAccountTemplateRow(
+      ctx.accountId,
       templateName,
-      templateLanguage:
-        typeof body.template_language === 'string'
-          ? body.template_language
-          : null,
-      recipients: recipients.map((r) => ({
-        to: typeof r?.to === 'string' ? r.to : '',
-        params: Array.isArray(r?.params) ? r.params : undefined,
-      })),
+      templateLanguage,
+    );
+    if (resolvedTemplate.malformed) {
+      return fail(
+        'template_malformed',
+        'Template row is malformed locally — run "Sync from Meta" in Settings to repair it before broadcasting.',
+        500,
+      );
+    }
+
+    const resolved: { contactId: string; phone: string; params: string[] }[] = [];
+    let rejected = 0;
+
+    for (const r of recipients) {
+      const to = typeof r?.to === 'string' ? r.to : '';
+      const sanitized = parseInternationalPhone(to);
+      if (!sanitized) {
+        rejected++;
+        continue;
+      }
+
+      let contact = await findContactByPhone(ctx.accountId, sanitized);
+      if (!contact) {
+        try {
+          contact = await createContact(ctx.accountId, auditUserId, {
+            phone: sanitized,
+            name: sanitized,
+          });
+        } catch (err) {
+          if (err instanceof AccountConflictError) {
+            contact = await findContactByPhone(ctx.accountId, sanitized);
+          } else {
+            throw err;
+          }
+        }
+      }
+      if (!contact) {
+        return fail('internal', 'Failed to create contact', 500);
+      }
+
+      resolved.push({
+        contactId: contact.id,
+        phone: sanitized,
+        params: Array.isArray(r?.params)
+          ? r.params.filter((p: unknown): p is string => typeof p === 'string')
+          : [],
+      });
+    }
+
+    const seenContact = new Set<string>();
+    const deduped = resolved.filter((r) => {
+      if (seenContact.has(r.contactId)) return false;
+      seenContact.add(r.contactId);
+      return true;
     });
 
-    // Fan out after the response is sent. Uses the same service-role
-    // client — no request-scoped auth needed for the Meta calls or
-    // the account-scoped row updates.
-    after(() => deliverBroadcast(ctx.supabase, plan));
+    if (deduped.length === 0) {
+      return fail(
+        'bad_request',
+        'No recipients had a valid international phone number (leading + and country code, e.g. +14155550123)',
+        400,
+      );
+    }
+
+    const { broadcast, recipients: createdRecipients } =
+      await createBroadcastWithRecipients(ctx.accountId, auditUserId, {
+        name: name || `API broadcast (${templateName})`,
+        templateName,
+        templateLanguage: resolvedTemplate.language,
+        status: 'sending',
+        recipients: deduped.map((r) => ({
+          contactId: r.contactId,
+          templateParams: r.params,
+        })),
+      });
+
+    const byContact = new Map(deduped.map((r) => [r.contactId, r]));
+    const planned = createdRecipients.map((row) => {
+      const r = byContact.get(row.contact_id ?? '')!;
+      return { recipientRowId: row.id, phone: r.phone, params: r.params };
+    });
+
+    after(() =>
+      deliverMongoBroadcast({
+        broadcastId: broadcast.id,
+        accountId: ctx.accountId,
+        templateName,
+        templateLanguage: resolvedTemplate.language,
+        phoneNumberId: config.phone_number_id,
+        accessToken: decrypt(config.access_token),
+        templateRow: resolvedTemplate.row,
+        planned,
+      }),
+    );
 
     return ok(
       {
-        broadcast_id: plan.broadcastId,
+        broadcast_id: broadcast.id,
         status: 'sending',
-        total_recipients: plan.planned.length,
-        accepted: plan.planned.length,
-        rejected: plan.rejected,
-        duplicates: plan.duplicates,
+        total_recipients: planned.length,
+        accepted: planned.length,
+        rejected,
+        duplicates: resolved.length - deduped.length,
       },
-      202
+      202,
     );
   } catch (err) {
-    if (err instanceof BroadcastError) {
-      return fail(err.code, err.message, err.status);
-    }
-    if (err instanceof ContactError) {
-      return fail(
-        err.status === 400 ? 'bad_request' : 'internal',
-        err.message,
-        err.status
-      );
-    }
     return toApiErrorResponse(err);
   }
 }

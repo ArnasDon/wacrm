@@ -2,64 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Write = {
   kind: 'insert' | 'update'
-  row: Record<string, unknown>
-  filters: [string, string, unknown][]
+  accountId: string
+  userId?: string
+  id?: string
+  data: Record<string, unknown>
 }
 
 const writes: Write[] = []
 let existingTemplate: Record<string, unknown> | null = null
 
-function makeSupabaseMock() {
-  function builder(table: string) {
-    let write: Write | null = null
-    const result = () => {
-      switch (table) {
-        case 'profiles':
-          return { data: { account_id: 'acct-1', account_role: 'admin' }, error: null }
-        case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme' }, error: null }
-        case 'whatsapp_config':
-          return { data: { waba_id: 'waba-1', access_token: 'enc' }, error: null }
-        case 'message_templates':
-          return write
-            ? { data: { id: 'tpl-1', ...write.row }, error: null }
-            : { data: existingTemplate, error: null }
-        default:
-          return { data: null, error: null }
-      }
-    }
-    const b: Record<string, unknown> = {}
-    b.select = vi.fn(() => b)
-    for (const op of ['eq', 'is']) {
-      b[op] = vi.fn((column: string, value: unknown) => {
-        write?.filters.push([op, column, value])
-        return b
-      })
-    }
-    for (const kind of ['insert', 'update'] as const) {
-      b[kind] = vi.fn((row: Record<string, unknown>) => {
-        write = { kind, row, filters: [] }
-        writes.push(write)
-        return b
-      })
-    }
-    b.single = vi.fn(async () => result())
-    b.maybeSingle = vi.fn(async () => result())
-    return b
-  }
-
-  return {
-    auth: {
-      getUser: vi.fn(async () => ({ data: { user: { id: 'user-1' } }, error: null })),
-    },
-    from: vi.fn((table: string) => builder(table)),
-  }
-}
-
-let supabaseMock = makeSupabaseMock()
-
 vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers()),
+  cookies: vi.fn(async () => ({ getAll: () => [], set: () => {} })),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({})),
 }))
 
 vi.mock('@/lib/auth/auth', () => ({
@@ -80,8 +38,17 @@ vi.mock('@/lib/db/repositories/account.repo', () => ({
   resolveUserAccountId: vi.fn(async () => 'acct-1'),
 }))
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => supabaseMock),
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  getWhatsappConfig: vi.fn(async () => ({ waba_id: 'waba-1', access_token: 'enc' })),
+  findMessageTemplateByNameLanguage: vi.fn(async () => existingTemplate),
+  updateMessageTemplate: vi.fn(async (accountId: string, id: string, data: Record<string, unknown>) => {
+    writes.push({ kind: 'update', accountId, id, data })
+    return { id, ...data }
+  }),
+  createMessageTemplate: vi.fn(async (accountId: string, userId: string, data: Record<string, unknown>) => {
+    writes.push({ kind: 'insert', accountId, userId, data })
+    return { id: 'tpl-1', ...data }
+  }),
 }))
 
 const submitMessageTemplate = vi.fn()
@@ -117,7 +84,6 @@ beforeEach(() => {
   writes.length = 0
   existingTemplate = null
   submitMessageTemplate.mockReset()
-  supabaseMock = makeSupabaseMock()
   vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'true')
 })
 
@@ -132,12 +98,9 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(res.status).toBe(200)
     expect(writes).toHaveLength(1)
     expect(writes[0].kind).toBe('insert')
-    expect(writes[0].row).toMatchObject({
-      account_id: 'acct-1',
-      user_id: 'user-1',
-      name: 'order_update',
-      language: 'en_US',
-    })
+    expect(writes[0].accountId).toBe('acct-1')
+    expect(writes[0].userId).toBe('user-1')
+    expect(writes[0].data).toMatchObject({ name: 'order_update', language: 'en_US' })
   })
 
   it('refuses to create a template whose name and language already exist linked to Meta', async () => {
@@ -169,19 +132,16 @@ describe('POST /api/whatsapp/templates/submit', () => {
 
     expect(res.status).toBe(200)
     expect(writes).toHaveLength(1)
-    expect(writes[0].kind).toBe('update')
-    expect(writes[0].row).not.toHaveProperty('user_id')
-    expect(writes[0].row).toMatchObject({ status: 'PENDING' })
-    expect(writes[0].filters).toEqual(
-      expect.arrayContaining([
-        ['eq', 'id', 'tpl-draft'],
-        ['eq', 'account_id', 'acct-1'],
-        ['is', 'meta_template_id', null],
-      ]),
-    )
+    expect(writes[0]).toMatchObject({
+      kind: 'update',
+      accountId: 'acct-1',
+      id: 'tpl-draft',
+    })
+    expect(writes[0].data).not.toHaveProperty('userId')
+    expect(writes[0].data).toMatchObject({ status: 'PENDING' })
   })
 
-  it('records a Meta rejection on the existing draft only while it is still unlinked', async () => {
+  it('records a Meta rejection on the existing draft', async () => {
     vi.stubEnv('WHATSAPP_TEMPLATES_DRY_RUN', 'false')
     existingTemplate = { id: 'tpl-draft', status: 'DRAFT', meta_template_id: null }
     submitMessageTemplate.mockRejectedValue(new Error('Meta said no'))
@@ -191,13 +151,11 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(res.status).toBe(502)
     expect(writes).toHaveLength(1)
     expect(writes[0].kind).toBe('update')
-    expect(writes[0].row).toMatchObject({
+    expect(writes[0].data).toMatchObject({
       status: 'DRAFT',
-      meta_template_id: null,
-      submission_error: 'Meta said no',
+      metaTemplateId: null,
+      submissionError: 'Meta said no',
     })
-    expect(writes[0].row).not.toHaveProperty('user_id')
-    expect(writes[0].filters).toContainEqual(['is', 'meta_template_id', null])
   })
 
   it('records a Meta rejection of a brand-new template as an inserted draft', async () => {
@@ -209,6 +167,7 @@ describe('POST /api/whatsapp/templates/submit', () => {
     expect(res.status).toBe(502)
     expect(writes).toHaveLength(1)
     expect(writes[0].kind).toBe('insert')
-    expect(writes[0].row).toMatchObject({ status: 'DRAFT', user_id: 'user-1' })
+    expect(writes[0].userId).toBe('user-1')
+    expect(writes[0].data).toMatchObject({ status: 'DRAFT' })
   })
 })

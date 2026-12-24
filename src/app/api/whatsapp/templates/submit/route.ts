@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ForbiddenError,
   UnauthorizedError,
   toErrorResponse,
 } from '@/lib/auth/account'
+import {
+  createMessageTemplate,
+  findMessageTemplateByNameLanguage,
+  updateMessageTemplate,
+  type TemplateStatus,
+} from '@/lib/db/repositories/whatsapp.repo'
 import { submitMessageTemplate } from '@/lib/whatsapp/meta-api'
 import {
   validateTemplatePayload,
@@ -18,121 +23,61 @@ import {
   loadWabaCredentials,
   readTemplatePayload,
   requireTemplateAdmin,
-  templatePayloadColumns,
+  templatePayloadRepoFields,
 } from '@/lib/whatsapp/template-route-helpers'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
-function buildTemplateRow(
+function isUnsubmittedDraft(existing: {
+  status: string | null
+  meta_template_id: string | null
+}) {
+  return existing.meta_template_id === null && (existing.status ?? 'DRAFT') === 'DRAFT'
+}
+
+async function saveTemplateRow(
   accountId: string,
+  existingDraftId: string | null,
+  userId: string,
   payload: TemplatePayload,
   extras: {
-    status: 'DRAFT' | string
+    status: TemplateStatus
     metaTemplateId: string | null
     submissionError: string | null
   },
 ) {
-  return {
-    // Account tenancy — required NOT NULL on message_templates as
-    // of migration 017. Without this an INSERT throws on the
-    // not-null constraint.
-    account_id: accountId,
-    name: payload.name,
+  const fields = {
     category: payload.category,
-    language: payload.language,
-    ...templatePayloadColumns(payload),
+    ...templatePayloadRepoFields(payload),
     status: extras.status,
-    meta_template_id: extras.metaTemplateId,
-    submission_error: extras.submissionError,
-    // Clear stale rejection_reason whenever we re-submit; the
-    // webhook will set it again if Meta still rejects.
-    rejection_reason: extras.submissionError ? null : null,
-    last_submitted_at: new Date().toISOString(),
+    metaTemplateId: extras.metaTemplateId,
+    submissionError: extras.submissionError,
+    rejectionReason: null,
+    lastSubmittedAt: new Date(),
   }
-}
-
-type ExistingTemplate = {
-  id: string
-  status: string | null
-  meta_template_id: string | null
-}
-
-function isUnsubmittedDraft(existing: ExistingTemplate) {
-  return existing.meta_template_id === null && (existing.status ?? 'DRAFT') === 'DRAFT'
-}
-
-async function findExistingTemplate(
-  supabase: SupabaseClient,
-  accountId: string,
-  payload: TemplatePayload,
-) {
-  return supabase
-    .from('message_templates')
-    .select('id, status, meta_template_id')
-    .eq('account_id', accountId)
-    .eq('name', payload.name)
-    .eq('language', payload.language)
-    .maybeSingle<ExistingTemplate>()
-}
-
-async function saveTemplateRow(
-  supabase: SupabaseClient,
-  existingDraftId: string | null,
-  userId: string,
-  row: ReturnType<typeof buildTemplateRow>,
-) {
   if (existingDraftId) {
-    return supabase
-      .from('message_templates')
-      .update(row)
-      .eq('id', existingDraftId)
-      .eq('account_id', row.account_id)
-      .is('meta_template_id', null)
-      .select()
-      .single()
+    return updateMessageTemplate(accountId, existingDraftId, fields)
   }
-  return supabase
-    .from('message_templates')
-    .insert({ ...row, user_id: userId })
-    .select()
-    .single()
+  return createMessageTemplate(accountId, userId, {
+    name: payload.name,
+    language: payload.language,
+    ...fields,
+  })
 }
 
-/**
- * Submit a template to Meta for approval AND persist it locally.
- *
- * Auth → fetch whatsapp_config → validate → (DRY_RUN short-circuit) →
- * POST to Meta → insert the local row, or update the caller's own
- * unsubmitted DRAFT, with
- * status, meta_template_id, sample_values, last_submitted_at.
- *
- * When WHATSAPP_TEMPLATES_DRY_RUN=true, we skip the network call and
- * insert a row with a synthetic `dry-run-<uuid>` meta_template_id so
- * CI / local dev can exercise the full UI without a real Meta App.
- *
- * On the Meta side this is a one-way trip — a row can only be
- * submitted; editing or deleting requires hsm_id and lives in PR 4.
- */
 export async function POST(request: Request) {
   try {
-    // Admin-only, checked before Meta is called: RLS can't undo a submission.
     const auth = await requireTemplateAdmin()
     if (!auth.ok) return auth.response
-    const { supabase, accountId, userId } = auth.ctx
+    const { accountId, userId } = auth.ctx
 
     const body = await readTemplatePayload(request)
     if (!body.ok) return body.response
     const payload = body.payload
 
     if (payload.category === 'Authentication') {
-      return NextResponse.json(
-        {
-          error:
-            t('templates.authNotSupported'),
-        },
-        { status: 400 },
-      )
+      return NextResponse.json({ error: t('templates.authNotSupported') }, { status: 400 })
     }
 
     try {
@@ -144,14 +89,11 @@ export async function POST(request: Request) {
       )
     }
 
-    const { data: existing, error: existingErr } = await findExistingTemplate(
-      supabase,
+    const existing = await findMessageTemplateByNameLanguage(
       accountId,
-      payload,
+      payload.name,
+      payload.language,
     )
-    if (existingErr) {
-      return NextResponse.json({ error: t('templates.submitFailed') }, { status: 500 })
-    }
     if (existing && !isUnsubmittedDraft(existing)) {
       return NextResponse.json(
         {
@@ -166,7 +108,6 @@ export async function POST(request: Request) {
     const existingDraftId = existing?.id ?? null
 
     const dryRun = isTemplatesDryRun()
-
     let metaTemplateId: string
     let metaStatus: string
 
@@ -174,15 +115,10 @@ export async function POST(request: Request) {
       metaTemplateId = `dry-run-${crypto.randomUUID()}`
       metaStatus = 'PENDING'
     } else {
-      const creds = await loadWabaCredentials(supabase, accountId)
+      const creds = await loadWabaCredentials(accountId)
       if (!creds.ok) return creds.response
       const { wabaId, accessToken } = creds
 
-      // Media headers (image/video/document) need a Resumable-Upload
-      // handle (Meta rejects a plain URL at creation). Derive it from
-      // header_media_url before building the payload. Surfaces a 400 with
-      // an actionable message (missing META_APP_ID, unreachable URL,
-      // wrong type/size).
       try {
         await ensureMediaHeaderHandle(payload, accessToken, accountId)
       } catch (e) {
@@ -203,76 +139,46 @@ export async function POST(request: Request) {
         metaStatus = meta.status
       } catch (e) {
         const message = e instanceof Error ? e.message : t('templates.metaSubmitFailed')
-        // Persist the failure so the user can retry; row stays DRAFT
-        // until they fix and re-submit.
-        await saveTemplateRow(
-          supabase,
-          existingDraftId,
-          userId,
-          buildTemplateRow(accountId, payload, {
-            status: 'DRAFT',
-            metaTemplateId: null,
-            submissionError: message,
-          }),
-        )
+        await saveTemplateRow(accountId, existingDraftId, userId, payload, {
+          status: 'DRAFT',
+          metaTemplateId: null,
+          submissionError: message,
+        })
         const isRateLimit = /\b429\b/.test(message)
         return NextResponse.json(
-          {
-            error: isRateLimit
-              ? t('templates.rateLimit')
-              : message,
-          },
+          { error: isRateLimit ? t('templates.rateLimit') : message },
           { status: isRateLimit ? 429 : 502 },
         )
       }
     }
 
-    const { data: row, error: saveErr } = await saveTemplateRow(
-      supabase,
-      existingDraftId,
-      userId,
-      buildTemplateRow(accountId, payload, {
-        status: normalizeStatus(metaStatus),
+    let row
+    try {
+      row = await saveTemplateRow(accountId, existingDraftId, userId, payload, {
+        status: normalizeStatus(metaStatus) as TemplateStatus,
         metaTemplateId,
         submissionError: null,
-      }),
-    )
-
-    if (saveErr) {
-      // The submit succeeded on Meta's side but we failed to persist
-      // locally. That's a data-drift state — surface the meta_template_id
-      // so the user can recover via "Sync from Meta".
+      })
+    } catch (saveErr) {
       return NextResponse.json(
         {
-          error: t('templates.submittedSaveFailed', { message: saveErr.message }),
+          error: t('templates.submittedSaveFailed', {
+            message: saveErr instanceof Error ? saveErr.message : 'Save failed',
+          }),
           meta_template_id: metaTemplateId,
         },
         { status: 500 },
       )
     }
 
-    return NextResponse.json({
-      success: true,
-      template: row,
-      dry_run: dryRun,
-    })
+    return NextResponse.json({ success: true, template: row, dry_run: dryRun })
   } catch (error) {
-    // Auth failures map to 401/403. Handled before the generic branch
-    // below, which surfaces `error.message` as a 500 — reporting "you
-    // aren't an admin" as a template submission failure would send the
-    // user chasing the wrong problem.
-    if (
-      error instanceof UnauthorizedError ||
-      error instanceof ForbiddenError
-    ) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
       return toErrorResponse(error)
     }
     console.error('Error submitting template:', error)
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : t('templates.submitFailed'),
-      },
+      { error: error instanceof Error ? error.message : t('templates.submitFailed') },
       { status: 500 },
     )
   }

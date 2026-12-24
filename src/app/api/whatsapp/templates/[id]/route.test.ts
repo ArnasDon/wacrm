@@ -1,20 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// ---------------------------------------------------------------------------
-// Regression coverage for GHSA-m4fx-g6pr-hrw8 (WACRM-002 / WACRM-003), the
-// last surface named by GHSA-hxp9-37p2-rvxv.
-//
-// Both handlers reach Meta before they write anything locally, so the
-// admin-only message_templates_update / _delete RLS policies were never the
-// gate they looked like: a viewer or agent got the remote edit or delete
-// through and only the local mirror bounced. Nothing un-edits a template on
-// Meta, so the role has to be checked before the outbound call.
-//
-// `requireRole` is the real implementation here — only the profile row it
-// reads is mocked — so these tests exercise the actual role comparison.
-// ---------------------------------------------------------------------------
-
-/** Role `requireRole` reads off the caller's profile row. */
 let callerRole = 'admin'
 
 const TEMPLATE = {
@@ -27,72 +12,16 @@ const TEMPLATE = {
 }
 
 let templateRow: Record<string, unknown> = TEMPLATE
-
-/** Local writes the route managed to land. */
 const templateUpdates: Record<string, unknown>[] = []
 let templateDeletes = 0
 
-function makeSupabaseMock() {
-  function builder(table: string) {
-    const result = () => {
-      switch (table) {
-        case 'profiles':
-          return {
-            data: { account_id: 'acct-1', account_role: callerRole },
-            error: null,
-          }
-        case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme' }, error: null }
-        case 'message_templates':
-          return { data: templateRow, error: null }
-        case 'whatsapp_config':
-          return {
-            data: {
-              id: 'cfg-1',
-              account_id: 'acct-1',
-              phone_number_id: 'PNID-1',
-              waba_id: 'WABA-1',
-              access_token: 'enc-token',
-            },
-            error: null,
-          }
-        default:
-          return { data: null, error: null }
-      }
-    }
-
-    const b: Record<string, unknown> = {}
-    const chain = () => b
-    for (const m of ['select', 'eq', 'in', 'order', 'limit']) b[m] = vi.fn(chain)
-    b.update = vi.fn((patch: Record<string, unknown>) => {
-      if (table === 'message_templates') templateUpdates.push(patch)
-      return b
-    })
-    b.delete = vi.fn(() => {
-      if (table === 'message_templates') templateDeletes += 1
-      return b
-    })
-    b.single = vi.fn(async () => result())
-    b.maybeSingle = vi.fn(async () => result())
-    b.then = (resolve: (v: unknown) => unknown) => resolve(result())
-    return b
-  }
-
-  return {
-    auth: {
-      getUser: vi.fn(async () => ({
-        data: { user: { id: 'user-1' } },
-        error: null,
-      })),
-    },
-    from: vi.fn((table: string) => builder(table)),
-  }
-}
-
-let supabaseMock = makeSupabaseMock()
-
 vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers()),
+  cookies: vi.fn(async () => ({ getAll: () => [], set: () => {} })),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({})),
 }))
 
 vi.mock('@/lib/auth/auth', () => ({
@@ -113,8 +42,23 @@ vi.mock('@/lib/db/repositories/account.repo', () => ({
   resolveUserAccountId: vi.fn(async () => 'acct-1'),
 }))
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => supabaseMock),
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  getMessageTemplateById: vi.fn(async () => templateRow),
+  getWhatsappConfig: vi.fn(async () => ({
+    id: 'cfg-1',
+    account_id: 'acct-1',
+    phone_number_id: 'PNID-1',
+    waba_id: 'WABA-1',
+    access_token: 'enc-token',
+  })),
+  updateMessageTemplate: vi.fn(async (_accountId: string, _id: string, patch: Record<string, unknown>) => {
+    templateUpdates.push(patch)
+    return { ...templateRow, ...patch }
+  }),
+  deleteMessageTemplate: vi.fn(async () => {
+    templateDeletes += 1
+    return true
+  }),
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -161,7 +105,6 @@ beforeEach(() => {
   templateDeletes = 0
   callerRole = 'admin'
   templateRow = TEMPLATE
-  supabaseMock = makeSupabaseMock()
   meta.editMessageTemplate.mockClear()
   meta.deleteMessageTemplate.mockClear()
 })
@@ -214,7 +157,6 @@ describe('template lifecycle rate limit', () => {
 describe('PATCH category changes', () => {
   it('refuses to change the category of an approved template before calling Meta', async () => {
     const res = await patchTemplate({ category: 'Utility' })
-
     expect(res.status).toBe(400)
     expect(meta.editMessageTemplate).not.toHaveBeenCalled()
     expect(templateUpdates).toHaveLength(0)
@@ -222,9 +164,7 @@ describe('PATCH category changes', () => {
 
   it('sends the new category to Meta for a rejected template', async () => {
     templateRow = { ...TEMPLATE, status: 'REJECTED' }
-
     const res = await patchTemplate({ category: 'Utility' })
-
     expect(res.status).toBe(200)
     expect(meta.editMessageTemplate).toHaveBeenCalledWith(
       expect.objectContaining({ metaTemplateId: 'meta-1', category: 'UTILITY' }),
@@ -234,7 +174,6 @@ describe('PATCH category changes', () => {
 
   it('leaves the category out of the Meta edit when it did not change', async () => {
     const res = await patchTemplate()
-
     expect(res.status).toBe(200)
     expect(meta.editMessageTemplate).toHaveBeenCalledWith(
       expect.objectContaining({ category: undefined }),

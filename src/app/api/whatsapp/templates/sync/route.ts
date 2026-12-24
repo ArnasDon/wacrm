@@ -4,6 +4,12 @@ import {
   UnauthorizedError,
   toErrorResponse,
 } from '@/lib/auth/account'
+import {
+  createMessageTemplate,
+  findMessageTemplateByNameLanguage,
+  updateMessageTemplate,
+  type TemplateStatus,
+} from '@/lib/db/repositories/whatsapp.repo'
 import { metaApiBase } from '@/lib/whatsapp/meta-version'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import type { TemplateButton, TemplateSampleValues } from '@/types'
@@ -14,20 +20,6 @@ import {
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
-
-/**
- * Sync message templates from Meta → local message_templates table.
- *
- * The local catalog stores Meta's status enum verbatim (APPROVED /
- * PENDING / REJECTED / PAUSED / DISABLED / IN_APPEAL / PENDING_DELETION)
- * so the edit / resubmit / delete flows can distinguish recoverable
- * states (PAUSED) from terminal ones (DISABLED) and so webhook events
- * land 1:1 without a translation table.
- *
- * Locally-created templates (no Meta counterpart) are NOT deleted —
- * they remain visible so the user can notice drift and clean up.
- */
-
 const META_API_BASE = metaApiBase()
 
 interface MetaButton {
@@ -60,9 +52,7 @@ interface MetaTemplate {
   quality_score?: { score?: string } | string
 }
 
-function normalizeCategory(
-  meta: string,
-): 'Marketing' | 'Utility' | 'Authentication' {
+function normalizeCategory(meta: string): 'Marketing' | 'Utility' | 'Authentication' {
   const upper = meta.toUpperCase()
   if (upper === 'UTILITY') return 'Utility'
   if (upper === 'AUTHENTICATION') return 'Authentication'
@@ -72,8 +62,7 @@ function normalizeCategory(
 function normalizeQualityScore(
   raw: MetaTemplate['quality_score'],
 ): 'GREEN' | 'YELLOW' | 'RED' | null {
-  const score =
-    typeof raw === 'string' ? raw : raw?.score ? String(raw.score) : null
+  const score = typeof raw === 'string' ? raw : raw?.score ? String(raw.score) : null
   if (!score) return null
   const upper = score.toUpperCase()
   return upper === 'GREEN' || upper === 'YELLOW' || upper === 'RED'
@@ -111,7 +100,6 @@ function parseButtons(metaButtons: MetaButton[] | undefined): TemplateButton[] {
           example: Array.isArray(b.example) ? b.example[0] ?? '' : b.example ?? '',
         })
         break
-      // OTP, FLOW, etc — out of scope for v1; drop silently.
     }
   }
   return out
@@ -121,8 +109,6 @@ function extractSampleValues(
   body: MetaTemplateComponent | undefined,
   header: MetaTemplateComponent | undefined,
 ): TemplateSampleValues | null {
-  // Meta returns body_text as a 2D array — one row per example set.
-  // We take the first row (most templates have exactly one).
   const bodySample = body?.example?.body_text?.[0]
   const headerSample = header?.example?.header_text
   if (!bodySample?.length && !headerSample?.length) return null
@@ -134,19 +120,17 @@ function extractSampleValues(
 
 export async function POST() {
   try {
-    // Rewrites the account's template catalog: admin-only (migration 017).
     const auth = await requireTemplateAdmin()
     if (!auth.ok) return auth.response
-    const { supabase, accountId, userId } = auth.ctx
+    const { accountId, userId } = auth.ctx
 
-    const creds = await loadWabaCredentials(supabase, accountId)
+    const creds = await loadWabaCredentials(accountId)
     if (!creds.ok) return creds.response
     const { wabaId, accessToken } = creds
 
     const metaTemplates: MetaTemplate[] = []
-    let nextUrl:
-      | string
-      | null = `${META_API_BASE}/${wabaId}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score`
+    let nextUrl: string | null =
+      `${META_API_BASE}/${wabaId}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score`
     const PAGE_CAP = 20
     let pageCount = 0
 
@@ -162,15 +146,12 @@ export async function POST() {
           const body = await metaRes.json()
           if (body?.error?.message) metaErr = body.error.message
         } catch {
-          // response wasn't JSON — keep the fallback
+          // keep fallback
         }
         return NextResponse.json({ error: metaErr }, { status: 502 })
       }
 
-      const metaBody: {
-        data?: MetaTemplate[]
-        paging?: { next?: string }
-      } = await metaRes.json()
+      const metaBody: { data?: MetaTemplate[]; paging?: { next?: string } } = await metaRes.json()
       if (metaBody.data) metaTemplates.push(...metaBody.data)
       nextUrl = metaBody.paging?.next ?? null
     }
@@ -179,91 +160,60 @@ export async function POST() {
     let updated = 0
     const errors: { name: string; language: string; message: string }[] = []
 
-    for (const t of metaTemplates) {
-      const body = (t.components ?? []).find((c) => c.type === 'BODY')
-      const header = (t.components ?? []).find((c) => c.type === 'HEADER')
-      const footer = (t.components ?? []).find((c) => c.type === 'FOOTER')
-      const buttons = (t.components ?? []).find((c) => c.type === 'BUTTONS')
+    for (const tpl of metaTemplates) {
+      const body = (tpl.components ?? []).find((c) => c.type === 'BODY')
+      const header = (tpl.components ?? []).find((c) => c.type === 'HEADER')
+      const footer = (tpl.components ?? []).find((c) => c.type === 'FOOTER')
+      const buttons = (tpl.components ?? []).find((c) => c.type === 'BUTTONS')
 
       const parsedButtons = parseButtons(buttons?.buttons)
       const sampleValues = extractSampleValues(body, header)
-
       const headerFormat = header?.format?.toUpperCase()
       const headerType =
         headerFormat === 'TEXT' ||
         headerFormat === 'IMAGE' ||
         headerFormat === 'VIDEO' ||
         headerFormat === 'DOCUMENT'
-          ? headerFormat.toLowerCase()
+          ? (headerFormat.toLowerCase() as 'text' | 'image' | 'video' | 'document')
           : null
 
-      const row = {
-        // Account tenancy. account_id is NOT NULL on message_templates
-        // post-017, so an INSERT without it errors.
-        account_id: accountId,
-        name: t.name,
-        category: normalizeCategory(t.category),
-        language: t.language,
-        header_type: headerType,
-        header_content: header?.text ?? null,
-        header_handle: header?.example?.header_handle?.[0] ?? null,
-        body_text: body?.text ?? '',
-        footer_text: footer?.text ?? null,
+      const fields = {
+        category: normalizeCategory(tpl.category),
+        headerType,
+        headerContent: header?.text ?? null,
+        headerHandle: header?.example?.header_handle?.[0] ?? null,
+        bodyText: body?.text ?? '',
+        footerText: footer?.text ?? null,
         buttons: parsedButtons.length ? parsedButtons : null,
-        sample_values: sampleValues,
-        status: normalizeStatus(t.status),
-        meta_template_id: t.id,
-        quality_score: normalizeQualityScore(t.quality_score),
-        updated_at: new Date().toISOString(),
+        sampleValues,
+        status: normalizeStatus(tpl.status) as TemplateStatus,
+        metaTemplateId: tpl.id,
+        qualityScore: normalizeQualityScore(tpl.quality_score),
       }
 
-      const { data: matches, error: lookupErr } = await supabase
-        .from('message_templates')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('name', t.name)
-        .eq('language', t.language)
-        .order('updated_at', { ascending: false })
-        .order('id')
-        .limit(1)
-      const existing = matches?.[0]
-
-      if (lookupErr) {
-        errors.push({
-          name: t.name,
-          language: t.language,
-          message: lookupErr.message,
-        })
-        continue
-      }
-
-      if (existing?.id) {
-        const { error: updErr } = await supabase
-          .from('message_templates')
-          .update(row)
-          .eq('id', existing.id)
-        if (updErr) {
-          errors.push({
-            name: t.name,
-            language: t.language,
-            message: updErr.message,
-          })
-        } else {
+      try {
+        const existing = await findMessageTemplateByNameLanguage(
+          accountId,
+          tpl.name,
+          tpl.language,
+        )
+        if (existing?.id) {
+          await updateMessageTemplate(accountId, existing.id, fields)
           updated++
-        }
-      } else {
-        const { error: insErr } = await supabase
-          .from('message_templates')
-          .insert({ ...row, user_id: userId })
-        if (insErr) {
-          errors.push({
-            name: t.name,
-            language: t.language,
-            message: insErr.message,
-          })
         } else {
+          await createMessageTemplate(accountId, userId, {
+            name: tpl.name,
+            language: tpl.language,
+            ...fields,
+          })
           inserted++
         }
+      } catch (err) {
+        errors.push({
+          name: tpl.name,
+          language: tpl.language,
+          message: err instanceof Error ? err.message : 'Save failed',
+        })
       }
     }
 
@@ -276,20 +226,12 @@ export async function POST() {
       truncated: pageCount >= PAGE_CAP && nextUrl !== null,
     })
   } catch (error) {
-    // Auth failures map to 401/403 rather than being folded into the
-    // generic 500 below, which surfaces `error.message` as a sync failure.
-    if (
-      error instanceof UnauthorizedError ||
-      error instanceof ForbiddenError
-    ) {
+    if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
       return toErrorResponse(error)
     }
     console.error('Error syncing WhatsApp templates:', error)
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : t('templates.syncFailed'),
-      },
+      { error: error instanceof Error ? error.message : t('templates.syncFailed') },
       { status: 500 },
     )
   }

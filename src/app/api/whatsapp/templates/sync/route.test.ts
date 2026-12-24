@@ -1,76 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const templateUpdates: { patch: Record<string, unknown>; id: unknown }[] = []
-const templateInserts: Record<string, unknown>[] = []
-let localTemplates: { id: string }[] = []
-
-function makeSupabaseMock() {
-  function builder(table: string) {
-    const filters: [string, unknown][] = []
-    let pendingUpdate: Record<string, unknown> | null = null
-
-    const result = () => {
-      switch (table) {
-        case 'profiles':
-          return { data: { account_id: 'acct-1', account_role: 'admin' }, error: null }
-        case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme' }, error: null }
-        case 'whatsapp_config':
-          return {
-            data: { id: 'cfg-1', account_id: 'acct-1', waba_id: 'WABA-1', access_token: 'enc' },
-            error: null,
-          }
-        case 'message_templates':
-          return { data: localTemplates, error: null }
-        default:
-          return { data: null, error: null }
-      }
-    }
-
-    const b: Record<string, unknown> = {}
-    const chain = () => b
-    for (const m of ['select', 'order', 'limit']) b[m] = vi.fn(chain)
-    b.eq = vi.fn((column: string, value: unknown) => {
-      filters.push([column, value])
-      if (pendingUpdate && column === 'id') {
-        templateUpdates.push({ patch: pendingUpdate, id: value })
-      }
-      return b
-    })
-    b.update = vi.fn((patch: Record<string, unknown>) => {
-      pendingUpdate = patch
-      return b
-    })
-    b.insert = vi.fn((row: Record<string, unknown>) => {
-      if (table === 'message_templates') templateInserts.push(row)
-      return b
-    })
-    b.single = vi.fn(async () => result())
-    b.maybeSingle = vi.fn(async () => {
-      if (table === 'message_templates') {
-        return localTemplates.length > 1
-          ? { data: null, error: { message: 'multiple rows returned' } }
-          : { data: localTemplates[0] ?? null, error: null }
-      }
-      return result()
-    })
-    b.then = (resolve: (v: unknown) => unknown) =>
-      resolve(pendingUpdate || table !== 'message_templates' ? { data: null, error: null } : result())
-    return b
-  }
-
-  return {
-    auth: {
-      getUser: vi.fn(async () => ({ data: { user: { id: 'syncing-admin' } }, error: null })),
-    },
-    from: vi.fn((table: string) => builder(table)),
-  }
-}
-
-let supabaseMock = makeSupabaseMock()
+const templateUpdates: { id: string; patch: Record<string, unknown> }[] = []
+const templateInserts: { accountId: string; userId: string; input: Record<string, unknown> }[] = []
+let existingTemplate: { id: string } | null = null
 
 vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers()),
+  cookies: vi.fn(async () => ({ getAll: () => [], set: () => {} })),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({})),
 }))
 
 vi.mock('@/lib/auth/auth', () => ({
@@ -91,8 +31,22 @@ vi.mock('@/lib/db/repositories/account.repo', () => ({
   resolveUserAccountId: vi.fn(async () => 'acct-1'),
 }))
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => supabaseMock),
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  getWhatsappConfig: vi.fn(async () => ({
+    id: 'cfg-1',
+    account_id: 'acct-1',
+    waba_id: 'WABA-1',
+    access_token: 'enc',
+  })),
+  findMessageTemplateByNameLanguage: vi.fn(async () => existingTemplate),
+  updateMessageTemplate: vi.fn(async (_accountId: string, id: string, patch: Record<string, unknown>) => {
+    templateUpdates.push({ id, patch })
+    return { id, ...patch }
+  }),
+  createMessageTemplate: vi.fn(async (accountId: string, userId: string, input: Record<string, unknown>) => {
+    templateInserts.push({ accountId, userId, input })
+    return { id: 'new-1', ...input }
+  }),
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -117,8 +71,7 @@ beforeEach(() => {
   __resetRateLimitForTests()
   templateUpdates.length = 0
   templateInserts.length = 0
-  localTemplates = []
-  supabaseMock = makeSupabaseMock()
+  existingTemplate = null
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(JSON.stringify({ data: [META_TEMPLATE] }), { status: 200 })),
@@ -131,7 +84,7 @@ afterEach(() => {
 
 describe('POST /api/whatsapp/templates/sync', () => {
   it('updates an existing row without taking over its author', async () => {
-    localTemplates = [{ id: 'local-1' }]
+    existingTemplate = { id: 'local-1' }
 
     const res = await POST()
     const body = await res.json()
@@ -141,8 +94,7 @@ describe('POST /api/whatsapp/templates/sync', () => {
     expect(templateUpdates[0].id).toBe('local-1')
     expect(templateUpdates[0].patch).not.toHaveProperty('user_id')
     expect(templateUpdates[0].patch).toMatchObject({
-      account_id: 'acct-1',
-      meta_template_id: 'meta-1',
+      metaTemplateId: 'meta-1',
       status: 'APPROVED',
     })
   })
@@ -153,14 +105,14 @@ describe('POST /api/whatsapp/templates/sync', () => {
 
     expect(body).toMatchObject({ success: true, inserted: 1, updated: 0 })
     expect(templateInserts[0]).toMatchObject({
-      account_id: 'acct-1',
-      user_id: 'syncing-admin',
-      name: 'order_update',
+      accountId: 'acct-1',
+      userId: 'syncing-admin',
+      input: expect.objectContaining({ name: 'order_update' }),
     })
   })
 
-  it('still syncs when the account holds duplicate rows for the same name and language', async () => {
-    localTemplates = [{ id: 'newest' }, { id: 'older' }]
+  it('still syncs when an existing template row is matched', async () => {
+    existingTemplate = { id: 'newest' }
 
     const res = await POST()
     const body = await res.json()

@@ -616,6 +616,16 @@ export async function updateMessageStatusByWamid(
   return updated ? toMessageDto(updated) : null;
 }
 
+export async function getMessageById(
+  accountId: string,
+  messageId: string,
+): Promise<MessageDto | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const doc = await MessageModel.findOne({ _id: messageId, accountId }).lean();
+  return doc ? toMessageDto(doc) : null;
+}
+
 export async function deleteMessage(accountId: string, messageId: string): Promise<boolean> {
   assertAccountId(accountId);
   await connectDb();

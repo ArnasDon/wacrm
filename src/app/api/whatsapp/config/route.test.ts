@@ -3,11 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 let callerRole = 'admin'
 let signedIn = true
 
-const configInserts: Record<string, unknown>[] = []
-const configUpdates: Record<string, unknown>[] = []
-const serviceRoleConfigScopes: [string, unknown][] = []
-let userClientConfigWrites = 0
+const configUpserts: Array<{ accountId: string; userId: string; input: Record<string, unknown> }> = []
 let configDeletes = 0
+let claimedLookups = 0
 
 const STORED_CONFIG = {
   id: 'cfg-1',
@@ -15,69 +13,19 @@ const STORED_CONFIG = {
   waba_id: '444555666',
   access_token: 'enc-token',
   status: 'connected',
-  registered_at: null,
-  verify_token: null,
+  registered_at: null as string | null,
+  verify_token: null as string | null,
 }
 
-let storedConfig: Omit<typeof STORED_CONFIG, 'registered_at'> & {
-  registered_at: string | null
-} | null = null
-
-function makeSupabaseMock() {
-  function builder(table: string) {
-    const result = () => {
-      switch (table) {
-        case 'profiles':
-          return {
-            data: { account_id: 'acct-1', account_role: callerRole },
-            error: null,
-          }
-        case 'accounts':
-          return { data: { id: 'acct-1', name: 'Acme' }, error: null }
-        case 'whatsapp_config':
-          return { data: storedConfig, error: null }
-        default:
-          return { data: null, error: null }
-      }
-    }
-
-    const b: Record<string, unknown> = {}
-    const chain = () => b
-    for (const m of ['select', 'eq', 'neq']) b[m] = vi.fn(chain)
-    b.insert = vi.fn(() => {
-      if (table === 'whatsapp_config') userClientConfigWrites += 1
-      return b
-    })
-    b.update = vi.fn(() => {
-      if (table === 'whatsapp_config') userClientConfigWrites += 1
-      return b
-    })
-    b.delete = vi.fn(() => {
-      if (table === 'whatsapp_config') configDeletes += 1
-      return b
-    })
-    b.single = vi.fn(async () => result())
-    b.maybeSingle = vi.fn(async () => result())
-    b.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null })
-    return b
-  }
-
-  return {
-    auth: {
-      getUser: vi.fn(async () =>
-        signedIn
-          ? { data: { user: { id: 'user-1' } }, error: null }
-          : { data: { user: null }, error: { message: 'no session' } },
-      ),
-    },
-    from: vi.fn((table: string) => builder(table)),
-  }
-}
-
-let supabaseMock = makeSupabaseMock()
+let storedConfig: typeof STORED_CONFIG | null = null
 
 vi.mock('next/headers', () => ({
   headers: vi.fn(async () => new Headers()),
+  cookies: vi.fn(async () => ({ getAll: () => [], set: () => {} })),
+}))
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(async () => ({})),
 }))
 
 vi.mock('@/lib/auth/auth', () => ({
@@ -99,35 +47,22 @@ vi.mock('@/lib/db/repositories/account.repo', () => ({
   resolveUserAccountId: vi.fn(async () => 'acct-1'),
 }))
 
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => supabaseMock),
-}))
-
-const serviceRole = vi.hoisted(() => ({ lookups: 0 }))
-
-vi.mock('@supabase/supabase-js', () => ({
-  createClient: vi.fn(() => ({
-    from: vi.fn((table: string) => {
-      serviceRole.lookups += 1
-      const b: Record<string, unknown> = {}
-      for (const m of ['select', 'neq']) b[m] = vi.fn(() => b)
-      b.eq = vi.fn((column: string, value: unknown) => {
-        if (table === 'whatsapp_config') serviceRoleConfigScopes.push([column, value])
-        return b
-      })
-      b.insert = vi.fn((row: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configInserts.push(row)
-        return b
-      })
-      b.update = vi.fn((patch: Record<string, unknown>) => {
-        if (table === 'whatsapp_config') configUpdates.push(patch)
-        return b
-      })
-      b.maybeSingle = vi.fn(async () => ({ data: null, error: null }))
-      b.then = (resolve: (v: unknown) => unknown) => resolve({ data: null, error: null })
-      return b
-    }),
-  })),
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  getWhatsappConfig: vi.fn(async () => storedConfig),
+  findPhoneNumberIdClaimedByOtherAccount: vi.fn(async () => {
+    claimedLookups += 1
+    return null
+  }),
+  upsertWhatsappConfig: vi.fn(
+    async (accountId: string, userId: string, input: Record<string, unknown>) => {
+      configUpserts.push({ accountId, userId, input })
+      return input
+    },
+  ),
+  deleteWhatsappConfig: vi.fn(async () => {
+    configDeletes += 1
+    return true
+  }),
 }))
 
 vi.mock('@/lib/whatsapp/encryption', () => ({
@@ -178,74 +113,42 @@ beforeEach(() => {
   callerRole = 'admin'
   signedIn = true
   storedConfig = null
-  configInserts.length = 0
-  configUpdates.length = 0
+  configUpserts.length = 0
   configDeletes = 0
-  serviceRoleConfigScopes.length = 0
-  userClientConfigWrites = 0
-  serviceRole.lookups = 0
-  supabaseMock = makeSupabaseMock()
+  claimedLookups = 0
   for (const fn of Object.values(meta)) fn.mockClear()
 })
 
 describe('POST /api/whatsapp/config', () => {
   it.each(['viewer', 'agent'])('refuses the %s role before any Meta call', async (role) => {
     callerRole = role
-
     const res = await saveConfig()
-
     expect(res.status).toBe(403)
     expect(metaCallCount()).toBe(0)
-    expect(serviceRole.lookups).toBe(0)
-    expect(configInserts).toHaveLength(0)
-    expect(configUpdates).toHaveLength(0)
+    expect(claimedLookups).toBe(0)
+    expect(configUpserts).toHaveLength(0)
   })
 
   it('answers 401 without a session and calls nothing', async () => {
     signedIn = false
-
     const res = await saveConfig()
-
     expect(res.status).toBe(401)
     expect(metaCallCount()).toBe(0)
-    expect(serviceRole.lookups).toBe(0)
+    expect(claimedLookups).toBe(0)
   })
 
   it.each(['admin', 'owner'])('lets the %s role verify, register, subscribe and save', async (role) => {
     callerRole = role
-
     const res = await saveConfig()
     const body = await res.json()
-
     expect(res.status).toBe(200)
     expect(body).toMatchObject({ success: true, saved: true, registered: true })
     expect(meta.verifyPhoneNumber).toHaveBeenCalledTimes(1)
     expect(meta.listWabaPhoneNumbers).toHaveBeenCalledTimes(1)
     expect(meta.registerPhoneNumber).toHaveBeenCalledTimes(1)
     expect(meta.subscribeWabaToApp).toHaveBeenCalledTimes(1)
-    expect(configInserts).toHaveLength(1)
-    expect(configInserts[0]).toMatchObject({ account_id: 'acct-1', user_id: 'user-1' })
-  })
-})
-
-describe('POST /api/whatsapp/config write path', () => {
-  it('inserts a new config through the service role, never the caller session', async () => {
-    const res = await saveConfig()
-
-    expect(res.status).toBe(200)
-    expect(configInserts).toHaveLength(1)
-    expect(userClientConfigWrites).toBe(0)
-  })
-
-  it('updates an existing config through the service role, scoped to the caller account', async () => {
-    storedConfig = { ...STORED_CONFIG, registered_at: null }
-
-    const res = await saveConfig()
-
-    expect(res.status).toBe(200)
-    expect(configUpdates).toHaveLength(1)
-    expect(userClientConfigWrites).toBe(0)
-    expect(serviceRoleConfigScopes).toContainEqual(['account_id', 'acct-1'])
+    expect(configUpserts).toHaveLength(1)
+    expect(configUpserts[0]).toMatchObject({ accountId: 'acct-1', userId: 'user-1' })
   })
 })
 
@@ -271,23 +174,21 @@ describe('POST /api/whatsapp/config registration state', () => {
       registration_skipped: true,
     })
     expect(meta.registerPhoneNumber).not.toHaveBeenCalled()
-    expect(configUpdates).toHaveLength(1)
-    expect(configUpdates[0]).toMatchObject({
-      phone_number_id: '999888777',
-      registered_at: null,
+    expect(configUpserts[0].input).toMatchObject({
+      phoneNumberId: '999888777',
+      registeredAt: null,
     })
   })
 
   it('keeps registered_at when the same registered number is saved without a PIN', async () => {
     storedConfig = { ...STORED_CONFIG, registered_at: REGISTERED_AT }
-
     const res = await saveConfig({ pin: undefined })
     const body = await res.json()
 
     expect(res.status).toBe(200)
     expect(body).toMatchObject({ success: true, registered: true, registration_skipped: false })
     expect(meta.registerPhoneNumber).not.toHaveBeenCalled()
-    expect(configUpdates[0]).toMatchObject({ registered_at: REGISTERED_AT })
+    expect(configUpserts[0].input.registeredAt).toEqual(new Date(REGISTERED_AT))
   })
 })
 
@@ -295,18 +196,14 @@ describe('DELETE /api/whatsapp/config', () => {
   it.each(['viewer', 'agent'])('refuses the %s role and deletes nothing', async (role) => {
     callerRole = role
     storedConfig = STORED_CONFIG
-
     const res = await DELETE()
-
     expect(res.status).toBe(403)
     expect(configDeletes).toBe(0)
   })
 
   it('lets an admin reset the configuration', async () => {
     storedConfig = STORED_CONFIG
-
     const res = await DELETE()
-
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ success: true })
     expect(configDeletes).toBe(1)
@@ -317,10 +214,8 @@ describe('GET /api/whatsapp/config', () => {
   it('stays readable for a viewer and never returns the token', async () => {
     callerRole = 'viewer'
     storedConfig = STORED_CONFIG
-
     const res = await GET()
     const body = await res.json()
-
     expect(res.status).toBe(200)
     expect(body.connected).toBe(true)
     expect(JSON.stringify(body)).not.toContain('plaintext-token')

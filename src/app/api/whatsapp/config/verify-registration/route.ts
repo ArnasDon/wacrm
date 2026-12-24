@@ -1,61 +1,28 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser, resolveProfileAccountId } from '@/lib/auth/session-user'
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
+import { getWhatsappConfig } from '@/lib/db/repositories/whatsapp.repo'
 import { decrypt } from '@/lib/whatsapp/encryption'
-import {
-  getSubscribedApps,
-  verifyPhoneNumber,
-} from '@/lib/whatsapp/meta-api'
+import { getSubscribedApps, verifyPhoneNumber } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
-/**
- * GET /api/whatsapp/config/verify-registration
- *
- * Diagnostic endpoint — confirms the user's saved phone number is
- * actually reachable on Meta's side. Solves the failure mode that
- * surfaced the multi-number bug originally: "UI says Connected but
- * Meta isn't delivering events."
- *
- * Three checks run independently so the UI can show which step
- * passes and which fails:
- *
- *   1. phone_info  — GET /{phone_number_id} succeeds
- *   2. waba_subscription — our app appears in
- *                    GET /{waba_id}/subscribed_apps
- *   3. registered_at — local timestamp set by POST /config when
- *                    /register last succeeded; NULL means the
- *                    number was saved but never actually subscribed
- *
- * Returns 200 in every case so the UI can render diagnostic detail
- * rather than a generic error toast. The combined `live` flag is
- * what the UI badges on.
- */
 export async function GET() {
-  const session = await getSessionUser()
-  if (!session.ok) return session.response
-  const { supabase, user } = session
-
-  const limit = checkRateLimit(`whatsapp-admin:${user.id}`, RATE_LIMITS.whatsappAdmin)
-  if (!limit.success) return rateLimitResponse(limit)
-
-  // whatsapp_config is per account (017), so teammates see the same state.
-  const accountId = await resolveProfileAccountId(supabase, user.id)
-  if (!accountId) {
-    return NextResponse.json({
-      live: false,
-      checks: { config_exists: false },
-      message: t('common.profileNotLinked'),
-    })
+  let accountId: string
+  let userId: string
+  try {
+    const ctx = await getCurrentAccount()
+    accountId = ctx.accountId
+    userId = ctx.userId
+  } catch (err) {
+    return toErrorResponse(err)
   }
 
-  const { data: config } = await supabase
-    .from('whatsapp_config')
-    .select('*')
-    .eq('account_id', accountId)
-    .maybeSingle()
+  const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
+  if (!limit.success) return rateLimitResponse(limit)
 
+  const config = await getWhatsappConfig(accountId)
   if (!config) {
     return NextResponse.json({
       live: false,
@@ -70,12 +37,8 @@ export async function GET() {
   } catch {
     return NextResponse.json({
       live: false,
-      checks: {
-        config_exists: true,
-        token_decryptable: false,
-      },
-      message:
-        t('whatsappConfig.tokenUndecryptable'),
+      checks: { config_exists: true, token_decryptable: false },
+      message: t('whatsappConfig.tokenUndecryptable'),
     })
   }
 
@@ -94,45 +57,33 @@ export async function GET() {
   }
   const errors: string[] = []
 
-  // 1. Phone metadata
   try {
-    await verifyPhoneNumber({
-      phoneNumberId: config.phone_number_id,
-      accessToken,
-    })
+    await verifyPhoneNumber({ phoneNumberId: config.phone_number_id, accessToken })
     checks.phone_metadata_ok = true
   } catch (err) {
     errors.push(
-      t('whatsappConfig.phoneCheckFailed', { message: err instanceof Error ? err.message : String(err) }),
+      t('whatsappConfig.phoneCheckFailed', {
+        message: err instanceof Error ? err.message : String(err),
+      }),
     )
   }
 
-  // 2. WABA subscription — only meaningful if we have a waba_id
   if (config.waba_id) {
     try {
-      const subs = await getSubscribedApps({
-        wabaId: config.waba_id,
-        accessToken,
-      })
-      // Meta returns the apps subscribed to this WABA. If the list
-      // is non-empty, OUR app is in there (the access_token we used
-      // belongs to our app — Meta wouldn't return data for an app
-      // the token can't see). Treat any entry as success.
+      const subs = await getSubscribedApps({ wabaId: config.waba_id, accessToken })
       checks.waba_subscribed_to_app = subs.length > 0
       if (!checks.waba_subscribed_to_app) {
-        errors.push(
-          t('whatsappConfig.wabaNoApps'),
-        )
+        errors.push(t('whatsappConfig.wabaNoApps'))
       }
     } catch (err) {
       errors.push(
-        t('whatsappConfig.wabaCheckFailed', { message: err instanceof Error ? err.message : String(err) }),
+        t('whatsappConfig.wabaCheckFailed', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
       )
     }
   } else {
-    errors.push(
-      t('whatsappConfig.noWabaId'),
-    )
+    errors.push(t('whatsappConfig.noWabaId'))
   }
 
   const live =

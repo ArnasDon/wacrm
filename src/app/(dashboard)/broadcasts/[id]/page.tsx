@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
-import { fetchAllPages } from '@/lib/supabase/paged-query';
 import { Broadcast, BroadcastRecipient, RecipientStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,7 +39,6 @@ import {
   getBroadcastStatus,
   getRecipientStatus,
 } from '@/lib/broadcast-status';
-import { isBroadcastDeliveryInFlight } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { useTranslations } from 'next-intl';
 
 interface StatCardProps {
@@ -170,28 +167,22 @@ export default function BroadcastDetailPage() {
 
   const fetchData = useCallback(async () => {
     try {
-      const supabase = createClient();
+      const [bcRes, recsRes] = await Promise.all([
+        fetch(`/api/broadcasts/${broadcastId}`),
+        fetch(`/api/broadcasts/${broadcastId}/recipients?include_contact=1`),
+      ]);
+      const bcBody = await bcRes.json().catch(() => ({}));
+      if (!bcRes.ok) {
+        throw new Error(bcBody?.error || t('notFound'));
+      }
+      setBroadcast(bcBody.broadcast);
+      setDeliveryInFlight(Boolean(bcBody.delivery_in_flight));
 
-      const { data: bc, error: bcError } = await supabase
-        .from('broadcasts')
-        .select('*')
-        .eq('id', broadcastId)
-        .single();
-
-      if (bcError) throw bcError;
-      setBroadcast(bc);
-      setDeliveryInFlight(await isBroadcastDeliveryInFlight(supabase, broadcastId));
-
-      const recs = await fetchAllPages<BroadcastRecipient>((from, to) =>
-        supabase
-          .from('broadcast_recipients')
-          .select('*, contact:contacts(*)')
-          .eq('broadcast_id', broadcastId)
-          .order('created_at', { ascending: false })
-          .order('id')
-          .range(from, to),
-      );
-      setRecipients(recs);
+      const recsBody = await recsRes.json().catch(() => ({}));
+      if (!recsRes.ok) {
+        throw new Error(recsBody?.error || t('notFound'));
+      }
+      setRecipients(recsBody.recipients ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('notFound'));
     } finally {
@@ -287,22 +278,28 @@ export default function BroadcastDetailPage() {
 
   async function handleDelete() {
     setDeleting(true);
-    const supabase = createClient();
-    // broadcast_recipients cascades on broadcasts.id (migration 001), so a
-    // single delete is sufficient — the aggregate trigger in migration 003
-    // is defined on broadcast_recipients but fires only on its own row
-    // changes, not on a cascaded drop of the parent row.
-    const { error: delErr } = await supabase
-      .from('broadcasts')
-      .delete()
-      .eq('id', broadcastId);
-    setDeleting(false);
-    if (delErr) {
-      toast.error(t('toastFailedDelete', { error: delErr.message }));
-      return;
+    try {
+      const res = await fetch(`/api/broadcasts/${broadcastId}`, {
+        method: 'DELETE',
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(
+          t('toastFailedDelete', { error: payload?.error || `HTTP ${res.status}` }),
+        );
+        return;
+      }
+      toast.success(t('toastDeleted'));
+      router.push('/broadcasts');
+    } catch (err) {
+      toast.error(
+        t('toastFailedDelete', {
+          error: err instanceof Error ? err.message : t('unknownError'),
+        }),
+      );
+    } finally {
+      setDeleting(false);
     }
-    toast.success(t('toastDeleted'));
-    router.push('/broadcasts');
   }
 
   if (loading) {

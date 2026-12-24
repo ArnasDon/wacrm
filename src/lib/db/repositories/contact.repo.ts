@@ -578,3 +578,287 @@ export async function deleteContactNote(
   const res = await ContactNoteModel.deleteOne({ _id: noteId, accountId, contactId });
   return res.deletedCount === 1;
 }
+
+// --- first-touch referral capture ---
+export async function captureReferralSourceAtomic(
+  accountId: string,
+  contactId: string,
+  referral: Record<string, unknown>,
+  receivedAt: Date,
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const res = await ContactModel.updateOne(
+    { _id: contactId, accountId, referralSource: null },
+    { $set: { referralSource: referral, referralReceivedAt: receivedAt } },
+  );
+  return res.modifiedCount === 1;
+}
+
+// --- bulk / audience helpers ---
+export async function listContactsByIds(
+  accountId: string,
+  ids: readonly string[],
+): Promise<ContactDto[]> {
+  assertAccountId(accountId);
+  if (ids.length === 0) return [];
+  await connectDb();
+  const rows = await ContactModel.find({
+    accountId,
+    _id: { $in: [...ids] },
+  })
+    .sort({ _id: 1 })
+    .lean();
+  return rows.map(toContactDto);
+}
+
+export interface AudienceFilterOptions {
+  tagIdsAny?: readonly string[];
+  excludeTagIds?: readonly string[];
+  customField?: {
+    fieldId: string;
+    operator: 'is' | 'is_not' | 'contains';
+    value: string;
+  };
+  phoneCountryPrefix?: string;
+}
+
+function buildAudienceMongoFilter(
+  accountId: string,
+  opts: AudienceFilterOptions,
+): Record<string, unknown> {
+  const and: Record<string, unknown>[] = [{ accountId }];
+
+  if (opts.tagIdsAny && opts.tagIdsAny.length > 0) {
+    and.push({ tagIds: { $in: [...opts.tagIdsAny] } });
+  }
+  if (opts.excludeTagIds && opts.excludeTagIds.length > 0) {
+    and.push({ tagIds: { $nin: [...opts.excludeTagIds] } });
+  }
+  if (opts.phoneCountryPrefix && opts.phoneCountryPrefix.trim().length > 0) {
+    const digits = normalizePhone(opts.phoneCountryPrefix);
+    if (digits) {
+      and.push({ phoneNormalized: { $regex: `^${escapeRegex(digits)}` } });
+    }
+  }
+  if (opts.customField?.fieldId) {
+    const key = `customValues.${opts.customField.fieldId}`;
+    const { operator, value } = opts.customField;
+    if (operator === 'is') {
+      and.push({ [key]: value });
+    } else if (operator === 'is_not') {
+      and.push({ [key]: { $exists: true, $nin: [null, value] } });
+    } else {
+      and.push({ [key]: { $regex: escapeRegex(value), $options: 'i' } });
+    }
+  }
+
+  return and.length === 1 ? and[0] : { $and: and };
+}
+
+export async function listContactsByAudienceFilter(
+  accountId: string,
+  opts: AudienceFilterOptions,
+): Promise<ContactDto[]> {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await ContactModel.find(buildAudienceMongoFilter(accountId, opts))
+    .sort({ _id: 1 })
+    .lean();
+  return rows.map(toContactDto);
+}
+
+export async function countContactsByAudienceFilter(
+  accountId: string,
+  opts: AudienceFilterOptions,
+): Promise<number> {
+  assertAccountId(accountId);
+  await connectDb();
+  return ContactModel.countDocuments(buildAudienceMongoFilter(accountId, opts));
+}
+
+export async function resolveImportTagIdsRepo(
+  accountId: string,
+  userId: string,
+  tagNames: readonly string[],
+  canCreateTags: boolean,
+  defaultColor = '#3b82f6',
+): Promise<{ tagIdByKey: Map<string, string>; skippedNames: string[] }> {
+  assertAccountId(accountId);
+  await connectDb();
+
+  const uniqueNames: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of tagNames) {
+    const name = raw.trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniqueNames.push(name);
+  }
+
+  const tagIdByKey = new Map<string, string>();
+  if (uniqueNames.length === 0) return { tagIdByKey, skippedNames: [] };
+
+  const existing = await TagModel.find({
+    accountId,
+    $or: uniqueNames.map((name) => ({
+      name: { $regex: `^${escapeRegex(name)}$`, $options: 'i' },
+    })),
+  })
+    .sort({ createdAt: 1, _id: 1 })
+    .lean();
+
+  for (const tag of existing) {
+    const key = tag.name.trim().toLowerCase();
+    if (seen.has(key) && !tagIdByKey.has(key)) {
+      tagIdByKey.set(key, tag._id);
+    }
+  }
+
+  const skippedNames: string[] = [];
+  const toCreate: string[] = [];
+  for (const name of uniqueNames) {
+    const key = name.toLowerCase();
+    if (tagIdByKey.has(key)) continue;
+    if (canCreateTags) toCreate.push(name);
+    else skippedNames.push(name);
+  }
+
+  for (const name of toCreate) {
+    const key = name.toLowerCase();
+    try {
+      const created = await TagModel.create({
+        _id: newUuid(),
+        accountId,
+        userId,
+        name,
+        color: defaultColor,
+      });
+      tagIdByKey.set(key, created._id);
+    } catch (err) {
+      if (isMongoDuplicateKeyError(err)) {
+        const winner = await TagModel.findOne({
+          accountId,
+          name: { $regex: `^${escapeRegex(name)}$`, $options: 'i' },
+        })
+          .sort({ createdAt: 1, _id: 1 })
+          .lean();
+        if (winner) {
+          tagIdByKey.set(key, winner._id);
+          continue;
+        }
+      }
+      throw err;
+    }
+  }
+
+  return { tagIdByKey, skippedNames };
+}
+
+export async function assignImportedContactTagsRepo(
+  accountId: string,
+  assignments: ReadonlyArray<{ contactId: string; tagNames: readonly string[] }>,
+  tagIdByKey: Map<string, string>,
+): Promise<number> {
+  assertAccountId(accountId);
+  await connectDb();
+
+  const ops: Array<{
+    updateOne: {
+      filter: { _id: string; accountId: string };
+      update: { $addToSet: { tagIds: { $each: string[] } } };
+    };
+  }> = [];
+  let requested = 0;
+
+  for (const { contactId, tagNames } of assignments) {
+    const tagIds = new Set<string>();
+    for (const name of tagNames) {
+      const id = tagIdByKey.get(name.trim().toLowerCase());
+      if (id) tagIds.add(id);
+    }
+    if (tagIds.size === 0) continue;
+    requested += tagIds.size;
+    ops.push({
+      updateOne: {
+        filter: { _id: contactId, accountId },
+        update: { $addToSet: { tagIds: { $each: [...tagIds] } } },
+      },
+    });
+  }
+
+  if (ops.length === 0) return 0;
+  await ContactModel.bulkWrite(ops, { ordered: false });
+  return requested;
+}
+
+export async function listTagsByIds(
+  accountId: string,
+  ids: readonly string[],
+): Promise<TagDto[]> {
+  assertAccountId(accountId);
+  if (ids.length === 0) return [];
+  await connectDb();
+  const rows = await TagModel.find({ accountId, _id: { $in: [...ids] } }).lean();
+  return rows.map(toTagDto);
+}
+
+/**
+ * Bulk resolve CSV audience phone rows into account-scoped contacts, inserting any
+ * missing contacts idempotently (keyed on phoneNormalized).
+ */
+export async function resolveOrCreateCsvContacts(
+  accountId: string,
+  userId: string,
+  csvRows: ReadonlyArray<{ phone: string; name?: string }>,
+): Promise<ContactDto[]> {
+  assertAccountId(accountId);
+  if (csvRows.length === 0) return [];
+  await connectDb();
+
+  const uniqueByKey = new Map<string, { phone: string; name?: string }>();
+  for (const row of csvRows) {
+    const key = normalizePhone(row.phone);
+    if (key && !uniqueByKey.has(key)) uniqueByKey.set(key, row);
+  }
+  const keys = [...uniqueByKey.keys()];
+  if (keys.length === 0) return [];
+
+  const existing = await ContactModel.find({
+    accountId,
+    phoneNormalized: { $in: keys },
+  }).lean();
+
+  const byKey = new Map<string, ContactDto>();
+  for (const doc of existing) {
+    if (doc.phoneNormalized) byKey.set(doc.phoneNormalized, toContactDto(doc));
+  }
+
+  const missingKeys = keys.filter((k) => !byKey.has(k));
+  for (const key of missingKeys) {
+    const row = uniqueByKey.get(key)!;
+    try {
+      const created = await ContactModel.create({
+        _id: newUuid(),
+        accountId,
+        userId,
+        phone: row.phone,
+        name: row.name ?? null,
+      });
+      byKey.set(key, toContactDto(created));
+    } catch (err) {
+      if (isMongoDuplicateKeyError(err)) {
+        const winner = await ContactModel.findOne({ accountId, phoneNormalized: key }).lean();
+        if (winner) {
+          byKey.set(key, toContactDto(winner));
+          continue;
+        }
+      }
+      throw err;
+    }
+  }
+
+  return keys.map((k) => byKey.get(k)).filter((c): c is ContactDto => Boolean(c));
+}

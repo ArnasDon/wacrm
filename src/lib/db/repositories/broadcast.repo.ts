@@ -4,11 +4,13 @@ import { withTransaction } from '../transaction';
 import {
   BroadcastModel,
   BroadcastRecipientModel,
+  ContactModel,
   type BroadcastRecipientStatus,
   type BroadcastStatus,
   type IBroadcast,
   type IBroadcastRecipient,
 } from '../models';
+import { toContactDto, type ContactDto } from './contact.repo';
 import { assertAccountId, deleteBroadcastWithIntegrity } from './integrity';
 
 export const DELIVERY_LEASE_MS = 5 * 60 * 1000;
@@ -172,6 +174,49 @@ export async function listBroadcastRecipients(
   if (status) filter.status = status;
   const rows = await BroadcastRecipientModel.find(filter).sort({ createdAt: 1 }).lean();
   return rows.map(toBroadcastRecipientDto);
+}
+
+export async function listBroadcastRecipientsWithContacts(
+  accountId: string,
+  broadcastId: string,
+  status?: BroadcastRecipientStatus,
+): Promise<Array<BroadcastRecipientDto & { contact: ContactDto | null }>> {
+  const recipients = await listBroadcastRecipients(accountId, broadcastId, status);
+  const contactIds = [...new Set(recipients.flatMap((r) => (r.contact_id ? [r.contact_id] : [])))];
+  if (contactIds.length === 0) {
+    return recipients.map((r) => ({ ...r, contact: null }));
+  }
+  const contacts = await ContactModel.find({
+    accountId,
+    _id: { $in: contactIds },
+  }).lean();
+  const byId = new Map(contacts.map((c) => [c._id, toContactDto(c)]));
+  return recipients.map((r) => ({
+    ...r,
+    contact: r.contact_id ? byId.get(r.contact_id) ?? null : null,
+  }));
+}
+
+export async function finalizeBroadcastStatus(
+  accountId: string,
+  broadcastId: string,
+  status: 'sent' | 'failed',
+  heldLease?: Date | null,
+): Promise<BroadcastDto | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const filter: Record<string, unknown> = { _id: broadcastId, accountId };
+  if (heldLease === null) {
+    filter.deliveryLeaseUntil = null;
+  } else if (heldLease instanceof Date) {
+    filter.deliveryLeaseUntil = heldLease;
+  }
+  const updated = await BroadcastModel.findOneAndUpdate(
+    filter,
+    { $set: { status, deliveryLeaseUntil: null } },
+    { returnDocument: 'after', runValidators: true },
+  ).lean();
+  return updated ? toBroadcastDto(updated) : null;
 }
 
 /**

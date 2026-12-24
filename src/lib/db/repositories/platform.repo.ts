@@ -280,6 +280,19 @@ export async function findActiveApiKeyByHash(
   };
 }
 
+/**
+ * Resolve the audit user_id for API/webhook-created rows: WhatsApp config owner,
+ * falling back to the account owner when WhatsApp is not connected yet.
+ */
+export async function resolveAccountAuditUserId(accountId: string): Promise<string | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const config = await WhatsappConfigModel.findOne({ accountId }).select('userId').lean();
+  if (config?.userId) return config.userId;
+  const account = await AccountModel.findOne({ _id: accountId }).select('ownerUserId').lean();
+  return account?.ownerUserId ?? null;
+}
+
 export async function touchApiKeyLastUsed(accountId: string, keyId: string): Promise<void> {
   assertAccountId(accountId);
   await connectDb();

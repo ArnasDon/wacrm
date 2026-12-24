@@ -31,8 +31,9 @@
   - Done (`6c256d1`): `/api/v1/{broadcasts/[id],conversations,conversations/[id],conversations/[id]/messages}` (+ test)
   - Done (`699cad5`): `/api/whatsapp/media/[mediaId]`, `/api/v1/contacts` (+ `[id]`, tests), `contact.repo.ts` (`phoneNormalized` digit search fix)
   - Done (`4e71d5a`): `template-route-helpers.ts`, `/api/whatsapp/templates/{sync,submit,[id]}` (+ tests)
-  - Done (this commit): `inbox.repo.ts` (`getMessageById`), `/api/whatsapp/{config,config/verify-registration,react}` (+ `config/route.test.ts`)
-  - Remaining: **71** runtime files + **63** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`02eab9a`): `inbox.repo.ts` (`getMessageById`), `/api/whatsapp/{config,config/verify-registration,react}` (+ `config/route.test.ts`)
+  - Done (this commit): `contact.repo.ts`/`inbox.repo.ts`/`platform.repo.ts`/`broadcast.repo.ts` helpers, `/api/broadcasts/**` (`POST`, `PATCH`, `lease`, `recipients/[recipientId]`, `audience/count`, `?include_contact=1`), `broadcasts/[id]/page.tsx`, `broadcasts/new/page.tsx`, `step2-select-audience.tsx`, `step4-schedule-send.tsx`, `use-broadcast-sending.ts`
+  - Remaining: **66** runtime files + **63** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

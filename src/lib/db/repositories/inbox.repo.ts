@@ -434,6 +434,44 @@ export async function reopenClosedConversation(
   return res.modifiedCount === 1;
 }
 
+export async function claimFirstInboundAt(
+  accountId: string,
+  conversationId: string,
+  at: Date,
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const res = await ConversationModel.updateOne(
+    { _id: conversationId, accountId, firstInboundAt: null },
+    { $set: { firstInboundAt: at } },
+  );
+  return res.modifiedCount === 1;
+}
+
+export async function listOlderMessages(
+  accountId: string,
+  conversationId: string,
+  beforeCreatedAt: Date,
+  beforeId: string,
+  limit = 50,
+): Promise<MessageDto[]> {
+  assertAccountId(accountId);
+  await connectDb();
+  const capped = Math.min(Math.max(limit, 1), 200);
+  const rows = await MessageModel.find({
+    accountId,
+    conversationId,
+    $or: [
+      { createdAt: { $lt: beforeCreatedAt } },
+      { createdAt: beforeCreatedAt, _id: { $lt: beforeId } },
+    ],
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(capped)
+    .lean();
+  return rows.map(toMessageDto);
+}
+
 // --- messages ---
 export async function listMessages(
   accountId: string,

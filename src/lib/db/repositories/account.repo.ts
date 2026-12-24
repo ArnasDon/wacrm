@@ -160,6 +160,12 @@ export async function resolveUserAccountId(userId: string): Promise<string | nul
   return profile?.accountId ?? null;
 }
 
+export async function getAccountDefaultCurrency(accountId: string): Promise<string> {
+  await connectDb();
+  const acc = await AccountModel.findOne({ _id: accountId }).select('defaultCurrency').lean();
+  return acc?.defaultCurrency ?? 'USD';
+}
+
 /**
  * Explicit allow-list account update (prevents modifying ownerUserId or _id).
  */

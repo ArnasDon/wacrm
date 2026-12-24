@@ -36,8 +36,9 @@
   - Done (`8e12a45`): `hydrate-conversations.ts`, Inbox API hydration params, all 6 Inbox UI files — **ALL React pages, components & hooks are now 100% off Supabase!**
   - Done (`a3f9e2b`): `whatsapp.repo.ts` (`listMessageTemplatesByName`), `broadcast.repo.ts` (delivery lock + resume helpers), `template-body.ts` (`resolveAccountTemplateRow`), `broadcast-mongo.ts`, `/api/whatsapp/broadcast`, `/api/whatsapp/broadcast/[id]/resume`, `/api/v1/broadcasts`
   - Done (`f3ea460`): `flow.repo.ts` (`pauseActiveFlowRunsForContact`), `inbox.repo.ts` (`replayPendingStatusesForWamid`, SSE on `createOutboundMessage`), `webhooks/deliver.ts` (`dispatchAccountWebhookEvent`), `send-message.ts`, `resolve-conversation.ts`, `/api/whatsapp/send`, `/api/v1/messages` (+ 4 tests, **42/42 passed**)
-  - Done (this commit): `flow.repo.ts` (`markFlowRunTimedOut`), `engine-send.ts`, `flows/meta-send.ts`, `automations/meta-send.ts`, `ai/auto-reply.ts`, `/api/flows/cron` (**automation-flow.test.ts 2/2 passed**)
-  - Remaining: **48** runtime files + **60** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`67293ce`): `flow.repo.ts` (`markFlowRunTimedOut`), `engine-send.ts`, `flows/meta-send.ts`, `automations/meta-send.ts`, `ai/auto-reply.ts`, `/api/flows/cron`
+  - Done (this commit): `account.repo.ts` (`getAccountDefaultCurrency`), `automation.repo.ts` (cron/awaiting-reply/log helpers), `automations/engine.ts` (embedded steps), `/api/automations/cron`, `/api/contacts/[id]/tags` (+ test **3/3 passed**) — **Note:** `automations/engine.test.ts` still mocks old `supabaseAdmin()`, queued with test migration pass.
+  - Remaining: **45** runtime files (only **1** API route left: `/api/whatsapp/webhook/route.ts`) + **59** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

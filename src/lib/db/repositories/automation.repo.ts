@@ -291,3 +291,176 @@ export async function claimNextDuePendingExecution(
     { sort: { runAt: 1 }, returnDocument: 'after' },
   ).lean();
 }
+
+/**
+ * Named exception to Invariant #3: cron worker lists due pending executions across accounts.
+ */
+export async function listDuePendingExecutions(
+  now: Date = new Date(),
+  limit = 50,
+): Promise<IAutomationPendingExecution[]> {
+  await connectDb();
+  return AutomationPendingExecutionModel.find({
+    status: 'pending',
+    runAt: { $lte: now },
+  })
+    .sort({ runAt: 1 })
+    .limit(limit)
+    .lean();
+}
+
+/**
+ * Named exception to Invariant #3: cron worker claims a specific due execution by id.
+ */
+export async function claimPendingExecutionById(
+  id: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  await connectDb();
+  const updated = await AutomationPendingExecutionModel.findOneAndUpdate(
+    { _id: id, status: 'pending' },
+    { $set: { status: 'running', claimedAt: now } },
+    { returnDocument: 'after' },
+  ).lean();
+  return Boolean(updated);
+}
+
+/**
+ * Named exception to Invariant #3: cron worker expires awaiting_reply executions past deadline.
+ */
+export async function expireAwaitingReplyExecutions(
+  now: Date = new Date(),
+): Promise<Array<{ id: string; accountId: string; logId: string | null }>> {
+  await connectDb();
+  const rows = await AutomationPendingExecutionModel.find({
+    status: 'awaiting_reply',
+    runAt: { $lte: now },
+  })
+    .select('_id accountId logId')
+    .lean();
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r._id);
+  await AutomationPendingExecutionModel.updateMany(
+    { _id: { $in: ids }, status: 'awaiting_reply' },
+    { $set: { status: 'expired' } },
+  );
+  return rows.map((r) => ({
+    id: r._id,
+    accountId: r.accountId,
+    logId: r.logId ?? null,
+  }));
+}
+
+/**
+ * Named exception to Invariant #3: cron worker requeues stalled running executions across accounts.
+ */
+export async function requeueStalledPendingExecutions(
+  cutoff: Date,
+): Promise<number> {
+  await connectDb();
+  const res = await AutomationPendingExecutionModel.updateMany(
+    { status: 'running', claimedAt: { $lt: cutoff } },
+    { $set: { status: 'pending', claimedAt: null } },
+  );
+  return res.modifiedCount;
+}
+
+export async function findAndClaimAwaitingReplyExecution(
+  accountId: string,
+  contactId: string,
+  now: Date = new Date(),
+): Promise<IAutomationPendingExecution | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const candidate = await AutomationPendingExecutionModel.findOne({
+    accountId,
+    contactId,
+    status: 'awaiting_reply',
+    runAt: { $gt: now },
+  })
+    .sort({ createdAt: -1 })
+    .lean();
+  if (!candidate) return null;
+
+  return AutomationPendingExecutionModel.findOneAndUpdate(
+    { _id: candidate._id, accountId, status: 'awaiting_reply' },
+    { $set: { status: 'running', claimedAt: now } },
+    { returnDocument: 'after' },
+  ).lean();
+}
+
+export async function supersedePendingExecutions(
+  accountId: string,
+  filter: {
+    contactId: string;
+    status: AutomationPendingStatus;
+    automationId?: string;
+    parkedStepId?: string;
+  },
+): Promise<Array<{ logId: string | null }>> {
+  assertAccountId(accountId);
+  await connectDb();
+  const query: Record<string, unknown> = {
+    accountId,
+    contactId: filter.contactId,
+    status: filter.status,
+  };
+  if (filter.automationId) query.automationId = filter.automationId;
+  if (filter.parkedStepId) query.parkedStepId = filter.parkedStepId;
+
+  const rows = await AutomationPendingExecutionModel.find(query)
+    .select('_id logId')
+    .lean();
+  if (rows.length === 0) return [];
+  await AutomationPendingExecutionModel.updateMany(
+    { _id: { $in: rows.map((r) => r._id) }, accountId },
+    { $set: { status: 'superseded' } },
+  );
+  return rows.map((r) => ({ logId: r.logId ?? null }));
+}
+
+export async function updatePendingExecutionStatus(
+  accountId: string,
+  id: string,
+  status: 'done' | 'failed' | 'expired',
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await AutomationPendingExecutionModel.updateOne(
+    { _id: id, accountId },
+    { $set: { status } },
+  );
+}
+
+export async function appendAutomationLogResults(
+  accountId: string,
+  logId: string,
+  newItems: unknown[],
+  status: AutomationLogStatus | null,
+  errorMessage: string | null,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  const update: Record<string, unknown> = {
+    $push: { stepsExecuted: { $each: newItems } },
+  };
+  const set: Record<string, unknown> = {};
+  if (status !== null) set.status = status;
+  if (errorMessage) set.errorMessage = errorMessage;
+  if (Object.keys(set).length > 0) update.$set = set;
+  await AutomationLogModel.updateOne({ _id: logId, accountId }, update);
+}
+
+export async function updateAutomationLog(
+  accountId: string,
+  logId: string,
+  patch: { status?: AutomationLogStatus; errorMessage?: string | null },
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  const set: Record<string, unknown> = {};
+  if (patch.status !== undefined) set.status = patch.status;
+  if (patch.errorMessage !== undefined) set.errorMessage = patch.errorMessage;
+  if (Object.keys(set).length === 0) return;
+  await AutomationLogModel.updateOne({ _id: logId, accountId }, { $set: set });
+}

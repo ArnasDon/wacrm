@@ -1,79 +1,56 @@
-import { timingSafeEqual } from 'node:crypto'
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/automations/admin-client'
+import { timingSafeEqual } from 'node:crypto';
+import { NextResponse } from 'next/server';
+import { listDuePendingExecutions } from '@/lib/db/repositories/automation.repo';
 import {
   claimPendingExecution,
   expireAwaitingReplies,
   requeueStalledExecutions,
   resumePendingExecution,
-} from '@/lib/automations/engine'
-import type { AutomationContext } from '@/lib/automations/engine'
+  type AutomationContext,
+} from '@/lib/automations/engine';
 
-/**
- * Drain due `automation_pending_executions` rows. Meant to be hit
- * on a schedule (Vercel Cron / external pinger) — requires a shared
- * secret via the `x-cron-secret` header to match
- * `AUTOMATION_CRON_SECRET`.
- *
- * The claim step (status = 'running') serves as a simple lock so
- * overlapping invocations don't double-process rows. Best-effort
- * only; expensive SELECT ... FOR UPDATE is avoided in favor of a
- * two-step UPDATE-by-id.
- */
 export async function GET(request: Request) {
-  const expected = process.env.AUTOMATION_CRON_SECRET
+  const expected = process.env.AUTOMATION_CRON_SECRET;
   if (!expected) {
-    return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
+    return NextResponse.json({ error: 'cron not configured' }, { status: 503 });
   }
-  const supplied = request.headers.get('x-cron-secret') ?? ''
-  const suppliedBuf = Buffer.from(supplied)
-  const expectedBuf = Buffer.from(expected)
+  const supplied = request.headers.get('x-cron-secret') ?? '';
+  const suppliedBuf = Buffer.from(supplied);
+  const expectedBuf = Buffer.from(expected);
   if (
     suppliedBuf.length !== expectedBuf.length ||
     !timingSafeEqual(suppliedBuf, expectedBuf)
   ) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  // Close out wait_for_reply runs whose 24h reply window lapsed. The
-  // webhook already refuses to resume them; this just settles their
-  // status and explains the outcome on the log.
-  const expired = await expireAwaitingReplies()
-  const requeued = await requeueStalledExecutions()
+  const expired = await expireAwaitingReplies();
+  const requeued = await requeueStalledExecutions();
+  const due = await listDuePendingExecutions(new Date(), 50);
 
-  const admin = supabaseAdmin()
-  const { data: due, error } = await admin
-    .from('automation_pending_executions')
-    .select('*')
-    .eq('status', 'pending')
-    .lte('run_at', new Date().toISOString())
-    .order('run_at', { ascending: true })
-    .limit(50)
+  if (due.length === 0) {
+    return NextResponse.json({ processed: 0, expired, requeued });
+  }
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  if (!due || due.length === 0) return NextResponse.json({ processed: 0, expired, requeued })
-
-  let processed = 0
+  let processed = 0;
   for (const row of due) {
-    if (!(await claimPendingExecution(row.id as string))) continue
+    if (!(await claimPendingExecution(row._id))) continue;
 
     await resumePendingExecution({
-      id: row.id as string,
-      automation_id: row.automation_id as string,
-      // account_id is NOT NULL on automation_pending_executions
-      // post-017; the engine uses it for tenant-scoped lookups.
-      account_id: row.account_id as string,
-      user_id: row.user_id as string,
-      contact_id: (row.contact_id as string | null) ?? null,
-      log_id: (row.log_id as string | null) ?? null,
-      parent_step_id: (row.parent_step_id as string | null) ?? null,
-      branch: (row.branch as 'yes' | 'no' | null) ?? null,
-      next_step_position: row.next_step_position as number,
-      parked_step_id: (row.parked_step_id as string | null) ?? null,
+      id: row._id,
+      automation_id: row.automationId,
+      account_id: row.accountId,
+      user_id: row.userId,
+      contact_id: row.contactId ?? null,
+      log_id: row.logId ?? null,
+      parent_step_id: row.parentStepId ?? null,
+      branch: row.branch ?? null,
+      next_step_position: row.nextStepPosition,
+      parked_step_id: row.parkedStepId ?? null,
       context: (row.context as AutomationContext) ?? {},
-    })
-    processed++
+    });
+    processed++;
   }
 
-  return NextResponse.json({ processed, expired, requeued })
+  return NextResponse.json({ processed, expired, requeued });
 }

@@ -38,8 +38,9 @@
   - Done (`f3ea460`): `flow.repo.ts` (`pauseActiveFlowRunsForContact`), `inbox.repo.ts` (`replayPendingStatusesForWamid`, SSE on `createOutboundMessage`), `webhooks/deliver.ts` (`dispatchAccountWebhookEvent`), `send-message.ts`, `resolve-conversation.ts`, `/api/whatsapp/send`, `/api/v1/messages` (+ 4 tests, **42/42 passed**)
   - Done (`67293ce`): `flow.repo.ts` (`markFlowRunTimedOut`), `engine-send.ts`, `flows/meta-send.ts`, `automations/meta-send.ts`, `ai/auto-reply.ts`, `/api/flows/cron`
   - Done (`eb8ae65`): `account.repo.ts` (`getAccountDefaultCurrency`), `automation.repo.ts` (cron/awaiting-reply/log helpers), `automations/engine.ts`, `/api/automations/cron`, `/api/contacts/[id]/tags` (+ test **3/3 passed**)
-  - Done (this commit): `flow.repo.ts` (active run/event/node-key/fallback helpers), `inbox.repo.ts` (`getMessageByWamid`), `flows/engine.ts` (embedded flow nodes, optimistic `transitionSeq`, zero Supabase)
-  - Remaining: **44** runtime files (only **1** API route left: `/api/whatsapp/webhook/route.ts`) + **59** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`654c94c`): `flow.repo.ts` (active run/event/node-key/fallback helpers), `inbox.repo.ts` (`getMessageByWamid`), `flows/engine.ts` (embedded nodes, optimistic `transitionSeq`)
+  - Done (this commit): `whatsapp.repo.ts` (webhook lookup/registration/binding/verify helpers + `findMessageTemplateByAccountAndMetaId`), `inbox.repo.ts` (error fields on `insertInboundMessageIdempotent`), `app-binding.ts`, `registration-from-inbound.ts` (+ test **2/2 passed**), `template-webhook.ts`, **`/api/whatsapp/webhook/route.ts`** (Cloudinary mirror storage + post-commit SSE + MongoDB repos) — **100% of UI AND 100% of API routes are now off Supabase!**
+  - Remaining: **40** dead/legacy `src/lib/` files (0 UI, 0 API routes!) + **58** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

@@ -1,61 +1,45 @@
-import { describe, it, expect, vi } from 'vitest'
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { markRegisteredFromInbound } from './registration-from-inbound'
+import { describe, expect, it, vi } from 'vitest';
 
-function fakeDb(result: { error: { message: string } | null } | Error) {
-  const calls: { table: string; patch: unknown; filters: unknown[][] }[] = []
-  const db = {
-    from(table: string) {
-      return {
-        update(patch: unknown) {
-          const call = { table, patch, filters: [] as unknown[][] }
-          calls.push(call)
-          const chain = {
-            eq: (...args: unknown[]) => (call.filters.push(['eq', ...args]), chain),
-            is: (...args: unknown[]) => (call.filters.push(['is', ...args]), chain),
-            then: (resolve: (r: unknown) => unknown, reject: (e: unknown) => unknown) =>
-              result instanceof Error ? reject(result) : resolve(result),
-          }
-          return chain
-        },
-      }
-    },
-  }
-  return { db: db as unknown as SupabaseClient, calls }
-}
+const mocks = vi.hoisted(() => ({
+  markWhatsappConfigRegisteredFromInbound: vi.fn(),
+}));
+
+vi.mock('@/lib/db/repositories/whatsapp.repo', () => ({
+  markWhatsappConfigRegisteredFromInbound:
+    mocks.markWhatsappConfigRegisteredFromInbound,
+}));
+
+import { markRegisteredFromInbound } from './registration-from-inbound';
 
 describe('markRegisteredFromInbound', () => {
-  it('sets registered_at only on a config that has none', async () => {
-    const { db, calls } = fakeDb({ error: null })
-    const at = new Date('2026-12-09T10:00:00Z')
+  it('delegates to markWhatsappConfigRegisteredFromInbound with accountId, configId, and timestamp', async () => {
+    mocks.markWhatsappConfigRegisteredFromInbound.mockResolvedValue(undefined);
+    const at = new Date('2026-12-09T10:00:00Z');
 
-    await markRegisteredFromInbound(db, 'cfg-1', at)
+    await markRegisteredFromInbound('acct-1', 'cfg-1', at);
 
-    expect(calls).toEqual([
-      {
-        table: 'whatsapp_config',
-        patch: {
-          registered_at: '2026-12-09T10:00:00.000Z',
-          status: 'connected',
-          last_registration_error: null,
-        },
-        filters: [
-          ['eq', 'id', 'cfg-1'],
-          ['is', 'registered_at', null],
-        ],
-      },
-    ])
-  })
+    expect(mocks.markWhatsappConfigRegisteredFromInbound).toHaveBeenCalledWith(
+      'acct-1',
+      'cfg-1',
+      at,
+    );
+  });
 
   it('never throws, so a failed update cannot drop the inbound message', async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.markWhatsappConfigRegisteredFromInbound.mockRejectedValueOnce(
+      new Error('denied'),
+    );
     await expect(
-      markRegisteredFromInbound(fakeDb({ error: { message: 'denied' } }).db, 'cfg-1')
-    ).resolves.toBeUndefined()
+      markRegisteredFromInbound('acct-1', 'cfg-1'),
+    ).resolves.toBeUndefined();
+    mocks.markWhatsappConfigRegisteredFromInbound.mockRejectedValueOnce(
+      new Error('network'),
+    );
     await expect(
-      markRegisteredFromInbound(fakeDb(new Error('network')).db, 'cfg-1')
-    ).resolves.toBeUndefined()
-    expect(spy).toHaveBeenCalledTimes(2)
-    spy.mockRestore()
-  })
-})
+      markRegisteredFromInbound('acct-1', 'cfg-1'),
+    ).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+  });
+});

@@ -218,6 +218,93 @@ export async function deleteWhatsappConfig(accountId: string): Promise<boolean> 
   return res.deletedCount === 1;
 }
 
+/**
+ * Named exception to Invariant #3: Meta webhook GET verification scans configs
+ * to match hub.verify_token before accountId is known.
+ */
+export async function listAllWhatsappConfigsForVerify(): Promise<
+  Array<{ id: string; account_id: string; verify_token: string | null }>
+> {
+  await connectDb();
+  const rows = await WhatsappConfigModel.find({})
+    .select('_id accountId verifyToken')
+    .lean();
+  return rows.map((r) => ({
+    id: r._id,
+    account_id: r.accountId,
+    verify_token: r.verifyToken ?? null,
+  }));
+}
+
+/**
+ * Named exception to Invariant #3: Meta template webhook lookup by WABA ID
+ * before accountId is established (further verified by app-secret binding).
+ */
+export async function findWhatsappConfigsByWabaId(
+  wabaId: string,
+): Promise<WhatsappConfigDto[]> {
+  await connectDb();
+  const rows = await WhatsappConfigModel.find({ wabaId }).lean();
+  return rows.map(toWhatsappConfigDto);
+}
+
+/**
+ * Named exception to Invariant #3: Meta webhook phone_number_id lookup returning
+ * all matching rows so duplicates are surfaced loudly.
+ */
+export async function findWhatsappConfigsByPhoneNumberId(
+  phoneNumberId: string,
+): Promise<WhatsappConfigDto[]> {
+  await connectDb();
+  const rows = await WhatsappConfigModel.find({ phoneNumberId }).lean();
+  return rows.map(toWhatsappConfigDto);
+}
+
+export async function markWhatsappConfigRegisteredFromInbound(
+  accountId: string,
+  configId: string,
+  receivedAt: Date = new Date(),
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await WhatsappConfigModel.updateOne(
+    { _id: configId, accountId, registeredAt: null },
+    {
+      $set: {
+        registeredAt: receivedAt,
+        status: 'connected',
+        lastRegistrationError: null,
+      },
+    },
+  );
+}
+
+export async function saveWhatsappAppSecretBinding(
+  accountId: string,
+  configId: string,
+  binding: string,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await WhatsappConfigModel.updateOne(
+    { _id: configId, accountId },
+    { $set: { appSecretBinding: binding } },
+  );
+}
+
+export async function upgradeWhatsappVerifyToken(
+  accountId: string,
+  configId: string,
+  encryptedToken: string,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await WhatsappConfigModel.updateOne(
+    { _id: configId, accountId },
+    { $set: { verifyToken: encryptedToken } },
+  );
+}
+
 // --- message_templates ---
 export async function listMessageTemplates(
   accountId: string,
@@ -272,6 +359,16 @@ export async function findMessageTemplateByMetaId(
 ): Promise<MessageTemplateDto | null> {
   await connectDb();
   const doc = await MessageTemplateModel.findOne({ metaTemplateId }).lean();
+  return doc ? toMessageTemplateDto(doc) : null;
+}
+
+export async function findMessageTemplateByAccountAndMetaId(
+  accountId: string,
+  metaTemplateId: string,
+): Promise<MessageTemplateDto | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const doc = await MessageTemplateModel.findOne({ accountId, metaTemplateId }).lean();
   return doc ? toMessageTemplateDto(doc) : null;
 }
 

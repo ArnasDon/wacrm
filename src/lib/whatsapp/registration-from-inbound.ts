@@ -1,24 +1,16 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { markWhatsappConfigRegisteredFromInbound } from '@/lib/db/repositories/whatsapp.repo';
 
 export async function markRegisteredFromInbound(
-  db: SupabaseClient,
+  accountId: string,
   configId: string,
-  receivedAt: Date = new Date()
+  receivedAt: Date = new Date(),
 ): Promise<void> {
   try {
-    const { error } = await db
-      .from('whatsapp_config')
-      .update({
-        registered_at: receivedAt.toISOString(),
-        status: 'connected',
-        last_registration_error: null,
-      })
-      .eq('id', configId)
-      .is('registered_at', null)
-    if (error) {
-      console.error('[whatsapp] could not mark the number registered from an inbound message:', error.message)
-    }
+    await markWhatsappConfigRegisteredFromInbound(accountId, configId, receivedAt);
   } catch (err) {
-    console.error('[whatsapp] could not mark the number registered from an inbound message:', err)
+    console.error(
+      '[whatsapp] could not mark the number registered from an inbound message:',
+      err,
+    );
   }
 }

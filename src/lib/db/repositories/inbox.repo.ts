@@ -507,6 +507,9 @@ export async function insertInboundMessageIdempotent(
     replyToMessageId?: string | null;
     interactiveReplyId?: string | null;
     interactivePayload?: Record<string, unknown> | null;
+    errorCode?: number | null;
+    errorTitle?: string | null;
+    errorDetails?: string | null;
     createdAt?: Date;
   },
 ): Promise<{ message: MessageDto; created: boolean }> {
@@ -529,6 +532,9 @@ export async function insertInboundMessageIdempotent(
       replyToMessageId: input.replyToMessageId ?? null,
       interactiveReplyId: input.interactiveReplyId ?? null,
       interactivePayload: input.interactivePayload ?? null,
+      errorCode: input.errorCode ?? null,
+      errorTitle: input.errorTitle ?? null,
+      errorDetails: input.errorDetails ?? null,
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     });
     return { message: toMessageDto(doc), created: true };

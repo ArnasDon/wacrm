@@ -220,7 +220,7 @@ export type FlowTriggerConfig =
   | { trigger_type: "manual"; config: Record<string, never> };
 
 // ============================================================
-// DB-row shapes (read by the engine via supabaseAdmin)
+// DB-row shapes (mapped from MongoDB DTOs in the flow engine)
 // ============================================================
 
 export interface FlowRow {

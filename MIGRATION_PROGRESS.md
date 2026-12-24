@@ -39,8 +39,9 @@
   - Done (`67293ce`): `flow.repo.ts` (`markFlowRunTimedOut`), `engine-send.ts`, `flows/meta-send.ts`, `automations/meta-send.ts`, `ai/auto-reply.ts`, `/api/flows/cron`
   - Done (`eb8ae65`): `account.repo.ts` (`getAccountDefaultCurrency`), `automation.repo.ts` (cron/awaiting-reply/log helpers), `automations/engine.ts`, `/api/automations/cron`, `/api/contacts/[id]/tags` (+ test **3/3 passed**)
   - Done (`654c94c`): `flow.repo.ts` (active run/event/node-key/fallback helpers), `inbox.repo.ts` (`getMessageByWamid`), `flows/engine.ts` (embedded nodes, optimistic `transitionSeq`)
-  - Done (this commit): `whatsapp.repo.ts` (webhook lookup/registration/binding/verify helpers + `findMessageTemplateByAccountAndMetaId`), `inbox.repo.ts` (error fields on `insertInboundMessageIdempotent`), `app-binding.ts`, `registration-from-inbound.ts` (+ test **2/2 passed**), `template-webhook.ts`, **`/api/whatsapp/webhook/route.ts`** (Cloudinary mirror storage + post-commit SSE + MongoDB repos) — **100% of UI AND 100% of API routes are now off Supabase!**
-  - Remaining: **40** dead/legacy `src/lib/` files (0 UI, 0 API routes!) + **58** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`2363965`): `whatsapp.repo.ts`, `inbox.repo.ts`, `app-binding.ts`, `registration-from-inbound.ts` (+ test), `template-webhook.ts`, **`/api/whatsapp/webhook/route.ts`** (Cloudinary mirror + post-commit SSE + MongoDB repos)
+  - Done (this commit): Stripped `@deprecated` Supabase seams from `src/lib/auth/{account,api-context,session-user,callback}.ts`; cleaned 13 pure helpers; deleted 24 dead Supabase runtime files (`src/lib/supabase/*`, `*-admin-client.ts`, unused Supabase query wrappers); uninstalled `@supabase/ssr` and `@supabase/supabase-js`; updated `package.json`. **ZERO runtime files import Supabase!**
+  - Remaining: **58** test files still reference Supabase / removed helpers (to migrate or convert next) + `README.md` update + full `typecheck` / `lint` / `test` / `build`. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

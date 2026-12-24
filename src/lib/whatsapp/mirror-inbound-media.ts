@@ -47,7 +47,7 @@ export const MIRROR_BUCKET = "chat-media" as const;
 export const MIRROR_FOLDER = "inbound";
 
 export interface MirrorInboundMediaArgs {
-  /** Service-role `supabase.storage` — RLS is bypassed, MIME/size limits are not. */
+  /** Cloudinary-backed mirror storage (enforces MIME/size limits). */
   storage: MirrorStorage;
   /** Tenant. Drives the account-scoped path the bucket's policies expect. */
   accountId: string;

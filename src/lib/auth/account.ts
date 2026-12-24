@@ -1,6 +1,5 @@
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
-import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { getSessionFromHeaders } from '@/lib/auth/auth';
 import {
@@ -8,7 +7,6 @@ import {
   getAccountContextByUserId,
 } from '@/lib/db/repositories/account.repo';
 import { AccountRepoError } from '@/lib/db/repositories/account-errors';
-import { createClient } from '@/lib/supabase/server';
 import { hasMinRole, type AccountRole } from './roles';
 import { getT } from '@/lib/i18n/translate';
 
@@ -42,11 +40,6 @@ export function toErrorResponse(err: unknown): NextResponse {
 }
 
 export interface AccountContext {
-  /**
-   * @deprecated Phase 3 hybrid seam — kept only for unmigrated feature routes
-   * until Phases 3 & 4 move them to MongoDB repositories. Removed in Phase 5.
-   */
-  supabase: SupabaseClient;
   userId: string;
   accountId: string;
   role: AccountRole;
@@ -77,10 +70,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     throw new ForbiddenError(t('notLinked'));
   }
 
-  const supabase = await createClient();
-
   return {
-    supabase,
     userId: ctx.userId,
     accountId: ctx.accountId,
     role: ctx.role,

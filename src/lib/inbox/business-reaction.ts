@@ -1,6 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { MessageReaction } from "@/types";
-import { isUniqueViolation } from "@/lib/contacts/dedupe";
+import type { MessageReaction } from '@/types';
 
 export interface ReactionGroup {
   emoji: string;
@@ -13,7 +11,7 @@ export function businessReactionOn(
   messageId: string,
 ): MessageReaction | undefined {
   return reactions?.find(
-    (r) => r.message_id === messageId && r.actor_type === "agent",
+    (r) => r.message_id === messageId && r.actor_type === 'agent',
   );
 }
 
@@ -22,7 +20,7 @@ export function groupReactions(
 ): ReactionGroup[] {
   const groups = new Map<string, ReactionGroup>();
   for (const r of reactions) {
-    const byBusiness = r.actor_type === "agent";
+    const byBusiness = r.actor_type === 'agent';
     const existing = groups.get(r.emoji);
     if (existing) {
       existing.count += 1;
@@ -46,9 +44,9 @@ export function withBusinessReaction(
 ): MessageReaction[] {
   const current = businessReactionOn(reactions, change.messageId);
   const others = reactions.filter(
-    (r) => !(r.message_id === change.messageId && r.actor_type === "agent"),
+    (r) => !(r.message_id === change.messageId && r.actor_type === 'agent'),
   );
-  if (change.emoji === "") return others;
+  if (change.emoji === '') return others;
 
   const replacement: MessageReaction =
     current && current.actor_id === change.userId
@@ -57,55 +55,10 @@ export function withBusinessReaction(
           id: `temp-${change.now.getTime()}`,
           message_id: change.messageId,
           conversation_id: change.conversationId,
-          actor_type: "agent",
+          actor_type: 'agent',
           actor_id: change.userId,
           emoji: change.emoji,
           created_at: change.now.toISOString(),
         };
   return [...others, replacement];
-}
-
-export async function removeBusinessReaction(
-  db: SupabaseClient,
-  messageId: string,
-): Promise<{ message: string } | null> {
-  const { error } = await db
-    .from("message_reactions")
-    .delete()
-    .eq("message_id", messageId)
-    .eq("actor_type", "agent");
-  return error;
-}
-
-export async function setBusinessReaction(
-  db: SupabaseClient,
-  target: { messageId: string; conversationId: string },
-  userId: string,
-  emoji: string,
-): Promise<{ message: string } | null> {
-  const maxAttempts = 2;
-  let lastError: { message: string } | null = null;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const { error: clearError } = await db
-      .from("message_reactions")
-      .delete()
-      .eq("message_id", target.messageId)
-      .eq("actor_type", "agent")
-      .neq("actor_id", userId);
-    if (clearError) return clearError;
-
-    const { error } = await db.from("message_reactions").upsert(
-      {
-        message_id: target.messageId,
-        conversation_id: target.conversationId,
-        actor_type: "agent",
-        actor_id: userId,
-        emoji,
-      },
-      { onConflict: "message_id,actor_type,actor_id" },
-    );
-    if (!error || !isUniqueViolation(error)) return error;
-    lastError = error;
-  }
-  return lastError;
 }

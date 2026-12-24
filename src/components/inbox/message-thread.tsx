@@ -55,7 +55,7 @@ import { buildReplyPreview } from "./reply-quote";
 import {
   renderTemplateBody,
   templateHeaderMediaUrl,
-} from "@/lib/whatsapp/template-body";
+} from "@/lib/whatsapp/template-body-pure";
 import {
   matchMessageTemplate,
   templateNamesInMessages,

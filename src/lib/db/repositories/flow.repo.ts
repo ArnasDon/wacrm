@@ -524,3 +524,126 @@ export async function markFlowRunTimedOut(
   await appendFlowRunEvent(accountId, runId, { eventType: 'timeout', payload });
   return true;
 }
+
+export async function listActiveFlows(accountId: string): Promise<FlowDto[]> {
+  assertAccountId(accountId);
+  await connectDb();
+  const rows = await FlowModel.find({ accountId, status: 'active' })
+    .sort({ createdAt: 1 })
+    .lean();
+  return rows.map(toFlowDto);
+}
+
+export async function getActiveFlowRunForContact(
+  accountId: string,
+  contactId: string,
+): Promise<IFlowRun | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  return FlowRunModel.findOne({ accountId, contactId, status: 'active' })
+    .sort({ startedAt: -1 })
+    .lean();
+}
+
+export async function hasFlowRunReplyEvent(
+  accountId: string,
+  contactId: string,
+  metaMessageId: string,
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const runs = await FlowRunModel.find({ accountId, contactId })
+    .select('_id')
+    .lean();
+  if (runs.length === 0) return false;
+  const hit = await FlowRunEventModel.exists({
+    accountId,
+    flowRunId: { $in: runs.map((r) => r._id) },
+    eventType: 'reply_received',
+    'payload.meta_message_id': metaMessageId,
+  });
+  return Boolean(hit);
+}
+
+export async function setFlowRunLastPromptMessageId(
+  accountId: string,
+  runId: string,
+  messageId: string | null,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await FlowRunModel.updateOne(
+    { _id: runId, accountId },
+    { $set: { lastPromptMessageId: messageId } },
+  );
+}
+
+export async function endFlowRun(
+  accountId: string,
+  runId: string,
+  status: 'completed' | 'handed_off' | 'cancelled' | 'failed',
+  endReason: string,
+): Promise<void> {
+  assertAccountId(accountId);
+  await connectDb();
+  await FlowRunModel.updateOne(
+    { _id: runId, accountId, status: 'active' },
+    { $set: { status, endedAt: new Date(), endReason } },
+  );
+}
+
+export async function updateFlowRunCurrentNodeKey(
+  accountId: string,
+  runId: string,
+  expectedOldKey: string | null,
+  newKey: string,
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const updated = await FlowRunModel.findOneAndUpdate(
+    {
+      _id: runId,
+      accountId,
+      status: 'active',
+      currentNodeKey: expectedOldKey,
+    },
+    { $set: { currentNodeKey: newKey, lastAdvancedAt: new Date() } },
+    { returnDocument: 'after' },
+  ).lean();
+  return Boolean(updated);
+}
+
+export async function claimFlowRunFallbackTransition(
+  accountId: string,
+  runId: string,
+  fromKey: string,
+  expectedSeq: number,
+  patch: {
+    repromptCount: number;
+    status?: 'handed_off' | 'completed';
+    endedAt?: Date;
+    endReason?: string;
+  },
+): Promise<boolean> {
+  assertAccountId(accountId);
+  await connectDb();
+  const set: Record<string, unknown> = {
+    repromptCount: patch.repromptCount,
+    transitionSeq: expectedSeq + 1,
+  };
+  if (patch.status) set.status = patch.status;
+  if (patch.endedAt) set.endedAt = patch.endedAt;
+  if (patch.endReason) set.endReason = patch.endReason;
+  const updated = await FlowRunModel.findOneAndUpdate(
+    {
+      _id: runId,
+      accountId,
+      status: 'active',
+      currentNodeKey: fromKey,
+      transitionSeq: expectedSeq,
+    },
+    { $set: set },
+    { returnDocument: 'after' },
+  ).lean();
+  return Boolean(updated);
+}

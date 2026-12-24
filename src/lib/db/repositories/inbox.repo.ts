@@ -674,6 +674,16 @@ export async function getMessageById(
   return doc ? toMessageDto(doc) : null;
 }
 
+export async function getMessageByWamid(
+  accountId: string,
+  wamid: string,
+): Promise<MessageDto | null> {
+  assertAccountId(accountId);
+  await connectDb();
+  const doc = await MessageModel.findOne({ accountId, messageId: wamid }).lean();
+  return doc ? toMessageDto(doc) : null;
+}
+
 export async function deleteMessage(accountId: string, messageId: string): Promise<boolean> {
   assertAccountId(accountId);
   await connectDb();

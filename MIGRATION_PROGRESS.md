@@ -37,8 +37,9 @@
   - Done (`a3f9e2b`): `whatsapp.repo.ts` (`listMessageTemplatesByName`), `broadcast.repo.ts` (delivery lock + resume helpers), `template-body.ts` (`resolveAccountTemplateRow`), `broadcast-mongo.ts`, `/api/whatsapp/broadcast`, `/api/whatsapp/broadcast/[id]/resume`, `/api/v1/broadcasts`
   - Done (`f3ea460`): `flow.repo.ts` (`pauseActiveFlowRunsForContact`), `inbox.repo.ts` (`replayPendingStatusesForWamid`, SSE on `createOutboundMessage`), `webhooks/deliver.ts` (`dispatchAccountWebhookEvent`), `send-message.ts`, `resolve-conversation.ts`, `/api/whatsapp/send`, `/api/v1/messages` (+ 4 tests, **42/42 passed**)
   - Done (`67293ce`): `flow.repo.ts` (`markFlowRunTimedOut`), `engine-send.ts`, `flows/meta-send.ts`, `automations/meta-send.ts`, `ai/auto-reply.ts`, `/api/flows/cron`
-  - Done (this commit): `account.repo.ts` (`getAccountDefaultCurrency`), `automation.repo.ts` (cron/awaiting-reply/log helpers), `automations/engine.ts` (embedded steps), `/api/automations/cron`, `/api/contacts/[id]/tags` (+ test **3/3 passed**) — **Note:** `automations/engine.test.ts` still mocks old `supabaseAdmin()`, queued with test migration pass.
-  - Remaining: **45** runtime files (only **1** API route left: `/api/whatsapp/webhook/route.ts`) + **59** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
+  - Done (`eb8ae65`): `account.repo.ts` (`getAccountDefaultCurrency`), `automation.repo.ts` (cron/awaiting-reply/log helpers), `automations/engine.ts`, `/api/automations/cron`, `/api/contacts/[id]/tags` (+ test **3/3 passed**)
+  - Done (this commit): `flow.repo.ts` (active run/event/node-key/fallback helpers), `inbox.repo.ts` (`getMessageByWamid`), `flows/engine.ts` (embedded flow nodes, optimistic `transitionSeq`, zero Supabase)
+  - Remaining: **44** runtime files (only **1** API route left: `/api/whatsapp/webhook/route.ts`) + **59** test files still reference Supabase. `supabase/` directory is preserved pending user confirmation.
 
 ## Open Questions (Confirm Before Phase 5 / Deploy)
 

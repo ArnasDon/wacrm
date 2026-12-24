@@ -76,6 +76,7 @@
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "shadcn": "^4.24.1",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4",
     "typescript": "^6",
     "vitest": "^5.1.2"

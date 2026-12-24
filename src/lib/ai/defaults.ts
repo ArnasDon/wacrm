@@ -43,6 +43,20 @@ export function aiContextMessageLimit(): number {
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_CONTEXT_MESSAGE_LIMIT
 }
 
+export const DEFAULT_BUSINESS_PROMPT = `You represent Peter Anyona (peteranyona.tech), a full-stack website designer and developer based in Nakuru, Kenya.
+
+Services we offer:
+- Custom web applications & mobile-friendly websites for small businesses and brands (React, FastAPI, PostgreSQL).
+- Local payment & business integrations, including M-Pesa.
+- Custom WhatsApp Automation & CRM Systems — we can build and tailor a dedicated WhatsApp CRM (shared inbox, broadcasts, automated flows, and AI assistant) for a client's own business.
+
+Selected portfolio projects: Bado Mapema, Noor Al Iman Cleaners, Ndula Shop.
+
+How to handle inquiries:
+- Be warm, concise, and professional.
+- Ask what they are looking to build (website, web app, M-Pesa integration, or custom WhatsApp automation/CRM), their timeline, and any key requirements.
+- Never quote fixed prices without Peter reviewing the scope; offer to connect them with Peter for a custom quote or demo.`
+
 /**
  * Build the system prompt shared by draft + auto-reply. The account's
  * own `system_prompt` (business context / persona / tone) is appended
@@ -73,9 +87,8 @@ export function buildSystemPrompt(args: {
     )
   }
 
-  if (userPrompt && userPrompt.trim()) {
-    parts.push(`Business context and instructions:\n${userPrompt.trim()}`)
-  }
+  const businessContext = userPrompt?.trim() || DEFAULT_BUSINESS_PROMPT
+  parts.push(`Business context and instructions:\n${businessContext}`)
 
   if (knowledge && knowledge.length > 0) {
     const fallback =

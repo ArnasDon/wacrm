@@ -3,6 +3,7 @@ import type { AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
 const h = vi.hoisted(() => ({
+  completeHandoff: vi.fn(),
   loadAiConfig: vi.fn(),
   buildConversationContext: vi.fn(),
   retrieveKnowledge: vi.fn(),
@@ -21,6 +22,7 @@ const h = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('@/lib/handoff/complete', () => ({ completeHandoff: h.completeHandoff }))
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }))
@@ -313,38 +315,46 @@ describe('dispatchInboundToAiReply — typing indicator (#527)', () => {
 })
 
 describe('dispatchInboundToAiReply — handoff', () => {
-  it('disables auto-reply, writes a summary, and does not send on handoff', async () => {
-    h.generateReply.mockResolvedValue({ text: '', handoff: true })
+  it('passes the customer-facing line and context to the shared queue', async () => {
+    h.generateReply.mockResolvedValue({ text: 'I will pass this to the team.', handoff: true })
     await dispatchInboundToAiReply(ARGS)
+    expect(h.completeHandoff).toHaveBeenCalledWith(expect.objectContaining({
+      accountId: 'acct-1', conversationId: 'conv-1', line: 'I will pass this to the team.',
+    }))
     expect(h.engineSendText).not.toHaveBeenCalled()
-    expect(h.state.rpcCalls).toHaveLength(0)
-    expect(h.state.updatePayload).toMatchObject({ ai_autoreply_disabled: true })
-    expect(h.state.updatePayload?.ai_handoff_summary).toContain(
-      'AI agent handed off',
-    )
-    // No handoff target configured → conversation left unassigned.
-    expect(h.state.updatePayload).not.toHaveProperty('assigned_agent_id')
   })
-
-  it('routes to the configured handoff agent on handoff', async () => {
+  it('does not use a legacy individual target for a handoff', async () => {
     h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
     h.generateReply.mockResolvedValue({ text: '', handoff: true })
     await dispatchInboundToAiReply(ARGS)
-    expect(h.state.updatePayload).toMatchObject({
-      ai_autoreply_disabled: true,
-      assigned_agent_id: 'agent-7',
-    })
+    expect(h.completeHandoff).toHaveBeenCalledTimes(1)
+    expect(h.state.updates).toHaveLength(0)
   })
-
-  it('assigns the handoff agent only while the thread is still unassigned', async () => {
-    h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
+  it('does not hand off an obsolete inbound', async () => {
+    h.state.latestInbound = [{ message_id: 'newer' }]
     h.generateReply.mockResolvedValue({ text: '', handoff: true })
     await dispatchInboundToAiReply(ARGS)
-    const pause = h.state.updates.find((u) => 'ai_autoreply_disabled' in u.payload)
-    const assign = h.state.updates.find((u) => 'assigned_agent_id' in u.payload)
-    expect(pause?.payload).not.toHaveProperty('assigned_agent_id')
-    expect(pause?.isNull).toEqual([])
-    expect(assign?.payload).toEqual({ assigned_agent_id: 'agent-7' })
-    expect(assign?.isNull).toEqual(['assigned_agent_id'])
+    expect(h.completeHandoff).not.toHaveBeenCalled()
+  })
+})
+
+describe('Spec 03 customer scenarios with a mocked provider', () => {
+  it.each([
+    ['A normal business question', 'What are your opening hours?', 'We open at 9.', false],
+    ['Request for a person', 'Can I talk to someone?', 'I will pass this to the team.', true],
+    ['Missing order', 'My order never arrived', 'I am sorry your order has not arrived. I will pass this to the team.', true],
+    ['Ready to pay', 'I am ready to pay', 'Use the saved payment details provided. The team will confirm.', true],
+    ['Unknown answer', 'Can you answer this unknown question?', 'I cannot confirm that. I will pass this to the team.', true],
+  ])('%s', async (_label, customer, text, handoff) => {
+    h.buildConversationContext.mockResolvedValue([{ role: 'user', content: customer }])
+    h.generateReply.mockResolvedValue({ text, handoff })
+    await dispatchInboundToAiReply(ARGS)
+    if (handoff) {
+      expect(h.completeHandoff).toHaveBeenCalledWith(expect.objectContaining({ line: text }))
+      expect(h.engineSendText).not.toHaveBeenCalled()
+    } else {
+      expect(h.completeHandoff).not.toHaveBeenCalled()
+      expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text }))
+    }
   })
 })

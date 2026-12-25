@@ -1,5 +1,6 @@
 "use client";
 
+import { ThinkingIndicator } from "@/components/ai/thinking-indicator";
 import {
   useState,
   useRef,
@@ -741,7 +742,7 @@ export function MessageComposer({
             onClick={handleDraft}
           >
             {drafting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <ThinkingIndicator state="composing" label={t("draftWithAI")} compact />
             ) : (
               <Sparkles className="h-4 w-4" />
             )}

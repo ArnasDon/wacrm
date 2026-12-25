@@ -1,0 +1,61 @@
+[
+  {
+    "scenario": "Rich PDF",
+    "client_confirmed": true,
+    "data": {
+      "business": {"name": "Cedar Paper", "offers": ["notebooks"], "customers": ["students"]},
+      "locations": [{"name": "Main", "town": "Nairobi", "spoken_address": "Cedar House, Market Street, floor 1, shop 4, Nairobi, next to the library"}],
+      "hours": [{"location": "Main", "days": "Monday–Saturday", "times": "09:00–17:00", "holiday_exceptions": "Closed on public holidays"}],
+      "delivery": {"available": true, "areas": ["Nairobi"], "cost_rule": "Customer pays", "routing": null},
+      "payments": [{"method": "M-Pesa", "details": "0012345", "conditions": "Till", "admin_only": true}],
+      "pricing_rules": {"fixed": true, "discounts": false, "haggling": false},
+      "never_say": ["Do not promise unconfirmed delivery times or routes"],
+      "handoff": {"triggers": ["Complaints"], "recipient": "Shared queue"},
+      "faqs": [],
+      "products": [{"name": "Notebook A", "price": "KES 250", "details": null}],
+      "unsure": []
+    },
+    "system_prompt": "Cedar Paper sells notebooks to students. Visit Cedar House, Market Street, floor 1, shop 4, Nairobi, next to the library. Open Monday–Saturday 09:00–17:00 and closed on public holidays. Delivery is within Nairobi at the customer's cost. Collect the item and town, then hand off routing to the owner. M-Pesa till 0012345 is accepted. Prices are fixed with no discounts. Never promise unconfirmed delivery times or routes. Hand complaints to the shared queue. Never confirm payment receipt. Say the team will confirm and hand off to the owner.",
+    "knowledge_documents": [{"title": "Products and returns", "content": "Notebook A costs KES 250. Returns within seven days."}]
+  },
+  {
+    "scenario": "Nothing supplied",
+    "client_confirmed": true,
+    "data": {
+      "business": {"name": "Lake Repair", "offers": ["Bicycle repair"], "customers": ["Commuters"]},
+      "locations": [{"name": "Shop", "town": "Kisumu", "spoken_address": "Lake House, Main Street, ground floor, shop 2, Kisumu, opposite the station"}],
+      "hours": [{"location": "Shop", "days": "Tuesday–Saturday", "times": "10:00–18:00", "holiday_exceptions": "Closed holidays"}],
+      "delivery": {"available": false, "areas": [], "cost_rule": null, "routing": null},
+      "payments": [{"method": "Cash", "details": null, "conditions": "At the shop only", "admin_only": true}],
+      "pricing_rules": {"fixed": false, "discounts": false, "haggling": null},
+      "never_say": ["Do not promise completion times"],
+      "handoff": {"triggers": ["Complaints"], "recipient": "Shared queue"},
+      "faqs": [], "products": [], "unsure": []
+    },
+    "system_prompt": "Lake Repair repairs bicycles for commuters. Visit Lake House, Main Street, ground floor, shop 2, Kisumu, opposite the station. Open Tuesday–Saturday 10:00–18:00 and closed holidays. No delivery. Cash at the shop only. Quotes require inspection; no fixed quotes or discounts. Never promise completion times. Hand complaints to the shared queue. Never confirm payment receipt. Say the team will confirm and hand off to the owner.",
+    "knowledge_documents": []
+  },
+  {
+    "scenario": "Two branches",
+    "client_confirmed": true,
+    "data": {
+      "business": {"name": "Harbor Tea", "offers": ["Tea"], "customers": ["Local households"]},
+      "locations": [
+        {"name": "West", "town": "Nairobi", "spoken_address": "Market Hall, River Road, floor 1, shop 8, beside the lift"},
+        {"name": "East", "town": "Mombasa", "spoken_address": "Palm Plaza, Station Road, ground floor, shop 3, opposite the entrance"}
+      ],
+      "hours": [{"location": "Both", "days": "Monday–Friday", "times": "08:00–17:00", "holiday_exceptions": "Closed on public holidays"}],
+      "delivery": {"available": false, "areas": [], "cost_rule": null, "routing": null},
+      "payments": [
+        {"method": "Cash", "details": null, "conditions": "Either branch", "admin_only": true},
+        {"method": "M-Pesa", "details": "0008123", "conditions": "Till at either branch", "admin_only": true}
+      ],
+      "pricing_rules": {"fixed": true, "discounts": false, "haggling": false},
+      "never_say": ["Do not promise stock"],
+      "handoff": {"triggers": ["Complaints"], "recipient": "Shared queue"},
+      "faqs": [], "products": [], "unsure": []
+    },
+    "system_prompt": "Harbor Tea sells tea to local households. West is in Nairobi at Market Hall, River Road, floor 1, shop 8, beside the lift. East is in Mombasa at Palm Plaza, Station Road, ground floor, shop 3, opposite the entrance. Both open Monday–Friday 08:00–17:00 and close on public holidays. When asked to visit, list West and East with their towns, wait for the customer's choice, then give the selected address. No delivery. Cash or M-Pesa till 0008123 at either branch. Prices are fixed with no haggling. Never promise stock. Hand complaints to the shared queue. Never confirm payment receipt. Say the team will confirm and hand off to the owner.",
+    "knowledge_documents": []
+  }
+]

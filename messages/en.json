@@ -1923,6 +1923,12 @@
       "diagnosticLastRun": "Diagnostic — last run: ",
       "live": "live",
       "notLive": "not live",
+      "findAccountNumbers": "Find numbers in account",
+      "numberLookupHint": "Enter the Messaging Account ID and re-enter your access token to list its numbers.",
+      "selectAccountNumber": "Select a business number",
+      "numberLookupNeedsCredentials": "Enter a numeric account ID and re-enter the access token first.",
+      "numberLookupFailed": "Could not list account numbers.",
+      "numberLookupEmpty": "No phone numbers were returned for this account.",
       "apiCredentialsTitle": "API Credentials",
       "apiCredentialsDesc": "Enter your Meta WhatsApp Business API credentials.",
       "phoneNumberId": "Phone Number ID",
@@ -2019,7 +2025,8 @@
       "deals": "Deals & currency",
       "inbox": "Inbox",
       "members": "Team members",
-      "api": "API keys"
+      "api": "API keys",
+      "bot": "Bot"
     },
     "groups": {
       "account": "Account",
@@ -2509,6 +2516,7 @@
     "description": "Self-hostable CRM template for WhatsApp."
   },
   "Currency": {
+    "KES": "Kenyan Shilling",
     "USD": "US Dollar",
     "EUR": "Euro",
     "GBP": "British Pound",
@@ -3037,5 +3045,37 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "SimpleView": {
+    "workspace": "Your workspace",
+    "title": "Dashboard",
+    "subtitle": "A clear view of your conversations today.",
+    "loadError": "Could not load dashboard data.",
+    "retry": "Retry",
+    "loading": "Loading dashboard…",
+    "today": "Messages today",
+    "waiting": "Waiting for a reply",
+    "waitingEmpty": "No conversations waiting",
+    "oldest": "Oldest waiting: {duration}",
+    "handoffs": "Unclaimed handoffs",
+    "handoffDetail": "Ready for the team to claim",
+    "handoffEmpty": "No handoffs waiting",
+    "botCount": "{count} bot replies",
+    "openInbox": "Open inbox",
+    "daily": "Message activity",
+    "lastWeek": "Last 7 days",
+    "messages": "Messages",
+    "bot": "Bot replies",
+    "busiest": "Busiest hours",
+    "hoursHint": "Customer messages over 7 days · {timezone}",
+    "customers": "Customer messages",
+    "chartEmpty": "No activity in this period yet.",
+    "more": "More stats",
+    "switchTitle": "Show all features",
+    "switchHint": "Switch between the simple and full views for everyone on this account.",
+    "switchSuccess": "Interface mode updated for the team",
+    "switchError": "Could not update interface mode",
+    "handoffUnavailable": "Handoff data needs database setup",
+    "migrationHint": "Apply the interface mode migration to enable this switch."
   }
 }

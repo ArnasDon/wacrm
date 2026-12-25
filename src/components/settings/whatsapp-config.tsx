@@ -106,6 +106,47 @@ export function WhatsAppConfig() {
   const [verifyToken, setVerifyToken] = useState('');
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
+  const [findingNumbers, setFindingNumbers] = useState(false);
+  const [accountNumbers, setAccountNumbers] = useState<
+    { id: string; display_phone_number?: string; verified_name?: string }[] | null
+  >(null);
+  const numberLookupVersion = useRef(0);
+
+  function clearNumberLookup() {
+    numberLookupVersion.current += 1;
+    setFindingNumbers(false);
+    setAccountNumbers(null);
+  }
+
+  async function findAccountNumbers() {
+    if (!META_ID_RE.test(wabaId.trim()) || !tokenEdited || !accessToken.trim() || accessToken === MASKED_TOKEN) {
+      toast.error(t('numberLookupNeedsCredentials'));
+      return;
+    }
+    const version = ++numberLookupVersion.current;
+    setFindingNumbers(true);
+    setAccountNumbers(null);
+    try {
+      const response = await fetch('/api/whatsapp/config/phone-numbers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ waba_id: wabaId.trim(), access_token: accessToken.trim() }),
+      });
+      const data = await response.json();
+      if (version !== numberLookupVersion.current) return;
+      if (!response.ok) {
+        toast.error(data.error || t('numberLookupFailed'));
+        return;
+      }
+      const numbers = Array.isArray(data.numbers) ? data.numbers : [];
+      setAccountNumbers(numbers);
+      if (numbers.length === 0) toast.error(t('numberLookupEmpty'));
+    } catch {
+      if (version === numberLookupVersion.current) toast.error(t('numberLookupFailed'));
+    } finally {
+      if (version === numberLookupVersion.current) setFindingNumbers(false);
+    }
+  }
   const [verifyEdited, setVerifyEdited] = useState(false);
   const [hasVerifyToken, setHasVerifyToken] = useState(false);
 
@@ -767,7 +808,10 @@ export function WhatsAppConfig() {
               <Input
                 placeholder={t('wabaIdPlaceholder')}
                 value={wabaId}
-                onChange={(e) => setWabaId(e.target.value)}
+                onChange={(e) => {
+                  setWabaId(e.target.value);
+                  clearNumberLookup();
+                }}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
             </div>
@@ -782,11 +826,13 @@ export function WhatsAppConfig() {
                   onChange={(e) => {
                     setAccessToken(e.target.value);
                     setTokenEdited(true);
+                    clearNumberLookup();
                   }}
                   onFocus={() => {
                     if (accessToken === MASKED_TOKEN) {
                       setAccessToken('');
                       setTokenEdited(true);
+                      clearNumberLookup();
                     }
                   }}
                   className="bg-muted border-border text-foreground placeholder:text-muted-foreground pr-10"
@@ -805,6 +851,31 @@ export function WhatsAppConfig() {
                 </p>
               )}
             </div>
+
+            {canEditSettings && (
+              <div className="space-y-2">
+                <Button type="button" variant="outline" onClick={findAccountNumbers} disabled={findingNumbers}>
+                  {findingNumbers && <Loader2 className="size-4 animate-spin" />}
+                  {t('findAccountNumbers')}
+                </Button>
+                <p className="text-xs text-muted-foreground">{t('numberLookupHint')}</p>
+                {accountNumbers && accountNumbers.length > 0 && (
+                  <select
+                    aria-label={t('selectAccountNumber')}
+                    className="w-full rounded-md border border-border bg-background p-2 text-foreground"
+                    value={accountNumbers.some((number) => number.id === phoneNumberId) ? phoneNumberId : ''}
+                    onChange={(e) => setPhoneNumberId(e.target.value)}
+                  >
+                    <option value="">{t('selectAccountNumber')}</option>
+                    {accountNumbers.map((number) => (
+                      <option key={number.id} value={number.id}>
+                        {number.display_phone_number || number.verified_name || number.id} ({number.id})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label className="text-muted-foreground">{t('webhookVerifyToken')}</Label>

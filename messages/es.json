@@ -1923,6 +1923,12 @@
       "diagnosticLastRun": "Diagnóstico — última ejecución: ",
       "live": "activo",
       "notLive": "inactivo",
+      "findAccountNumbers": "Buscar números de la cuenta",
+      "numberLookupHint": "Introduce el ID de la cuenta de mensajería y vuelve a introducir el token de acceso para listar sus números.",
+      "selectAccountNumber": "Seleccionar un número de empresa",
+      "numberLookupNeedsCredentials": "Introduce un ID de cuenta numérico y vuelve a introducir el token de acceso.",
+      "numberLookupFailed": "No se pudieron listar los números.",
+      "numberLookupEmpty": "No se encontraron números para esta cuenta.",
       "apiCredentialsTitle": "Credenciales de la API",
       "apiCredentialsDesc": "Ingresa tus credenciales de la API de WhatsApp Business de Meta.",
       "phoneNumberId": "Phone Number ID",
@@ -2019,7 +2025,8 @@
       "deals": "Negocios y moneda",
       "inbox": "Bandeja de entrada",
       "members": "Miembros del equipo",
-      "api": "Claves de API"
+      "api": "Claves de API",
+      "bot": "Bot"
     },
     "groups": {
       "account": "Cuenta",
@@ -2509,6 +2516,7 @@
     "description": "Plantilla de CRM para WhatsApp que puedes alojar tú mismo."
   },
   "Currency": {
+    "KES": "Chelín keniano",
     "USD": "Dólar estadounidense",
     "EUR": "Euro",
     "GBP": "Libra esterlina",
@@ -3037,5 +3045,37 @@
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
     }
+  },
+  "SimpleView": {
+    "workspace": "Tu espacio de trabajo",
+    "title": "Panel",
+    "subtitle": "Una vista clara de las conversaciones de hoy.",
+    "loadError": "No se pudieron cargar los datos.",
+    "retry": "Reintentar",
+    "loading": "Cargando panel…",
+    "today": "Mensajes de hoy",
+    "waiting": "Esperando respuesta",
+    "waitingEmpty": "No hay conversaciones pendientes",
+    "oldest": "Más antigua: {duration}",
+    "handoffs": "Transferencias sin asignar",
+    "handoffDetail": "El equipo puede asignarlas",
+    "handoffEmpty": "No hay transferencias pendientes",
+    "botCount": "{count} respuestas del bot",
+    "openInbox": "Abrir bandeja",
+    "daily": "Actividad de mensajes",
+    "lastWeek": "Últimos 7 días",
+    "messages": "Mensajes",
+    "bot": "Respuestas del bot",
+    "busiest": "Horas de mayor actividad",
+    "hoursHint": "Mensajes de clientes en 7 días · {timezone}",
+    "customers": "Mensajes de clientes",
+    "chartEmpty": "Aún no hay actividad en este período.",
+    "more": "Más estadísticas",
+    "switchTitle": "Mostrar todas las funciones",
+    "switchHint": "Cambia la vista para todos los miembros de esta cuenta.",
+    "switchSuccess": "Vista actualizada para el equipo",
+    "switchError": "No se pudo actualizar la vista",
+    "handoffUnavailable": "Los traspasos requieren configurar la base de datos",
+    "migrationHint": "Aplica la migración del modo de interfaz para activar este control."
   }
 }

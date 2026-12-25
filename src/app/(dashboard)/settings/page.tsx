@@ -6,6 +6,8 @@ import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
+import { InterfaceModeSwitch } from '@/components/settings/interface-mode-switch';
+import { AiConfig } from '@/components/settings/ai-config';
 import { SettingsRail } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
 import { ProfileForm } from '@/components/settings/profile-form';
@@ -78,6 +80,7 @@ function SettingsPageInner() {
     whatsapp: <WhatsAppConfig />,
     templates: <TemplateManager />,
     'quick-replies': <QuickRepliesManager />,
+    bot: <AiConfig />,
     fields: <FieldsAndTagsPanel />,
     inbox: <InboxSettings />,
     deals: <DealsSettings />,
@@ -96,6 +99,7 @@ function SettingsPageInner() {
         </p>
       </div>
 
+      <div className="mt-6"><InterfaceModeSwitch /></div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
         <SettingsRail active={section} onSelect={go} hints={hints} />
         <div className="min-w-0">{panel[section]}</div>

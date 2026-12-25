@@ -9,17 +9,25 @@ export function resolveTimeZone(raw: string | null | undefined): string {
   }
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
 function zonedParts(instant: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(instant)
+  let formatter = formatters.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+    if (formatters.size >= 32) formatters.delete(formatters.keys().next().value!)
+    formatters.set(timeZone, formatter)
+  }
+  const parts = formatter.formatToParts(instant)
   const value = (type: string) => Number(parts.find((p) => p.type === type)?.value)
   return {
     year: value('year'),

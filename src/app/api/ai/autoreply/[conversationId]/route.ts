@@ -84,6 +84,12 @@ export async function POST(request: Request, { params }: Params) {
       // a human choosing to re-engage the assistant.
       update.ai_reply_count = 0
       update.ai_handoff_summary = null
+      update.handoff_pending = false
+      update.handoff_claimed_at = null
+      update.handoff_flagged_at = null
+      update.handoff_reply_text = null
+      update.handoff_reply_sent_at = null
+      update.handoff_reply_lease_at = null
     }
 
     const { error: upErr } = await supabase

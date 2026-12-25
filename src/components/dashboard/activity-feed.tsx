@@ -69,7 +69,7 @@ export function ActivityFeed({ items, loading }: ActivityFeedProps) {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="p-5">
+        <div data-slot="activity-empty" className="p-5">
           <EmptyState
             icon={Inbox}
             title={t('noActivity')}

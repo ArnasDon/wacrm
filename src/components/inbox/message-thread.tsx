@@ -50,6 +50,7 @@ import {
 } from "./message-composer";
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
+import { HandoffBanner } from "./handoff-banner";
 import { AiThreadBanner } from "./ai-thread-banner";
 import { buildReplyPreview } from "./reply-quote";
 import {
@@ -1282,6 +1283,9 @@ export function MessageThread({
       {/* AI auto-reply banner — take over an active bot, or resume it
           after a handoff. Renders nothing unless the account has
           auto-reply configured. */}
+      {conversation.handoff_pending && <HandoffBanner id={conversation.id} assignee={assignedAgentId}
+        claimedAt={conversation.handoff_claimed_at} summary={conversation.ai_handoff_summary}
+        onClaim={id => onAssignChange(conversation.id, id)} />}
       <AiThreadBanner
         conversationId={conversation.id}
         disabled={conversation.ai_autoreply_disabled ?? false}

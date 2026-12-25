@@ -39,12 +39,14 @@ function partOfDay(date: Date): 'morning' | 'afternoon' | 'evening' {
 
 export function OverviewHeader({
   data,
+  compact = false,
   now,
   name,
   range,
   onRangeChange,
 }: {
   data: DashboardOverview | null
+  compact?: boolean
   now: number
   name: string | null
   range: OverviewRange
@@ -66,6 +68,18 @@ export function OverviewHeader({
       })
     else context = t('contextClear')
   }
+
+  if (compact) return (
+    <div className="flex justify-end">
+      <Tabs value={String(range)} onValueChange={(v) => onRangeChange(Number(v) as OverviewRange)}>
+        <TabsList aria-label={t('rangeLabel')}>
+          {OVERVIEW_RANGES.map((r) => (
+            <TabsTrigger key={r} value={String(r)} className="px-2.5 text-xs">{t(`range.${r}`)}</TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+    </div>
+  )
 
   return (
     <div className="flex flex-wrap items-end justify-between gap-4">

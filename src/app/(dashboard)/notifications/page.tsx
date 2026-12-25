@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { notificationsAccountFilter } from "@/lib/notifications/unread-count";
@@ -19,6 +20,7 @@ import { notificationText } from "@/lib/notifications/notification-text";
 // (conversation_assigned) but this keeps future types a one-line add.
 const TYPE_ICON: Record<Notification["type"], typeof Bell> = {
   conversation_assigned: UserPlus,
+  handoff: Bell,
 };
 
 export default function NotificationsPage() {
@@ -282,7 +284,7 @@ export default function NotificationsPage() {
                       )}
                     </div>
                     {copy.body && (
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      <p className={cn("mt-0.5 text-xs text-muted-foreground", n.type === "handoff" ? "whitespace-pre-wrap" : "truncate")}>
                         {copy.body}
                       </p>
                     )}
@@ -294,6 +296,8 @@ export default function NotificationsPage() {
                     </p>
                   </div>
                 </button>
+                {n.type === "handoff" && !n.conversation_id && (n.body?.match(/\/inbox\?c=[0-9a-f-]{36}/g) ?? []).map((href, i) =>
+                  <Link key={href + i} href={href} className="ml-4 text-xs text-primary underline">Open chat {i + 1}</Link>)}
               </li>
             );
           })}

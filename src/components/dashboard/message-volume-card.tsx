@@ -25,7 +25,7 @@ import { Skeleton } from './skeleton'
 
 type View = 'time' | 'hours'
 
-export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) {
+export function MessageVolumeCard({ data, compact = false }: { data: DashboardOverview | null; compact?: boolean }) {
   const t = useTranslations('Dashboard.overview.volume')
   const format = useFormatter()
   const [view, setView] = useState<View>('time')
@@ -118,7 +118,7 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
             </dl>
             {view === 'time' ? (
               <BarChart
-                className="min-h-[240px] flex-1"
+                className={compact ? "min-h-[160px] flex-1" : "min-h-[240px] flex-1"}
                 data={timeData}
                 index="label"
                 categories={[incomingLabel, outgoingLabel]}
@@ -130,7 +130,7 @@ export function MessageVolumeCard({ data }: { data: DashboardOverview | null }) 
               />
             ) : (
               <BarChart
-                className="min-h-[240px] flex-1"
+                className={compact ? "min-h-[160px] flex-1" : "min-h-[240px] flex-1"}
                 data={hoursData}
                 index="label"
                 categories={[averageLabel]}

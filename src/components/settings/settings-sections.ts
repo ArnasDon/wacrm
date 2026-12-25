@@ -1,4 +1,5 @@
 import {
+  Bot,
   Coins,
   FileText,
   Inbox,
@@ -31,6 +32,7 @@ export const SETTINGS_SECTIONS = [
   'templates',
   'quick-replies',
   'inbox',
+  'bot',
   'fields',
   'deals',
   'members',
@@ -58,6 +60,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   templates: { id: 'templates', label: 'Templates', icon: FileText, group: 'workspace' },
   'quick-replies': { id: 'quick-replies', label: 'Quick replies', icon: Zap, group: 'workspace' },
   inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'workspace' },
+  bot: { id: 'bot', label: 'Bot', icon: Bot, group: 'workspace' },
   fields: { id: 'fields', label: 'Fields & tags', icon: Tags, group: 'workspace' },
   deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
   members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },

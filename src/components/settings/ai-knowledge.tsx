@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { ThinkingIndicator } from '@/components/ai/thinking-indicator';
 import { Loader2, Plus, Trash2, Pencil, RefreshCw, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -286,7 +287,7 @@ export function AiKnowledgeCard({
                       title={t('reindexTooltip')}
                     >
                       {reindexing ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <ThinkingIndicator state="working" label={t('reindex')} compact />
                       ) : (
                         <RefreshCw className="mr-2 h-4 w-4" />
                       )}

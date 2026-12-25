@@ -1923,6 +1923,12 @@
       "diagnosticLastRun": "Diagnóstico — última execução: ",
       "live": "ativo",
       "notLive": "inativo",
+      "findAccountNumbers": "Buscar números na conta",
+      "numberLookupHint": "Informe o ID da conta de mensagens e insira novamente o token de acesso para listar os números.",
+      "selectAccountNumber": "Selecione um número comercial",
+      "numberLookupNeedsCredentials": "Informe um ID de conta numérico e insira novamente o token de acesso.",
+      "numberLookupFailed": "Não foi possível listar os números.",
+      "numberLookupEmpty": "Nenhum número foi encontrado nesta conta.",
       "apiCredentialsTitle": "Credenciais da API",
       "apiCredentialsDesc": "Informe suas credenciais da API do WhatsApp Business da Meta.",
       "phoneNumberId": "Phone Number ID",
@@ -2019,7 +2025,8 @@
       "deals": "Negócios e moeda",
       "inbox": "Caixa de entrada",
       "members": "Membros da equipe",
-      "api": "Chaves de API"
+      "api": "Chaves de API",
+      "bot": "Bot"
     },
     "groups": {
       "account": "Conta",
@@ -2509,6 +2516,7 @@
     "description": "Modelo de CRM para WhatsApp que você pode hospedar por conta própria."
   },
   "Currency": {
+    "KES": "Xelim queniano",
     "USD": "Dólar americano",
     "EUR": "Euro",
     "GBP": "Libra esterlina",
@@ -3037,5 +3045,37 @@
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
     }
+  },
+  "SimpleView": {
+    "workspace": "Seu espaço de trabalho",
+    "title": "Painel",
+    "subtitle": "Uma visão clara das conversas de hoje.",
+    "loadError": "Não foi possível carregar os dados.",
+    "retry": "Tentar novamente",
+    "loading": "Carregando painel…",
+    "today": "Mensagens de hoje",
+    "waiting": "Aguardando resposta",
+    "waitingEmpty": "Nenhuma conversa aguardando",
+    "oldest": "Mais antiga: {duration}",
+    "handoffs": "Transferências sem responsável",
+    "handoffDetail": "Prontas para a equipe assumir",
+    "handoffEmpty": "Nenhuma transferência pendente",
+    "botCount": "{count} respostas do bot",
+    "openInbox": "Abrir caixa de entrada",
+    "daily": "Atividade de mensagens",
+    "lastWeek": "Últimos 7 dias",
+    "messages": "Mensagens",
+    "bot": "Respostas do bot",
+    "busiest": "Horários mais movimentados",
+    "hoursHint": "Mensagens de clientes em 7 dias · {timezone}",
+    "customers": "Mensagens de clientes",
+    "chartEmpty": "Ainda não há atividade neste período.",
+    "more": "Mais estatísticas",
+    "switchTitle": "Mostrar todos os recursos",
+    "switchHint": "Altere a visualização para todos nesta conta.",
+    "switchSuccess": "Visualização atualizada para a equipe",
+    "switchError": "Não foi possível atualizar a visualização",
+    "handoffUnavailable": "Os encaminhamentos precisam de configuração no banco",
+    "migrationHint": "Aplique a migração do modo de interface para ativar esta opção."
   }
 }

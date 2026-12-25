@@ -40,9 +40,11 @@ interface Profile {
 interface AccountSummary {
   id: string;
   name: string;
-  /** Default deal currency (ISO-4217). NOT NULL DEFAULT 'USD' in the
-   *  DB (migration 021); narrowed to DEFAULT_CURRENCY when absent. */
+  /** Default deal currency (ISO-4217). configured per account in the
+   *  DB; falls back to DEFAULT_CURRENCY when absent. */
   default_currency: string;
+  interface_mode: "simple" | "full";
+  interfaceModeAvailable: boolean;
 }
 
 /**
@@ -235,10 +237,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // account name lookup itself can't.
         let accountRow: AccountSummary | null = null;
         if (data.account_id) {
+          // Account identity must load even before the interface-mode migration.
           const { data: account, error: accountErr } = await supabase
             .from("accounts")
-            // default_currency added in migration 021; narrowed to the
-            // USD fallback below for older schemas where it reads null.
             .select("id, name, default_currency")
             .eq("id", data.account_id)
             .maybeSingle();
@@ -250,10 +251,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               code: accountErr.code,
             });
           } else if (account) {
+            const { data: modeRow, error: modeError } = await supabase
+              .from("accounts").select("interface_mode").eq("id", data.account_id).maybeSingle();
+            const missingMode = modeError?.code === "42703" || modeError?.code === "PGRST204";
+            if (modeError && !missingMode) console.error("[AuthProvider] interface mode lookup failed:", modeError.message);
             accountRow = {
               id: account.id,
               name: account.name,
               default_currency: account.default_currency ?? DEFAULT_CURRENCY,
+              interface_mode: modeRow?.interface_mode === "full" ? "full" : "simple",
+              interfaceModeAvailable: !modeError && !!modeRow,
             };
           }
         }
@@ -379,6 +386,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
     };
   }, [fetchProfile]);
+
+  useEffect(() => {
+    if (!account?.id) return
+    const id = account.id
+    const db = createClient()
+    const channel = db.channel("interface-mode-" + id)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "accounts", filter: "id=eq." + id },
+        payload => {
+          const mode = payload.new.interface_mode
+          if (mode === "simple" || mode === "full")
+            setAccount(prev => prev?.id === id ? { ...prev, interface_mode: mode } : prev)
+        }).subscribe()
+    return () => { void db.removeChannel(channel) }
+  }, [account?.id])
 
   const signOut = useCallback(async () => {
     const supabase = createClient();

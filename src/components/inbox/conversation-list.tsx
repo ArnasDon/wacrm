@@ -507,6 +507,7 @@ function ConversationItem({
           </span>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeAgo}</span>
         </div>
+        {conversation.handoff_pending && !conversation.assigned_agent_id && <span className="text-xs font-medium text-amber-600">Human handoff · Unclaimed</span>}
         <div className="mt-0.5 flex items-center justify-between gap-2">
           <p className="truncate text-xs text-muted-foreground">
             {conversation.last_message_text || t("noMessagesYet")}

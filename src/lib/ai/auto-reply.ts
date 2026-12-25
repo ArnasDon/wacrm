@@ -4,7 +4,7 @@ import { buildConversationContext } from './context'
 import { retrieveKnowledge } from './knowledge'
 import { generateReply } from './generate'
 import { buildSystemPrompt } from './defaults'
-import { buildHandoffSummary } from './handoff'
+import { completeHandoff } from '@/lib/handoff/complete'
 import { logAiUsage } from './usage'
 import { latestUserMessage } from './query'
 import {
@@ -91,7 +91,12 @@ export async function dispatchInboundToAiReply(
     if (conv.ai_autoreply_disabled) return // handed off / turned off here
     // Cheap early-out; the authoritative cap check is the atomic claim
     // below (this read can race a concurrent inbound).
-    if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
+    if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) {
+      const messages = await buildConversationContext(db, conversationId)
+      await completeHandoff({ db, accountId, conversationId, contactId, configOwnerUserId,
+        messages, config, line: '' })
+      return
+    }
 
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return
@@ -136,11 +141,16 @@ export async function dispatchInboundToAiReply(
       knowledge,
     })
 
-    const { text, handoff, usage } = await generateReply({
-      config,
-      systemPrompt,
-      messages,
-    })
+    let generation: Awaited<ReturnType<typeof generateReply>>
+    try {
+      generation = await generateReply({ config, systemPrompt, messages })
+    } catch {
+      if (inboundMessageId && (await hasNewerInbound(db, conversationId, inboundMessageId))) return
+      await completeHandoff({ db, accountId, conversationId, contactId, configOwnerUserId,
+        messages, config, line: '' })
+      return
+    }
+    const { text, handoff, usage } = generation
 
     // Record token spend on the account's BYO key. Fire-and-forget so it
     // never adds latency to the customer-facing send: `logAiUsage`
@@ -157,33 +167,11 @@ export async function dispatchInboundToAiReply(
     })
 
     if (handoff || !text) {
-      // The model can't (or shouldn't) answer — stop auto-replying on
-      // this thread and hand it to a human. We (a) pause the bot here
-      // (sticky until re-enabled), (b) route the conversation to the
-      // configured handoff agent — null leaves it in the shared queue —
-      // and (c) leave a short internal note so whoever picks it up has
-      // context. Assigning fires the `on_conversation_assigned` trigger,
-      // which notifies the agent.
-      const summary = buildHandoffSummary({
-        messages,
-        replyCount: conv.ai_reply_count ?? 0,
-      })
-      await db
-        .from('conversations')
-        .update({ ai_autoreply_disabled: true, ai_handoff_summary: summary })
-        .eq('id', conversationId)
-      // Only set the assignee when a target is configured AND the thread
-      // isn't already owned — never stomp an existing human assignment.
-      if (config.handoffAgentId) {
-        await db
-          .from('conversations')
-          .update({ assigned_agent_id: config.handoffAgentId })
-          .eq('id', conversationId)
-          .is('assigned_agent_id', null)
-      }
+      if (inboundMessageId && (await hasNewerInbound(db, conversationId, inboundMessageId))) return
+      await completeHandoff({ db, accountId, conversationId, contactId, configOwnerUserId,
+        messages, config, line: text })
       return
     }
-
     if (
       inboundMessageId &&
       (await hasNewerInbound(db, conversationId, inboundMessageId))

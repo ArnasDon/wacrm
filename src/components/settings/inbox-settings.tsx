@@ -1,4 +1,5 @@
 "use client";
+import { HandoffHoursCard } from "./handoff-hours-card";
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -124,6 +125,7 @@ export function InboxSettings() {
           )}
         </CardContent>
       </Card>
+      <HandoffHoursCard />
     </section>
   );
 }

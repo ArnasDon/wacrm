@@ -1923,6 +1923,12 @@
       "diagnosticLastRun": "진단 — 마지막 실행: ",
       "live": "실시간",
       "notLive": "실시간 아님",
+      "findAccountNumbers": "계정의 번호 찾기",
+      "numberLookupHint": "메시징 계정 ID와 액세스 토큰을 다시 입력하여 번호를 조회하세요.",
+      "selectAccountNumber": "비즈니스 번호 선택",
+      "numberLookupNeedsCredentials": "숫자 계정 ID와 액세스 토큰을 입력하세요.",
+      "numberLookupFailed": "계정 번호를 조회할 수 없습니다.",
+      "numberLookupEmpty": "이 계정에 등록된 번호가 없습니다.",
       "apiCredentialsTitle": "API 자격 증명",
       "apiCredentialsDesc": "Meta WhatsApp 비즈니스 API 자격 증명을 입력하세요.",
       "phoneNumberId": "전화번호 ID",
@@ -2019,7 +2025,8 @@
       "deals": "딜 & 통화",
       "inbox": "인박스",
       "members": "팀원",
-      "api": "API 키"
+      "api": "API 키",
+      "bot": "Bot"
     },
     "groups": {
       "account": "계정",
@@ -2509,6 +2516,7 @@
     "description": "직접 호스팅할 수 있는 WhatsApp용 CRM 템플릿입니다."
   },
   "Currency": {
+    "KES": "케냐 실링",
     "USD": "미국 달러",
     "EUR": "유로",
     "GBP": "영국 파운드",
@@ -3037,5 +3045,37 @@
       "metaApiStatus": "Meta API 오류: {status}",
       "syncFailed": "템플릿을 동기화하지 못했습니다"
     }
+  },
+  "SimpleView": {
+    "workspace": "워크스페이스",
+    "title": "대시보드",
+    "subtitle": "오늘의 대화 현황을 확인하세요.",
+    "loadError": "대시보드 데이터를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "loading": "대시보드 불러오는 중…",
+    "today": "오늘의 메시지",
+    "waiting": "답변 대기",
+    "waitingEmpty": "대기 중인 대화 없음",
+    "oldest": "가장 오래된 대기 시간 {duration}",
+    "handoffs": "미배정 상담 요청",
+    "handoffDetail": "팀에서 맡을 수 있습니다",
+    "handoffEmpty": "대기 중인 상담 요청 없음",
+    "botCount": "봇 답변 {count}개",
+    "openInbox": "받은 편지함 열기",
+    "daily": "메시지 활동",
+    "lastWeek": "최근 7일",
+    "messages": "메시지",
+    "bot": "봇 답변",
+    "busiest": "가장 바쁜 시간",
+    "hoursHint": "최근 7일 고객 메시지 · {timezone}",
+    "customers": "고객 메시지",
+    "chartEmpty": "아직 이 기간에 활동이 없습니다.",
+    "more": "추가 통계",
+    "switchTitle": "모든 기능 표시",
+    "switchHint": "계정의 모든 사용자를 위해 보기 모드를 변경합니다.",
+    "switchSuccess": "팀 보기 모드가 변경되었습니다",
+    "switchError": "보기 모드를 변경하지 못했습니다",
+    "handoffUnavailable": "상담 요청 데이터베이스 설정이 필요합니다",
+    "migrationHint": "이 스위치를 사용하려면 인터페이스 모드 마이그레이션을 적용하세요."
   }
 }

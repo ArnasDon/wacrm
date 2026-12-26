@@ -1,4 +1,25 @@
 {
+  "Welcome": {
+    "pageTitle": "환영합니다",
+    "navigation": "기본 탐색",
+    "signIn": "로그인",
+    "getStarted": "시작하기",
+    "eyebrow": "WhatsApp 고객 응대 공간",
+    "headline": "모든 고객 대화를 한곳에서.",
+    "description": "WhatsApp 받은 편지함과 AI 지원, 팀을 한데 모아 고객에게 응답하세요.",
+    "previewTitle": "고객 지원",
+    "previewOnline": "응대 가능",
+    "previewToday": "오늘",
+    "previewQuestion": "안녕하세요, 주문이 준비됐나요?",
+    "previewAnswer": "안녕하세요! 확인해 드릴게요.",
+    "features": "작업 공간 기능",
+    "inboxTitle": "공유 받은 편지함",
+    "inboxDescription": "고객 메시지와 대화 기록을 한곳에 모으세요.",
+    "aiTitle": "AI 지원",
+    "aiDescription": "비즈니스 정보를 활용해 팀의 답변을 도와주세요.",
+    "teamTitle": "팀 상담 연결",
+    "teamDescription": "고객에게 사람이 필요할 때 팀원에게 연결하세요."
+  },
   "LoginPage": {
     "titleAccept": "로그인하여 수락하기",
     "titleWelcome": "다시 오신 것을 환영합니다",

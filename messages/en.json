@@ -1,4 +1,25 @@
 {
+  "Welcome": {
+    "pageTitle": "Welcome",
+    "navigation": "Main navigation",
+    "signIn": "Sign in",
+    "getStarted": "Get started",
+    "eyebrow": "WhatsApp customer workspace",
+    "headline": "Every customer conversation, in one place.",
+    "description": "Bring your WhatsApp inbox, AI assistance and team together to help your business respond to customers.",
+    "previewTitle": "Customer support",
+    "previewOnline": "Available",
+    "previewToday": "Today",
+    "previewQuestion": "Hi, is my order ready?",
+    "previewAnswer": "Hello! Let me check that for you.",
+    "features": "Workspace features",
+    "inboxTitle": "Shared inbox",
+    "inboxDescription": "Keep customer messages and conversation history together.",
+    "aiTitle": "AI assistance",
+    "aiDescription": "Help your team answer using your business knowledge.",
+    "teamTitle": "Team handoffs",
+    "teamDescription": "Bring a person into the conversation when customers need one."
+  },
   "LoginPage": {
     "titleAccept": "Sign in to accept",
     "titleWelcome": "Welcome back",

@@ -1,0 +1,313 @@
+/* The landing phone is a miniature inbox with fixed internal dimensions. */
+.landing-phone-screen.mockup-phone-display {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 33px;
+  background: #f7f8f9;
+  color: #27313d;
+  text-align: left;
+}
+.landing-phone-screen svg { flex-shrink: 0; }
+.landing-phone-status,
+.landing-phone-nav,
+.landing-phone-thread-header,
+.landing-phone-banner,
+.landing-phone-composer {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+/* Light status bar keeps the camera cutout visible. */
+.landing-phone-status {
+  height: 36px;
+  justify-content: space-between;
+  padding: 0 20px;
+  background: #f1f3f5;
+  color: #27313d;
+  font-size: 10px;
+  font-weight: 600;
+}
+.landing-phone-status-icons { display: flex; gap: 4px; align-items: center; }
+.landing-phone-nav {
+  height: 32px;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid #e0e3e6;
+  background: #f7f8f9;
+  font-size: 10px;
+}
+.landing-phone-nav-sun { margin-left: auto; color: #596575; }
+.landing-phone-user,
+.landing-phone-avatar,
+.landing-phone-send {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.landing-phone-user {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #f8dce3;
+  color: #e43859;
+  font-size: 9px;
+  font-weight: 600;
+}
+.landing-phone-thread-header {
+  height: 40px;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid #e0e3e6;
+  background: white;
+  color: #596575;
+}
+.landing-phone-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #edf0f2;
+  color: #27313d;
+  font-size: 10px;
+  font-weight: 700;
+}
+.landing-phone-contact { min-width: 0; line-height: 1.2; }
+.landing-phone-contact strong { display: block; color: #27313d; font-size: 9px; }
+.landing-phone-contact span { display: block; color: #657386; font-size: 8px; }
+.landing-phone-refresh { margin-left: auto; }
+.landing-phone-open { display: flex; align-items: center; gap: 2px; color: #ef365a; font-size: 8px; }
+.landing-phone-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 0;
+  padding: 8px;
+  background: #f5f6f7 url('/inbox-doodle.svg') repeat;
+  background-size: 150px 150px;
+  color: #27313d;
+}
+.landing-phone-date {
+  align-self: center;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #e9ecef;
+  color: #657386;
+  font-size: 9px;
+}
+.landing-phone-bubble {
+  max-width: 82%;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.landing-phone-incoming {
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+  background: #e9ecef;
+}
+.landing-phone-outgoing {
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+  background: #f53659;
+  color: white;
+}
+.landing-phone-time {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  margin-top: 4px;
+  color: #657386;
+  font-size: 9px;
+}
+.landing-phone-outgoing .landing-phone-time { color: #ffe4e9; }
+.landing-phone-outgoing .landing-phone-time > svg { color: #c6edff; }
+.landing-phone-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ffffff33;
+  font-weight: 600;
+}
+.landing-phone-banner {
+  gap: 4px;
+  padding: 4px 8px;
+  border-block: 1px solid #f1dce1;
+  background: #fcecf0;
+  color: #27313d;
+  font-size: 8px;
+  font-weight: 500;
+}
+.landing-phone-banner > svg { color: #ef365a; }
+.landing-phone-banner > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.landing-phone-takeover {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 2px 4px;
+  border: 1px solid #e8cbd3;
+  border-radius: 4px;
+  background: white;
+}
+.landing-phone-composer {
+  gap: 6px;
+  padding: 8px 8px 12px;
+  background: #f7f8f9;
+  color: #596575;
+}
+.landing-phone-send {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #f8b0bf;
+  color: white;
+}
+.landing-phone-input {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #e9ecef;
+  color: #657386;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.landing-phone-home {
+  flex-shrink: 0;
+  width: 33.333%;
+  height: 4px;
+  margin: 0 auto 4px;
+  border-radius: 999px;
+  background: #27313d;
+}
+
+/* Physical handset frame and controls. */
+.landing-phone-frame { width: 238px; }
+.landing-hero-landscape { left: 119px; }
+.landing-phone-side {
+  display: block;
+  position: absolute;
+  width: 5px;
+  border: 1px solid #42516a;
+  background: linear-gradient(90deg, #8795a8, #435167 55%, #263446);
+  border-radius: 3px;
+  box-shadow: 0 1px 2px #1e293b40;
+}
+.landing-phone-volume-up { left: -4px; top: 76px; height: 24px; }
+.landing-phone-volume-down { left: -4px; top: 106px; height: 30px; }
+.landing-phone-power { right: -4px; top: 94px; height: 40px; }
+.landing-phone-frame .mockup-phone-camera {
+  margin: 0;
+  background: #080b10;
+}
+/* Compact notification previews on the landing hero. */
+.landing-event-card {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 190px;
+  padding: 10px;
+  border: 1px solid #c9ded0;
+  border-radius: 14px;
+  background: #fff;
+  color: #183b36;
+  text-align: left;
+  box-shadow: 0 8px 20px #183b3626;
+}
+.landing-event-ai { top: 16px; right: 12px; }
+.landing-event-deal { right: -12px; bottom: 90px; }
+.landing-event-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #e3f0e6;
+  color: #287052;
+}
+.landing-event-ai .landing-event-icon { background: #fce3e9; color: #d92e50; }
+.landing-event-content { min-width: 0; line-height: 1.25; }
+.landing-event-title { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+.landing-event-title strong { font-weight: 650; }
+.landing-event-unread { width: 6px; height: 6px; flex: none; border-radius: 50%; background: #438a67; }
+.landing-event-content p { margin-top: 3px; color: #49655e; font-size: 10px; }
+.landing-event-time { display: block; margin-top: 4px; color: #65796f; font-size: 9px; }
+@media (max-width: 767px) {
+  .landing-hero-visual { width: min(342px, calc(100vw - 48px)); justify-self: center; margin-inline: 0; }
+  .landing-event-card { width: 140px; gap: 5px; padding: 6px; border-radius: 10px; }
+  .landing-event-ai { top: 8px; right: 0; width: min(140px, calc(100% - 180px)); }
+  .landing-event-deal { right: 0; bottom: 0; width: min(160px, calc(100% - 150px)); }
+  .landing-event-icon { width: 20px; height: 20px; border-radius: 6px; }
+  .landing-event-icon svg { width: 12px; height: 12px; }
+  .landing-event-title { gap: 3px; font-size: 9px; }
+  .landing-event-unread { width: 5px; height: 5px; }
+  .landing-event-content p { margin-top: 2px; font-size: 8px; }
+  .landing-event-time { margin-top: 2px; font-size: 8px; }
+  .landing-phone-frame { width: 190px; }
+  .landing-hero-landscape { left: 95px; }
+  .landing-phone-side { width: 4px; border-radius: 2px; }
+  .landing-phone-frame .mockup-phone-camera::after {
+    content: "";
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    width: 3px;
+    height: 3px;
+    transform: translateY(-50%);
+    border-radius: 50%;
+    background: #263446;
+  }
+  .landing-phone-volume-up { left: -3px; top: 62px; height: 19px; }
+  .landing-phone-volume-down { left: -3px; top: 86px; height: 23px; }
+  .landing-phone-power { right: -3px; top: 76px; height: 32px; }
+  .landing-phone-screen.mockup-phone-display { border-radius: 27px; }
+  .landing-phone-status { height: 28px; padding: 0 16px; font-size: 9px; }
+  .landing-phone-status-icons { gap: 3px; }
+  .landing-phone-status-icons svg { width: 9px; height: 9px; }
+  .landing-phone-nav { height: 25px; gap: 5px; padding: 0 7px; font-size: 9px; }
+  .landing-phone-nav > svg { width: 11px; height: 11px; }
+  .landing-phone-user { width: 16px; height: 16px; font-size: 8px; }
+  .landing-phone-thread-header { height: 32px; gap: 4px; padding: 0 6px; }
+  .landing-phone-avatar { width: 24px; height: 24px; font-size: 9px; }
+  .landing-phone-contact strong { font-size: 10px; }
+  .landing-phone-contact span { font-size: 7px; }
+  .landing-phone-messages { gap: 4px; padding: 6px; }
+  .landing-phone-date { padding: 2px 6px; font-size: 8px; }
+  .landing-phone-bubble { padding: 4px 8px; font-size: 10px; line-height: 1.2; }
+  .landing-phone-time { margin-top: 2px; font-size: 8px; }
+  .landing-phone-banner { gap: 2px; padding: 3px 4px; font-size: 7px; }
+  .landing-phone-takeover { padding: 2px; }
+  .landing-phone-composer { gap: 4px; padding: 6px 6px 12px; }
+  .landing-phone-composer > svg { width: 12px; height: 12px; }
+  .landing-phone-send { width: 20px; height: 20px; }
+  .landing-phone-input { height: 20px; padding: 0 6px; font-size: 8px; }
+}
+
+/* Keep the scenery and handset anchored independently at every breakpoint. */
+.landing-hero-visual .landing-hero-landscape {
+  background: linear-gradient(to bottom, #dce9d3, #b9d2b4);
+}
+@media (max-width: 767px) {
+  .landing-hero-visual .landing-event-card {
+    width: min(145px, calc(100% - 190px));
+    gap: 5px;
+    padding: 7px;
+  }
+  .landing-hero-visual .landing-event-title { font-size: 10px; }
+  .landing-hero-visual .landing-event-content p { font-size: 9px; }
+  .landing-hero-visual .landing-event-time { font-size: 8px; }
+}

@@ -1,4 +1,25 @@
 {
+  "Welcome": {
+    "pageTitle": "Bienvenida",
+    "navigation": "Navegación principal",
+    "signIn": "Iniciar sesión",
+    "getStarted": "Empezar",
+    "eyebrow": "Espacio de atención por WhatsApp",
+    "headline": "Todas las conversaciones con clientes, en un solo lugar.",
+    "description": "Reúne tu bandeja de WhatsApp, la asistencia de IA y tu equipo para responder a tus clientes.",
+    "previewTitle": "Atención al cliente",
+    "previewOnline": "Disponible",
+    "previewToday": "Hoy",
+    "previewQuestion": "Hola, ¿está listo mi pedido?",
+    "previewAnswer": "¡Hola! Déjame comprobarlo.",
+    "features": "Funciones del espacio",
+    "inboxTitle": "Bandeja compartida",
+    "inboxDescription": "Reúne los mensajes y el historial de conversaciones.",
+    "aiTitle": "Asistencia de IA",
+    "aiDescription": "Ayuda a tu equipo a responder con la información de tu negocio.",
+    "teamTitle": "Transferencias al equipo",
+    "teamDescription": "Incorpora a una persona cuando el cliente la necesite."
+  },
   "LoginPage": {
     "titleAccept": "Inicia sesión para aceptar",
     "titleWelcome": "Bienvenido de nuevo",

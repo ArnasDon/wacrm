@@ -101,7 +101,7 @@ export async function GET() {
 
     const { data: config, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
-      .select('phone_number_id, waba_id, access_token, verify_token, status')
+      .select('phone_number_id, waba_id, access_token, verify_token, status, app_secret')
       .eq('account_id', accountId)
       .maybeSingle()
 
@@ -204,6 +204,7 @@ export async function GET() {
 
     return NextResponse.json({
       connected: true,
+      has_app_secret: !!config.app_secret,
       phone_info: phoneInfo,
       waba_subscription: wabaSubscription,
       has_verify_token,

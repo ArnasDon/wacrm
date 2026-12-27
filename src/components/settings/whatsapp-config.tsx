@@ -105,6 +105,7 @@ export function WhatsAppConfig() {
   const [accessToken, setAccessToken] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
   const [appSecret, setAppSecret] = useState('');
+  const [hasAppSecret, setHasAppSecret] = useState<boolean | null>(null);
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
   const [findingNumbers, setFindingNumbers] = useState(false);
@@ -233,11 +234,7 @@ export function WhatsAppConfig() {
       // Then verify health via the API (decrypts token + pings Meta)
       if (data) {
         try {
-          if (appSecret.trim()) {
-        payload.app_secret = appSecret.trim();
-      }
-
-      const res = await fetch('/api/whatsapp/config', { method: 'GET' });
+          const res = await fetch('/api/whatsapp/config', { method: 'GET' });
           const payload = await res.json();
           const verifySaved = payload.has_verify_token === true;
           setHasVerifyToken(verifySaved);
@@ -369,6 +366,12 @@ export function WhatsAppConfig() {
         return;
       }
 
+      if (!config && !appSecret.trim()) {
+        toast.error('Meta App Secret is required');
+        setSaving(false);
+        return;
+      }
+
       if (appSecret.trim()) {
         payload.app_secret = appSecret.trim();
       }
@@ -444,10 +447,6 @@ export function WhatsAppConfig() {
   async function handleTestConnection() {
     try {
       setTesting(true);
-      if (appSecret.trim()) {
-        payload.app_secret = appSecret.trim();
-      }
-
       const res = await fetch('/api/whatsapp/config', { method: 'GET' });
       const payload = await res.json();
 
@@ -512,10 +511,6 @@ export function WhatsAppConfig() {
 
     try {
       setResetting(true);
-      if (appSecret.trim()) {
-        payload.app_secret = appSecret.trim();
-      }
-
       const res = await fetch('/api/whatsapp/config', { method: 'DELETE' });
       const data = await res.json();
 
@@ -945,12 +940,15 @@ export function WhatsAppConfig() {
               <Input
                 id="app-secret"
                 type="password"
-                placeholder="Enter your Meta App Secret"
+                placeholder={config ? 'Leave blank to keep the saved secret' : 'Enter your Meta App Secret'}
                 value={appSecret}
                 onChange={(e) => setAppSecret(e.target.value)}
                 required={!config}
                 className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
               />
+              {config && hasAppSecret === false && (
+                <p className="text-xs text-amber-500">No App Secret saved yet</p>
+              )}
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Used to verify webhook X-Hub-Signature-256 headers for this account. Stored encrypted.
               </p>

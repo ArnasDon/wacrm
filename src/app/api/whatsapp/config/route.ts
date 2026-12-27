@@ -236,7 +236,8 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit)
 
     const body = await request.json()
-    const { phone_number_id, waba_id, access_token, verify_token, pin } = body
+    const { phone_number_id, waba_id, access_token, verify_token, pin, app_secret } = body
+    const trimmedAppSecret = typeof app_secret === 'string' ? app_secret.trim() : ''
 
     if (!access_token || !phone_number_id) {
       return NextResponse.json(
@@ -469,17 +470,30 @@ export async function POST(request: Request) {
     // Persist everything in one shot. If /register failed we still
     // store the credentials and the error so the UI can guide the
     // user through a retry.
-    const baseRow = {
+    let encryptedAppSecret: string | undefined
+    if (trimmedAppSecret) {
+      encryptedAppSecret = encrypt(trimmedAppSecret)
+    }
+
+    const baseRow: Record<string, unknown> = {
       phone_number_id,
       waba_id: waba_id || null,
       access_token: encryptedAccessToken,
       verify_token: encryptedVerifyToken,
+      ...(encryptedAppSecret ? { app_secret: encryptedAppSecret } : {}),
       status: registrationError ? 'disconnected' : 'connected',
       connected_at: registrationError ? null : new Date().toISOString(),
       registered_at: registrationError ? null : registeredAt,
       subscribed_apps_at: subscribedAppsAt ?? null,
       last_registration_error: registrationError,
       updated_at: new Date().toISOString(),
+    }
+
+    if (!existing && !encryptedAppSecret) {
+      return NextResponse.json(
+        { error: 'App Secret is required when connecting a WhatsApp number.' },
+        { status: 400 }
+      )
     }
 
     if (existing) {

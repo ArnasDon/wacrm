@@ -39,7 +39,7 @@ export function parseAppSecrets(raw: string | undefined): string[] {
     .filter((s) => s.length > 0)
 }
 
-function signatureMatches(rawBody: string, signatureHeader: string, secret: string): boolean {
+export function signatureMatches(rawBody: string, signatureHeader: string, secret: string): boolean {
   const expected =
     'sha256=' +
     crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
@@ -49,6 +49,15 @@ function signatureMatches(rawBody: string, signatureHeader: string, secret: stri
   // Bail if lengths differ — timingSafeEqual throws otherwise.
   if (a.length !== b.length) return false
   return crypto.timingSafeEqual(a, b)
+}
+
+export function verifyRawBodyWithSecret(
+  rawBody: string,
+  signatureHeader: string | null,
+  secret: string,
+): boolean {
+  if (!signatureHeader || !secret) return false
+  return signatureMatches(rawBody, signatureHeader, secret)
 }
 
 export interface WebhookSigner {

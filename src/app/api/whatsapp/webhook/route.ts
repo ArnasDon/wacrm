@@ -18,7 +18,9 @@ import { reopenClosedConversation } from '@/lib/conversations/reopen'
 import { claimFirstInboundMessage } from '@/lib/conversations/first-inbound'
 import { captureReferralSource } from '@/lib/contacts/referral-source'
 import {
+  parseAppSecrets,
   verifyMetaWebhookSignature,
+  verifyRawBodyWithSecret,
   verifyTokenMatches,
   type WebhookSigner,
 } from '@/lib/whatsapp/webhook-signature'
@@ -256,21 +258,90 @@ export async function POST(request: Request) {
   }
   const signature = request.headers.get('x-hub-signature-256')
 
-  const signer = verifyMetaWebhookSignature(rawBody, signature)
-  if (!signer) {
-    // 401 (not 200) — we want Meta's delivery dashboard to show failures
-    // loudly if a misconfiguration causes signatures to stop matching,
-    // rather than silently eating events.
-    console.warn('[webhook] rejected request with invalid signature')
-    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
-  }
-
   let body: { entry?: WhatsAppWebhookEntry[] }
   try {
     body = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
+
+  const entries = Array.isArray(body?.entry) ? body.entry : []
+  const phoneNumberIds = new Set<string>()
+  const wabaIds = new Set<string>()
+  for (const entry of entries) {
+    let hasPhoneId = false
+    for (const change of entry?.changes ?? []) {
+      const pid = change?.value?.metadata?.phone_number_id
+      if (typeof pid === 'string' && pid.trim()) {
+        phoneNumberIds.add(pid.trim())
+        hasPhoneId = true
+      }
+    }
+    if (!hasPhoneId && typeof entry?.id === 'string' && entry.id.trim()) {
+      wabaIds.add(entry.id.trim())
+    }
+  }
+
+  if (phoneNumberIds.size === 0 && wabaIds.size === 0) {
+    console.warn('[webhook] rejected request with no phone_number_id or entry.id')
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  }
+
+  const admin = supabaseAdmin()
+  const matchedConfigs: Array<{ account_id: string; app_secret?: string | null }> = []
+  if (phoneNumberIds.size > 0) {
+    const { data, error } = await admin
+      .from('whatsapp_config')
+      .select('account_id, app_secret')
+      .in('phone_number_id', Array.from(phoneNumberIds))
+    if (error || !data?.length) {
+      console.warn('[webhook] rejected request: no matching account for phone_number_id')
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+    }
+    matchedConfigs.push(...data)
+  }
+  if (wabaIds.size > 0) {
+    const { data, error } = await admin
+      .from('whatsapp_config')
+      .select('account_id, app_secret')
+      .in('business_account_id', Array.from(wabaIds))
+    if (error || !data?.length) {
+      console.warn('[webhook] rejected request: no matching account for business_account_id')
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+    }
+    matchedConfigs.push(...data)
+  }
+
+  const fallbackSecrets = parseAppSecrets(process.env.META_APP_SECRET)
+  const resolvedSecrets = new Set<string>()
+  for (const cfg of matchedConfigs) {
+    if (cfg.app_secret) {
+      try {
+        resolvedSecrets.add(decrypt(cfg.app_secret))
+      } catch {
+        console.warn('[webhook] rejected request: failed to decrypt account app_secret')
+        return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+      }
+    } else if (fallbackSecrets.length > 0) {
+      resolvedSecrets.add(fallbackSecrets[0])
+    } else {
+      console.warn('[webhook] rejected request: no app_secret or META_APP_SECRET')
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+    }
+  }
+
+  if (resolvedSecrets.size !== 1) {
+    console.warn('[webhook] rejected request: payload maps to multiple secrets')
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  }
+
+  const [accountSecret] = Array.from(resolvedSecrets)
+  if (!verifyRawBodyWithSecret(rawBody, signature, accountSecret)) {
+    console.warn('[webhook] rejected request with invalid signature')
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
+  }
+
+  const signer: WebhookSigner = { secret: accountSecret, hasOtherApps: false }
 
   // Process AFTER the response so we ack Meta within their ~20s timeout
   // (a slow ack triggers Meta retries + duplicate inserts), while still

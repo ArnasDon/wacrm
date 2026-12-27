@@ -104,6 +104,7 @@ export function WhatsAppConfig() {
   const [wabaId, setWabaId] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [verifyToken, setVerifyToken] = useState('');
+  const [appSecret, setAppSecret] = useState('');
   const [pin, setPin] = useState('');
   const [tokenEdited, setTokenEdited] = useState(false);
   const [findingNumbers, setFindingNumbers] = useState(false);
@@ -232,7 +233,11 @@ export function WhatsAppConfig() {
       // Then verify health via the API (decrypts token + pings Meta)
       if (data) {
         try {
-          const res = await fetch('/api/whatsapp/config', { method: 'GET' });
+          if (appSecret.trim()) {
+        payload.app_secret = appSecret.trim();
+      }
+
+      const res = await fetch('/api/whatsapp/config', { method: 'GET' });
           const payload = await res.json();
           const verifySaved = payload.has_verify_token === true;
           setHasVerifyToken(verifySaved);
@@ -364,6 +369,10 @@ export function WhatsAppConfig() {
         return;
       }
 
+      if (appSecret.trim()) {
+        payload.app_secret = appSecret.trim();
+      }
+
       const res = await fetch('/api/whatsapp/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -435,6 +444,10 @@ export function WhatsAppConfig() {
   async function handleTestConnection() {
     try {
       setTesting(true);
+      if (appSecret.trim()) {
+        payload.app_secret = appSecret.trim();
+      }
+
       const res = await fetch('/api/whatsapp/config', { method: 'GET' });
       const payload = await res.json();
 
@@ -499,6 +512,10 @@ export function WhatsAppConfig() {
 
     try {
       setResetting(true);
+      if (appSecret.trim()) {
+        payload.app_secret = appSecret.trim();
+      }
+
       const res = await fetch('/api/whatsapp/config', { method: 'DELETE' });
       const data = await res.json();
 
@@ -919,6 +936,23 @@ export function WhatsAppConfig() {
               />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 <span dangerouslySetInnerHTML={{ __html: t('pinHint') }} />
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="app-secret" className="text-foreground">
+                Meta App Secret
+              </Label>
+              <Input
+                id="app-secret"
+                type="password"
+                placeholder="Enter your Meta App Secret"
+                value={appSecret}
+                onChange={(e) => setAppSecret(e.target.value)}
+                required={!config}
+                className="bg-muted border-border text-foreground placeholder:text-muted-foreground"
+              />
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Used to verify webhook X-Hub-Signature-256 headers for this account. Stored encrypted.
               </p>
             </div>
           </CardContent>

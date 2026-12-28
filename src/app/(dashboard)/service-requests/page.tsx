@@ -44,7 +44,7 @@ const COPY = {
     empty: "No service requests yet", emptyHint: "Create the first request to start tracking CSC services.",
     loadError: "Could not load service requests.", saveError: "Could not save the request.", saved: "Request created.",
     statusSaved: "Status updated.", noAccess: "Your account is not ready. Refresh and try again.",
-    checklist: "Suggested document checklist", noNotes: "No notes", loading: "Loading service requests…",
+    checklist: "Suggested document checklist", documents: "Documents", noNotes: "No notes", loading: "Loading service requests…",
     safety: "Use this register for operational tracking only. Do not upload Aadhaar, identity scans or other sensitive documents until secure document storage and retention controls are configured.",
   },
   ur: {
@@ -61,7 +61,7 @@ const COPY = {
     empty: "ابھی کوئی درخواست نہیں", emptyHint: "CSC سروسز ٹریک کرنے کے لیے پہلی درخواست بنائیں۔",
     loadError: "درخواستیں لوڈ نہیں ہو سکیں۔", saveError: "درخواست محفوظ نہیں ہو سکی۔", saved: "درخواست بن گئی۔",
     statusSaved: "حیثیت تبدیل ہو گئی۔", noAccess: "آپ کا اکاؤنٹ تیار نہیں۔ دوبارہ کوشش کریں۔",
-    checklist: "تجویز کردہ دستاویزات کی فہرست", noNotes: "کوئی نوٹس نہیں", loading: "درخواستیں لوڈ ہو رہی ہیں…",
+    checklist: "تجویز کردہ دستاویزات کی فہرست", documents: "دستاویزات", noNotes: "کوئی نوٹس نہیں", loading: "درخواستیں لوڈ ہو رہی ہیں…",
     safety: "یہ فہرست صرف کام کی نگرانی کے لیے ہے۔ محفوظ اسٹوریج اور ڈیٹا رکھنے کے اصول طے ہونے تک آدھار یا شناختی دستاویزات اپ لوڈ نہ کریں۔",
   },
   ks: {
@@ -77,7 +77,7 @@ const COPY = {
     empty: "اَتھ وِزِ کُنہِ درخواست چھِ نہٕ", emptyHint: "CSC سروس ٹریک کرنہٕ باپتھ اَکھ درخواست بناوِو۔",
     loadError: "درخواستہٕ لوڈ کرنہٕ منز مسئلہٕ۔", saveError: "درخواست محفوظ گٔیہِ نہٕ۔", saved: "درخواست بٔنٲوِتھ۔",
     statusSaved: "حالت بدلی۔", noAccess: "اکاؤنٹ تیار چھُ نہٕ۔ دوبارہ کوشش کٔرِو۔",
-    checklist: "دستاویزات ہُنٛد تجویز شدہ فہرست", noNotes: "نوٹ چھِ نہٕ", loading: "درخواستہٕ لوڈ گژھان…",
+    checklist: "دستاویزات ہُنٛد تجویز شدہ فہرست", documents: "دستاویزات", noNotes: "نوٹ چھِ نہٕ", loading: "درخواستہٕ لوڈ گژھان…",
     safety: "یہِ فہرست صرف کام ٹریک کرنہٕ باپتھ چھِ۔ محفوظ اسٹوریج تہٕ ڈیٹا پالیسی بناونہٕ توتام آدھار یا شناختی دستاویز اپ لوڈ مَت کٔرِو۔",
   },
 } as const;
@@ -162,7 +162,7 @@ export default function ServiceRequestsPage() {
     toast.success(t.saved);
   }
 
-  async function updateStatus(id: string, status: ServiceStatus) {
+  async function updateDocument(id: string, document: string, checked: boolean) {\n    if (!canSendMessages) return;\n    const current = rows.find((row) => row.id === id);\n    if (!current) return;\n    const next = checked\n      ? [...current.documents_received, document]\n      : current.documents_received.filter((item) => item !== document);\n    const { error } = await supabase.from("service_requests").update({ documents_received: next }).eq("id", id);\n    if (error) { toast.error(t.saveError); return; }\n    setRows((prev) => prev.map((row) => row.id === id ? { ...row, documents_received: next } : row));\n  }\n\n  async function updateStatus(id: string, status: ServiceStatus) {
     if (!canSendMessages) return;
     const { error } = await supabase.from("service_requests").update({ status }).eq("id", id);
     if (error) { toast.error(t.saveError); return; }
@@ -201,7 +201,7 @@ export default function ServiceRequestsPage() {
 
       <Card><CardContent className="space-y-4 p-4">
         <div className="relative max-w-md"><Search className="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.search} className="pl-9" /></div>
-        {loading || profileLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />{t.loading}</div> : filtered.length === 0 ? <div className="py-12 text-center"><ClipboardList className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">{t.empty}</p><p className="mt-1 text-sm text-muted-foreground">{t.emptyHint}</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-sm"><thead><tr className="border-b text-left text-muted-foreground"><th className="p-3">{t.reference}</th><th className="p-3">{t.applicant}</th><th className="p-3">{t.service}</th><th className="p-3">{t.status}</th><th className="p-3">{t.created}</th><th className="p-3">{t.actions}</th></tr></thead><tbody>{filtered.map((r) => <tr key={r.id} className="border-b last:border-0"><td className="p-3 font-mono text-xs">{r.reference_id}{r.priority === "urgent" && <Badge variant="destructive" className="ml-2">{t.urgent}</Badge>}</td><td className="p-3"><p className="font-medium">{r.applicant_name}</p><p className="text-xs text-muted-foreground">{r.phone}</p></td><td className="p-3">{label(r.service_type)}</td><td className="p-3"><Badge variant={statusVariant(r.status)}>{label(r.status)}</Badge></td><td className="p-3 text-muted-foreground">{new Date(r.created_at).toLocaleDateString(locale)}</td><td className="p-3"><select aria-label={t.actions} value={r.status} disabled={!canSendMessages} onChange={(e) => void updateStatus(r.id, e.target.value as ServiceStatus)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select></td></tr>)}</tbody></table></div>}
+        {loading || profileLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />{t.loading}</div> : filtered.length === 0 ? <div className="py-12 text-center"><ClipboardList className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">{t.empty}</p><p className="mt-1 text-sm text-muted-foreground">{t.emptyHint}</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-sm"><thead><tr className="border-b text-start text-muted-foreground"><th className="p-3">{t.reference}</th><th className="p-3">{t.applicant}</th><th className="p-3">{t.service}</th><th className="p-3">{t.documents}</th><th className="p-3">{t.status}</th><th className="p-3">{t.created}</th><th className="p-3">{t.actions}</th></tr></thead><tbody>{filtered.map((r) => <tr key={r.id} className="border-b last:border-0"><td className="p-3 font-mono text-xs">{r.reference_id}{r.priority === "urgent" && <Badge variant="destructive" className="ml-2">{t.urgent}</Badge>}</td><td className="p-3"><p className="font-medium">{r.applicant_name}</p><p className="text-xs text-muted-foreground">{r.phone}</p></td><td className="p-3">{label(r.service_type)}</td><td className="p-3"><details className="min-w-40"><summary className="cursor-pointer text-xs text-primary">{r.documents_received.length}/{r.documents_required.length} {t.documents}</summary><div className="mt-2 space-y-2 rounded-md border border-border bg-card p-2">{r.documents_required.map((document) => <label key={document} className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={r.documents_received.includes(document)} disabled={!canSendMessages} onChange={(event) => void updateDocument(r.id, document, event.target.checked)} /><span>{document}</span></label>)}</div></details></td><td className="p-3"><Badge variant={statusVariant(r.status)}>{label(r.status)}</Badge></td><td className="p-3 text-muted-foreground">{new Date(r.created_at).toLocaleDateString(locale)}</td><td className="p-3"><select aria-label={t.actions} value={r.status} disabled={!canSendMessages} onChange={(e) => void updateStatus(r.id, e.target.value as ServiceStatus)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select></td></tr>)}</tbody></table></div>}
       </CardContent></Card>
 
       <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">{t.safety}</div>

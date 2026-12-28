@@ -36,7 +36,7 @@ is included.
 `GET /api/health` needs no sign-in and is never cached. It answers:
 
 ```json
-{ "status": "ok", "version": "0.8.0", "checks": { "database": "ok" } }
+{ "status": "ok", "version": "0.8.2", "checks": { "database": "ok" } }
 ```
 
 - `version` is the release from `package.json`.

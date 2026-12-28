@@ -23,9 +23,10 @@ type StoredDocument = {
 type Props = {
   accountId: string;
   requestId: string;
+  canUpload: boolean;
 };
 
-export function ServiceRequestDocuments({ accountId, requestId }: Props) {
+export function ServiceRequestDocuments({ accountId, requestId, canUpload }: Props) {
   const supabase = createClient();
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -167,26 +168,28 @@ export function ServiceRequestDocuments({ accountId, requestId }: Props) {
           </div>
         ))}
       </div>
-      <input
-        type="file"
-        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-        className="block w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs"
-        onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
-        disabled={uploading}
-      />
-      <p className="text-[10px] text-muted-foreground">PDF, JPG or PNG · Maximum 10 MB per file.</p>
-      {selectedFile && (
-        <div className="flex items-start gap-2">
-          <Checkbox id={`consent-${requestId}`} checked={consent} onCheckedChange={(value) => setConsent(value === true)} />
-          <label htmlFor={`consent-${requestId}`} className="text-[11px] leading-4 text-muted-foreground">
-            I confirm the applicant has given permission for this document to be stored for this service request.
-          </label>
-        </div>
-      )}
-      <Button type="button" size="sm" className="w-full" disabled={!selectedFile || !consent || uploading} onClick={() => void uploadDocument()}>
-        {uploading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-2 h-3.5 w-3.5" />}
-        {uploading ? "Uploading…" : "Upload document"}
-      </Button>
+{canUpload && <>
+        <input
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+          className="block w-full text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs"
+          onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+          disabled={uploading}
+        />
+        <p className="text-[10px] text-muted-foreground">PDF, JPG or PNG · Maximum 10 MB per file.</p>
+        {selectedFile && (
+          <div className="flex items-start gap-2">
+            <Checkbox id={`consent-${requestId}`} checked={consent} onCheckedChange={(value) => setConsent(value === true)} />
+            <label htmlFor={`consent-${requestId}`} className="text-[11px] leading-4 text-muted-foreground">
+              I confirm the applicant has given permission for this document to be stored for this service request.
+            </label>
+          </div>
+        )}
+        <Button type="button" size="sm" className="w-full" disabled={!selectedFile || !consent || uploading} onClick={() => void uploadDocument()}>
+          {uploading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-2 h-3.5 w-3.5" />}
+          {uploading ? "Uploading…" : "Upload document"}
+        </Button>
+      </>}
     </div>
   );
 }

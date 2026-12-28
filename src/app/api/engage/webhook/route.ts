@@ -77,7 +77,7 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ phone: stri
   const digits = from.replace(/\D/g, '')
   if (!/^\d{8,15}$/.test(digits)) {
     console.warn('[engage] inbound sender number is not valid international format')
-    return
+    return null
   }
 
   const accountId = process.env.ENGAGE_ACCOUNT_ID

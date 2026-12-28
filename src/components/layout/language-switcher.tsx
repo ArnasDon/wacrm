@@ -22,9 +22,7 @@ export function LanguageSwitcher() {
   }
 
   return (
-    <label className="sr-only">
-      Language
-      <select
+    <select
         aria-label="Language"
         value={locale}
         disabled={pending}
@@ -35,6 +33,5 @@ export function LanguageSwitcher() {
           <option key={language.value} value={language.value}>{language.label}</option>
         ))}
       </select>
-    </label>
   );
 }

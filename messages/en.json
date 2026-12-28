@@ -1660,7 +1660,10 @@
       "fieldsCount": "{count} custom {count, plural, =1 {field} other {fields}}",
       "appearance": "{mode} mode · {theme} accent",
       "yourAccount": "Your account",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "managedVersion": "Don't want to run your own server? Fabula CRM is the paid version we run for you.",
+      "managedVersionLink": "How to move",
+      "hideManagedVersion": "Hide this note"
     },
     "members": {
       "title": "Team members",

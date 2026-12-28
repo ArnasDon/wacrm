@@ -2098,7 +2098,7 @@
       "themes": {
         "violet": {
           "name": "Violeta",
-          "tagline": "El predeterminado: transmite confianza con un toque divertido."
+          "tagline": "Clásico: transmite confianza con un toque divertido."
         },
         "emerald": {
           "name": "Esmeralda",
@@ -2115,6 +2115,10 @@
         "rose": {
           "name": "Rosa",
           "tagline": "Atrevido y moderno: para marcas de consumo, creadores y estilo de vida."
+        },
+        "orange": {
+          "name": "Naranja Janseva",
+          "tagline": "Cálido, claro y centrado en el servicio: la identidad de Janseva."
         }
       }
     },

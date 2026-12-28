@@ -205,7 +205,24 @@ export async function handleCscWhatsAppIntake(input: IntakeInput) {
   }
   const message = clean(input.body, 1000)
   const normalized = message.toLowerCase()
+
+  if (['stop', 'pause', 'human', 'agent'].includes(normalized)) {
+    await input.db.from('csc_whatsapp_intake_sessions').update({
+      state: 'paused', updated_at: new Date().toISOString(),
+    }).eq('id', session.id)
+    await input.db.from('conversations').update({
+      ai_autoreply_disabled: true,
+      ai_handoff_summary: 'Customer requested a human CSC operator or paused the automated assistant.',
+      updated_at: new Date().toISOString(),
+    }).eq('id', input.conversationId).eq('account_id', input.accountId)
+    await sendText(input, 'The automated assistant is paused. A CSC operator will review your message and take over.')
+    return
+  }
   if (normalized === 'menu' || normalized === 'services') {
+    if (session.details?.consent_confirmed !== true) {
+      await sendText(input, 'Welcome to JANSEVA AI CSC Services. Reply YES to consent to sharing the information and documents you send with this CSC for processing and secure storage.')
+      return
+    }
     const services = await getServices(input.db, input.accountId)
     await input.db.from('csc_whatsapp_intake_sessions').update({
       state: 'choose_service', updated_at: new Date().toISOString(),
@@ -227,18 +244,7 @@ export async function handleCscWhatsAppIntake(input: IntakeInput) {
     await sendText(input, 'Thank you. Your consent has been recorded for this CSC request.\n\n' + menu(await getServices(input.db, input.accountId)))
     return
   }
-  if (['stop', 'pause', 'human', 'agent'].includes(normalized)) {
-    await input.db.from('csc_whatsapp_intake_sessions').update({
-      state: 'paused', updated_at: new Date().toISOString(),
-    }).eq('id', session.id)
-    await input.db.from('conversations').update({
-      ai_autoreply_disabled: true,
-      ai_handoff_summary: 'Customer requested a human CSC operator or paused the automated assistant.',
-      updated_at: new Date().toISOString(),
-    }).eq('id', input.conversationId).eq('account_id', input.accountId)
-    await sendText(input, 'The automated assistant is paused. A CSC operator will review your message and take over.')
-    return
-  }
+
   if (session.state === 'choose_service') {
     const services = await getServices(input.db, input.accountId)
     const index = Number.parseInt(normalized, 10) - 1

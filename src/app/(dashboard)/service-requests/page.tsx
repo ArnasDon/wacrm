@@ -115,7 +115,7 @@ export default function ServiceRequestsPage() {
   const [notes, setNotes] = useState("");
 
   const load = useCallback(async () => {
-    if (!accountId) return;
+    if (!accountId) { setLoading(false); return; }
     setLoading(true);
     const { data, error } = await supabase.from("service_requests").select("*").order("created_at", { ascending: false }).limit(250);
     if (error) toast.error(t.loadError);

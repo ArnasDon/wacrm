@@ -57,6 +57,9 @@ A security update. Please install it soon.
 - Someone who is removed or is no longer an admin loses their open
   invitations, webhooks and API keys.
 - Replies from outside servers have a size limit.
+- Updated `es-toolkit`, `hono`, `postcss-selector-parser` and `semver` to
+  versions without known security problems. We found no way to reach the
+  affected code in this app.
 
 ## [0.8.1] — 2026-07-10
 

@@ -2098,7 +2098,7 @@
       "themes": {
         "violet": {
           "name": "Violet",
-          "tagline": "The default — confident, slightly playful."
+          "tagline": "Classic — confident, slightly playful."
         },
         "emerald": {
           "name": "Emerald",
@@ -2115,6 +2115,10 @@
         "rose": {
           "name": "Rose",
           "tagline": "Bold and modern — D2C, creator-economy, lifestyle."
+        },
+        "orange": {
+          "name": "جن سیوا نارنجی",
+          "tagline": "گرم جوش، واضح اور خدمت پر مرکوز — جن سیوا کا مخصوص رنگ۔"
         }
       }
     },

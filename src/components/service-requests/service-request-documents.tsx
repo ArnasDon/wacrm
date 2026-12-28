@@ -64,6 +64,12 @@ export function ServiceRequestDocuments({ accountId, requestId }: Props) {
       return;
     }
 
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData.user) {
+      toast.error("Please sign in again before uploading.");
+      return;
+    }
+
     setUploading(true);
     const extension = selectedFile.type === "application/pdf" ? "pdf" : selectedFile.type === "image/jpeg" ? "jpg" : "png";
     const storagePath = `${accountId}/${requestId}/${crypto.randomUUID()}.${extension}`;
@@ -89,7 +95,7 @@ export function ServiceRequestDocuments({ accountId, requestId }: Props) {
       file_name: selectedFile.name.slice(0, 255),
       mime_type: selectedFile.type,
       file_size_bytes: selectedFile.size,
-      uploaded_by_user_id: (await supabase.auth.getUser()).data.user?.id,
+      uploaded_by_user_id: authData.user.id,
       consent_confirmed: true,
     });
 

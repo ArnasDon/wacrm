@@ -13,14 +13,14 @@ type EngageEvent = {
   data?: Record<string, unknown>
 }
 
-let adminClient: ReturnType<typeof createClient> | null = null
+let adminClient: ReturnType<typeof createClient<any>> | null = null
 
 function supabaseAdmin() {
   if (!adminClient) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY
     if (!url || !key) throw new Error('Supabase server environment is not configured')
-    adminClient = createClient(url, key, {
+    adminClient = createClient<any>(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
     })
   }
@@ -127,7 +127,7 @@ async function processReceivedMessage(event: EngageEvent) {
     await db
       .from('contacts')
       .update({ name: displayName, updated_at: new Date().toISOString() })
-      .eq('id', contact.id)
+      .eq('id', contact!.id)
       .eq('account_id', accountId)
   }
 
@@ -135,7 +135,7 @@ async function processReceivedMessage(event: EngageEvent) {
     .from('conversations')
     .select('id,status,first_inbound_at')
     .eq('account_id', accountId)
-    .eq('contact_id', contact.id)
+    .eq('contact_id', contact!.id)
     .maybeSingle()
 
   if (conversationError) throw conversationError
@@ -146,7 +146,7 @@ async function processReceivedMessage(event: EngageEvent) {
       .insert({
         account_id: accountId,
         user_id: ownerUserId,
-        contact_id: contact.id,
+        contact_id: contact!.id,
         status: 'open',
       })
       .select('id,status,first_inbound_at')
@@ -157,7 +157,7 @@ async function processReceivedMessage(event: EngageEvent) {
         .from('conversations')
         .select('id,status,first_inbound_at')
         .eq('account_id', accountId)
-        .eq('contact_id', contact.id)
+        .eq('contact_id', contact!.id)
         .single()
       if (retry.error) throw retry.error
       conversation = retry.data
@@ -187,7 +187,7 @@ async function processReceivedMessage(event: EngageEvent) {
     .from('messages')
     .upsert(
       {
-        conversation_id: conversation.id,
+        conversation_id: conversation!.id,
         sender_type: 'customer',
         content_type: contentType,
         content_text: body.slice(0, 4096),
@@ -204,7 +204,7 @@ async function processReceivedMessage(event: EngageEvent) {
   if (!insertedMessage?.length) return
 
   const { error: bumpError } = await db.rpc('bump_conversation_on_inbound', {
-    p_conversation_id: conversation.id,
+    p_conversation_id: conversation!.id,
     p_last_message_text: body.slice(0, 500),
   })
   if (bumpError) throw bumpError
@@ -212,12 +212,12 @@ async function processReceivedMessage(event: EngageEvent) {
   await db
     .from('conversations')
     .update({
-      status: conversation.status === 'closed' ? 'open' : conversation.status,
-      first_inbound_at: conversation.first_inbound_at ?? receivedAt,
+      status: conversation!.status === 'closed' ? 'open' : conversation!.status,
+      first_inbound_at: conversation!.first_inbound_at ?? receivedAt,
       last_inbound_at: receivedAt,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', conversation.id)
+    .eq('id', conversation!.id)
     .eq('account_id', accountId)
 }
 

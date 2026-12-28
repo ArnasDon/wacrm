@@ -83,11 +83,31 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
     return null
   }
 
-  const accountId = process.env.ENGAGE_ACCOUNT_ID
-  const ownerUserId = process.env.ENGAGE_OWNER_USER_ID
-  if (!accountId || !ownerUserId) throw new Error('Engage account mapping is not configured')
+  const providerOrgId = textValue(event.org_id)
+  const phoneNumberId = textValue(data.phone_number_id)
+  if (!providerOrgId || !phoneNumberId) {
+    console.warn('[engage] inbound event is missing provider organisation or phone number mapping', event.id)
+    return null
+  }
 
   const db = supabaseAdmin()
+  const { data: mapping, error: mappingError } = await db
+    .from('engage_account_mappings')
+    .select('account_id,owner_user_id')
+    .eq('provider_org_id', providerOrgId)
+    .eq('phone_number_id', phoneNumberId)
+    .maybeSingle()
+  if (mappingError) throw mappingError
+  if (!mapping) {
+    console.warn('[engage] no CSC mapping for provider number; event safely ignored', {
+      eventId: event.id,
+      providerOrgId,
+      phoneNumberId,
+    })
+    return null
+  }
+  const accountId = mapping.account_id as string
+  const ownerUserId = mapping.owner_user_id as string
   const phone = `+${digits}`
   const displayName = textValue(data.profile_name)?.slice(0, 160) ?? phone
 

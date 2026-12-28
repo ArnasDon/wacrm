@@ -29,7 +29,7 @@
 
 - Service-request migration `075_service_requests.sql` and database-hardening migration `076_rpc_execute_hardening.sql` are applied to the connected Supabase project.
 - The production database is active in the Mumbai region. The service-request table has account-scoped row-level security: viewers can read; agents and higher can create and update.
-- The new Janseva Orange design uses a warm-cream light mode by default, with an orange accent. Existing theme and dark-mode controls remain available.
+- The Janseva Orange design uses a warm-cream light mode by default, with an accessible burnt-orange accent. Existing theme and dark-mode controls remain available.
 - The deployment has a successful Vercel production build. A successful build is not the same as a complete production launch: the server-side Supabase secret key is still required in the deployment environment, and WhatsApp needs Meta credentials.
 - The Supabase security review no longer reports critical findings. Some warnings remain for intentionally authenticated RPC functions, the public invitation-preview function, legacy policies and the public `vector` extension; these still need a documented review before handling sensitive citizen data.
 
@@ -72,7 +72,7 @@ npm run build
 
 ## Database migrations
 
-Migrations `001` through `076` are recorded as applied in the connected Supabase project. Keep the files in `supabase/migrations` in sync with the database and review every future migration before applying it to production. Migration `076_rpc_execute_hardening.sql` restricts direct execution of trigger-only functions, limits account-management RPCs to authenticated callers, fixes the service-request insert policy's auth lookup, and sets fixed search paths on helper functions.
+Migrations `001` through `077` are recorded as applied in the connected Supabase project. Keep the files in `supabase/migrations` in sync with the database and review every future migration before applying it to production. Migration `076_rpc_execute_hardening.sql` restricts direct execution of trigger-only functions, limits account-management RPCs to authenticated callers, fixes the service-request insert policy's auth lookup, and sets fixed search paths on helper functions.
 
 Do not apply migrations to a different Supabase project without first checking its backup and migration history.
 

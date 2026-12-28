@@ -206,10 +206,17 @@ export default function ServiceRequestsPage() {
 
   async function updateStatus(id: string, status: ServiceStatus) {
     if (!canSendMessages) return;
-    const { error } = await supabase.from("service_requests").update({ status }).eq("id", id);
-    if (error) { toast.error(t.saveError); return; }
+    const response = await fetch("/api/service-requests/" + id + "/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { toast.error(result.error || t.saveError); return; }
     setRows((prev) => prev.map((r) => r.id === id ? { ...r, status } : r));
-    toast.success(t.statusSaved);
+    if (result.notificationSent) toast.success(t.statusSaved + " WhatsApp notification sent.");
+    else if (result.notificationError) toast.warning(t.statusSaved + " WhatsApp notification failed: " + result.notificationError);
+    else toast.success(t.statusSaved);
   }
 
   const label = (key: string) => (t as Record<string, string>)[key] ?? key.replaceAll("_", " ");

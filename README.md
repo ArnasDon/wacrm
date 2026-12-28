@@ -6,6 +6,8 @@
 
 **[Install it in 15 minutes: setup guide](https://fabulacrm.tech/docs/getting-started?utm_source=github&utm_medium=readme)**
 
+**Don't want to run a server?** [Fabula CRM](https://fabulacrm.tech/pricing?utm_source=github&utm_medium=readme&utm_content=managed) is the managed version, from €29 a month.
+
 **Website and docs: [fabulacrm.tech](https://fabulacrm.tech?utm_source=github&utm_medium=readme)** (formerly wacrm.tech) ·
 [Docs](https://fabulacrm.tech/docs?utm_source=github&utm_medium=readme) ·
 [Compare with Kommo, Trengo, Chatwoot and others](https://fabulacrm.tech/alternatives?utm_source=github&utm_medium=readme) ·

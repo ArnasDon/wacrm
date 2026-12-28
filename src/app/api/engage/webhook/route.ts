@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { loadAiConfig } from '@/lib/ai/config'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { generateReply } from '@/lib/ai/generate'
+import { retrieveKnowledge } from '@/lib/ai/knowledge'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -292,9 +293,14 @@ async function generateAiReply(accountId: string, conversationId: string): Promi
     }))
     .filter((message: { role: 'user' | 'assistant'; content: string }) => message.content.length > 0)
 
+  // Retrieve only this CSC account's own knowledge excerpts. Retrieval is
+  // best-effort and falls back to the existing safe handoff behaviour.
+  const latestCustomerMessage = [...messages].reverse().find((message) => message.role === 'user')?.content ?? ''
+  const knowledge = await retrieveKnowledge(db, accountId, config, latestCustomerMessage, 4)
   const systemPrompt = buildSystemPrompt({
     userPrompt: config.systemPrompt,
     mode: 'auto_reply',
+    knowledge,
   })
   const generated = await generateReply({ config, systemPrompt, messages })
   if (generated.handoff) {

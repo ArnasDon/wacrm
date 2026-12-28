@@ -312,9 +312,9 @@ export async function handleCscWhatsAppIntake(input: IntakeInput) {
       const missing = Array.isArray(session.missing_documents) ? session.missing_documents : []
       if (missing.length > 0) {
         await sendText(input,
-          'Your application is not ready for review yet. The following documents are still listed as pending:\\n' +
-          missing.map((item: string) => '• ' + item).join('\\n') +
-          '\\n\\nPlease send the remaining documents with captions matching the requested document names. If you cannot provide a document, reply HUMAN so the CSC operator can assist.'
+          'Your application is not ready for review yet. The following documents are still listed as pending:\n' +
+          missing.map((item: string) => '• ' + item).join('\n') +
+          '\n\nPlease send the remaining documents with captions matching the requested document names. If you cannot provide a document, reply HUMAN so the CSC operator can assist.'
         )
         return
       }

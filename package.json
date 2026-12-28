@@ -1,28 +1,28 @@
 {
-  "name": "wacrm",
+  "name": "janseva-ai",
   "version": "0.8.0",
   "private": true,
-  "description": "Self-hostable CRM template for WhatsApp built on Next.js and Supabase — shared inbox, contacts, sales pipelines, broadcasts, and no-code automations.",
+  "description": "Janseva AI — a service-desk and citizen-support platform built on Next.js and Supabase, starting from an MIT-licensed WhatsApp CRM foundation.",
   "license": "MIT",
   "author": "Arnas Donauskas",
-  "homepage": "https://github.com/ArnasDon/wacrm",
+  "homepage": "https://github.com/astarwork07-star/JANSEVA-AI",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ArnasDon/wacrm.git"
+    "url": "git+https://github.com/astarwork07-star/JANSEVA-AI.git"
   },
   "bugs": {
-    "url": "https://github.com/ArnasDon/wacrm/issues"
+    "url": "https://github.com/astarwork07-star/JANSEVA-AI/issues"
   },
   "keywords": [
+    "janseva-ai",
+    "service-desk",
+    "citizen-support",
+    "case-management",
     "crm",
     "whatsapp",
-    "whatsapp-business-api",
     "nextjs",
     "supabase",
-    "automation",
-    "broadcast",
-    "self-hosted",
-    "template"
+    "automation"
   ],
   "engines": {
     "node": ">=22.12.0"

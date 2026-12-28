@@ -2098,7 +2098,7 @@
       "themes": {
         "violet": {
           "name": "Violeta",
-          "tagline": "O padrão — transmite confiança com um toque descontraído."
+          "tagline": "Clássico — transmite confiança com um toque descontraído."
         },
         "emerald": {
           "name": "Esmeralda",
@@ -2115,6 +2115,10 @@
         "rose": {
           "name": "Rosa",
           "tagline": "Marcante e moderno — para marcas de consumo, criadores de conteúdo e estilo de vida."
+        },
+        "orange": {
+          "name": "Laranja Janseva",
+          "tagline": "Acolhedor, claro e focado em serviços — a identidade visual da Janseva."
         }
       }
     },

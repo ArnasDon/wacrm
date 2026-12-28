@@ -25,10 +25,13 @@
 - Search and operational summary cards.
 - English, Urdu and Kashmiri language selection for the Janseva navigation and service-request module.
 
-## Important implementation status
+## Implementation and launch status
 
-The service-request database migration is committed at `supabase/migrations/076_rpc_execute_hardening
-- `075_service_requests`.sql` but has **not been applied to any Supabase project**. Apply it through the project's reviewed migration process before opening the Service Requests page. Existing CRM features still require their normal Supabase and Meta configuration.
+- Service-request migration `075_service_requests.sql` and database-hardening migration `076_rpc_execute_hardening.sql` are applied to the connected Supabase project.
+- The production database is active in the Mumbai region. The service-request table has account-scoped row-level security: viewers can read; agents and higher can create and update.
+- The new Janseva Orange design uses a warm-cream light mode by default, with an orange accent. Existing theme and dark-mode controls remain available.
+- The deployment has a successful Vercel production build. A successful build is not the same as a complete production launch: the server-side Supabase secret key is still required in the deployment environment, and WhatsApp needs Meta credentials.
+- The Supabase security review no longer reports critical findings. Some warnings remain for intentionally authenticated RPC functions, the public invitation-preview function, legacy policies and the public `vector` extension; these still need a documented review before handling sensitive citizen data.
 
 The first release does not upload or store citizen documents, does not submit applications to government portals, and does not claim to be an official government service. Service checklists are general prompts only; CSC operators must verify current requirements with the relevant official department. Do not store Aadhaar numbers, identity scans, bank details or other sensitive data until secure storage, legal basis, consent, retention, access controls and audit procedures have been reviewed.
 
@@ -67,9 +70,11 @@ npm test
 npm run build
 ```
 
-## Database migration
+## Database migrations
 
-Review `supabase/migrations/075_service_requests.sql` and apply it to the intended Supabase project using the project's migration workflow. Do not apply it to a production database before backing up and reviewing the schema and RLS policies. The new table is scoped by `account_id`; viewers can read and agents or higher can create and update service requests.
+Migrations `001` through `076` are recorded as applied in the connected Supabase project. Keep the files in `supabase/migrations` in sync with the database and review every future migration before applying it to production. Migration `076_rpc_execute_hardening.sql` restricts direct execution of trigger-only functions, limits account-management RPCs to authenticated callers, fixes the service-request insert policy's auth lookup, and sets fixed search paths on helper functions.
+
+Do not apply migrations to a different Supabase project without first checking its backup and migration history.
 
 ## Language selection
 

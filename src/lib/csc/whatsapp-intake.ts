@@ -310,17 +310,12 @@ export async function handleCscWhatsAppIntake(input: IntakeInput) {
   if (session.state === 'collect_documents' && session.service_request_id) {
     if (normalized === 'done') {
       const missing = Array.isArray(session.missing_documents) ? session.missing_documents : []
-      if (missing.length > 0) {
-        await sendText(input,
-          'Your application is not ready for review yet. The following documents are still listed as pending:\n' +
-          missing.map((item: string) => '• ' + item).join('\n') +
-          '\n\nPlease send the remaining documents with captions matching the requested document names. If you cannot provide a document, reply HUMAN so the CSC operator can assist.'
-        )
-        return
-      }
+      const operatorNote = missing.length
+        ? 'Customer completed WhatsApp intake with documents still listed as pending: ' + missing.join('; ') + '. CSC operator must review the uploaded files, request any missing items, and verify all details before official submission.'
+        : 'Customer completed WhatsApp intake. CSC operator must verify all details and documents before official submission.'
       const { error: reqError } = await input.db.from('service_requests').update({
         intake_status: 'operator_review',
-        notes: 'Customer completed WhatsApp intake. CSC operator must verify all details and documents before official submission.',
+        notes: operatorNote,
         updated_at: new Date().toISOString(),
       }).eq('id', session.service_request_id).eq('account_id', input.accountId)
       if (reqError) throw reqError
@@ -328,7 +323,10 @@ export async function handleCscWhatsAppIntake(input: IntakeInput) {
         state: 'operator_review', updated_at: new Date().toISOString(),
       }).eq('id', session.id)
       if (sessionError) throw sessionError
-      await sendText(input, 'Thank you. Your application has been sent to the CSC operator for review. We will update you here on WhatsApp after the operator changes its status.')
+      const customerMessage = missing.length
+        ? 'Thank you. Your application has been sent to the CSC operator for review. Some documents are still listed as pending, so the operator may contact you here if anything else is needed.'
+        : 'Thank you. Your application has been sent to the CSC operator for review. We will update you here on WhatsApp after the operator changes its status.'
+      await sendText(input, customerMessage)
       return
     }
     const missing = session.missing_documents ?? []

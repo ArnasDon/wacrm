@@ -108,7 +108,7 @@ export function AiThreadBanner({
     return (
       <Banner tone="muted">
         <div className="min-w-0 flex-1">
-          <p className="font-medium text-foreground">{t("pausedTitle")}</p>
+          <p className="font-medium text-foreground">"You are replying personally"</p>
           {handoffSummary && (
             <p className="truncate text-muted-foreground" title={handoffSummary}>
               {handoffSummary}
@@ -116,7 +116,7 @@ export function AiThreadBanner({
           )}
         </div>
         <BannerButton onClick={() => toggle(false)} busy={busy} icon={Undo2}>
-          {t("resume")}
+          "Enable AI replies"
         </BannerButton>
       </Banner>
     );
@@ -135,7 +135,7 @@ export function AiThreadBanner({
         </span>
       </div>
       <BannerButton onClick={() => toggle(true)} busy={busy} icon={Hand}>
-        {t("takeOver")}
+        "I will reply"
       </BannerButton>
     </Banner>
   );

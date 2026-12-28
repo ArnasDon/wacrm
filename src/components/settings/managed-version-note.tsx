@@ -47,7 +47,7 @@ export function ManagedVersionNote() {
           href={MOVE_GUIDE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-primary underline-offset-4 hover:underline"
+          className="text-foreground underline underline-offset-4 hover:no-underline"
         >
           {t('managedVersionLink')}
         </a>

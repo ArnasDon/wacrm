@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 
 type ServiceStatus = "pending" | "in_progress" | "awaiting_documents" | "completed" | "rejected";
+type OfficialStatus = "not_submitted" | "submitted" | "in_process" | "approved" | "rejected" | "ready" | "unknown";
 type ServiceType = "income_certificate" | "domicile_certificate" | "caste_certificate" | "birth_certificate" | "death_certificate" | "ration_card" | "pension" | "scholarship" | "utility_bill" | "other";
 type ServiceRequest = {
   id: string;
@@ -26,6 +27,9 @@ type ServiceRequest = {
   notes: string;
   documents_required: string[];
   documents_received: string[];
+  official_reference_id: string | null;
+  official_status: OfficialStatus;
+  submitted_at: string | null;
   created_at: string;
 };
 
@@ -36,6 +40,7 @@ const COPY = {
     service: "Service", priority: "Priority", normal: "Normal", urgent: "Urgent", notes: "Staff notes (optional)",
     create: "Create request", cancel: "Cancel", creating: "Creating…", reference: "Reference", status: "Status",
     created: "Created", actions: "Update status", pending: "Pending", in_progress: "In progress",
+    officialStatus: "Official portal status", officialReference: "Official reference", saveOfficial: "Save", not_submitted: "Not submitted", submitted: "Submitted", in_process: "In process", approved: "Approved", ready: "Ready", unknown: "Not checked",
     awaiting_documents: "Awaiting documents", completed: "Completed", rejected: "Rejected",
     income_certificate: "Income certificate", domicile_certificate: "Domicile certificate", caste_certificate: "Caste certificate",
     birth_certificate: "Birth certificate", death_certificate: "Death certificate", ration_card: "Ration card",
@@ -53,6 +58,7 @@ const COPY = {
     service: "سروس", priority: "ترجیح", normal: "عام", urgent: "فوری", notes: "عملے کے نوٹس (اختیاری)",
     create: "درخواست بنائیں", cancel: "منسوخ", creating: "بن رہی ہے…", reference: "حوالہ نمبر", status: "حیثیت",
     created: "تاریخ", actions: "حیثیت تبدیل کریں", pending: "زیر التوا", in_progress: "جاری ہے",
+    officialStatus: "سرکاری پورٹل کی حیثیت", officialReference: "سرکاری حوالہ", saveOfficial: "محفوظ کریں", not_submitted: "جمع نہیں", submitted: "جمع", in_process: "زیر کارروائی", approved: "منظور", ready: "تیار", unknown: "چیک نہیں کیا",
     awaiting_documents: "دستاویزات درکار", completed: "مکمل", rejected: "مسترد",
     income_certificate: "آمدنی سرٹیفکیٹ", domicile_certificate: "رہائشی سرٹیفکیٹ", caste_certificate: "ذات سرٹیفکیٹ",
     birth_certificate: "پیدائش سرٹیفکیٹ", death_certificate: "وفات سرٹیفکیٹ", ration_card: "راشن کارڈ",
@@ -69,7 +75,8 @@ const COPY = {
     newRequest: "نٔو درخواست", search: "ناو، فون یا حوالہ ژھانڈِو…", applicant: "درخواست دِن وولُک ناو", phone: "فون نمبر",
     service: "سروس", priority: "ترجیح", normal: "عام", urgent: "جلدی", notes: "عملہٕ ہُنٛد نوٹ (اختیاری)",
     create: "درخواست بناوِو", cancel: "منسوخ", creating: "بناوان…", reference: "حوالہ نمبر", status: "حالت",
-    created: "تاریخ", actions: "حالت بدلاوِو", pending: "انتظارس منز", in_progress: "جاری", awaiting_documents: "دستاویزات چھِ ضرورت",
+    created: "تاریخ", actions: "حالت بدلاوِو", pending: "انتظارس منز", in_progress: "جاری",
+    officialStatus: "سرکاری پورٹل ہُنٛد حال", officialReference: "سرکاری حوالہ", saveOfficial: "محفوظ کٔرِو", not_submitted: "جمع چھِ نہٕ", submitted: "جمع", in_process: "کارروائی منز", approved: "منظور", ready: "تیار", unknown: "چیک چھِ نہٕ", awaiting_documents: "دستاویزات چھِ ضرورت",
     completed: "مکمل", rejected: "رد", income_certificate: "آمدنی سرٹیفکیٹ", domicile_certificate: "رہائشی سرٹیفکیٹ",
     caste_certificate: "ذات سرٹیفکیٹ", birth_certificate: "پیدائش سرٹیفکیٹ", death_certificate: "وفات سرٹیفکیٹ",
     ration_card: "راشن کارڈ", pension: "پنشن", scholarship: "وظیفہ", utility_bill: "بل", other: "بیٚیہِ سروس",
@@ -97,6 +104,7 @@ const DOCUMENTS: Record<ServiceType, string[]> = {
 
 const SERVICES: ServiceType[] = ["income_certificate", "domicile_certificate", "caste_certificate", "birth_certificate", "death_certificate", "ration_card", "pension", "scholarship", "utility_bill", "other"];
 const STATUSES: ServiceStatus[] = ["pending", "in_progress", "awaiting_documents", "completed", "rejected"];
+const OFFICIAL_STATUSES: OfficialStatus[] = ["not_submitted", "submitted", "in_process", "approved", "rejected", "ready", "unknown"];
 
 export default function ServiceRequestsPage() {
   const locale = useLocale();
@@ -174,6 +182,26 @@ export default function ServiceRequestsPage() {
     setRows((prev) => prev.map((row) => row.id === id ? { ...row, documents_received: next } : row));
   }
 
+  async function updateOfficialStatus(id: string, official_status: OfficialStatus) {
+    if (!canSendMessages) return;
+    const current = rows.find((row) => row.id === id);
+    const patch: Record<string, string | null> = { official_status };
+    if (official_status === "submitted" && !current?.submitted_at) patch.submitted_at = new Date().toISOString();
+    const { error } = await supabase.from("service_requests").update(patch).eq("id", id);
+    if (error) { toast.error(t.saveError); return; }
+    setRows((prev) => prev.map((row) => row.id === id ? { ...row, official_status, submitted_at: patch.submitted_at ?? row.submitted_at } : row));
+    toast.success(t.statusSaved);
+  }
+
+  async function updateOfficialReference(id: string, official_reference_id: string) {
+    if (!canSendMessages) return;
+    const value = official_reference_id.trim().slice(0, 120) || null;
+    const { error } = await supabase.from("service_requests").update({ official_reference_id: value }).eq("id", id);
+    if (error) { toast.error(t.saveError); return; }
+    setRows((prev) => prev.map((row) => row.id === id ? { ...row, official_reference_id: value } : row));
+    toast.success(t.statusSaved);
+  }
+
   async function updateStatus(id: string, status: ServiceStatus) {
     if (!canSendMessages) return;
     const { error } = await supabase.from("service_requests").update({ status }).eq("id", id);
@@ -213,7 +241,7 @@ export default function ServiceRequestsPage() {
 
       <Card><CardContent className="space-y-4 p-4">
         <div className="relative max-w-md"><Search className="absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.search} className="pl-9" /></div>
-        {loading || profileLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />{t.loading}</div> : filtered.length === 0 ? <div className="py-12 text-center"><ClipboardList className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">{t.empty}</p><p className="mt-1 text-sm text-muted-foreground">{t.emptyHint}</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-sm"><thead><tr className="border-b text-start text-muted-foreground"><th className="p-3">{t.reference}</th><th className="p-3">{t.applicant}</th><th className="p-3">{t.service}</th><th className="p-3">{t.documents}</th><th className="p-3">{t.status}</th><th className="p-3">{t.created}</th><th className="p-3">{t.actions}</th></tr></thead><tbody>{filtered.map((r) => <tr key={r.id} className="border-b last:border-0"><td className="p-3 font-mono text-xs">{r.reference_id}{r.priority === "urgent" && <Badge variant="destructive" className="ml-2">{t.urgent}</Badge>}</td><td className="p-3"><p className="font-medium">{r.applicant_name}</p><p className="text-xs text-muted-foreground">{r.phone}</p></td><td className="p-3">{label(r.service_type)}</td><td className="p-3"><details className="min-w-40"><summary className="cursor-pointer text-xs text-primary">{r.documents_received.length}/{r.documents_required.length} {t.documents}</summary><div className="mt-2 space-y-2 rounded-md border border-border bg-card p-2">{r.documents_required.map((document) => <label key={document} className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={r.documents_received.includes(document)} disabled={!canSendMessages} onChange={(event) => void updateDocument(r.id, document, event.target.checked)} /><span>{document}</span></label>)}</div></details></td><td className="p-3"><Badge variant={statusVariant(r.status)}>{label(r.status)}</Badge></td><td className="p-3 text-muted-foreground">{new Date(r.created_at).toLocaleDateString(locale)}</td><td className="p-3"><select aria-label={t.actions} value={r.status} disabled={!canSendMessages} onChange={(e) => void updateStatus(r.id, e.target.value as ServiceStatus)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select></td></tr>)}</tbody></table></div>}
+        {loading || profileLoading ? <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><RefreshCw className="h-4 w-4 animate-spin" />{t.loading}</div> : filtered.length === 0 ? <div className="py-12 text-center"><ClipboardList className="mx-auto mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">{t.empty}</p><p className="mt-1 text-sm text-muted-foreground">{t.emptyHint}</p></div> : <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-sm"><thead><tr className="border-b text-start text-muted-foreground"><th className="p-3">{t.reference}</th><th className="p-3">{t.applicant}</th><th className="p-3">{t.service}</th><th className="p-3">{t.documents}</th><th className="p-3">{t.status}</th><th className="p-3">{t.officialStatus}</th><th className="p-3">{t.created}</th><th className="p-3">{t.actions}</th></tr></thead><tbody>{filtered.map((r) => <tr key={r.id} className="border-b last:border-0"><td className="p-3 font-mono text-xs">{r.reference_id}{r.priority === "urgent" && <Badge variant="destructive" className="ml-2">{t.urgent}</Badge>}</td><td className="p-3"><p className="font-medium">{r.applicant_name}</p><p className="text-xs text-muted-foreground">{r.phone}</p></td><td className="p-3">{label(r.service_type)}</td><td className="p-3"><details className="min-w-40"><summary className="cursor-pointer text-xs text-primary">{r.documents_received.length}/{r.documents_required.length} {t.documents}</summary><div className="mt-2 space-y-2 rounded-md border border-border bg-card p-2">{r.documents_required.map((document) => <label key={document} className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={r.documents_received.includes(document)} disabled={!canSendMessages} onChange={(event) => void updateDocument(r.id, document, event.target.checked)} /><span>{document}</span></label>)}</div></details></td><td className="p-3"><Badge variant={statusVariant(r.status)}>{label(r.status)}</Badge></td><td className="p-3"><div className="flex min-w-52 flex-col gap-2"><select aria-label={t.officialStatus} value={r.official_status ?? "not_submitted"} disabled={!canSendMessages} onChange={(e) => void updateOfficialStatus(r.id, e.target.value as OfficialStatus)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">{OFFICIAL_STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select><Input aria-label={t.officialReference} key={`${r.id}-${r.official_reference_id ?? ""}`} defaultValue={r.official_reference_id ?? ""} placeholder={t.officialReference} maxLength={120} disabled={!canSendMessages} onBlur={(e) => { if (e.target.value !== (r.official_reference_id ?? "")) void updateOfficialReference(r.id, e.target.value); }} className="h-8 text-xs" /></div></td><td className="p-3 text-muted-foreground">{new Date(r.created_at).toLocaleDateString(locale)}</td><td className="p-3"><select aria-label={t.actions} value={r.status} disabled={!canSendMessages} onChange={(e) => void updateStatus(r.id, e.target.value as ServiceStatus)} className="h-8 rounded-md border border-input bg-background px-2 text-xs">{STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select></td></tr>)}</tbody></table></div>}
       </CardContent></Card>
 
       <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">{t.safety}</div>

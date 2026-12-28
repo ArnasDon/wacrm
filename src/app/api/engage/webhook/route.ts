@@ -336,6 +336,10 @@ async function sendAiReply(input: {
 
   const providerMessageId = textValue(payload?.id)
   if (!providerMessageId) throw new Error('Engage accepted the reply without returning a message id')
+  const providerStatus = textValue(payload?.status)
+  const initialStatus = providerStatus === 'sent' || providerStatus === 'delivered' || providerStatus === 'read'
+    ? providerStatus
+    : 'sending'
 
   const db = supabaseAdmin()
   const { error } = await db
@@ -346,7 +350,7 @@ async function sendAiReply(input: {
       content_type: 'text',
       content_text: input.reply,
       message_id: providerMessageId,
-      status: 'sending',
+      status: initialStatus,
       ai_generated: true,
     }, { onConflict: 'conversation_id,message_id', ignoreDuplicates: true })
   if (error) throw error
@@ -387,9 +391,41 @@ async function processEvent(event: EngageEvent) {
     } else if (event.type === 'webhook.test') {
       // A successful no-op confirms the endpoint and signature are working.
     } else if (event.type === 'message.status') {
-      // Engage delivery statuses are accepted here. Outbound Engage sending
-      // is wired separately; existing Meta message records are not modified.
-      console.info('[engage] received message status event')
+      const statusData = asObject(event.data)
+      const providerMessageId = textValue(statusData.id)
+      const providerStatus = textValue(statusData.status)
+      const statusMap: Record<string, 'sending' | 'sent' | 'delivered' | 'read' | 'failed'> = {
+        queued: 'sending',
+        scheduled: 'sending',
+        sending: 'sending',
+        retrying: 'sending',
+        sent: 'sent',
+        delivered: 'delivered',
+        read: 'read',
+        played: 'delivered',
+        failed: 'failed',
+        cancelled: 'failed',
+      }
+      const mappedStatus = providerStatus ? statusMap[providerStatus] : undefined
+      if (providerMessageId && mappedStatus) {
+        const providerError = asObject(statusData.error)
+        const errorCode = typeof providerError.code === 'number' ? providerError.code : null
+        const errorTitle = textValue(providerError.title)
+        const errorDetails = textValue(providerError.detail)
+        const { error: statusUpdateError } = await db
+          .from('messages')
+          .update({
+            status: mappedStatus,
+            error_code: errorCode,
+            error_title: errorTitle,
+            error_details: errorDetails,
+          })
+          .eq('message_id', providerMessageId)
+          .eq('sender_type', 'bot')
+        if (statusUpdateError) throw statusUpdateError
+      } else {
+        console.warn('[engage] ignored incomplete or unsupported message.status event', event.id)
+      }
     } else {
       console.info('[engage] acknowledged event type:', event.type)
     }

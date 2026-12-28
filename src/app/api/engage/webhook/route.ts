@@ -69,7 +69,7 @@ function safeTimestamp(value: unknown, fallback: string) {
   return fallback
 }
 
-async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: string; phone: string; conversationId: string; phoneNumberId: string | null; body: string; shouldReply: boolean } | null> {
+async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: string; phone: string; conversationId: string; phoneNumberId: string | null; body: string; shouldReply: boolean; aiAutoreplyDisabled: boolean } | null> {
   const data = asObject(event.data)
   const from = textValue(data.from)
   if (!from) {
@@ -136,7 +136,7 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
 
   let { data: conversation, error: conversationError } = await db
     .from('conversations')
-    .select('id,status,first_inbound_at')
+    .select('id,status,first_inbound_at,ai_autoreply_disabled')
     .eq('account_id', accountId)
     .eq('contact_id', contact!.id)
     .maybeSingle()
@@ -230,6 +230,7 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
     phoneNumberId: textValue(data.phone_number_id),
     body: body.slice(0, 4096),
     shouldReply: contentType === 'text',
+    aiAutoreplyDisabled: conversation!.ai_autoreply_disabled === true,
   }
 }
 
@@ -366,7 +367,7 @@ async function processEvent(event: EngageEvent) {
   try {
     if (event.type === 'message.received') {
       const inbound = await processReceivedMessage(event)
-      if (inbound?.shouldReply) {
+      if (inbound?.shouldReply && !inbound.aiAutoreplyDisabled) {
         const reply = await generateAiReply(inbound.accountId, inbound.conversationId)
         if (reply) await sendAiReply({ ...inbound, reply, eventId: event.id })
       }

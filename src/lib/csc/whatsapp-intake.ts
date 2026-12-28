@@ -309,6 +309,15 @@ export async function handleCscWhatsAppIntake(input: IntakeInput) {
   }
   if (session.state === 'collect_documents' && session.service_request_id) {
     if (normalized === 'done') {
+      const missing = Array.isArray(session.missing_documents) ? session.missing_documents : []
+      if (missing.length > 0) {
+        await sendText(input,
+          'Your application is not ready for review yet. The following documents are still listed as pending:\\n' +
+          missing.map((item: string) => '• ' + item).join('\\n') +
+          '\\n\\nPlease send the remaining documents with captions matching the requested document names. If you cannot provide a document, reply HUMAN so the CSC operator can assist.'
+        )
+        return
+      }
       const { error: reqError } = await input.db.from('service_requests').update({
         intake_status: 'operator_review',
         notes: 'Customer completed WhatsApp intake. CSC operator must verify all details and documents before official submission.',

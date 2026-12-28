@@ -168,9 +168,13 @@ async function handleMedia(input: IntakeInput, session: any) {
     throw recordError
   }
   const caption = clean(input.body, 120)
-  const received = Array.from(new Set([...(session.received_documents ?? []), caption || filename]))
-  const missing = (session.missing_documents ?? []).filter((required: string) =>
-    !caption || !(caption.toLowerCase().includes(required.toLowerCase()) || required.toLowerCase().includes(caption.toLowerCase())))
+  const missingBefore = session.missing_documents ?? []
+  const matched = caption
+    ? missingBefore.filter((required: string) =>
+        caption.toLowerCase().includes(required.toLowerCase()) || required.toLowerCase().includes(caption.toLowerCase()))
+    : []
+  const received = Array.from(new Set([...(session.received_documents ?? []), ...(matched.length ? matched : [caption || filename])]))
+  const missing = missingBefore.filter((required: string) => !matched.includes(required))
   const { error: sessionError } = await input.db.from('csc_whatsapp_intake_sessions').update({
     received_documents: received, missing_documents: missing, updated_at: new Date().toISOString(),
     last_customer_message_at: new Date().toISOString(),

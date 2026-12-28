@@ -162,7 +162,19 @@ export default function ServiceRequestsPage() {
     toast.success(t.saved);
   }
 
-  async function updateDocument(id: string, document: string, checked: boolean) {\n    if (!canSendMessages) return;\n    const current = rows.find((row) => row.id === id);\n    if (!current) return;\n    const next = checked\n      ? [...current.documents_received, document]\n      : current.documents_received.filter((item) => item !== document);\n    const { error } = await supabase.from("service_requests").update({ documents_received: next }).eq("id", id);\n    if (error) { toast.error(t.saveError); return; }\n    setRows((prev) => prev.map((row) => row.id === id ? { ...row, documents_received: next } : row));\n  }\n\n  async function updateStatus(id: string, status: ServiceStatus) {
+  async function updateDocument(id: string, document: string, checked: boolean) {
+    if (!canSendMessages) return;
+    const current = rows.find((row) => row.id === id);
+    if (!current) return;
+    const next = checked
+      ? [...current.documents_received, document]
+      : current.documents_received.filter((item) => item !== document);
+    const { error } = await supabase.from("service_requests").update({ documents_received: next }).eq("id", id);
+    if (error) { toast.error(t.saveError); return; }
+    setRows((prev) => prev.map((row) => row.id === id ? { ...row, documents_received: next } : row));
+  }
+
+  async function updateStatus(id: string, status: ServiceStatus) {
     if (!canSendMessages) return;
     const { error } = await supabase.from("service_requests").update({ status }).eq("id", id);
     if (error) { toast.error(t.saveError); return; }

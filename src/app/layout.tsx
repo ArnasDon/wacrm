@@ -95,6 +95,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
+      dir={locale === "ur" || locale === "ks" ? "rtl" : "ltr"}
       data-theme={DEFAULT_THEME}
       data-mode={DEFAULT_MODE}
       className={`${inter.variable} h-full antialiased`}

@@ -16,7 +16,7 @@ import { ServiceRequestDocuments } from "@/components/service-requests/service-r
 
 type ServiceStatus = "pending" | "in_progress" | "awaiting_documents" | "completed" | "rejected";
 type OfficialStatus = "not_submitted" | "submitted" | "in_process" | "approved" | "rejected" | "ready" | "unknown";
-type ServiceType = "income_certificate" | "domicile_certificate" | "caste_certificate" | "birth_certificate" | "death_certificate" | "ration_card" | "pension" | "scholarship" | "utility_bill" | "other";
+type ServiceType = "income_certificate" | "domicile_certificate" | "caste_certificate" | "pan_card" | "birth_certificate" | "death_certificate" | "ration_card" | "pension" | "scholarship" | "utility_bill" | "other";
 type ServiceRequest = {
   id: string;
   reference_id: string;
@@ -43,7 +43,7 @@ const COPY = {
     created: "Created", actions: "Update status", pending: "Pending", in_progress: "In progress",
     officialStatus: "Official portal status", officialReference: "Official reference", saveOfficial: "Save", not_submitted: "Not submitted", submitted: "Submitted", in_process: "In process", approved: "Approved", ready: "Ready", unknown: "Not checked",
     awaiting_documents: "Awaiting documents", completed: "Completed", rejected: "Rejected",
-    income_certificate: "Income certificate", domicile_certificate: "Domicile certificate", caste_certificate: "Caste certificate",
+    income_certificate: "Income certificate", domicile_certificate: "Domicile certificate", caste_certificate: "Caste certificate", pan_card: "PAN Card",
     birth_certificate: "Birth certificate", death_certificate: "Death certificate", ration_card: "Ration card",
     pension: "Pension", scholarship: "Scholarship", utility_bill: "Utility bill", other: "Other service",
     total: "Total requests", open: "Open requests", waiting: "Awaiting documents", done: "Completed",
@@ -94,6 +94,7 @@ const DOCUMENTS: Record<ServiceType, string[]> = {
   income_certificate: ["Identity proof", "Address proof", "Income proof"],
   domicile_certificate: ["Identity proof", "Residence proof", "Date-of-birth proof"],
   caste_certificate: ["Identity proof", "Address proof", "Relevant supporting certificate"],
+  pan_card: ["PAN-accepted identity proof", "Date-of-birth proof", "Address proof if required", "Photograph/signature if required"],
   birth_certificate: ["Hospital or birth record", "Parent/guardian identity proof"],
   death_certificate: ["Medical/death record", "Applicant identity proof"],
   ration_card: ["Family details", "Address proof", "Identity proofs for family members"],
@@ -103,7 +104,7 @@ const DOCUMENTS: Record<ServiceType, string[]> = {
   other: ["Service-specific supporting documents"],
 };
 
-const SERVICES: ServiceType[] = ["income_certificate", "domicile_certificate", "caste_certificate", "birth_certificate", "death_certificate", "ration_card", "pension", "scholarship", "utility_bill", "other"];
+const SERVICES: ServiceType[] = ["income_certificate", "domicile_certificate", "caste_certificate", "pan_card", "birth_certificate", "death_certificate", "ration_card", "pension", "scholarship", "utility_bill", "other"];
 const STATUSES: ServiceStatus[] = ["pending", "in_progress", "awaiting_documents", "completed", "rejected"];
 const OFFICIAL_STATUSES: OfficialStatus[] = ["not_submitted", "submitted", "in_process", "approved", "rejected", "ready", "unknown"];
 

@@ -5,6 +5,7 @@ import { loadAiConfig } from '@/lib/ai/config'
 import { buildSystemPrompt } from '@/lib/ai/defaults'
 import { generateReply } from '@/lib/ai/generate'
 import { retrieveKnowledge } from '@/lib/ai/knowledge'
+import { handleCscWhatsAppIntake } from '@/lib/csc/whatsapp-intake'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -70,7 +71,7 @@ function safeTimestamp(value: unknown, fallback: string) {
   return fallback
 }
 
-async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: string; phone: string; conversationId: string; phoneNumberId: string | null; body: string; shouldReply: boolean; aiAutoreplyDisabled: boolean } | null> {
+async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: string; ownerUserId: string; contactId: string; phone: string; conversationId: string; phoneNumberId: string | null; body: string; contentType: string; mediaId: string | null; mediaFilename: string | null; shouldReply: boolean; aiAutoreplyDisabled: boolean } | null> {
   const data = asObject(event.data)
   const from = textValue(data.from)
   if (!from) {
@@ -206,6 +207,8 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
   const receivedAt = safeTimestamp(data.timestamp ?? event.created_at, new Date().toISOString())
   const providerMessageId = textValue(data.id) ?? textValue(data.wamid) ?? event.id
   const mediaUrl = textValue(typedContent.url) ?? textValue(typedContent.link)
+  const mediaId = textValue(typedContent.id) ?? textValue(typedContent.media_id)
+  const mediaFilename = textValue(typedContent.filename) ?? textValue(typedContent.file_name) ?? textValue(typedContent.name)
 
   const { data: insertedMessage, error: messageError } = await db
     .from('messages')
@@ -246,10 +249,15 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
 
   return {
     accountId,
+    ownerUserId,
+    contactId: contact!.id,
     phone,
     conversationId: conversation!.id,
     phoneNumberId: textValue(data.phone_number_id),
     body: body.slice(0, 4096),
+    contentType,
+    mediaId,
+    mediaFilename,
     shouldReply: contentType === 'text',
     aiAutoreplyDisabled: conversation!.ai_autoreply_disabled === true,
   }
@@ -399,25 +407,23 @@ async function processEvent(event: EngageEvent) {
   try {
     if (event.type === 'message.received') {
       const inbound = await processReceivedMessage(event)
-      if (inbound?.shouldReply && !inbound.aiAutoreplyDisabled) {
-        const result = await generateAiReply(inbound.accountId, inbound.conversationId)
-        if (result.handoff) {
-          // Pause automation immediately and route to the configured human
-          // agent (or leave unassigned in the shared inbox queue).
-          const { error: handoffError } = await db
-            .from('conversations')
-            .update({
-              ai_autoreply_disabled: true,
-              assigned_agent_id: result.handoffAgentId,
-              ai_handoff_summary: 'AI requested human assistance. Please review the latest customer message and take over.',
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', inbound.conversationId)
-            .eq('account_id', inbound.accountId)
-          if (handoffError) throw handoffError
-        } else if (result.reply) {
-          await sendAiReply({ ...inbound, reply: result.reply, eventId: event.id })
-        }
+      if (inbound && !inbound.aiAutoreplyDisabled) {
+        // Deterministic CSC intake runs before free-form AI. It owns service
+        // selection, applicant fields, consent, document collection and handoff.
+        await handleCscWhatsAppIntake({
+          db,
+          accountId: inbound.accountId,
+          ownerUserId: inbound.ownerUserId,
+          contactId: inbound.contactId,
+          conversationId: inbound.conversationId,
+          phone: inbound.phone,
+          phoneNumberId: inbound.phoneNumberId,
+          eventId: event.id,
+          body: inbound.body,
+          contentType: inbound.contentType,
+          mediaId: inbound.mediaId,
+          mediaFilename: inbound.mediaFilename,
+        })
       }
     } else if (event.type === 'webhook.test') {
       // A successful no-op confirms the endpoint and signature are working.

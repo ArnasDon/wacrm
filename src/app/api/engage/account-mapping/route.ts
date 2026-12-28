@@ -11,12 +11,12 @@ export async function GET() {
       .from('engage_account_mappings')
       .select('provider_org_id,phone_number_id,created_at,updated_at')
       .eq('account_id', accountId)
-      .maybeSingle()
+      .order('created_at', { ascending: false })
     if (error) {
       console.error('[engage/mapping GET]', error)
       return NextResponse.json({ error: 'Could not load WhatsApp routing.' }, { status: 500 })
     }
-    return NextResponse.json({ configured: Boolean(data), mapping: data ?? null })
+    return NextResponse.json({ configured: Boolean(data?.length), mappings: data ?? [] })
   } catch (err) {
     return toErrorResponse(err)
   }

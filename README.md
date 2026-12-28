@@ -21,7 +21,7 @@
 - Unique request reference IDs.
 - Normal / urgent priority.
 - Status tracking: pending, in progress, awaiting documents, completed and rejected.
-- Suggested document checklists (checklist guidance only; no document upload in this release).
+- Suggested document checklists with per-request received-item tracking (guidance only; no document upload in this release).
 - Search and operational summary cards.
 - English, Urdu and Kashmiri language selection for the Janseva navigation and service-request module.
 

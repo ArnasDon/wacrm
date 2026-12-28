@@ -27,7 +27,8 @@
 
 ## Important implementation status
 
-The service-request database migration is committed at `supabase/migrations/075_service_requests.sql` but has **not been applied to any Supabase project**. Apply it through the project's reviewed migration process before opening the Service Requests page. Existing CRM features still require their normal Supabase and Meta configuration.
+The service-request database migration is committed at `supabase/migrations/076_rpc_execute_hardening
+- `075_service_requests`.sql` but has **not been applied to any Supabase project**. Apply it through the project's reviewed migration process before opening the Service Requests page. Existing CRM features still require their normal Supabase and Meta configuration.
 
 The first release does not upload or store citizen documents, does not submit applications to government portals, and does not claim to be an official government service. Service checklists are general prompts only; CSC operators must verify current requirements with the relevant official department. Do not store Aadhaar numbers, identity scans, bank details or other sensitive data until secure storage, legal basis, consent, retention, access controls and audit procedures have been reviewed.
 

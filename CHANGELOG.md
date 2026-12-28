@@ -9,9 +9,9 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
-## [Unreleased]
+## [0.8.2] — 2026-12-28
 
-Please install this update soon.
+A security update. Please install it soon.
 
 > **Migration required, in a different order than usual:** update the
 > code and restart the app **first**, then apply
@@ -21,6 +21,13 @@ Please install this update soon.
 > version is still running, sending messages, templates and AI replies
 > stop until the new version is up. Make a database backup before you
 > start.
+>
+> These four files are all you need if you run the `v0.8.0` release from
+> GitHub, which already includes 0.8.1 and migrations up to 070. The app
+> has reported version 0.8.0 since July 2026, so on an older copy check
+> which files you have already applied. If any before 071 are missing,
+> stop the app, update the code, apply every missing file in number
+> order, then start the app.
 
 ### What you may notice
 
@@ -50,6 +57,9 @@ Please install this update soon.
 - Someone who is removed or is no longer an admin loses their open
   invitations, webhooks and API keys.
 - Replies from outside servers have a size limit.
+- Updated `es-toolkit`, `hono`, `postcss-selector-parser` and `semver` to
+  versions without known security problems. We found no way to reach the
+  affected code in this app.
 
 ## [0.8.1] — 2026-07-10
 

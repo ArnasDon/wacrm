@@ -77,7 +77,7 @@ function SignupPageInner() {
       : "/dashboard";
     const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -91,6 +91,15 @@ function SignupPageInner() {
     if (error) {
       setError(error.message);
       setLoading(false);
+      return;
+    }
+
+    // With "Confirm email" disabled, Supabase signs the user in right
+    // away and sends no email, so skip the "check your email" screen
+    // (issue #870). Full-page navigation for the same reason as /login:
+    // the middleware must see the new auth cookies (issue #365).
+    if (data.session) {
+      window.location.href = next;
       return;
     }
 

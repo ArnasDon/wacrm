@@ -152,13 +152,13 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
         contact_id: contact!.id,
         status: 'open',
       })
-      .select('id,status,first_inbound_at')
+      .select('id,status,first_inbound_at,ai_autoreply_disabled')
       .single()
 
     if (inserted.error?.code === '23505') {
       const retry = await db
         .from('conversations')
-        .select('id,status,first_inbound_at')
+        .select('id,status,first_inbound_at,ai_autoreply_disabled')
         .eq('account_id', accountId)
         .eq('contact_id', contact!.id)
         .single()

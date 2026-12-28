@@ -255,11 +255,13 @@ async function processReceivedMessage(event: EngageEvent): Promise<{ accountId: 
   }
 }
 
-async function generateAiReply(accountId: string, conversationId: string): Promise<string | null> {
+async function generateAiReply(accountId: string, conversationId: string): Promise<{ reply: string | null; handoff: boolean; handoffAgentId: string | null }> {
   // The account's encrypted BYOK config is the only source of AI credentials.
   // No global Gemini key is used for customer auto-replies.
   const config = await loadAiConfig(accountId)
-  if (!config || !config.isActive || !config.autoReplyEnabled) return null
+  if (!config || !config.isActive || !config.autoReplyEnabled) {
+    return { reply: null, handoff: false, handoffAgentId: null }
+  }
 
   const db = supabaseAdmin()
   const { count, error: countError } = await db
@@ -271,7 +273,7 @@ async function generateAiReply(accountId: string, conversationId: string): Promi
   if (countError) throw countError
   if ((count ?? 0) >= config.autoReplyMaxPerConversation) {
     console.info('[engage] auto-reply limit reached for conversation', conversationId)
-    return null
+    return { reply: null, handoff: false, handoffAgentId: null }
   }
 
   const { data: history, error } = await db
@@ -305,9 +307,13 @@ async function generateAiReply(accountId: string, conversationId: string): Promi
   const generated = await generateReply({ config, systemPrompt, messages })
   if (generated.handoff) {
     console.info('[engage] AI requested human handoff for conversation', conversationId)
-    return null
+    return { reply: null, handoff: true, handoffAgentId: config.handoffAgentId }
   }
-  return generated.text ? generated.text.slice(0, 3500) : null
+  return {
+    reply: generated.text ? generated.text.slice(0, 3500) : null,
+    handoff: false,
+    handoffAgentId: null,
+  }
 }
 
 async function sendAiReply(input: {
@@ -394,8 +400,24 @@ async function processEvent(event: EngageEvent) {
     if (event.type === 'message.received') {
       const inbound = await processReceivedMessage(event)
       if (inbound?.shouldReply && !inbound.aiAutoreplyDisabled) {
-        const reply = await generateAiReply(inbound.accountId, inbound.conversationId)
-        if (reply) await sendAiReply({ ...inbound, reply, eventId: event.id })
+        const result = await generateAiReply(inbound.accountId, inbound.conversationId)
+        if (result.handoff) {
+          // Pause automation immediately and route to the configured human
+          // agent (or leave unassigned in the shared inbox queue).
+          const { error: handoffError } = await db
+            .from('conversations')
+            .update({
+              ai_autoreply_disabled: true,
+              assigned_agent_id: result.handoffAgentId,
+              ai_handoff_summary: 'AI requested human assistance. Please review the latest customer message and take over.',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', inbound.conversationId)
+            .eq('account_id', inbound.accountId)
+          if (handoffError) throw handoffError
+        } else if (result.reply) {
+          await sendAiReply({ ...inbound, reply: result.reply, eventId: event.id })
+        }
       }
     } else if (event.type === 'webhook.test') {
       // A successful no-op confirms the endpoint and signature are working.

@@ -180,17 +180,17 @@ html[data-theme="violet"] {
 }
 
 html[data-theme="emerald"] {
-  --primary: oklch(0.62 0.16 162);
-  --primary-foreground: oklch(0.16 0.02 162);
-  --primary-hover: oklch(0.68 0.15 162);
-  --primary-soft: oklch(0.62 0.16 162 / 0.12);
-  --primary-soft-2: oklch(0.62 0.16 162 / 0.22);
-  --ring: oklch(0.62 0.16 162);
-  --chart-1: oklch(0.62 0.16 162);
+  --primary: #0F766E;
+  --primary-foreground: #ffffff;
+  --primary-hover: #0D9488;
+  --primary-soft: rgb(15 118 110 / 0.12);
+  --primary-soft-2: rgb(15 118 110 / 0.22);
+  --ring: #0F766E;
+  --chart-1: #0F766E;
   --chart-2: oklch(0.7 0.14 195);
-  --sidebar-primary: oklch(0.62 0.16 162);
-  --sidebar-primary-foreground: oklch(0.16 0.02 162);
-  --sidebar-ring: oklch(0.62 0.16 162);
+  --sidebar-primary: #0F766E;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #0F766E;
 }
 
 html[data-theme="cobalt"] {
@@ -373,3 +373,19 @@ html[data-mode="dark"] .simple-dashboard {
     align-self: flex-start;
   }
 }
+
+@media print {
+  .no-print, header, footer { display: none !important; }
+  .guide-step { break-inside: avoid; page-break-inside: avoid; }
+  .guide-step img { max-height: 7.2in; object-fit: contain; }
+  main { max-width: none !important; padding: 0 !important; }
+  body { background: #fff; }
+}
+
+/* Auth brand marks use the real asset colors even though the surrounding panel is dark. */
+div.hidden.min-h-\[500px\] img[src*="v2 with text to the right.svg"] { content: url('/images/chat-master-final-dark.svg'); filter: none !important; }
+div.hidden.min-h-\[500px\] { background-color: rgba(24, 59, 54, 0.68) !important; background-image: url('/images/relax-everything-is-sorted.webp') !important; background-size: cover !important; background-position: center !important; background-blend-mode: multiply; }
+div.hidden.min-h-\[500px\] > div:last-child { max-width: 92%; font-size: 0.8rem; }
+div.hidden.min-h-\[500px\] > div:last-child p { font-size: 0.82rem; line-height: 1.35; }
+div.hidden.min-h-\[500px\] > div:last-child p:last-child::after { content: '  ✦ AI   10:42  ✓✓'; display: block; margin-top: 4px; text-align: right; color: #dce9d3; font-size: 10px; }
+div.hidden.min-h-\[500px\] > div:last-child p:nth-child(2)::after { content: '  10:38'; float: right; color: #657386; font-size: 10px; margin-top: 4px; }

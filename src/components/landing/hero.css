@@ -51,8 +51,8 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #f8dce3;
-  color: #e43859;
+  background: #e3f0e6;
+  color: #183b36;
   font-size: 9px;
   font-weight: 600;
 }
@@ -68,8 +68,8 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #edf0f2;
-  color: #27313d;
+  background: #dce9d3;
+  color: #183b36;
   font-size: 10px;
   font-weight: 700;
 }
@@ -77,7 +77,7 @@
 .landing-phone-contact strong { display: block; color: #27313d; font-size: 9px; }
 .landing-phone-contact span { display: block; color: #657386; font-size: 8px; }
 .landing-phone-refresh { margin-left: auto; }
-.landing-phone-open { display: flex; align-items: center; gap: 2px; color: #ef365a; font-size: 8px; }
+.landing-phone-open { display: flex; align-items: center; gap: 2px; color: #236b57; font-size: 8px; }
 .landing-phone-messages {
   display: flex;
   flex: 1;
@@ -113,7 +113,7 @@
 .landing-phone-outgoing {
   align-self: flex-end;
   border-bottom-right-radius: 4px;
-  background: #f53659;
+  background: #236b57;
   color: white;
 }
 .landing-phone-time {
@@ -139,13 +139,13 @@
 .landing-phone-banner {
   gap: 4px;
   padding: 4px 8px;
-  border-block: 1px solid #f1dce1;
-  background: #fcecf0;
+  border-block: 1px solid #cbd9c8;
+  background: #eaf0e2;
   color: #27313d;
   font-size: 8px;
   font-weight: 500;
 }
-.landing-phone-banner > svg { color: #ef365a; }
+.landing-phone-banner > svg { color: #236b57; }
 .landing-phone-banner > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .landing-phone-takeover {
   display: inline-flex;
@@ -154,7 +154,7 @@
   flex-shrink: 0;
   margin-left: auto;
   padding: 2px 4px;
-  border: 1px solid #e8cbd3;
+  border: 1px solid #cbd9c8;
   border-radius: 4px;
   background: white;
 }
@@ -168,7 +168,7 @@
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: #f8b0bf;
+  background: #183b36;
   color: white;
 }
 .landing-phone-input {
@@ -198,15 +198,21 @@
 .landing-phone-side {
   display: block;
   position: absolute;
-  width: 5px;
-  border: 1px solid #42516a;
-  background: linear-gradient(90deg, #8795a8, #435167 55%, #263446);
-  border-radius: 3px;
-  box-shadow: 0 1px 2px #1e293b40;
+  width: 3px;
+  border: 0;
+  background: linear-gradient(180deg, #f7f8fa, #aeb5bf 45%, #6d7682 55%, #e7e9ed);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #6b728055;
 }
-.landing-phone-volume-up { left: -4px; top: 76px; height: 24px; }
-.landing-phone-volume-down { left: -4px; top: 106px; height: 30px; }
-.landing-phone-power { right: -4px; top: 94px; height: 40px; }
+.landing-phone-volume-up { left: -3px; top: 76px; height: 24px; }
+.landing-phone-volume-down { left: -3px; top: 106px; height: 30px; }
+.landing-phone-action { left: -3px; top: 146px; height: 18px; }
+.landing-phone-power { right: -3px; top: 94px; height: 40px; }
+.landing-phone-frame .mockup-phone {
+  border: 2px solid #c7ccd4;
+  background: #090b0f;
+  box-shadow: 0 0 0 1px #727985, inset 0 0 0 2px #20242b, 0 20px 40px #183b3630;
+}
 .landing-phone-frame .mockup-phone-camera {
   margin: 0;
   background: #080b10;
@@ -259,7 +265,7 @@
   .landing-event-time { margin-top: 2px; font-size: 8px; }
   .landing-phone-frame { width: 190px; }
   .landing-hero-landscape { left: 95px; }
-  .landing-phone-side { width: 4px; border-radius: 2px; }
+  .landing-phone-side { width: 2px; border-radius: 2px; }
   .landing-phone-frame .mockup-phone-camera::after {
     content: "";
     position: absolute;
@@ -271,9 +277,10 @@
     border-radius: 50%;
     background: #263446;
   }
-  .landing-phone-volume-up { left: -3px; top: 62px; height: 19px; }
-  .landing-phone-volume-down { left: -3px; top: 86px; height: 23px; }
-  .landing-phone-power { right: -3px; top: 76px; height: 32px; }
+  .landing-phone-volume-up { left: -2px; top: 62px; height: 19px; }
+  .landing-phone-volume-down { left: -2px; top: 86px; height: 23px; }
+  .landing-phone-action { left: -2px; top: 117px; height: 15px; }
+  .landing-phone-power { right: -2px; top: 76px; height: 32px; }
   .landing-phone-screen.mockup-phone-display { border-radius: 27px; }
   .landing-phone-status { height: 28px; padding: 0 16px; font-size: 9px; }
   .landing-phone-status-icons { gap: 3px; }

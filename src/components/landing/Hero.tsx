@@ -28,11 +28,11 @@ function ChatPreview() {
     <div aria-hidden="true" className="landing-hero-visual relative mx-auto mt-10 h-[430px] w-full max-w-[342px] md:mt-0 md:h-[500px] md:w-[480px] md:max-w-none">
       <div className="landing-hero-landscape absolute top-0 right-0 z-0 h-[370px] overflow-hidden rounded-[20px] md:right-auto md:h-[440px] md:w-[355px] md:rounded-[28px]">
         <Image
-          src="/images/relax-everything%20is%20sorted.jpg"
+          src="/images/relax-everything-is-sorted.webp"
           alt=""
           fill
           priority
-          sizes="(max-width: 767px) 250px, 355px"
+          sizes="(max-width: 767px) 250px, (max-width: 1199px) 320px, 355px"
           className="object-cover object-[center_65%]"
         />
       </div>
@@ -40,6 +40,7 @@ function ChatPreview() {
       <div className="landing-phone-frame absolute top-[34px] left-0 z-10 h-[390px] md:top-[30px] md:h-[470px]">
         <span className="landing-phone-side landing-phone-volume-up" />
         <span className="landing-phone-side landing-phone-volume-down" />
+        <span className="landing-phone-side landing-phone-action" />
         <span className="landing-phone-side landing-phone-power" />
         <div className="mockup-phone relative z-10 block h-full w-full max-w-none overflow-hidden rounded-[32px] border-[5px] border-slate-900 bg-slate-900 p-0 shadow-2xl md:rounded-[40px] md:border-[7px]">
         <div className="mockup-phone-camera absolute top-1.5 left-1/2 z-20 m-0 h-4 w-16 -translate-x-1/2 rounded-full bg-black md:top-2 md:h-5 md:w-20" />

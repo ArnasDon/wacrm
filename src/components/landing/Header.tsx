@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Menu, MessageSquare, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 
 const links = [
   { href: '/#features', label: 'Features' },
@@ -32,11 +32,12 @@ export function Header() {
   return (
     <header className="sticky top-0 z-50 h-[72px] border-b border-black/5 bg-[#f7f6f0]/85 text-[#183b36] backdrop-blur">
       <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between px-6">
-        <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2.5 text-lg font-bold tracking-tight">
-          <span className="grid size-9 place-items-center rounded-xl bg-[#183b36] text-white">
-            <MessageSquare size={18} />
-          </span>
-          Chat Master
+        <Link href="/" onClick={() => setOpen(false)} className="flex items-center">
+          <img
+            src="/images/v2 with text to the right.svg"
+            alt="Chat Master"
+            className="h-11 w-auto"
+          />
         </Link>
         <nav aria-label="Main navigation" className="hidden items-center gap-8 text-sm font-medium lg:flex">
           {links.map(link => <Link key={link.href} href={link.href} className="hover:text-[#236b57]">{link.label}</Link>)}

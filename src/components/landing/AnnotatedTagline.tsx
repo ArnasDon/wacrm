@@ -15,15 +15,24 @@ export function AnnotatedTagline() {
       strokeWidth: 1.8,
       padding: 2,
       iterations: 2,
+      multiline: true,
       animate: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     })
-    annotation.show()
-    return () => annotation.remove()
+
+    let active = true
+    document.fonts.ready.then(() => {
+      if (active) annotation.show()
+    })
+
+    return () => {
+      active = false
+      annotation.remove()
+    }
   }, [])
 
   return (
     <p className="mt-4 text-sm text-[#49655e]">
-      <span ref={textRef} className="inline-block">
+      <span ref={textRef}>
         Create your account. Connect your number. Start replying.
       </span>
     </p>

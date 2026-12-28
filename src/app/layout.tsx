@@ -33,7 +33,7 @@ const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: [{ url: "/icon" }],
+    icon: [{ url: "/images/v2 icon.svg", type: "image/svg+xml" }],
   },
   formatDetection: {
     email: false,

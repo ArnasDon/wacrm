@@ -15,7 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { MessageSquare, CheckCircle, UsersRound } from "lucide-react";
+import { ArrowLeft, MessageSquare, CheckCircle, UsersRound } from "lucide-react";
 
 // `useSearchParams` opts the component out of static prerendering
 // unless wrapped in Suspense — same pattern as /login.
@@ -100,11 +100,12 @@ function SignupPageInner() {
 
   if (success) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-md border-border bg-card">
+      <div className="relative grid min-h-screen place-items-center bg-[#f7f6f0] px-4 py-10 text-[#183b36]">
+        <Link href="/" className="absolute top-6 left-6 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#236b57] hover:bg-[#e6eddf]"><ArrowLeft size={16} /> Back to home</Link>
+        <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-[#dcded2] bg-[#fffdf7] md:grid-cols-2"><div className="hidden min-h-[500px] flex-col justify-between bg-[#183b36] bg-[url('/images/chat-master-final-dark.svg')] bg-[length:180px_auto] bg-[right_2rem_bottom_2rem] bg-no-repeat p-8 text-white md:flex"><div><img src="/images/v2 with text to the right.svg" alt="Chat Master" className="h-8 w-auto brightness-0 invert" /><p className="mt-8 max-w-sm text-3xl font-bold leading-tight">Reply to customers while you sleep.</p></div><div className="rounded-2xl bg-white/10 p-4 text-sm"><p className="text-white/70">Chat Master assistant</p><p className="mt-2 rounded-xl bg-[#dce9d3] px-3 py-2 text-[#183b36]">Thanks for reaching out. We’ll help you shortly.</p></div></div><Card className="w-full border-0 bg-transparent shadow-none">
           <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-              <CheckCircle className="h-6 w-6 text-primary" />
+            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-[#eaf0e2]">
+              <CheckCircle className="h-6 w-6 text-[#236b57]" />
             </div>
             <CardTitle className="text-xl text-foreground">
               {t("checkEmailTitle")}
@@ -134,26 +135,27 @@ function SignupPageInner() {
               </Button>
             </Link>
           </CardContent>
-        </Card>
+        </Card></div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md border-border bg-card">
+    <div className="relative grid min-h-screen place-items-center bg-[#f7f6f0] px-4 py-10 text-[#183b36]">
+      <Link href="/" className="absolute top-6 left-6 inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-[#236b57] hover:bg-[#e6eddf]"><ArrowLeft size={16} /> Back to home</Link>
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-[#dcded2] bg-[#fffdf7] md:grid-cols-2"><div className="hidden min-h-[500px] flex-col justify-between bg-[#183b36] bg-[url('/images/chat-master-final-dark.svg')] bg-[length:180px_auto] bg-[right_2rem_bottom_2rem] bg-no-repeat p-8 text-white md:flex"><div><img src="/images/v2 with text to the right.svg" alt="Chat Master" className="h-8 w-auto brightness-0 invert" /><p className="mt-8 max-w-sm text-3xl font-bold leading-tight">Reply to customers while you sleep.</p></div><div className="rounded-2xl bg-white/10 p-4 text-sm"><p className="text-white/70">Chat Master assistant</p><p className="mt-2 rounded-xl bg-[#dce9d3] px-3 py-2 text-[#183b36]">Your workspace is ready when you are.</p></div></div><Card className="w-full border-0 bg-transparent shadow-none">
         <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
+          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-[#eaf0e2]">
             {inviteToken ? (
-              <UsersRound className="h-6 w-6 text-primary" />
+              <UsersRound className="h-6 w-6 text-[#236b57]" />
             ) : (
-              <MessageSquare className="h-6 w-6 text-primary" />
+              <img src="/images/v2 icon.svg" alt="Logo" className="h-7 w-7" />
             )}
           </div>
-          <CardTitle className="text-xl text-foreground">
+          <CardTitle className="text-xl text-[#183b36]">
             {inviteToken ? t("titleJoin") : t("title")}
           </CardTitle>
-          <CardDescription className="text-muted-foreground">
+          <CardDescription className="text-[#49655e]">
             {inviteToken ? t("descJoin") : t("desc")}
           </CardDescription>
         </CardHeader>
@@ -176,7 +178,7 @@ function SignupPageInner() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="border-[#cbd9c8] !bg-white text-[#183b36] placeholder:text-[#49655e] focus-visible:border-[#236b57] focus-visible:ring-[#236b57]/20"
               />
             </div>
 
@@ -191,7 +193,7 @@ function SignupPageInner() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="border-[#cbd9c8] !bg-white text-[#183b36] placeholder:text-[#49655e] focus-visible:border-[#236b57] focus-visible:ring-[#236b57]/20"
               />
             </div>
 
@@ -206,7 +208,7 @@ function SignupPageInner() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="border-[#cbd9c8] !bg-white text-[#183b36] placeholder:text-[#49655e] focus-visible:border-[#236b57] focus-visible:ring-[#236b57]/20"
               />
             </div>
 
@@ -221,20 +223,20 @@ function SignupPageInner() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
+                className="border-[#cbd9c8] !bg-white text-[#183b36] placeholder:text-[#49655e] focus-visible:border-[#236b57] focus-visible:ring-[#236b57]/20"
               />
             </div>
 
             <Button
               type="submit"
               disabled={loading}
-              className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+              className="mt-2 h-10 w-full bg-[#183b36] text-white hover:bg-[#236b57] disabled:opacity-50"
             >
               {loading ? t("creating") : t("submit")}
             </Button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-muted-foreground">
+          <p className="mt-6 text-center text-sm text-[#49655e]">
             {t("haveAccount")}{" "}
             <Link
               href={
@@ -242,13 +244,13 @@ function SignupPageInner() {
                   ? `/login?invite=${encodeURIComponent(inviteToken)}`
                   : "/login"
               }
-              className="text-primary hover:text-primary/80"
+              className="text-[#236b57] hover:text-[#183b36]"
             >
               {t("signIn")}
             </Link>
           </p>
         </CardContent>
-      </Card>
+      </Card></div>
     </div>
   );
 }

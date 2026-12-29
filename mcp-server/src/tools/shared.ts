@@ -9,8 +9,27 @@
 // stack trace.
 // ============================================================
 
+import { z } from 'zod';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { WacrmApiError } from '../client.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A wacrm record id (a UUID, any case — the same check the API makes).
+ *
+ * Validated here, not left to the API: an id becomes a path segment.
+ * An empty id builds `/contacts/`, which Next.js redirects (308) to the
+ * `/contacts` list route, so get_contact returned a page of the
+ * account's contacts as if it were the one asked for (same for
+ * conversations). `.` and `..` collapse the same way when the URL is
+ * parsed; other tools landed on the wrong route and got a 404 or 405.
+ * As a list filter, an empty id is dropped from the query and the list
+ * comes back unfiltered.
+ */
+export function idSchema(what: string) {
+  return z.string().regex(UUID_RE, `${what} must be a UUID`);
+}
 
 export function jsonResult(payload: unknown): CallToolResult {
   return {

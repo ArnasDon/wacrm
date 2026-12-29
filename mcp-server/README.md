@@ -104,6 +104,7 @@ the server layers three guards:
 npm install
 npm run build      # compile to dist/
 npm run typecheck
+npm test           # tool contract tests (no network; fetch is stubbed)
 npm start          # run the compiled server (needs the env vars)
 ```
 

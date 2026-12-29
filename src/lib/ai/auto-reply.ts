@@ -181,6 +181,25 @@ export async function dispatchInboundToAiReply(
           .eq('id', conversationId)
           .is('assigned_agent_id', null)
       }
+      // If the model wrote a short "a person will answer here" line
+      // before the sentinel, send it so the customer isn't left in
+      // silence. Sent after the pause, and best-effort: a failed send
+      // must never leave the bot active on a thread it handed off. Not
+      // counted against the reply cap — it's the bot's last message here.
+      if (handoff && text) {
+        try {
+          await engineSendText({
+            accountId,
+            userId: configOwnerUserId,
+            conversationId,
+            contactId,
+            text,
+            aiGenerated: true,
+          })
+        } catch (err) {
+          console.error('[ai auto-reply] handoff message send failed:', err)
+        }
+      }
       return
     }
 

@@ -326,6 +326,49 @@ describe('dispatchInboundToAiReply — handoff', () => {
     expect(h.state.updatePayload).not.toHaveProperty('assigned_agent_id')
   })
 
+  it('sends the handoff line after pausing the bot, without using a reply slot', async () => {
+    h.generateReply.mockResolvedValue({
+      text: 'A teammate will reply here shortly.',
+      handoff: true,
+    })
+    let pausedBeforeSend = false
+    h.engineSendText.mockImplementation(async () => {
+      pausedBeforeSend = h.state.updatePayload?.ai_autoreply_disabled === true
+      return { whatsapp_message_id: 'wamid.out-1' }
+    })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: 'A teammate will reply here shortly.',
+        aiGenerated: true,
+      }),
+    )
+    expect(pausedBeforeSend).toBe(true)
+    expect(h.state.rpcCalls).toHaveLength(0)
+    expect(h.state.updatePayload).toMatchObject({ ai_autoreply_disabled: true })
+  })
+
+  it('still hands off when the handoff line fails to send', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
+    h.generateReply.mockResolvedValue({
+      text: 'A teammate will reply here shortly.',
+      handoff: true,
+    })
+    h.engineSendText.mockRejectedValue(new Error('meta down'))
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.state.updatePayload).toMatchObject({
+      ai_autoreply_disabled: true,
+      assigned_agent_id: 'agent-7',
+    })
+    expect(errSpy).toHaveBeenCalledWith(
+      '[ai auto-reply] handoff message send failed:',
+      expect.any(Error),
+    )
+    errSpy.mockRestore()
+  })
+
   it('routes to the configured handoff agent on handoff', async () => {
     h.loadAiConfig.mockResolvedValue(aiConfig({ handoffAgentId: 'agent-7' }))
     h.generateReply.mockResolvedValue({ text: '', handoff: true })

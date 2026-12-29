@@ -3,6 +3,7 @@
 import type { Deal, PipelineStage } from "@/types";
 import { Calendar, Check, X } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
+import { parseISO } from "date-fns";
 import { useLocale, useTranslations } from "next-intl";
 
 interface DealCardProps {
@@ -12,8 +13,11 @@ interface DealCardProps {
   isOverlay?: boolean;
 }
 
+// `expected_close_date` is a DATE ("YYYY-MM-DD"). `new Date()` reads that as
+// midnight UTC, which is the day before anywhere west of UTC; `parseISO`
+// reads it as local midnight.
 function formatDate(dateStr: string, locale: string) {
-  return new Date(dateStr).toLocaleDateString(locale, {
+  return parseISO(dateStr).toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   engineSendText: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
   sendTypingIndicator: vi.fn(),
+  logAiUsage: vi.fn(),
   state: {
     conv: null as Record<string, unknown> | null,
     autoResponders: [] as { id: string }[],
@@ -18,6 +19,11 @@ const h = vi.hoisted(() => ({
     updates: [] as { payload: Record<string, unknown>; isNull: string[] }[],
     rpcCalls: [] as { name: string; args: unknown }[],
     latestInbound: [] as { message_id: string }[],
+    latestInboundQueries: 0,
+    // Sorted by the query's .order() keys; remaining ties alternate per query, as Postgres may.
+    inboundRows: null as
+      | { id: string; message_id: string; created_at: string }[]
+      | null,
   },
 }))
 
@@ -25,6 +31,7 @@ vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }))
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
+vi.mock('./usage', () => ({ logAiUsage: h.logAiUsage }))
 vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: h.loadAccountMetaCredentials,
@@ -47,12 +54,31 @@ vi.mock('./admin-client', () => ({
         return chain
       }
       if (table === 'messages') {
+        const orders: { column: string; ascending: boolean }[] = []
         const chain = {
           select: () => chain,
           eq: () => chain,
-          order: () => chain,
-          limit: () =>
-            Promise.resolve({ data: h.state.latestInbound, error: null }),
+          order: (column: string, opts: { ascending: boolean }) => {
+            orders.push({ column, ascending: opts.ascending })
+            return chain
+          },
+          limit: (n: number) => {
+            const query = h.state.latestInboundQueries++
+            const rows = h.state.inboundRows
+            if (!rows) {
+              return Promise.resolve({ data: h.state.latestInbound, error: null })
+            }
+            const base = query % 2 === 0 ? [...rows] : [...rows].reverse()
+            const sorted = base.sort((a, b) => {
+              for (const { column, ascending } of orders) {
+                const key = column as 'id' | 'created_at'
+                if (a[key] === b[key]) continue
+                return (a[key] < b[key] ? -1 : 1) * (ascending ? 1 : -1)
+              }
+              return 0
+            })
+            return Promise.resolve({ data: sorted.slice(0, n), error: null })
+          },
         }
         return chain
       }
@@ -113,6 +139,11 @@ function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
 }
 
 beforeEach(() => {
+  // Debounce off by default so the gate tests run without timers; the
+  // debounce suite below opts back in.
+  vi.stubEnv('AI_AUTOREPLY_DEBOUNCE_MS', '0')
+  h.state.latestInboundQueries = 0
+  h.logAiUsage.mockReset()
   h.state.conv = {
     assigned_agent_id: null,
     ai_autoreply_disabled: false,
@@ -124,6 +155,7 @@ beforeEach(() => {
   h.state.updates = []
   h.state.rpcCalls = []
   h.state.latestInbound = [{ message_id: 'wamid.inbound-1' }]
+  h.state.inboundRows = null
   h.loadAiConfig.mockResolvedValue(aiConfig())
   h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'hi' }])
   h.retrieveKnowledge.mockResolvedValue([])
@@ -134,6 +166,11 @@ beforeEach(() => {
     accessToken: 'tok',
   })
   h.sendTypingIndicator.mockResolvedValue(undefined)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
 })
 
 describe('dispatchInboundToAiReply — eligibility gates', () => {
@@ -346,5 +383,90 @@ describe('dispatchInboundToAiReply — handoff', () => {
     expect(pause?.isNull).toEqual([])
     expect(assign?.payload).toEqual({ assigned_agent_id: 'agent-7' })
     expect(assign?.isNull).toEqual(['assigned_agent_id'])
+  })
+})
+
+describe('dispatchInboundToAiReply — debounce', () => {
+  beforeEach(() => {
+    vi.stubEnv('AI_AUTOREPLY_DEBOUNCE_MS', '4000')
+    vi.useFakeTimers()
+  })
+
+  it('exits before any paid work when a newer message arrives during the wait', async () => {
+    const run = dispatchInboundToAiReply(ARGS)
+    await vi.advanceTimersByTimeAsync(1000)
+    // Customer sends a follow-up while this run is waiting.
+    h.state.latestInbound = [{ message_id: 'wamid.inbound-2' }]
+    await vi.advanceTimersByTimeAsync(3000)
+    await run
+    expect(h.buildConversationContext).not.toHaveBeenCalled()
+    expect(h.retrieveKnowledge).not.toHaveBeenCalled()
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.logAiUsage).not.toHaveBeenCalled()
+    expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('lets the newest message run proceed after the quiet period', async () => {
+    const run = dispatchInboundToAiReply(ARGS)
+    await vi.advanceTimersByTimeAsync(3999)
+    // Still waiting — nothing paid or visible yet.
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await run
+    expect(h.sendTypingIndicator).toHaveBeenCalledTimes(1)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    expect(h.logAiUsage).toHaveBeenCalledTimes(1)
+    expect(h.engineSendText).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: 'conv-1', text: 'Hello!' }),
+    )
+    // Pre-generation debounce check + post-generation check.
+    expect(h.state.latestInboundQueries).toBe(2)
+  })
+
+  it('replies exactly once when two burst messages share a timestamp', async () => {
+    const sameSecond = '2026-12-09T10:00:00.000Z'
+    h.state.inboundRows = [
+      { id: 'a1', message_id: 'wamid.inbound-1', created_at: sameSecond },
+      { id: 'b2', message_id: 'wamid.inbound-2', created_at: sameSecond },
+    ]
+    const first = dispatchInboundToAiReply(ARGS)
+    const second = dispatchInboundToAiReply({
+      ...ARGS,
+      inboundMessageId: 'wamid.inbound-2',
+    })
+    await vi.advanceTimersByTimeAsync(4000)
+    await Promise.all([first, second])
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+  })
+
+  it('performs no wait when AI_AUTOREPLY_DEBOUNCE_MS=0', async () => {
+    vi.stubEnv('AI_AUTOREPLY_DEBOUNCE_MS', '0')
+    // Resolves without advancing fake timers → no setTimeout was awaited.
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    // Only the post-generation newer-inbound check ran.
+    expect(h.state.latestInboundQueries).toBe(1)
+  })
+
+  it('skips the debounce when no inbound wamid is supplied', async () => {
+    const { inboundMessageId: _omit, ...legacyArgs } = ARGS
+    void _omit
+    await dispatchInboundToAiReply(legacyArgs)
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.state.latestInboundQueries).toBe(0)
+  })
+
+  it('does not wait when a cheap gate already short-circuits', async () => {
+    h.state.conv = {
+      assigned_agent_id: 'agent-9',
+      ai_autoreply_disabled: false,
+      ai_reply_count: 0,
+    }
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.state.latestInboundQueries).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

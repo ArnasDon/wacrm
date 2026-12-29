@@ -1660,7 +1660,10 @@
       "fieldsCount": "커스텀 필드 {count}개",
       "appearance": "{mode} 모드 · {theme} 색상",
       "yourAccount": "내 계정",
-      "loading": "불러오는 중…"
+      "loading": "불러오는 중…",
+      "managedVersion": "서버를 직접 운영하고 싶지 않으신가요? Fabula CRM은 저희가 대신 운영하는 유료 버전입니다.",
+      "managedVersionLink": "이전 방법 (영어)",
+      "hideManagedVersion": "이 안내 숨기기"
     },
     "members": {
       "title": "팀원",

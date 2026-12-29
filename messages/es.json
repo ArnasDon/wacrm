@@ -1660,7 +1660,10 @@
       "fieldsCount": "{count} {count, plural, =1 {campo personalizado} other {campos personalizados}}",
       "appearance": "modo {mode} · acento {theme}",
       "yourAccount": "Tu cuenta",
-      "loading": "Cargando…"
+      "loading": "Cargando…",
+      "managedVersion": "¿No quieres mantener tu propio servidor? Fabula CRM es la versión de pago que gestionamos por ti.",
+      "managedVersionLink": "Cómo cambiarte (en inglés)",
+      "hideManagedVersion": "Ocultar este aviso"
     },
     "members": {
       "title": "Miembros del equipo",

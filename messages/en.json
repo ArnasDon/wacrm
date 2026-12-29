@@ -820,6 +820,8 @@
     },
     "board": {
       "dropDealHere": "Drop a deal here",
+      "overdueDeals": "Overdue deals ({count, number})",
+      "noOverdueDeals": "No overdue open deals in this pipeline.",
       "addDeal": "Add Deal"
     },
     "card": {

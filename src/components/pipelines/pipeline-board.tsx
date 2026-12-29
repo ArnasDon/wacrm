@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
+import { getOverdueDeals } from "@/lib/pipelines/overdue-deals";
 import { useTranslations } from "next-intl";
 
 interface PipelineBoardProps {
@@ -38,7 +39,11 @@ export function PipelineBoard({
   onEditDeal,
 }: PipelineBoardProps) {
   const { defaultCurrency } = useAuth();
+  const t = useTranslations("Pipelines.board");
   const [activeDealId, setActiveDealId] = useState<string | null>(null);
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const overdueDeals = getOverdueDeals(deals);
+  const visibleDeals = overdueOnly ? overdueDeals : deals;
 
   const sortedStages = useMemo(
     () => [...stages].sort((a, b) => a.position - b.position),
@@ -48,12 +53,12 @@ export function PipelineBoard({
   const dealsByStage = useMemo(() => {
     const map = new Map<string, Deal[]>();
     for (const stage of sortedStages) map.set(stage.id, []);
-    for (const deal of deals) {
+    for (const deal of visibleDeals) {
       const bucket = map.get(deal.stage_id);
       if (bucket) bucket.push(deal);
     }
     return map;
-  }, [sortedStages, deals]);
+  }, [sortedStages, visibleDeals]);
 
   const sensors = useSensors(
     // 5px activation distance avoids clicks being interpreted as drags.
@@ -64,7 +69,7 @@ export function PipelineBoard({
   );
 
   const activeDeal = activeDealId
-    ? deals.find((d) => d.id === activeDealId) ?? null
+    ? visibleDeals.find((d) => d.id === activeDealId) ?? null
     : null;
 
   function handleDragStart(event: DragStartEvent) {
@@ -78,7 +83,7 @@ export function PipelineBoard({
     const dealId = String(active.id);
     const targetStageId = String(over.id);
 
-    const deal = deals.find((d) => d.id === dealId);
+    const deal = visibleDeals.find((d) => d.id === dealId);
     if (!deal || deal.stage_id === targetStageId) return;
     if (!sortedStages.some((s) => s.id === targetStageId)) return;
 
@@ -97,6 +102,22 @@ export function PipelineBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant={overdueOnly ? "secondary" : "outline"}
+          size="sm"
+          aria-pressed={overdueOnly}
+          onClick={() => setOverdueOnly((value) => !value)}
+        >
+          {t("overdueDeals", { count: overdueDeals.length })}
+        </Button>
+        {overdueOnly && overdueDeals.length === 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t("noOverdueDeals")}
+          </p>
+        )}
+      </div>
       {/* snap-x + snap-mandatory on mobile so swipes land the next
           stage cleanly at the viewport edge instead of mid-column.
           Disabled on lg+ where snapping would interfere with the

@@ -417,6 +417,7 @@ export default function PipelinesPage() {
         <>
           <PipelineAnalytics stages={stages} deals={deals} />
           <PipelineBoard
+            key={selectedPipelineId}
             stages={stages}
             deals={deals}
             onDealMoved={handleDealMoved}

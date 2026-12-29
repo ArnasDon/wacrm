@@ -202,10 +202,14 @@ export default function PipelinesPage() {
   const refreshPipelines = useCallback(async () => {
     const list = await loadPipelines();
     setPipelines(list);
-    if (list.length === 0) setSelectedPipelineId("");
-    else if (!list.some((p) => p.id === selectedPipelineId))
-      setSelectedPipelineId(list[0].id);
-  }, [loadPipelines, selectedPipelineId]);
+    setSelectedPipelineId((current) =>
+      list.length === 0
+        ? ""
+        : list.some((p) => p.id === current)
+          ? current
+          : list[0].id,
+    );
+  }, [loadPipelines]);
 
   const refreshStages = useCallback(async () => {
     if (!selectedPipelineId) return;

@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
+import { countClosedSince } from "@/lib/pipelines/closed-deals";
 import { useTranslations } from "next-intl";
 
 interface PipelineAnalyticsProps {
@@ -72,16 +73,8 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
 
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const thisMonth = (d: Deal) => {
-      const ts = d.updated_at ?? d.created_at;
-      return ts ? new Date(ts) >= monthStart : false;
-    };
-    const wonThisMonth = deals.filter(
-      (d) => d.status === "won" && thisMonth(d),
-    ).length;
-    const lostThisMonth = deals.filter(
-      (d) => d.status === "lost" && thisMonth(d),
-    ).length;
+    const wonThisMonth = countClosedSince(deals, "won", monthStart);
+    const lostThisMonth = countClosedSince(deals, "lost", monthStart);
 
     return {
       totalCount,

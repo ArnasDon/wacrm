@@ -67,6 +67,19 @@ const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP
   ? (process.env.NEXT_PUBLIC_APP_LOCALE as string)
   : "en";
 
+// Next.js disables `workerThreads` on Node.js >= 24.13.1 due to a worker-thread
+// teardown crash with native addons (nodejs/node#65100) and emits a warning
+// while falling back to `childProcesses`. Keep `workerThreads` only on
+// unaffected runtimes (e.g. Node 22 builds where childProcesses are killed).
+const [nodeMajor = 0, nodeMinor = 0, nodePatch = 0] = (process.versions?.node ?? "")
+  .split(".")
+  .map((part) => Number.parseInt(part, 10) || 0);
+const isNodeAffectedByWorkerTeardownBug =
+  !process.versions?.bun &&
+  !process.versions?.deno &&
+  (nodeMajor > 24 ||
+    (nodeMajor === 24 && (nodeMinor > 13 || (nodeMinor === 13 && nodePatch >= 1))));
+
 const nextConfig: NextConfig = {
   turbopack: {
     resolveAlias: {
@@ -78,7 +91,9 @@ const nextConfig: NextConfig = {
   // Harmless outside Docker: `next start` keeps working as before.
   output: "standalone",
   experimental: {
-    turbopackPluginRuntimeStrategy: "workerThreads",
+    ...(!isNodeAffectedByWorkerTeardownBug && {
+      turbopackPluginRuntimeStrategy: "workerThreads",
+    }),
     cpus: 4,
   },
   // Stop `next dev` from overwriting the repo's hand-written AGENTS.md.

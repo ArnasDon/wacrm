@@ -96,20 +96,11 @@ export function parseContactCsv(text: string): ParseContactCsvResult {
 
     rows.push({
       phone,
-      name:
-        nameIdx >= 0
-          ? values[nameIdx]?.replace(/["']/g, '').trim() || undefined
-          : undefined,
-      email:
-        emailIdx >= 0
-          ? values[emailIdx]?.replace(/["']/g, '').trim() || undefined
-          : undefined,
-      company:
-        companyIdx >= 0
-          ? values[companyIdx]?.replace(/["']/g, '').trim() || undefined
-          : undefined,
+      name: nameIdx >= 0 ? values[nameIdx] || undefined : undefined,
+      email: emailIdx >= 0 ? values[emailIdx] || undefined : undefined,
+      company: companyIdx >= 0 ? values[companyIdx] || undefined : undefined,
       tagNames:
-        tagsIdx >= 0 ? parseTagCell(values[tagsIdx]?.replace(/["']/g, '')) : [],
+        tagsIdx >= 0 ? parseTagCell(values[tagsIdx]) : [],
     });
   }
 
@@ -144,8 +135,12 @@ function parseCsvLine(line: string, delimiter = ','): string[] {
   let current = '';
   let inQuotes = false;
 
-  for (const char of line) {
-    if (char === '"') {
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"' && inQuotes && line[i + 1] === '"') {
+      current += '"';
+      i++;
+    } else if (char === '"') {
       inQuotes = !inQuotes;
     } else if (char === delimiter && !inQuotes) {
       values.push(current.trim());

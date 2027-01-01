@@ -91,6 +91,12 @@ BEGIN
   END;
 
   BEGIN
+    UPDATE whatsapp_config SET provider = 'baileys' WHERE account_id = current_setting('ci.account_a')::uuid;
+    RAISE EXCEPTION 'an admin changed the WhatsApp provider directly';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
     INSERT INTO whatsapp_config (user_id, account_id, phone_number_id, access_token)
     VALUES ('a0000000-0000-4000-8000-000000000001', current_setting('ci.account_a')::uuid, '100000000000003', 'x');
     RAISE EXCEPTION 'an admin inserted a whatsapp_config row directly';

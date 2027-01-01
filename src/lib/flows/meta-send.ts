@@ -1,15 +1,17 @@
-import {
-  sendInteractiveButtons,
-  sendInteractiveList,
-  sendMediaMessage,
-  sendTextMessage,
-  type InteractiveButton,
-  type InteractiveListSection,
-  type MediaKind,
-  type MetaSendResult,
-} from '@/lib/whatsapp/meta-api'
-import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
+import type {
+  InteractiveButton,
+  InteractiveListSection,
+  InteractiveMessagePayload,
+} from '@/lib/whatsapp/interactive'
 import { decrypt } from '@/lib/whatsapp/encryption'
+import {
+  getTransport,
+  normalizeProvider,
+  type ProviderSendResult,
+  type TransportMediaKind,
+  type WhatsAppProvider,
+  type WhatsAppTransport,
+} from '@/lib/whatsapp/transport'
 import {
   persistBotMessage,
   resolveEngineRecipient,
@@ -32,18 +34,23 @@ const t = getT('LibErrors')
 export async function loadAccountMetaCredentials(
   db: ReturnType<typeof supabaseAdmin>,
   accountId: string,
-): Promise<{ phoneNumberId: string; accessToken: string }> {
+): Promise<{
+  phoneNumberId: string
+  accessToken: string
+  provider: WhatsAppProvider
+}> {
   const { data: config, error: configErr } = await db
     .from('whatsapp_config')
-    .select('phone_number_id, access_token')
+    .select('provider, phone_number_id, access_token')
     .eq('account_id', accountId)
     .single()
   if (configErr || !config) {
     throw new Error(t('send.notConfigured'))
   }
   return {
-    phoneNumberId: config.phone_number_id,
-    accessToken: decrypt(config.access_token),
+    phoneNumberId: config.phone_number_id ?? '',
+    accessToken: config.access_token ? decrypt(config.access_token) : '',
+    provider: normalizeProvider(config.provider),
   }
 }
 
@@ -56,10 +63,7 @@ interface EngineSendTargetArgs {
 /** Resolve recipient → load credentials → send with phone variants → persist. */
 async function engineSendBase(
   args: EngineSendTargetArgs,
-  send: (
-    creds: { phoneNumberId: string; accessToken: string },
-    phone: string,
-  ) => Promise<MetaSendResult>,
+  send: (transport: WhatsAppTransport, phone: string) => Promise<ProviderSendResult>,
   message: (waMessageId: string) => {
     row: Record<string, unknown>
     lastMessageText: string
@@ -70,20 +74,24 @@ async function engineSendBase(
   const recipient = await resolveEngineRecipient(db, args)
 
   const creds = await loadAccountMetaCredentials(db, args.accountId)
+  const transport = await getTransport(args.accountId, { credentials: creds })
 
   const waMessageId = await sendWithPhoneVariants(
     db,
     recipient,
     async (phone) => {
-      const r = await send(creds, phone)
-      return r.messageId
+      const r = await send(transport, phone)
+      return r.providerMessageId
     },
   )
+
+  const persisted = message(waMessageId)
 
   await persistBotMessage(db, {
     accountId: args.accountId,
     conversationId: args.conversationId,
-    ...message(waMessageId),
+    row: { ...persisted.row, provider: transport.provider },
+    lastMessageText: persisted.lastMessageText,
   })
 
   return { whatsapp_message_id: waMessageId }
@@ -119,10 +127,8 @@ export async function engineSendText(
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     args,
-    ({ phoneNumberId, accessToken }, phone) =>
-      sendTextMessage({
-        phoneNumberId,
-        accessToken,
+    (transport, phone) =>
+      transport.sendText({
         to: phone,
         text: args.text,
       }),
@@ -144,7 +150,7 @@ interface SendMediaEngineArgs {
   userId: string
   conversationId: string
   contactId: string
-  kind: MediaKind
+  kind: TransportMediaKind
   link: string
   caption?: string
   /** Document-only; ignored by Meta for image/video. */
@@ -165,10 +171,8 @@ export async function engineSendMedia(
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     args,
-    ({ phoneNumberId, accessToken }, phone) =>
-      sendMediaMessage({
-        phoneNumberId,
-        accessToken,
+    (transport, phone) =>
+      transport.sendMedia({
         to: phone,
         accountId: args.accountId,
         kind: args.kind,
@@ -252,11 +256,9 @@ async function sendInteractiveViaMeta(
 ): Promise<{ whatsapp_message_id: string }> {
   return engineSendBase(
     input,
-    ({ phoneNumberId, accessToken }, phone) => {
+    (transport, phone) => {
       if (input.kind === 'buttons') {
-        return sendInteractiveButtons({
-          phoneNumberId,
-          accessToken,
+        return transport.sendInteractiveButtons({
           to: phone,
           bodyText: input.bodyText,
           buttons: input.buttons,
@@ -264,9 +266,7 @@ async function sendInteractiveViaMeta(
           footerText: input.footerText,
         })
       }
-      return sendInteractiveList({
-        phoneNumberId,
-        accessToken,
+      return transport.sendInteractiveList({
         to: phone,
         bodyText: input.bodyText,
         buttonLabel: input.buttonLabel,

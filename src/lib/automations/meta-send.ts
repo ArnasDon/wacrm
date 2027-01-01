@@ -1,10 +1,9 @@
-import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
 import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
 } from '@/lib/flows/meta-send'
-import { decrypt } from '@/lib/whatsapp/encryption'
+import { getTransport } from '@/lib/whatsapp/transport'
 import {
   persistBotMessage,
   resolveEngineRecipient,
@@ -126,7 +125,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
     throw new Error(t('send.notConfigured'))
   }
 
-  const accessToken = decrypt(config.access_token)
+  const transport = await getTransport(input.accountId, { config })
 
   // Local template row. A missing row is fine: the send still goes
   // out, we just can't reconstruct the text the customer saw.
@@ -144,9 +143,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
 
   const attempt = async (phone: string): Promise<string> => {
     if (input.kind === 'template') {
-      const r = await sendTemplateMessage({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
+      const r = await transport.sendTemplate({
         to: phone,
         accountId: input.accountId,
         templateName: input.templateName,
@@ -154,15 +151,13 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
         template: templateRow ?? undefined,
         params: input.params,
       })
-      return r.messageId
+      return r.providerMessageId
     }
-    const r = await sendTextMessage({
-      phoneNumberId: config.phone_number_id,
-      accessToken,
+    const r = await transport.sendText({
       to: phone,
       text: input.text,
     })
-    return r.messageId
+    return r.providerMessageId
   }
 
   const waMessageId = await sendWithPhoneVariants(db, recipient, attempt)
@@ -187,6 +182,7 @@ async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: str
       template_name,
       message_id: waMessageId,
       status: 'sent',
+      provider: transport.provider,
     },
     lastMessageText:
       input.kind === 'template'

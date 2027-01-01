@@ -9,6 +9,30 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [Unreleased]
+
+Foundation for the WhatsApp Web (Baileys) provider — no behavior change
+for existing Cloud API accounts.
+
+> **Migration required:** apply
+> `supabase/migrations/075_whatsapp_provider.sql` and
+> `supabase/migrations/080_messages_provider_key.sql` before restarting
+> the app. Both are additive and idempotent; new message rows now write
+> the `provider` column (and `whatsapp_message_key` for WhatsApp Web
+> rows once the worker ships).
+
+### Changed
+
+- Outbound sends (composer, API v1, reactions, broadcasts, automations,
+  flows, AI replies) go through a provider-neutral transport resolved
+  from `whatsapp_config.provider`; `cloud_api` remains the default.
+- Inbound webhook body processing lives in a shared, provider-neutral
+  pipeline.
+- Pinned `baileys` 7.4.0, `qrcode` 1.5.4 and `pg` 8.23.1; CI audits
+  production dependencies.
+- Added `docs/whatsapp-web-baileys.md` with the target design, risks and
+  operator notes.
+
 ## [0.8.2] — 2026-12-28
 
 A security update. Please install it soon.

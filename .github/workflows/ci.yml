@@ -55,3 +55,24 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  audit:
+    name: Dependency audit (production)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Baileys is an unofficial WhatsApp Web client and a session-hijack
+      # target, so a known high-severity advisory in the production tree
+      # (it and everything it pulls in) must fail CI instead of sitting in
+      # a log. Dev-only tooling advisories are out of scope for this gate.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high

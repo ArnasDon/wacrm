@@ -247,6 +247,80 @@ BEGIN
     RAISE EXCEPTION 'normalize_storage_media_urls triggers are missing — migration 069 did not apply';
   END IF;
 
+  -- 075: provider column + relaxed Meta-only NOT NULLs + partial unique.
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'whatsapp_config'
+      AND column_name = 'provider'
+      AND is_nullable = 'NO'
+      AND column_default = '''cloud_api''::text'
+  ) THEN
+    RAISE EXCEPTION
+      'whatsapp_config.provider is missing or not NOT NULL DEFAULT cloud_api — migration 075 did not apply';
+  END IF;
+  IF coalesce(pg_get_constraintdef(
+       (SELECT oid FROM pg_constraint
+        WHERE conname = 'whatsapp_config_provider_check'
+          AND conrelid = 'public.whatsapp_config'::regclass)
+     ), '') NOT LIKE '%baileys%' THEN
+    RAISE EXCEPTION
+      'whatsapp_config_provider_check does not allow baileys — migration 075 did not apply';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'whatsapp_config'
+      AND column_name IN ('phone_number_id', 'access_token')
+      AND is_nullable = 'NO'
+  ) THEN
+    RAISE EXCEPTION
+      'whatsapp_config.phone_number_id/access_token are still NOT NULL — migration 075 did not apply';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_index i
+    WHERE i.indexrelid = to_regclass('public.uq_whatsapp_config_phone_number_id')
+      AND i.indisunique
+      AND pg_get_expr(i.indpred, i.indrelid) LIKE '%phone_number_id IS NOT NULL%'
+  ) THEN
+    RAISE EXCEPTION
+      'uq_whatsapp_config_phone_number_id (partial UNIQUE) is missing — migration 075 did not apply';
+  END IF;
+  IF to_regclass('public.whatsapp_config_phone_number_id_key') IS NOT NULL THEN
+    RAISE EXCEPTION
+      'the full UNIQUE(phone_number_id) constraint still exists — migration 075 did not apply';
+  END IF;
+
+  -- 080: provider-neutral message addressing columns.
+  IF (
+    SELECT COUNT(*) FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'messages'
+      AND column_name IN ('whatsapp_message_key', 'provider')
+  ) <> 2 THEN
+    RAISE EXCEPTION
+      'messages.whatsapp_message_key/provider are missing — migration 080 did not apply';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'messages'
+      AND column_name = 'provider'
+      AND is_nullable = 'NO'
+      AND column_default = '''cloud_api''::text'
+  ) THEN
+    RAISE EXCEPTION
+      'messages.provider is not NOT NULL DEFAULT cloud_api — migration 080 did not apply';
+  END IF;
+  IF coalesce(pg_get_constraintdef(
+       (SELECT oid FROM pg_constraint
+        WHERE conname = 'messages_provider_check'
+          AND conrelid = 'public.messages'::regclass)
+     ), '') NOT LIKE '%baileys%' THEN
+    RAISE EXCEPTION
+      'messages_provider_check does not allow baileys — migration 080 did not apply';
+  END IF;
+  IF to_regclass('public.idx_messages_whatsapp_message_key_id') IS NULL THEN
+    RAISE EXCEPTION
+      'idx_messages_whatsapp_message_key_id is missing — migration 080 did not apply';
+  END IF;
+
   RAISE NOTICE 'schema verification passed';
 END
 $$;

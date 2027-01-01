@@ -21,6 +21,7 @@ BEGIN
   FOR sample IN
     SELECT * FROM (VALUES
       ('whatsapp_config', 'status'),
+      ('whatsapp_config', 'provider'),
       ('ai_configs', 'is_active'),
       ('webhook_endpoints', 'url')
     ) AS s(tbl, col)
@@ -29,6 +30,10 @@ BEGIN
       RAISE EXCEPTION 'authenticated lost read access to the non-secret column %.%', sample.tbl, sample.col;
     END IF;
   END LOOP;
+
+  IF has_column_privilege('authenticated', 'public.whatsapp_config', 'provider', 'UPDATE') THEN
+    RAISE EXCEPTION 'authenticated can write whatsapp_config.provider';
+  END IF;
 
   IF has_table_privilege('authenticated', 'public.ai_configs', 'INSERT')
      OR has_table_privilege('authenticated', 'public.ai_configs', 'UPDATE') THEN
@@ -45,11 +50,17 @@ $$;
 BEGIN;
 
 INSERT INTO auth.users (id, email) VALUES
-  ('c0000000-0000-4000-8000-000000000031', 'secrets-owner@ci.test');
+  ('c0000000-0000-4000-8000-000000000031', 'secrets-owner@ci.test'),
+  ('c0000000-0000-4000-8000-000000000032', 'baileys-owner@ci.test');
 
 SELECT set_config(
   'ci.account',
   (SELECT account_id::TEXT FROM public.profiles WHERE user_id = 'c0000000-0000-4000-8000-000000000031'),
+  true
+);
+SELECT set_config(
+  'ci.baileys_account',
+  (SELECT account_id::TEXT FROM public.profiles WHERE user_id = 'c0000000-0000-4000-8000-000000000032'),
   true
 );
 
@@ -59,6 +70,14 @@ VALUES (
   'c0000000-0000-4000-8000-000000000031',
   '100000000000001', '200000000000001',
   'v1:aa:bb:cc', 'v1:dd:ee:ff', 'connected'
+);
+
+-- 075: a Baileys row carries no Meta phone_number_id or access_token.
+INSERT INTO public.whatsapp_config (account_id, user_id, provider, status)
+VALUES (
+  current_setting('ci.baileys_account')::UUID,
+  'c0000000-0000-4000-8000-000000000032',
+  'baileys', 'disconnected'
 );
 
 INSERT INTO public.ai_configs (account_id, created_by, provider, model, api_key)
@@ -81,6 +100,13 @@ DECLARE
   v_owner UUID := 'c0000000-0000-4000-8000-000000000031';
   v_leak TEXT;
 BEGIN
+  -- 075: the provider CHECK rejects values outside the two providers.
+  BEGIN
+    UPDATE public.whatsapp_config SET provider = 'bogus' WHERE account_id = v_account;
+    RAISE EXCEPTION 'whatsapp_config.provider accepted an unknown value';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
   PERFORM pg_temp.act_as(v_owner::TEXT);
 
   BEGIN
@@ -98,6 +124,16 @@ BEGIN
   IF (SELECT status FROM public.whatsapp_config WHERE account_id = v_account) <> 'connected' THEN
     RAISE EXCEPTION 'a member can no longer read the non-secret WhatsApp status';
   END IF;
+
+  IF (SELECT provider FROM public.whatsapp_config WHERE account_id = v_account) <> 'cloud_api' THEN
+    RAISE EXCEPTION 'whatsapp_config.provider did not default to cloud_api';
+  END IF;
+
+  BEGIN
+    UPDATE public.whatsapp_config SET provider = 'baileys' WHERE account_id = v_account;
+    RAISE EXCEPTION 'a member changed whatsapp_config.provider';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
 
   BEGIN
     UPDATE public.ai_configs SET api_key = 'v1:pasted:from:another:tenant' WHERE account_id = v_account;
@@ -119,6 +155,20 @@ BEGIN
     RAISE EXCEPTION 'a member planted ciphertext in webhook_endpoints.secret';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+
+  -- 075: the Baileys row's own member can read its provider (no Meta
+  -- secrets exist on that row).
+  PERFORM set_config(
+    'request.jwt.claims',
+    json_build_object('sub', 'c0000000-0000-4000-8000-000000000032', 'role', 'authenticated')::TEXT,
+    true
+  );
+  IF (
+    SELECT provider FROM public.whatsapp_config
+    WHERE account_id = current_setting('ci.baileys_account')::UUID
+  ) <> 'baileys' THEN
+    RAISE EXCEPTION 'a Baileys member cannot read the provider of their own row';
+  END IF;
 END;
 $$;
 

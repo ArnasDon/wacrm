@@ -20,6 +20,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 
 import { BroadcastError, type BroadcastPlan } from '@/lib/whatsapp/broadcast-core';
+import { normalizeProvider } from '@/lib/whatsapp/transport';
 import { DELIVERY_LOCK_STALE_MS } from '@/lib/whatsapp/broadcast-delivery-lease';
 import { chunk } from '@/lib/supabase/paged-query';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -256,10 +257,11 @@ export async function planBroadcastResume(
   const plan: BroadcastPlan = {
     broadcastId,
     accountId,
+    provider: normalizeProvider(config.provider),
     templateName: broadcast.template_name,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
-    accessToken: decrypt(config.access_token),
+    accessToken: config.access_token ? decrypt(config.access_token) : '',
     templateRow: resolvedTemplate.row,
     planned: slice.map((row) => ({
       recipientRowId: row.id,

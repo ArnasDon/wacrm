@@ -18,7 +18,11 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import {
+  getTransport,
+  normalizeProvider,
+  type WhatsAppProvider,
+} from '@/lib/whatsapp/transport';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   parseInternationalPhone,
@@ -64,6 +68,7 @@ interface PlannedRecipient {
 export interface BroadcastPlan {
   broadcastId: string;
   accountId: string;
+  provider: WhatsAppProvider;
   templateName: string;
   templateLanguage: string;
   phoneNumberId: string;
@@ -126,7 +131,7 @@ export async function createBroadcast(
       400
     );
   }
-  const accessToken = decrypt(config.access_token);
+  const accessToken = config.access_token ? decrypt(config.access_token) : '';
 
   // Template row (once) for header/button components; guard a
   // malformed local row rather than N identical opaque failures.
@@ -241,6 +246,7 @@ export async function createBroadcast(
   return {
     broadcastId,
     accountId,
+    provider: normalizeProvider(config.provider),
     templateName,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
@@ -269,6 +275,14 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  const transport = await getTransport(plan.accountId, {
+    credentials: {
+      provider: plan.provider,
+      phoneNumberId: plan.phoneNumberId,
+      accessToken: plan.accessToken,
+    },
+  });
+
   for (const recipient of plan.planned) {
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
@@ -276,9 +290,7 @@ export async function deliverBroadcast(
 
     for (const variant of variants) {
       try {
-        const result = await sendTemplateMessage({
-          phoneNumberId: plan.phoneNumberId,
-          accessToken: plan.accessToken,
+        const result = await transport.sendTemplate({
           to: variant,
           accountId: plan.accountId,
           templateName: plan.templateName,
@@ -286,7 +298,7 @@ export async function deliverBroadcast(
           template: plan.templateRow ?? undefined,
           params: recipient.params,
         });
-        sentMessageId = result.messageId;
+        sentMessageId = result.providerMessageId;
         lastError = null;
         break;
       } catch (error) {

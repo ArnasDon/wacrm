@@ -22,13 +22,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import {
-  sendTextMessage,
-  sendTemplateMessage,
-  sendMediaMessage,
-  sendInteractiveButtons,
-  sendInteractiveList,
-  type MediaKind,
-} from '@/lib/whatsapp/meta-api';
+  getTransport,
+  TransportUnavailableError,
+  WhatsAppNotConfiguredError,
+  type ProviderMessageKey,
+  type ProviderSendResult,
+  type TransportMediaKind,
+  type WhatsAppTransport,
+} from '@/lib/whatsapp/transport';
 import {
   validateInteractivePayload,
   interactivePayloadPreviewText,
@@ -273,10 +274,25 @@ export async function sendMessageToConversation(
     );
   }
 
-  const accessToken = decrypt(config.access_token);
+  // Resolve the account's provider transport. `cloud_api` wraps the
+  // existing Meta helpers; a `baileys` account throws
+  // TransportUnavailableError until its adapter ships.
+  let transport: WhatsAppTransport;
+  try {
+    transport = await getTransport(accountId, { config });
+  } catch (err) {
+    if (err instanceof TransportUnavailableError) {
+      throw new SendMessageError('whatsapp_provider_unavailable', err.message, 503);
+    }
+    if (err instanceof WhatsAppNotConfiguredError) {
+      throw new SendMessageError('whatsapp_not_configured', err.message, 400);
+    }
+    throw err;
+  }
 
   // Self-heal legacy CBC ciphertexts. Fire-and-forget; idempotent.
-  if (isLegacyFormat(config.access_token)) {
+  if (config.access_token && isLegacyFormat(config.access_token)) {
+    const accessToken = decrypt(config.access_token);
     void supabaseAdmin()
       .from('whatsapp_config')
       .update({ access_token: encrypt(accessToken) })
@@ -343,11 +359,9 @@ export async function sendMessageToConversation(
     sendLanguage = resolved.language;
   }
 
-  const attempt = async (phone: string): Promise<string> => {
+  const attempt = async (phone: string): Promise<ProviderSendResult> => {
     if (messageType === 'template') {
-      const result = await sendTemplateMessage({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
+      return transport.sendTemplate({
         to: phone,
         accountId,
         templateName: templateName!,
@@ -357,28 +371,22 @@ export async function sendMessageToConversation(
         params: templateParams || [],
         contextMessageId,
       });
-      return result.messageId;
     }
     if (isMediaKind) {
-      const result = await sendMediaMessage({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
+      return transport.sendMedia({
         to: phone,
         accountId,
-        kind: messageType as MediaKind,
+        kind: messageType as TransportMediaKind,
         link: mediaUrl!,
         caption: contentText || undefined,
         filename: filename || undefined,
         contextMessageId,
       });
-      return result.messageId;
     }
     if (messageType === 'interactive') {
       const p = interactivePayload!;
       if (p.kind === 'buttons') {
-        const result = await sendInteractiveButtons({
-          phoneNumberId: config.phone_number_id,
-          accessToken,
+        return transport.sendInteractiveButtons({
           to: phone,
           bodyText: p.body,
           headerText: p.header || undefined,
@@ -386,11 +394,8 @@ export async function sendMessageToConversation(
           buttons: p.buttons,
           contextMessageId,
         });
-        return result.messageId;
       }
-      const result = await sendInteractiveList({
-        phoneNumberId: config.phone_number_id,
-        accessToken,
+      return transport.sendInteractiveList({
         to: phone,
         bodyText: p.body,
         buttonLabel: p.button_label,
@@ -399,22 +404,20 @@ export async function sendMessageToConversation(
         sections: p.sections,
         contextMessageId,
       });
-      return result.messageId;
     }
-    const result = await sendTextMessage({
-      phoneNumberId: config.phone_number_id,
-      accessToken,
+    return transport.sendText({
       to: phone,
       text: contentText!,
       contextMessageId,
     });
-    return result.messageId;
   };
 
-  // Send via Meta — retry across phone-number variants if Meta rejects
-  // with "recipient not in allowed list"; persist a working variant
-  // back to the contact so the next send goes straight through.
+  // Send via the account's transport — retry across phone-number
+  // variants if Meta rejects with "recipient not in allowed list";
+  // persist a working variant back to the contact so the next send goes
+  // straight through.
   let waMessageId = '';
+  let messageKey: ProviderMessageKey | null = null;
   let workingPhone = sendTarget;
   try {
     // Variants only make sense for a phone number — a BSUID is opaque
@@ -424,7 +427,9 @@ export async function sendMessageToConversation(
 
     for (const variant of variants) {
       try {
-        waMessageId = await attempt(variant);
+        const result = await attempt(variant);
+        waMessageId = result.providerMessageId;
+        messageKey = result.key ?? null;
         workingPhone = variant;
         lastError = null;
         break;
@@ -498,6 +503,8 @@ export async function sendMessageToConversation(
       message_id: waMessageId,
       status: 'sent',
       reply_to_message_id: replyToMessageId || null,
+      provider: transport.provider,
+      whatsapp_message_key: messageKey,
     })
     .select()
     .single();
